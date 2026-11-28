@@ -43,9 +43,10 @@
 //   7. equipment changed in the battle's Item menu takes effect (applyEquipmentChanges() in
 //      battle/party_setup.h).
 //
-// The win, in order: the acting battler steps back; the party celebrates (every menu closes, then,
-// unless the formation turns the fanfare off or Shadow has just left, the fanfare — not when the
-// field's music plays on — and battle event 1); the wrap-up; in the colosseum the prize, told of,
+// The win, in order: the acting battler steps back; the party celebrates (every menu closes and a Wait
+// script of kCelebrationMenuCloseFrames passes, battle time running, then, unless the formation turns the
+// fanfare off or Shadow has just left, the fanfare — not when the field's music plays on — and battle
+// event 1); the wrap-up; in the colosseum the prize, told of,
 // and nothing else. Otherwise: the experience each ally gets, told of; for each living party member,
 // last slot first, the first Cat Hood doubling the gold, Terra's Morph supply, the experience (twice
 // with an Exp. Egg), and for the first twelve characters the spells their equipment and esper teach;
@@ -67,6 +68,9 @@
 #include "ostinato/character_prop_id.h"
 
 namespace ostinato::battle {
+
+// The frames a won battle's celebration waits as its menus close, whether or not the fanfare plays.
+inline constexpr int kCelebrationMenuCloseFrames = 1;
 
 // The frames the wrap-up waits between closing the menus and putting the items away.
 inline constexpr int kWrapUpWaitFrames = 32;

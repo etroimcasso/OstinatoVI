@@ -78,7 +78,7 @@ whether one is waiting.
 | `FormationChanges` | the new formation's monsters shown | none |
 | `MonstersEnterOrLeave` | the revived shown, or the hidden no longer shown | none |
 | `Wait` | nothing new | its `frames`, the frame it starts counting as the first |
-| `BattleEventPlays` of `kVictoryEvent` in a won battle's end — the celebration | nothing | `kCelebrationFramesBeforeEvent` (3) before the event: the menus closing, then two as the fanfare starts |
+| `BattleEventPlays` of `kVictoryEvent` in a won battle's end — the celebration | nothing | `kCelebrationFanfareFrames` (2) before the event, as the fanfare starts; the menus' closing frame is the `Wait` before it |
 | `AttackAnimation`, any other `BattleEventPlays`, `MonsterAnimationPlays`, `ReflectedAttackShown`, `ScatteredHitsShown` | nothing | none |
 
 The message time is `messageHoldFrames(context.messageSpeed)`: 32 frames at speed 0 up to 112 at
@@ -151,7 +151,7 @@ const int step = battle::poseStep(shown.poseCounters[slot.position()]);
 |---|---|
 | Change how long a message stays up | `messageHoldFrames` ([../data-layer/battle-gfx-tables.md](../data-layer/battle-gfx-tables.md)); the special attack name's `kSpecialAttackNameFrames` in `presentation.h` |
 | Change what a script command shows | `startCommand()` in `src/battle/presentation.cpp` |
-| Change the celebration's frames | `kCelebrationMenuCloseFrames`, `kCelebrationFanfareFrames` in `presentation.h`; which script is the celebration's, `celebrates()` in `src/battle/presentation.cpp` |
+| Change the celebration's frames | the menus' closing wait, `kCelebrationMenuCloseFrames` in `battle_end.h`; the fanfare's, `kCelebrationFanfareFrames` in `presentation.h`; which script is the celebration's, `celebrates()` in `src/battle/presentation.cpp` |
 | Change how a message's text is read | `textSteps()` in `src/battle/presentation.cpp` |
 | Change a numeral's life or wait | `kDamageNumberLife`, `kSameTargetWaitFrames` in `presentation.h` |
 | Change the fade | `kDeathFadeFrames` in `presentation.h`; how it looks is `MonsterDeathFade` ([../rendering/battle.md](../rendering/battle.md)) |

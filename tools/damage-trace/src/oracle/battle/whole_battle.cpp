@@ -219,12 +219,16 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
         return;
     }
     // The celebration (BtlGfx_08 :243-274): the party's running stops for the rest of the battle (:245),
-    // and, unless the fanfare is off (:248-250), the menus close and two frames pass with the clock called
-    // (:246, :257-258), then battle event 1 plays — a script's frames, time stopped (:273, G:38208).
+    // the menus close with the clock called (:246), and, unless the fanfare is off (:248-250), two frames
+    // pass with the clock called (:257-258), then battle event 1 plays — a script's frames, time stopped
+    // (:273, G:38208).
     if (call.command == kVictory) {
         run.runningStopped = true;
+        for (const Frame frame : run.model.celebrationMenuFrames()) {
+            runFrame(frame);
+        }
         if ((readByte(kFormationFlags) & kFanfareOffBit) == 0) {
-            for (const Frame frame : run.model.celebrationFramesBeforeEvent()) {
+            for (const Frame frame : run.model.celebrationFanfareFrames()) {
                 runFrame(frame);
             }
             for (const Frame frame : run.model.scriptFrames(run.scripts++, true)) {

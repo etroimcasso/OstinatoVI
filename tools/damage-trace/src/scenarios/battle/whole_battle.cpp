@@ -43,8 +43,9 @@ bool eventStopsTime(std::uint8_t event) {
     return event != kGauEvent && event != kWrexsoulEvent;
 }
 
-// The frames a script holding one Wait and nothing else takes: the wrap-up's, whose cartridge side is
-// that many frame waits ($01, :12076-12080). Nothing for any other script.
+// The frames a script holding one Wait and nothing else takes: the celebration's menus closing (BtlGfx_08
+// btlgfx_main.asm:246) and the wrap-up's, whose cartridge side is that many frame waits ($01,
+// :12076-12080). Nothing for any other script.
 std::optional<int> waitOnly(const battle::RunBattleScript& script) {
     if (script.commands.size() != 1) {
         return std::nullopt;
@@ -140,13 +141,17 @@ std::vector<std::string> requestsShown(std::span<const battle::BattleRequest> re
     std::vector<std::string> shown;
     for (std::size_t i = 0; i < requests.size(); ++i) {
         // A win's celebration: every menu closing, first slot first — the wrap-up closes them last slot
-        // first — then the fanfare and battle event 1 where they were asked for.
+        // first — the menus' closing wait, then the fanfare and battle event 1 where they were asked for.
         bool celebration = won && i + battle::kPartySlots <= requests.size();
         for (int position = 0; celebration && position < battle::kPartySlots; ++position) {
             celebration = closesMenu(requests[i + static_cast<std::size_t>(position)], position);
         }
         if (celebration) {
             i += battle::kPartySlots;
+            if (const auto* wait = i < requests.size() ? std::get_if<battle::RunBattleScript>(&requests[i]) : nullptr;
+                wait != nullptr && waitOnly(*wait)) {
+                ++i;
+            }
             if (i < requests.size() && std::holds_alternative<battle::VictoryFanfare>(requests[i])) {
                 ++i;
             }
@@ -243,17 +248,26 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
             } else if (std::holds_alternative<battle::ScrollFinalBattleBackground>(request)) {
                 scrolling = true;
             } else if (const auto* script = std::get_if<battle::RunBattleScript>(&request)) {
+                const battle::BattleState& state = sim.state();
+                const bool celebrating =
+                    state.ending && state.outcome && std::holds_alternative<battle::BattleWon>(*state.outcome);
                 if (const std::optional<int> wait = waitOnly(*script)) {
-                    // The wrap-up's wait: its frames, each with the clock, and no place among the scripts.
-                    port.wrapUpWaitFrom = port.frames + playing.size();
-                    playing.insert(playing.end(), static_cast<std::size_t>(*wait), Frame{.clockCalled = true});
+                    // A wait takes no place among the scripts, each of its frames with the clock. The
+                    // Celebration part's is the menus' closing, as many frames as the model gives them;
+                    // the wrap-up's is its own count.
+                    if (celebrating && state.ending->next == battle::BattleEndPart::CloseMenus) {
+                        for (const Frame frame : scenario.model.celebrationMenuFrames()) {
+                            playing.push_back(frame);
+                        }
+                    } else {
+                        port.wrapUpWaitFrom = port.frames + playing.size();
+                        playing.insert(playing.end(), static_cast<std::size_t>(*wait), Frame{.clockCalled = true});
+                    }
                 } else {
-                    // A won battle's celebration: the menus' closing frames and the fanfare's two, the
-                    // clock called on each, before event 1's script.
-                    const battle::BattleState& state = sim.state();
-                    if (state.ending && state.outcome && std::holds_alternative<battle::BattleWon>(*state.outcome) &&
-                        isVictoryEvent(request)) {
-                        for (const Frame frame : scenario.model.celebrationFramesBeforeEvent()) {
+                    // A won battle's celebration with the fanfare: the fanfare's two frames, the clock
+                    // called on each, before event 1's script.
+                    if (celebrating && isVictoryEvent(request)) {
+                        for (const Frame frame : scenario.model.celebrationFanfareFrames()) {
                             playing.push_back(frame);
                         }
                     }

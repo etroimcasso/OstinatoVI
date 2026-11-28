@@ -83,7 +83,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 16> kReachRows{{
+constexpr std::array<std::string_view, 17> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -92,6 +92,7 @@ constexpr std::array<std::string_view, 16> kReachRows{{
     "a member whose menu is never answered",
     "the colosseum",
     "won",
+    "a win with the fanfare off",
     "lost",
     "fled",
     "a final stage scrolled on",
@@ -111,6 +112,7 @@ enum ReachRow : std::size_t {
     kWaitingRow,
     kColosseumRow,
     kWonRow,
+    kFanfareOffWinRow,
     kLostRow,
     kFledRow,
     kFinalStageRow,
@@ -496,6 +498,11 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     const battle::BattleOutcome& outcome = port.result->outcome;
     if (std::holds_alternative<battle::BattleWon>(outcome)) {
         reach(kWonRow);
+        // The fanfare off by the formation's flag, or because Shadow has just left.
+        const battle::BattleState& last = port.closed ? *port.closed : port.steps.back();
+        if (getFormationAux(last.formation).fanfareDisabled() || last.noVictoryFanfare) {
+            reach(kFanfareOffWinRow);
+        }
     } else if (std::holds_alternative<battle::BattleLost>(outcome)) {
         reach(kLostRow);
     } else {

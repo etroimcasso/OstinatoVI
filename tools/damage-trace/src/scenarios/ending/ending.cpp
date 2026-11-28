@@ -135,9 +135,19 @@ bool isVictoryEvent(const battle::BattleRequest& request) {
     return event != nullptr && event->event == battle::kVictoryEvent;
 }
 
+// The celebration's wait as its menus close: a script holding one Wait of kCelebrationMenuCloseFrames.
+bool isMenusClosingWait(const battle::BattleRequest& request) {
+    const auto* script = std::get_if<battle::RunBattleScript>(&request);
+    if (script == nullptr || script->commands.size() != 1) {
+        return false;
+    }
+    const auto* wait = std::get_if<battle::Wait>(&script->commands[0]);
+    return wait != nullptr && wait->frames == battle::kCelebrationMenuCloseFrames;
+}
+
 // What the port's requests show, as the cartridge's calls would. In a win, the four menus closing
-// after the step back, with the fanfare and battle event 1 after them where they were asked for, are
-// the celebration.
+// after the step back and the menus' closing wait, with the fanfare and battle event 1 after them where
+// they were asked for, are the celebration.
 std::vector<EndingCall> portCalls(std::span<const battle::BattleRequest> requests, bool win) {
     std::vector<EndingCall> calls;
     bool celebrationNext = false;
@@ -148,6 +158,9 @@ std::vector<EndingCall> portCalls(std::span<const battle::BattleRequest> request
             celebrationNext = false;
             EndingCall celebration{.kind = EndingCall::Kind::Celebration};
             i += battle::kPartySlots;
+            if (i < requests.size() && isMenusClosingWait(requests[i])) {
+                ++i;
+            }
             if (i < requests.size() && std::holds_alternative<battle::VictoryFanfare>(requests[i])) {
                 celebration.fanfare = true;
                 ++i;

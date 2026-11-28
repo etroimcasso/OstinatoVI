@@ -13,11 +13,12 @@
 //
 // A frame wait (graphics command $01) is always one frame with the clock called: the loop's, and each of
 // the wrap-up's 32, whose port side is one Wait script of 32 frames taking no place among the scripts.
-// The celebration ($08), when the fanfare plays, takes the menus' closing frames and the fanfare's two
-// with the clock called on each, then battle event 1's script frames with time stopped, in its place among
-// the scripts; the port's side gives the same frames to the script holding event 1 that a won battle's end
-// asks for. When the fanfare does not play the celebration takes no frames on either side. A script
-// holding the final battle's scroll stops time, as one playing a battle event does.
+// The celebration ($08) takes the menus' closing frames with the clock called on each, whether or not the
+// fanfare plays; the port's side gives them to the Wait script the Celebration part asks for, which takes
+// no place among the scripts either. When the fanfare plays the celebration then takes the fanfare's two
+// frames with the clock called, then battle event 1's script frames with time stopped, in its place among
+// the scripts; the port's side gives the same frames to the script holding event 1. A script holding the
+// final battle's scroll stops time, as one playing a battle event does.
 #pragma once
 
 #include <cstddef>
@@ -72,9 +73,13 @@ struct PresentationModel {
     // GfxCmd_12's :22104), and the celebration — and on every one otherwise.
     [[nodiscard]] std::vector<Frame> scriptFrames(std::size_t index, bool stopsTime) const;
 
-    // The celebration's frames before battle event 1, the clock called on each: the menus closing, then
-    // the two frame waits as the fanfare starts (BtlGfx_08 btlgfx_main.asm:246, :257-258).
-    [[nodiscard]] std::vector<Frame> celebrationFramesBeforeEvent() const;
+    // The celebration's menus closing, the clock called on each frame (BtlGfx_08 btlgfx_main.asm:246),
+    // whether or not the fanfare plays.
+    [[nodiscard]] std::vector<Frame> celebrationMenuFrames() const;
+
+    // The two frame waits as the fanfare starts, before battle event 1, the clock called on each
+    // (btlgfx_main.asm:257-258).
+    [[nodiscard]] std::vector<Frame> celebrationFanfareFrames() const;
 };
 
 // The frame waits the celebration makes as the fanfare starts.

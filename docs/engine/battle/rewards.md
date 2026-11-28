@@ -165,7 +165,7 @@ battle::playBattleEnd(state, executor, battle::BattleWon{});
 | Part (`BattleEndPart`) | Runs | Stops on |
 |---|---|---|
 | `StepBack` | a win, a final stage's end: a `StepBack` | its script |
-| `Celebration` | a win: the celebration (below) | battle event 1's script, when the fanfare plays |
+| `Celebration` | a win: the celebration (below) | the menus' closing frame; then battle event 1's script, when the fanfare plays |
 | `CloseMenus` | the wrap-up's first half (below) | the wait |
 | `PutAway` | the wrap-up's second half; then a loss's message, the colosseum's prize, or a win's experience told | the message, if any |
 | `Rewards` | a win: each member's rewards, the magic points, the levels and spells, the lores, the dance, the curse | its messages, if any |
@@ -185,11 +185,13 @@ A part that asks for no script goes straight on to the next in the same call.
 The win, in order:
 
 1. a `StepBack`;
-2. the celebration: a `CloseBattleMenu` for each party slot, then — unless the formation turns the fanfare
-   off or Shadow has just left — a `VictoryFanfare` (not when the field's music plays on) and battle
-   event 1 (`BattleEventPlays` of `kVictoryEvent`), whose script the presentation holds for three frames
-   with battle time running before the event — the menus closing, then two as the fanfare starts
-   ([presentation.md](presentation.md));
+2. the celebration: a `CloseBattleMenu` for each party slot and a `Wait` script of
+   `kCelebrationMenuCloseFrames` (1), the menus closing with battle time running, whether or not the
+   fanfare plays; then — unless the formation turns the fanfare off or Shadow has just left — a
+   `VictoryFanfare` (not when the field's music plays on) and battle event 1 (`BattleEventPlays` of
+   `kVictoryEvent`), whose script the presentation holds for two frames with battle time running as the
+   fanfare starts, before the event ([presentation.md](presentation.md)). A morph's meter that runs out
+   in any of these frames leaves the Morph supply at nothing;
 3. the wrap-up (below);
 4. in the colosseum, the prize — obtained, merged and told of — and nothing more;
 5. the experience each ally gets, told of; then for each living party member, last slot first, the first

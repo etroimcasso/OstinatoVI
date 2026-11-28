@@ -95,9 +95,9 @@ struct AimedBattle {
 [[nodiscard]] std::string describe(const BattleScenario& scenario);
 
 // The rows of the battle sweep's reach table, in the order it prints them: each part a member took, then
-// each way a battle ended — won, lost, fled, a final stage scrolled on, Gau turning up, Shadow walking
-// off, a story countdown running out, and an ending a battle event or the story chose — and a Chain Saw's
-// roll read past the RNG table.
+// each way a battle ended — won, won with the fanfare off, lost, fled, a final stage scrolled on, Gau
+// turning up, Shadow walking off, a story countdown running out, and an ending a battle event or the
+// story chose — and a Chain Saw's roll read past the RNG table.
 [[nodiscard]] std::span<const std::string_view> battleReachRows();
 
 // The rows `check`'s battle reached, from the scenario and the port's battle (the two sides having been

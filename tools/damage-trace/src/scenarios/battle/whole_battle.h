@@ -173,16 +173,17 @@ inline constexpr std::uint8_t kFinalBattleScrollCommand = 0x12;
 // What a request shows, and what a graphics call shows, in the same words: the menu opened, closed or
 // refreshed and whose, a script command by command (scriptShown(), its lines joined with "; "), the
 // monsters' names, an item obtained, the scene opened, scrolled or closed, the fanfare or the
-// celebration. Nothing for a frame wait ($01), the port's wrap-up wait (a script holding one Wait) and
-// the items obtained merged ($0A), which have no request. A call that plays a script shows `script`, the
+// celebration. Nothing for a frame wait ($01), the port's waits (a script holding one Wait: the
+// celebration's menus closing and the wrap-up's) and the items obtained merged ($0A), which have no
+// request. A call that plays a script shows `script`, the
 // script it played as readScript() read it.
 [[nodiscard]] std::optional<std::string> requestShown(const battle::BattleRequest& request, const TextCorpus& text);
 [[nodiscard]] std::optional<std::string> callShown(const GraphicsCall& call, std::span<const ScriptCommandRead> script,
                                                    const TextCorpus& text);
 
 // What a run of requests shows, in order. In a `won` battle's end the celebration — every menu closing,
-// first slot first, then the fanfare and battle event 1 where they were asked for — shows as the
-// cartridge's one call ($08) shows: "celebration".
+// first slot first, the menus' closing wait, then the fanfare and battle event 1 where they were asked
+// for — shows as the cartridge's one call ($08) shows: "celebration".
 [[nodiscard]] std::vector<std::string> requestsShown(std::span<const battle::BattleRequest> requests, bool won,
                                                      const TextCorpus& text);
 

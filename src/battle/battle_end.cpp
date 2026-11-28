@@ -64,12 +64,13 @@ bool learnsSpells(CharacterPropId actor) {
     return static_cast<int>(actor) < static_cast<int>(kFirstWithoutSpells);
 }
 
-// Every menu closes; then, unless the fanfare is off, the fanfare (not when the field's music plays
-// on) and battle event 1.
+// Every menu closes and the menus' closing frame passes; then, unless the fanfare is off, the fanfare
+// (not when the field's music plays on) and battle event 1.
 void celebrate(BattleState& state) {
     for (int position = 0; position < kPartySlots; ++position) {
         state.requests.push_back(CloseBattleMenu{.character = BattlerSlot::character(position)});
     }
+    state.requests.push_back(RunBattleScript{.commands = {Wait{.frames = kCelebrationMenuCloseFrames}}});
     if (getFormationAux(state.formation).fanfareDisabled() || state.noVictoryFanfare) {
         return;
     }

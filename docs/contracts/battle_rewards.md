@@ -81,11 +81,12 @@ clock runs through every wrap-up. On each such frame `UpdateBattleTime` (`:2668-
 player's records (`:2671`), and every second frame the turn count, `DecCounters`, the Morph counter and
 the gauges step (`:2675-2715`).
 
-The celebration's frames before its event are the presentation's: it holds battle event 1's script for
-three frames with time running — one for the menus closing and the fanfare's two — and the event's own
-frames stop time (`kCelebrationFramesBeforeEvent`, `battle_presentation.md` § Playing a script). With the
-fanfare off the port's celebration takes no frames; the cartridge's menus' closing frame still passes
-(`G:246`).
+The celebration's menus close before the fanfare-off bit is tested (`G:246`, `G:248-250`), so a won
+battle takes their closing frame with time running whether or not the fanfare plays: the `Celebration`
+part asks for a `Wait` script of `kCelebrationMenuCloseFrames` (1) after the four `CloseBattleMenu`s.
+With the fanfare on, the presentation then holds battle event 1's script for the fanfare's two frames
+with time running, and the event's own frames stop time (`kCelebrationFanfareFrames`,
+`battle_presentation.md` § Playing a script).
 
 So the end plays in parts (`BattleEndPart`), each running to the battle script it asks for; the next part
 runs on the tick that script has played, its frames — battle time running — between the two:
@@ -93,7 +94,7 @@ runs on the tick that script has played, its frames — battle time running — 
 | Part | Runs | Stops on |
 |---|---|---|
 | `StepBack` | a win, a final stage's end: the acting battler steps back (`:15285`, `:12205`) | its script |
-| `Celebration` | a win: every menu closes, the fanfare, battle event 1 (`:15286-15295`) | the event's script, when the fanfare plays |
+| `Celebration` | a win: every menu closes, the fanfare, battle event 1 (`:15286-15295`) | the menus' closing frame; then the event's script, when the fanfare plays |
 | `CloseMenus` | the Morph supply kept, the Morph meters emptied, the menus closed and disabled (`:12064-12075`) | the wait (`kWrapUpWaitFrames`) |
 | `PutAway` | the hands put away, the merge, the equipment (`:12081-12086`); then a loss's message (`:15593`), or the colosseum's prize (`:15300-15310`), or a win's totals and its experience told (`:15313-15363`) | the message, if any |
 | `Rewards` | a win: each member's rewards with Terra's supply (`:15365-15407`), the magic points told (`:15408-15417`), the levels and spells (`:15418-15436`), the lores, the dance, the curse (`:15437-15473`) | its messages, if any |
@@ -262,13 +263,14 @@ rest is the menus' own.
    Muddled, Seizure or Sleep. Only the picture changes; the statuses stay.
 3. The twelve message-variable bytes are zeroed (`:15290-15293`).
 4. The celebration (graphics command `$08`, `:15294-15295`; `BtlGfx_08 G:243-274`): every battle menu
-   closes (`_c10105 G:229-237`) — a `CloseBattleMenu` for slots 0 to 3 — then, unless the fanfare is off
-   (`$2f49 & $02`: the formation's flag, `FormationAux::fanfareDisabled()`, or Shadow having just left,
+   closes (`_c10105 G:229-237`) — a `CloseBattleMenu` for slots 0 to 3, then a `RunBattleScript`
+   holding `Wait` of `kCelebrationMenuCloseFrames`, the frame the menus take to close, on every win —
+   then, unless the fanfare is off (`$2f49 & $02`: the formation's flag, `FormationAux::fanfareDisabled()`, or Shadow having just left,
    `BattleState::noVictoryFanfare`), the fanfare (song `$2f`) starts — a `VictoryFanfare` request, not
    asked for when the field's music plays on (`$11e4 & $08`, `BattleState::keepFieldMusic`) — and battle
    event 1 plays (script `$0f $01`, `G:279-280`) — a `RunBattleScript` holding `BattleEventPlays` of
-   `kVictoryEvent`, which the presentation holds for the menus' closing frame and the fanfare's two
-   (`G:246`, `G:257-258`) before the event (§ A).
+   `kVictoryEvent`, which the presentation holds for the fanfare's two frames (`G:257-258`) before the
+   event (§ A).
 5. The wrap-up (§ C, `:15296`).
 6. **In the colosseum** (`$3a97` not 0, `:15297-15310`): the prize (`$0207`, `colosseumPrize`) joins the
    items obtained, one of it, and is merged (`_c26279 :16085-16091`); message 32 tells of it; and the win

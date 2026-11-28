@@ -51,9 +51,12 @@ std::vector<Frame> PresentationModel::scriptFrames(std::size_t index, bool stops
     return std::vector<Frame>(static_cast<std::size_t>(length), Frame{.clockCalled = !stopsTime});
 }
 
-std::vector<Frame> PresentationModel::celebrationFramesBeforeEvent() const {
-    return std::vector<Frame>(static_cast<std::size_t>(celebrationMenuCloseFrames + kCelebrationFanfareFrames),
-                              Frame{.clockCalled = true});
+std::vector<Frame> PresentationModel::celebrationMenuFrames() const {
+    return std::vector<Frame>(static_cast<std::size_t>(celebrationMenuCloseFrames), Frame{.clockCalled = true});
+}
+
+std::vector<Frame> PresentationModel::celebrationFanfareFrames() const {
+    return std::vector<Frame>(static_cast<std::size_t>(kCelebrationFanfareFrames), Frame{.clockCalled = true});
 }
 
 PresentationModel measuredPresentationModel(std::uint64_t seed) {

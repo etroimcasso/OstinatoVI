@@ -531,12 +531,13 @@ bool startCommand(BattlePresentationState& shown, const BattleScriptCommand& com
                 shown.message = startMessage(MessageWindow::Wide, monsterDialogSteps(c, battle, context.text), true, hold);
                 return true;
             } else if constexpr (std::is_same_v<T, BattleEventPlays>) {
-                // A celebration's frames come before its event: the menus closing (_c10105 G:229-237),
-                // then two more (G:257-258), battle time running on each. The event shows nothing here.
+                // A celebration's fanfare frames come before its event (G:257-258), battle time running
+                // on each; the menus' closing frame has passed in the Wait before this script. The event
+                // shows nothing here.
                 if (!celebrates(c, battle)) {
                     return false;
                 }
-                shown.pauseLeft = kCelebrationFramesBeforeEvent;
+                shown.pauseLeft = kCelebrationFanfareFrames;
                 return true;
             } else if constexpr (std::is_same_v<T, DamageNumbersShown>) {
                 if (c.wait == DamageNumberWait::UntilGone) {

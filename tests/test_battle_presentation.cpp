@@ -19,6 +19,7 @@
 #include "battle/morph.h"
 #include "battle/presentation.h"
 #include "data/battle_gfx_tables.h"
+#include "data/formations.h"
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_command_id.h"
@@ -544,22 +545,18 @@ TEST_F(BattlePresentationTest, ThePoseCountersStartStaggeredAndStepEveryEightFra
 
 // --- a win's celebration (BtlGfx_08 btlgfx_main.asm:243-274) -----------------------------------
 
-TEST_F(BattlePresentationTest, AWinsCelebrationTakesThreeFramesWithTimeRunningBeforeItsEvent) {
-    // The menus close a frame at a time (_c10105 G:229-237), then two frames pass (G:257-258), battle time
-    // running on each (WaitFrame G:425-439), before battle event 1 plays (G:273).
+TEST_F(BattlePresentationTest, AWinsCelebrationTakesTwoFramesWithTimeRunningBeforeItsEvent) {
+    // As the fanfare starts two frames pass (G:257-258), battle time running on each (WaitFrame
+    // G:425-439), before battle event 1 plays (G:273). The menus' closing frame is the Wait before it.
     state().outcome = BattleWon{};
     state().ending = BattleEnding{.next = BattleEndPart::CloseMenus, .win = {}};
     play({BattleEventPlays{.event = kVictoryEvent}});
     EXPECT_FALSE(shown_.idle);
     EXPECT_TRUE(battleInput(shown_).timeRunning);
     tick();
-    EXPECT_FALSE(shown_.idle);
-    EXPECT_TRUE(battleInput(shown_).timeRunning);
-    tick();
     EXPECT_TRUE(shown_.idle);
     EXPECT_TRUE(battleInput(shown_).timeRunning);
 }
-
 TEST_F(BattlePresentationTest, BattleEventOneOutsideAWinsEndTakesNoFrames) {
     play({BattleEventPlays{.event = kVictoryEvent}});
     EXPECT_TRUE(shown_.idle);
@@ -590,6 +587,64 @@ TEST_F(BattlePresentationTest, AWinKeepsTheMorphSupplyFourFramesLaterThanALoss) 
     EXPECT_EQ(won->meter, 0xA000);
     EXPECT_EQ(lost->supply, kMorphSupply * 0xC0 / 256);
     EXPECT_EQ(won->supply, kMorphSupply * 0xA0 / 256);
+}
+
+// A won battle with the fanfare off still closes its menus, battle time running (BtlGfx_08 G:244-250).
+// The fanfare is off by the formation's flag ($2F49 bit 1 from the formation), or because Shadow has just
+// left the party.
+enum class FanfareOff { ByTheFormation, ShadowJustLeft };
+constexpr FanfareOff kFanfareOffWays[]{FanfareOff::ByTheFormation, FanfareOff::ShadowJustLeft};
+
+void turnTheFanfareOff(BattleState& battle, FanfareOff way) {
+    if (way == FanfareOff::ByTheFormation) {
+        battle.formation = FormationId::ACTANEON_X3;
+        ASSERT_TRUE(getFormationAux(battle.formation).fanfareDisabled());
+    } else {
+        battle.noVictoryFanfare = true;
+    }
+}
+
+// The next time update one frame away, so the end's time updates fall on its first and third frames: the
+// step back's and the menus' closing frame.
+void timeUpdateOnTheMenusFrame(BattleState& battle) {
+    battle.lastTimeUpdateFrame = static_cast<std::uint8_t>(battle.frameCount - 1);
+}
+
+TEST_F(BattlePresentationTest, AFanfareOffWinKeepsTheMorphSupplyOnceTheMenusHaveClosed) {
+    // A loss keeps the supply on the frame the battle ends; a fanfare-off win once the step back's script
+    // has played and the menus have closed (_c10105 G:229-237), battle time running through both
+    // (:2675-2715): two time updates.
+    endWithTerraMorphed(BattleLost{}, 0xC000, 0x1000);
+    const std::optional<WrapUpSave> lost = playToTheWrapUpsSave();
+    ASSERT_TRUE(lost && lost->morphed);
+    for (const FanfareOff way : kFanfareOffWays) {
+        SCOPED_TRACE(way == FanfareOff::ByTheFormation ? "the formation's flag" : "Shadow just left");
+        startLobo();
+        turnTheFanfareOff(state(), way);
+        endWithTerraMorphed(BattleWon{}, 0xC000, 0x1000);
+        timeUpdateOnTheMenusFrame(state());
+        const std::optional<WrapUpSave> won = playToTheWrapUpsSave();
+        ASSERT_TRUE(won && won->morphed);
+        EXPECT_EQ(static_cast<std::uint8_t>(won->frame - lost->frame), 1 + kCelebrationMenuCloseFrames);
+        EXPECT_EQ(won->meter, 0xA000);
+        EXPECT_EQ(won->supply, kMorphSupply * 0xA0 / 256);
+    }
+}
+
+TEST_F(BattlePresentationTest, AMorphRunningOutAsAFanfareOffWinsMenusCloseLeavesTheSupplyAtNothing) {
+    // The meter runs out on the end's second time update (DecMorphCounter :2815-2829), which falls in the
+    // menus' closing frame, before the wrap-up keeps the supply (:12064).
+    for (const FanfareOff way : kFanfareOffWays) {
+        SCOPED_TRACE(way == FanfareOff::ByTheFormation ? "the formation's flag" : "Shadow just left");
+        startLobo();
+        turnTheFanfareOff(state(), way);
+        endWithTerraMorphed(BattleWon{}, 0x1800, 0x1000);
+        timeUpdateOnTheMenusFrame(state());
+        const std::optional<WrapUpSave> saved = playToTheWrapUpsSave();
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_FALSE(saved->morphed) << "the meter ran out as the menus closed";
+        EXPECT_EQ(saved->supply, 0);
+    }
 }
 
 // --- what the battle is told -------------------------------------------------------------------
