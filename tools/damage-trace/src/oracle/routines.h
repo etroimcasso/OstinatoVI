@@ -149,6 +149,16 @@ inline constexpr std::uint32_t kAiTargetTest = 0xC21D34;
 // numbering, each the routine's address in the battle program's bank.
 inline constexpr std::uint32_t kAiConditionTable = 0xC21D55;
 inline constexpr std::uint32_t kBattleProgramBank = 0xC20000;
+// The table of the commands' bodies (CmdTbl, battle/battle_main.asm:4157-4209), a word per command, each the
+// body's address in the battle program's bank; the command call (kCommandCall) jumps through it.
+inline constexpr std::uint32_t kCommandTable = 0xC219C7;
+// Where each body of the commands $00 to $1E sits (Cmd_00 to Cmd_1e); the table must point at them. Magic
+// and X-Magic share one body, so do Lore and Magitek, and Mimic's is the body that does nothing.
+inline constexpr std::array<std::uint16_t, 31> kCommandBodies{{
+    0x15C8, 0x1897, 0x1741, 0x1936, 0x1927, 0x1591, 0x1610, 0x1847, 0x188D, 0x1885, 0x159D,
+    0x195B, 0x175F, 0x151F, 0x1976, 0x1726, 0x1560, 0x199D, 0x151E, 0x177D, 0x194C, 0x196A,
+    0x17F6, 0x1741, 0x1907, 0x1763, 0x171E, 0x171A, 0x17E5, 0x175F, 0x19B2,
+}};
 // Where each condition's routine sits (AICond_00 to AICond_1c); the table must point at them.
 inline constexpr std::array<std::uint16_t, 29> kAiConditionRoutines{{
     0x1D2C, 0x1C40, 0x1C3F, 0x1C3B, 0x1C5E, 0x1C70, 0x1BB7, 0x1BC8, 0x1BD7, 0x1C26,

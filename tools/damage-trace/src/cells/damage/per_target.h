@@ -38,6 +38,12 @@ inline constexpr std::uint32_t kAnimationPlace = kWorkRam + 0x3A71;
 inline constexpr std::uint32_t kQueueEnd = kWorkRam + 0x3A72;
 inline constexpr std::uint32_t kQueue = kWorkRam + 0x2D6E;
 inline constexpr std::uint8_t kQueueCommandSize = 4;
+// The most of a script queue a battle script reaches: 64 commands of four bytes. Its params blocks fill
+// $7E:2C6E-$7E:2D6D, sixteen of sixteen bytes, and its numeral buffers $7E:2BCE-$7E:2C6D, eight of
+// twenty.
+inline constexpr std::uint32_t kScriptQueueSpan = 0x100;
+inline constexpr std::uint32_t kParamsBlocksSpan = 0x100;
+inline constexpr std::uint32_t kNumeralBuffersSpan = 0xA0;
 // Per battler, at twice the battler's index.
 inline constexpr std::uint32_t kLevel = kWorkRam + 0x3B18;
 inline constexpr std::uint32_t kDefenses = kWorkRam + 0x3BB8;   // defense, then magic defense

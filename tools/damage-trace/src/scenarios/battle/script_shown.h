@@ -24,6 +24,12 @@
 
 namespace ostinato::trace {
 
+// A Bushido animation's attack byte with this bit set plays the stance alone, with no technique: Bushido
+// readying Retort (Cmd_07 battle_main.asm:3911-3916, CmdAnim_07 btlgfx_main.asm:27456-27459), which the
+// port's animation holds as AttackAnimation::showsAttack false. Every other Bushido animation holds the
+// technique's index among the techniques', the attack less Dispatch's (Cmd_07 :3899-3904).
+inline constexpr std::uint8_t kBushidoStanceOnlyBit = 0x80;
+
 // One command of the cartridge's queue: its four bytes, and the port's command they read as. A command
 // no kind of the port's shows — one the battle program never writes ($00, $04, $05, $07, $08, $0A,
 // $16-$1A) or a name kind with no writer (3) — reads as none and is shown by its bytes.

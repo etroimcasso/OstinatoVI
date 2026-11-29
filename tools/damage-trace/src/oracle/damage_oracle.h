@@ -82,7 +82,9 @@
 #include "scenarios/ai/ai_targets.h"
 #include "scenarios/ai/own_actions.h"
 #include "scenarios/battle/battle_cells.h"
+#include "scenarios/battle/commands.h"
 #include "scenarios/battle/intake.h"
+#include "scenarios/battle/script_shown.h"
 #include "scenarios/battle/start.h"
 #include "scenarios/battle/whole_battle.h"
 #include "scenarios/damage/attack.h"
@@ -397,6 +399,22 @@ public:
     // one the step's state holds (carriedReads()) — one line per difference, each gate's lines named.
     [[nodiscard]] std::string checkIntake(const IntakeCase& c);
     [[nodiscard]] std::string checkAim(const AimCase& c);
+
+    // The case's command run by its body alone, as the command call runs it (ExecCmd :3089-3113): the case's
+    // step laid, a command's start (writeCommandStart()), the action's cells as InitPlayerAction leaves them —
+    // the command and attack ($B5-$B6, $3A7C-$3A7D), the targets ($B8-$B9) and the cost's low byte ($3A4C) —
+    // the body called from the cartridge's table with the actor in Y, both register widths narrow. The script
+    // is the queue as the body left it, read as the graphics program reads it (readScript()).
+    struct CommandRun {
+        RoutineOnAStep cells;
+        std::vector<ScriptCommandRead> script;
+    };
+    [[nodiscard]] CommandRun command(const CommandCase& c);
+
+    // The cartridge's command (command()) against the port's (portCommand()): the state after it
+    // (compareBattleState()), the script a command at a time as both sides show it (scriptShown()), and the
+    // two gates — one line per difference, each part's lines named. Needs useText().
+    [[nodiscard]] std::string checkCommand(const CommandCase& c);
 
     // The scenario's cells as battleStart() writes them, with nothing called: the field's cells the
     // start reads.
@@ -768,6 +786,8 @@ private:
     std::array<retropp::Routine<Call>, 3> aiCommands_;
     // Damage over time, a spell with no caster, status timers running out and Seize's drain.
     std::array<retropp::Routine<Call>, 4> ownActions_;
+    // The bodies of the commands $00 to $1E, by the command.
+    std::array<retropp::Routine<Call>, 31> commandBodies_;
     // The player's records taken in, and a command's advance wait and aim at choice.
     retropp::Routine<Call> getPlayerAction_;
     retropp::Routine<TargetCall> calcCmdDelay_;

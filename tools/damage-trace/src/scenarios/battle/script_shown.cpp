@@ -93,14 +93,19 @@ std::string monstersText(battle::BattlerSet set) {
     return std::to_string(maskOf(set.monstersOnly()) >> 8);
 }
 
-// The attack byte an animation shows. Two commands show an index where the port keeps what it names:
+// The attack byte an animation shows. Three commands show an index where the port keeps what it names:
 // Tools a tool's index among the tools' animations — the item less Noiseblaster's, or 8 for the Chain
 // Saw's kill (Cmd_09 battle_main.asm:3933-3937, ToolsEffect_03 :7130-7131), which the port keeps as the
-// animation's item and chainSawKill — and Blitz a blitz's among the blitzes', the attack less Pummel's
-// (Cmd_0a :3383-3387). Every other command shows its attack.
+// animation's item and chainSawKill — Blitz a blitz's among the blitzes', the attack less Pummel's
+// (Cmd_0a :3383-3387), and Bushido a technique's (kBushidoStanceOnlyBit). Throw shows the item thrown, an
+// edge that casts its spell included, where the port's attack is the spell (Cmd_01 :3991-3995 swaps the
+// spell in for Item alone). Every other command shows its attack.
 std::uint8_t attackByte(const battle::AttackAnimation& animation) {
     constexpr std::uint8_t kChainSawKillAnimation = 8;
     const auto* command = std::get_if<BattleCommandId>(&animation.what);
+    if (command != nullptr && *command == BattleCommandId::THROW && animation.item) {
+        return static_cast<std::uint8_t>(*animation.item);
+    }
     if (command != nullptr && *command == BattleCommandId::TOOLS && animation.item) {
         if (animation.chainSawKill) {
             return kChainSawKillAnimation;
@@ -111,6 +116,13 @@ std::uint8_t attackByte(const battle::AttackAnimation& animation) {
     if (command != nullptr && *command == BattleCommandId::BLITZ) {
         return static_cast<std::uint8_t>(static_cast<std::uint8_t>(animation.attack) -
                                          static_cast<std::uint8_t>(AttackId::PUMMEL));
+    }
+    if (command != nullptr && *command == BattleCommandId::BUSHIDO) {
+        if (!animation.showsAttack) {
+            return kBushidoStanceOnlyBit;
+        }
+        return static_cast<std::uint8_t>(static_cast<std::uint8_t>(animation.attack) -
+                                         static_cast<std::uint8_t>(AttackId::DISPATCH));
     }
     return static_cast<std::uint8_t>(animation.attack);
 }
@@ -156,7 +168,9 @@ void addLines(std::vector<std::string>& lines, const battle::BattleScriptCommand
             } else if constexpr (std::is_same_v<T, battle::AttackNameShown>) {
                 lines.push_back(nameText(NameKind::Attack, static_cast<std::uint8_t>(c.attack)));
             } else if constexpr (std::is_same_v<T, battle::BushidoNameShown>) {
-                lines.push_back(nameText(NameKind::Bushido, static_cast<std::uint8_t>(c.technique)));
+                // Named by the technique's index among the techniques' (Cmd_07 :3899-3904).
+                lines.push_back(nameText(NameKind::Bushido, static_cast<std::uint8_t>(static_cast<std::uint8_t>(c.technique) -
+                                                                                     static_cast<std::uint8_t>(AttackId::DISPATCH))));
             } else if constexpr (std::is_same_v<T, battle::ItemNameShown>) {
                 lines.push_back(nameText(NameKind::Item, static_cast<std::uint8_t>(c.item)));
             } else if constexpr (std::is_same_v<T, battle::EsperNameShown>) {

@@ -13,6 +13,7 @@
 #include "cells/damage/per_target.h"
 #include "oracle/battle/script_read_shared.h"
 #include "oracle/status/attacker_effects_shared.h"
+#include "scenarios/battle/script_shown.h"
 #include "scenarios/common/report_text.h"
 
 namespace ostinato::trace::detail {
@@ -58,9 +59,19 @@ battle::BattleScriptCommand animationRead(const QueueCommand& command, std::span
                              ? ItemId::CHAIN_SAW
                              : static_cast<ItemId>(static_cast<std::uint8_t>(ItemId::NOISEBLASTER) + command[2]);
     }
-    // Blitz shows a blitz's index among the blitzes', the attack less Pummel's (Cmd_0a :3383-3387).
+    // Blitz shows a blitz's index among the blitzes', the attack less Pummel's (Cmd_0a :3383-3387), and
+    // Bushido a technique's, or the stance alone for Retort readied (kBushidoStanceOnlyBit): readying turns
+    // Retort's index, 1, down into the top bit (:3911-3916).
     if (command[1] == static_cast<std::uint8_t>(BattleCommandId::BLITZ)) {
         animation.attack = static_cast<AttackId>(static_cast<std::uint8_t>(AttackId::PUMMEL) + command[2]);
+    }
+    if (command[1] == static_cast<std::uint8_t>(BattleCommandId::BUSHIDO)) {
+        if ((command[2] & kBushidoStanceOnlyBit) != 0) {
+            animation.attack = AttackId::RETORT;
+            animation.showsAttack = false;
+        } else {
+            animation.attack = static_cast<AttackId>(static_cast<std::uint8_t>(AttackId::DISPATCH) + command[2]);
+        }
     }
     return animation;
 }

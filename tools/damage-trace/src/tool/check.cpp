@@ -27,6 +27,7 @@
 #include "data/ai_scripts.h"
 #include "oracle/damage_oracle.h"
 #include "scenarios/battle/battle_draw.h"
+#include "scenarios/battle/commands.h"
 #include "scenarios/battle/intake.h"
 #include "scenarios/battle/start_draw.h"
 #include "scenarios/battle/whole_battle.h"
@@ -63,7 +64,7 @@ std::string numberAnswers(long port, long cartridge) {
 
 }  // namespace
 
-constexpr std::array<Sweep, 38> kSweeps{{
+constexpr std::array<Sweep, 39> kSweeps{{
     {.name = "base-damage",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const trace::DamageScenario s = trace::drawScenario(rng);
@@ -375,6 +376,21 @@ constexpr std::array<Sweep, 38> kSweeps{{
                            .reached = std::move(reached)};
      },
      .reach = trace::aimReachRows},
+    {.name = "commands",
+     .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
+         const trace::CommandCase c = trace::drawCommandCase(rng, oracle.text(), oracle.monsterSprites(),
+                                                             oracle.cartridge(), trace::kCommandsWithAnAttackOfTheirOwn);
+         std::string differences = oracle.checkCommand(c);
+         std::vector<std::string_view> reached;
+         if (differences.empty()) {
+             reached = trace::commandReached(c);
+         }
+         return DrawResult{.described = trace::describe(c),
+                           .answers = "",
+                           .differences = std::move(differences),
+                           .reached = std::move(reached)};
+     },
+     .reach = trace::commandReachRows},
 }};
 
 int runCheck(std::span<const std::uint8_t> image, const std::filesystem::path& directory, const CheckOptions& options) {

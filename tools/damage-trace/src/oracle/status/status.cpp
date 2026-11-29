@@ -70,9 +70,7 @@ void DamageOracle::writeStatusCells(const DamageScenario& scenario) {
         writeByte(kStance + at, stance);
         writeByte(kToUpdate + at, pendingByte(battler.pendingUpdates));
         writeByte(kTriggers + at, battler.triggers.retort ? kRetortBit : 0);
-        std::uint8_t triggers = battler.triggers.overcast ? kOvercastBit : 0;
-        triggers |= battler.triggers.phantasm ? kPhantasmBit : 0;
-        writeByte(kMoreTriggers + at, triggers);
+        writeByte(kMoreTriggers + at, triggersByte(battler.triggers));
         writeByte(kSleepTimer + at, battler.sleepTimer);
         writeByte(kStopTimer + at, battler.stopTimer);
         writeByte(kReflectTimer + at, battler.reflectTimer);

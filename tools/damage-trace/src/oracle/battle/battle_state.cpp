@@ -271,6 +271,17 @@ void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& st
         }
         if (!member.controlling) {
             leaveOut(kControlMenus + static_cast<std::uint32_t>(position) * kControlMenuSize, kControlMenuSize);
+        } else {
+            // A control row's second byte is what SetControlCmd rotates the uncastable bit into
+            // (:8874-8896): below the bit, the attack's MP cost shifted down one, or for a monster with 255
+            // MP or more the high byte of its MP plus one shifted down one, and every bit set for an empty
+            // row. Its two readers test the top bit alone (GetTextColor btlgfx_main.asm:10699-10702,
+            // _c17a70 :18739-18740).
+            for (std::uint32_t row = 0; row < kControlMenuSize / kControlRowSize; ++row) {
+                leaveOutBits(kControlMenus + static_cast<std::uint32_t>(position) * kControlMenuSize +
+                                 row * kControlRowSize + 1,
+                             static_cast<std::uint8_t>(~kUncastableBit));
+            }
         }
     }
     leaveOut(kMonsterIndex, kPartySlotsMonsterIndexBytes);

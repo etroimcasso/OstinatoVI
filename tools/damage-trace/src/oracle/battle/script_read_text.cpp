@@ -23,8 +23,11 @@ namespace {
 // command of its own ($11, :8742-8748).
 enum : std::uint8_t { AttackName = 0, ItemName = 1, EsperName = 2, BushidoName = 4, CommandName = 5 };
 
-// An esper is named by its index among the espers' attacks (ShowAttackName_02 :8724-8728).
+// An esper is named by its index among the espers' attacks (ShowAttackName_02 :8724-8728), and a Bushido
+// technique by its index among the techniques', which Cmd_07 leaves in $B6 (:3899-3904) for
+// ShowAttackName_04 (:8707-8710).
 constexpr std::uint8_t kFirstEsperAttack = static_cast<std::uint8_t>(EsperId::RAMUH);
+constexpr std::uint8_t kFirstBushidoTechnique = static_cast<std::uint8_t>(AttackId::DISPATCH);
 
 std::uint32_t variable(std::span<const std::uint8_t, 6> variables, std::size_t from) {
     return static_cast<std::uint32_t>(variables[from] | variables[from + 1] << 8 | variables[from + 2] << 16);
@@ -48,7 +51,8 @@ std::optional<battle::BattleScriptCommand> nameRead(const QueueCommand& command)
     case ItemName: return battle::ItemNameShown{.item = static_cast<ItemId>(number)};
     case EsperName:
         return battle::EsperNameShown{.esper = static_cast<EsperId>(static_cast<std::uint8_t>(number + kFirstEsperAttack))};
-    case BushidoName: return battle::BushidoNameShown{.technique = static_cast<AttackId>(number)};
+    case BushidoName:
+        return battle::BushidoNameShown{.technique = static_cast<AttackId>(static_cast<std::uint8_t>(number + kFirstBushidoTechnique))};
     case CommandName: return battle::CommandNameShown{.command = static_cast<BattleCommandId>(number)};
     default: return std::nullopt;
     }

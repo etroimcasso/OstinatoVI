@@ -140,6 +140,20 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
             kOwnActions[i], {.inputs = {retropp::snes::Y, retropp::snes::P, retropp::snes::DB, retropp::snes::D},
                              .isa = retropp::Isa::Wdc65816});
     }
+    // The commands' bodies, found through the cartridge's own table: each entered as the command call enters
+    // it, the actor in Y.
+    const std::vector<std::uint8_t> commandTable = machine_.read(
+        retropp::MemoryRegion{.at = kCommandTable, .size = static_cast<std::uint32_t>(kCommandBodies.size() * 2)});
+    for (std::size_t command = 0; command < kCommandBodies.size(); ++command) {
+        const auto word = static_cast<std::uint16_t>(commandTable[command * 2] | commandTable[command * 2 + 1] << 8);
+        if (word != kCommandBodies[command]) {
+            throw std::runtime_error("the cartridge's table of command bodies does not point where the US "
+                                     "cartridges' does at command " + std::to_string(command));
+        }
+        commandBodies_[command] = machine_.bindRoutine<Call>(
+            kBattleProgramBank | word, {.inputs = {retropp::snes::Y, retropp::snes::P, retropp::snes::DB, retropp::snes::D},
+                                        .isa = retropp::Isa::Wdc65816});
+    }
     getPlayerAction_ = machine_.bindRoutine<Call>(kGetPlayerAction, byteWide);
     // The command in the accumulator's low byte and its attack in the high byte, the battler in X.
     calcCmdDelay_ = machine_.bindRoutine<TargetCall>(

@@ -499,6 +499,7 @@ work RAM and run through each routine and through the port's rule for it. Each s
 | `battle` | the battle program whole from its start to its end, a loop step at a time, over a drawn battle with no player, aimed now and then at a row of the reach table (`drawBattle()`), against `battle::BattleSim`: every step compared with both gates, the requests, the end and what the game keeps (`checkBattle()`, below) | `tests/oracle/test_battle_whole_oracle.cpp` |
 | `intake` | `GetPlayerAction`, one to four of the player's records taken in on a loop step of a drawn battle (`drawIntakeCase()`), each drawn by what its member's lists hold (`drawPlayerRecord()`), against `battle::takePlayerActions()`: the state compared with both gates (`checkIntake()`, below) | `tests/oracle/test_intake_oracle.cpp` |
 | `aim` | `CalcCmdDelay`, a command given its advance wait and aimed as anything but the menu chooses it, on a loop step of a drawn battle (`drawAimCase()`), against `battle::addAdvanceWait()`: the wait, the targets and the state compared with both gates (`checkAim()`, below) | `tests/oracle/test_intake_oracle.cpp` |
+| `commands` | a command's body from the cartridge's table of them (`CmdTbl`, `$C2:19C7`), run alone as the action at the top of the queue on a loop step of a drawn battle (`drawCommandCase()`), for the commands that make an attack of their own choosing — Magic, X-Magic, Lore, Magitek, Summon, Slot, Health, Shock, Item, Throw, Tools, Dance, Blitz, Bushido, Jump, Rage, Sketch, Control and the command `$1E` — against `battle::CommandExecutor::execute()`: the script and the state compared with both gates (`checkCommand()`, below) | `tests/oracle/test_commands_oracle.cpp` |
 
 `start` also prints, after its draws, how many reached each row of its reach table (`startReachRows()`):
 each battle type, a preemptive strike, the colosseum, the final battle, a scripted setup, Gau's return, an
@@ -514,7 +515,12 @@ Blitz known and not, a Summon of the esper equipped and of one named, each kind 
 rage at random and named — a Muddled or Zombie member and a record taken in while the end plays; for the
 aim, a party member's command and a monster's, a command past the menu's, a wait from unset and one run up
 to its longest, targets given and aimed, and a battler away from the field kept in reach and left out.
-Their tests' sweeps draw 500 each and fail on any row at zero.
+`commands` prints a row per command, then the branches its bodies take: MP not met, Terra's scene, each
+kind of slot reel, a dancer with no dance of its own and a dance on its own field, a Blitz not known,
+Retort readied and answered, a jump with a spear and with a Dragon Horn, a rage named and one taken from
+the last rager, a monster held by Control, targets left for the body to aim, an Imp, and a monster's Magic
+and Lore. The monsters' scripts list no attack made as any other of these commands, so a monster's draw is
+of those two alone. Their tests' sweeps draw 500 each and fail on any row at zero.
 
 `intake` and `aim` lay a loop step of the port's own battle over a drawn scenario into the cells
 (`drawLoopStep()`, `writeBattleState()`) and call the routine on it alone (`intake()`, `aim()`). The
@@ -522,6 +528,15 @@ comparison is the whole battle's (`compareBattleState()`), with its two gates ov
 routine wrote is covered, and every cell it read that the laying did not write is one the step's state
 holds. The aim also compares the targets it leaves at `$B8-$B9` and the command and attack it sets at
 `$7E:3A7A-3A7B`. Each draws a whole battle on the port to pick its step, so a draw takes about 45 ms.
+
+`commands` lays its step the same way, then what a command's start leaves (`writeCommandStart()`, as `ExecCmd`
+`:3089-3109` leaves it) and the action as `InitPlayerAction` leaves it: the command and attack at `$B5-$B6`
+and `$7E:3A7C-3A7D`, the targets at `$B8-$B9` and the cost's low byte at `$7E:3A4C` (`command()`). The body
+is called through the cartridge's table with the actor's index times two in Y, both register widths
+narrow, and returns before `ExecCmd` ends the script. The script compared is the queue as the body left it,
+up to `$7E:3A72`'s place, read the way a whole battle's is (below). The port's side is the command run by
+`execute()` with the action's scratch cleared first. The 31 entries of the table, `$00` to `$1E`, are read
+from the cartridge as the oracle is made, and an image whose table points anywhere else is refused.
 
 With `--brief` each routine draws no more than its own brief count, 20 for every routine but `battle`,
 whose battles take about a second each and which draws 2:
@@ -848,10 +863,14 @@ operand the port has no counterpart for:
   targets, whatever action holds or last held it, and the port keeps no slot numbers (`docs/Bugs.md`).
   Every other stance's targets are compared.
 
-Tools and Blitz show an index where the port keeps what it names: a tool's index among the tools'
+Tools, Blitz and Bushido show an index where the port keeps what it names: a tool's index among the tools'
 animations, from the animation's item, or 8 for the Chain Saw's kill; a blitz's among the blitzes', the
-attack less Pummel's. A damage numeral shown one at a time is a queue command each, so a port command
-showing several in turn is a line for each.
+attack less Pummel's; a technique's among the techniques', the attack less Dispatch's, in a Bushido name
+and animation alike, and for Retort readied the top bit alone (`kBushidoStanceOnlyBit`), which the port
+holds as an animation that does not show its attack. Throw shows the item thrown, from the animation's item:
+an edge that casts its spell keeps Throw and shows the edge, where the port's attack is the spell. A damage
+numeral shown one at a time is a queue command each, so a port command showing several in turn is a line
+for each.
 
 `tests/oracle/test_battle_whole_oracle.cpp` checks the measured opening against the seven recorded fights'
 counts, that a script's frames come from its place and number 1 to 12, that the first fight called a step
@@ -951,7 +970,9 @@ the scenario's, which no step writes, while `checkStart()` or `checkBattle()` co
 equipment gives in the top bits of its maximums, and the final battle's line with each place a stage
 took from holding `$FF` — and leaves out the cells no field decides: the hands and control menus of a
 slot with none, what a battler was last hit with before it has been hit, the places of a line's ring
-outside the line. Every battler's special attack (`$322D,x`) and the monster it is named for
+outside the line, and below the top bit of each control row's second byte, which holds what
+`SetControlCmd` (`:8874-8896`) rotates in under the uncastable bit and which the menu's two readers never
+test (`GetTextColor` `btlgfx_main.asm:10699-10702`, `_c17a70` `:18739-18740`). Every battler's special attack (`$322D,x`) and the monster it is named for
 (`$33A8-$33A9,x`, `$FFFF` for a battler with no monster and no rage, read by `ShowAttackName_06`
 `:8745-8747`) are laid and compared. It also lays the party played
 (`$1A6D`) and each record's party byte (`$1850-$185F`), which Gau's joining reads and writes. A cell two

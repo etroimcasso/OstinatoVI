@@ -52,7 +52,7 @@ struct Sweep {
 };
 
 // Every routine the oracle runs, by the name --only takes, in the order --check runs them.
-extern const std::array<Sweep, 38> kSweeps;
+extern const std::array<Sweep, 39> kSweeps;
 
 struct CheckOptions {
     int draws = 0;

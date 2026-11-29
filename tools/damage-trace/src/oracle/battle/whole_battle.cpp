@@ -39,12 +39,6 @@ namespace {
 // The play clock's frames run 1 to 60: a frame that finds 60 sets 0, then steps (IncGameTime
 // menu/menu_common.asm:3488-3519).
 constexpr std::uint8_t kPlayClockFramesPerSecond = 60;
-// The most of a script queue a battle script reaches: 64 commands of four bytes. Its params blocks fill
-// $7E:2C6E-$7E:2D6D, sixteen of sixteen bytes, and its numeral buffers $7E:2BCE-$7E:2C6D, eight of
-// twenty.
-constexpr std::uint32_t kScriptQueueSpan = 0x100;
-constexpr std::uint32_t kParamsBlocksSpan = 0x100;
-constexpr std::uint32_t kNumeralBuffersSpan = 0xA0;
 
 }  // namespace
 

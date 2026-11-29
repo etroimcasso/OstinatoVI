@@ -134,7 +134,9 @@ TEST_F(BattleScriptsOracleTest, EachCommandReadsAsThePortsCommand) {
     EXPECT_EQ(as<battle::AttackNameShown>(read[0]).attack, AttackId::DISPATCH);
     EXPECT_EQ(as<battle::ItemNameShown>(read[1]).item, static_cast<ItemId>(0xE8));
     EXPECT_EQ(as<battle::EsperNameShown>(read[2]).esper, static_cast<EsperId>(static_cast<std::uint8_t>(EsperId::RAMUH) + 3));
-    EXPECT_EQ(as<battle::BushidoNameShown>(read[3]).technique, static_cast<AttackId>(0x07));
+    // A Bushido technique is named by its index among the techniques' (Cmd_07 :3899-3904).
+    EXPECT_EQ(as<battle::BushidoNameShown>(read[3]).technique,
+              static_cast<AttackId>(static_cast<std::uint8_t>(AttackId::DISPATCH) + 0x07));
     EXPECT_EQ(as<battle::CommandNameShown>(read[4]).command, BattleCommandId::JUMP);
     EXPECT_FALSE(read[5].command.has_value());
     EXPECT_EQ(as<battle::MonsterSpecialAttackNameShown>(read[6]).monster, static_cast<MonsterId>(0x012A));
