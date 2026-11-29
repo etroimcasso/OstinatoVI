@@ -215,7 +215,8 @@ void umaroTackle(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
 
 // Umaro throws an ally at the targets. The highest-placed ally asleep or confused is thrown if
 // there is one; otherwise one of the others at random, never one in hiding. With no one to throw,
-// he tackles.
+// he tackles. The throw is the thrown ally's attack: it is the attacker the attack runs with, and
+// the one battler the throw never reaches, though it carries Umaro's level and vigor.
 void umaroThrow(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                 BattlerSlot umaro) {
     loadUmaroAttack(state, attack, umaro);
@@ -254,7 +255,7 @@ void umaroThrow(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& scr
     // Being thrown wakes the ally and brings it to its senses.
     if (ally.status.has(StatusId::SLEEP)) ally.statusesToClear.set(StatusId::SLEEP);
     if (ally.status.has(StatusId::CONFUSE)) ally.statusesToClear.set(StatusId::CONFUSE);
-    runAttack(state, hooks, script, attack, umaro);
+    runAttack(state, hooks, script, attack, *thrown);
 }
 
 // Umaro picks one of his attacks by the rows of weights: a Fight or a tackle always, his Storm with

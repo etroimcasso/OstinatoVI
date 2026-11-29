@@ -499,7 +499,7 @@ work RAM and run through each routine and through the port's rule for it. Each s
 | `battle` | the battle program whole from its start to its end, a loop step at a time, over a drawn battle with no player, aimed now and then at a row of the reach table (`drawBattle()`), against `battle::BattleSim`: every step compared with both gates, the requests, the end and what the game keeps (`checkBattle()`, below) | `tests/oracle/test_battle_whole_oracle.cpp` |
 | `intake` | `GetPlayerAction`, one to four of the player's records taken in on a loop step of a drawn battle (`drawIntakeCase()`), each drawn by what its member's lists hold (`drawPlayerRecord()`), against `battle::takePlayerActions()`: the state compared with both gates (`checkIntake()`, below) | `tests/oracle/test_intake_oracle.cpp` |
 | `aim` | `CalcCmdDelay`, a command given its advance wait and aimed as anything but the menu chooses it, on a loop step of a drawn battle (`drawAimCase()`), against `battle::addAdvanceWait()`: the wait, the targets and the state compared with both gates (`checkAim()`, below) | `tests/oracle/test_intake_oracle.cpp` |
-| `commands` | a command's body from the cartridge's table of them (`CmdTbl`, `$C2:19C7`), run alone as the action at the top of the queue on a loop step of a drawn battle (`drawCommandCase()`), for the commands that make an attack of their own choosing — Magic, X-Magic, Lore, Magitek, Summon, Slot, Health, Shock, Item, Throw, Tools, Dance, Blitz, Bushido, Jump, Rage, Sketch, Control and the command `$1E` — against `battle::CommandExecutor::execute()`: the script and the state compared with both gates (`checkCommand()`, below) | `tests/oracle/test_commands_oracle.cpp` |
+| `commands` | a command's body from the cartridge's table of them (`CmdTbl`, `$C2:19C7`), run alone as the action at the top of the queue on a loop step of a drawn battle (`drawCommandCase()`), for every command with a body, the 31 ids `$00` to `$1E` (`kCommandsWithABody`), each as likely, against `battle::CommandExecutor::execute()`: the script and the state compared with both gates (`checkCommand()`, below) | `tests/oracle/test_commands_oracle.cpp` |
 
 `start` also prints, after its draws, how many reached each row of its reach table (`startReachRows()`):
 each battle type, a preemptive strike, the colosseum, the final battle, a scripted setup, Gau's return, an
@@ -518,9 +518,13 @@ to its longest, targets given and aimed, and a battler away from the field kept 
 `commands` prints a row per command, then the branches its bodies take: MP not met, Terra's scene, each
 kind of slot reel, a dancer with no dance of its own and a dance on its own field, a Blitz not known,
 Retort readied and answered, a jump with a spear and with a Dragon Horn, a rage named and one taken from
-the last rager, a monster held by Control, Palidor's Sonic Dive, targets left for the body to aim, an Imp, and a monster's Magic
-and Lore. The monsters' scripts list no attack made as any other of these commands, so a monster's draw is
-of those two alone. Their tests' sweeps draw 500 each and fail on any row at zero.
+the last rager, a monster held by Control, Palidor's Sonic Dive, a desperation attack made, its draw lost
+and the attack already used, each of Umaro's four attacks, Revert while morphed and with no Morph, targets
+left for the body to aim, an Imp, and a monster's Fight, special attack, Magic, Lore, Steal, Capture, GP
+Rain and Jump. A monster makes Magic, Lore and Fight with an attack its script lists, and Steal, Capture,
+GP Rain and Jump, the commands the scripts name outright, with attack 0; the scripts make no other. The
+draw sets the random numbers' position for the branches a draw decides: Umaro's attack and the desperation
+attack's chance. Their tests' sweeps draw 500 each and fail on any row at zero.
 
 `intake` and `aim` lay a loop step of the port's own battle over a drawn scenario into the cells
 (`drawLoopStep()`, `writeBattleState()`) and call the routine on it alone (`intake()`, `aim()`). The

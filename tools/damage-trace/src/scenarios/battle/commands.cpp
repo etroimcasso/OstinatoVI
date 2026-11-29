@@ -11,11 +11,15 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include "battle/actions.h"
 #include "battle/attack.h"
 #include "battle/battle_hooks.h"
+#include "battle/battle_rng.h"
+#include "battle/battle_script.h"
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 #include "battle/command_executor.h"
@@ -78,10 +82,24 @@ ItemId anySpear(std::mt19937& rng) {
     return static_cast<ItemId>(first + upTo(rng, static_cast<int>(ItemId::IMP_HALBERD) - first));
 }
 
-// The commands among this file's that a monster's attack is made as (GetCmdForAI :5006-5032): the attacks
-// the monsters' scripts list are spells and lores alone. The Bushido and Magitek attacks a script lists are
-// in the scripts a scripted battle gives a party member, and no script lists a Summon, Tools or Shock attack.
-constexpr std::array<Id, 2> kMonsterCommands{{Id::MAGIC, Id::LORE}};
+// The commands a monster's attack is made as (GetCmdForAI :5006-5032) among the attacks the monsters'
+// scripts list: spells, lores, and Fight for the plain hit and the special attack ($EE and $EF). The Bushido
+// and Magitek attacks a script lists are in the scripts a scripted battle gives a party member, and no script
+// lists a Summon, Tools or Shock attack.
+constexpr std::array<Id, 3> kMonsterAttackCommands{{Id::MAGIC, Id::LORE, Id::FIGHT}};
+// The commands the monsters' scripts name outright (the script's command step, AICmd_f4 :4413-4416, which
+// leaves the attack 0): Steal, Capture, GP Rain and Jump, and no other.
+constexpr std::array<Id, 4> kMonsterNamedCommands{{Id::STEAL, Id::CAPTURE, Id::GP_RAIN, Id::JUMP}};
+
+// A monster's special attack, as its script names it.
+constexpr AttackId kSpecialAttack = static_cast<AttackId>(0xEF);
+
+// Fight's desperation attack: its conditions (Cmd_00 :3399-3419) and the statuses that bar it — Image and
+// Muddled in the second status byte, Zombie and Clear in the first.
+constexpr std::array<StatusId, 4> kDesperationBars{{StatusId::IMAGE, StatusId::CONFUSE, StatusId::ZOMBIE,
+                                                    StatusId::INVISIBLE}};
+// The bits of the random draw that must be clear for it (:3414-3416).
+constexpr std::uint8_t kDesperationDrawBits = 0x0F;
 
 AttackId attackAt(int byte) {
     return static_cast<AttackId>(byte);
@@ -141,8 +159,13 @@ std::vector<AttackId> scriptAttacks(const battle::Battler& battler) {
     return attacks;
 }
 
+template <std::size_t N>
+bool among(const std::array<Id, N>& commands, Id command) {
+    return std::find(commands.begin(), commands.end(), command) != commands.end();
+}
+
 bool isMonsterCommand(Id command) {
-    return std::find(kMonsterCommands.begin(), kMonsterCommands.end(), command) != kMonsterCommands.end();
+    return among(kMonsterAttackCommands, command) || among(kMonsterNamedCommands, command);
 }
 
 bool impMayUse(Id command) {
@@ -289,10 +312,19 @@ std::optional<AttackId> memberAttack(std::mt19937& rng, battle::BattleState& sta
     }
 }
 
-// A command a monster present makes with an attack its script names, or nothing when no monster's script
-// names an attack made as `command`.
+// A command a monster present makes: with an attack its script names, or nothing when no monster's script
+// names an attack made as `command`; or, for a command the scripts name outright, any monster standing with
+// attack 0.
 std::optional<battle::BattlerSlot> monsterFor(std::mt19937& rng, const battle::BattleState& state, Id command,
                                               AttackId& attack) {
+    if (among(kMonsterNamedCommands, command)) {
+        const std::vector<battle::BattlerSlot> monsters = monstersStanding(state);
+        if (monsters.empty()) {
+            return std::nullopt;
+        }
+        attack = AttackId{};
+        return pick(rng, monsters);
+    }
     std::vector<std::pair<battle::BattlerSlot, AttackId>> made;
     for (const battle::BattlerSlot slot : monstersStanding(state)) {
         for (const AttackId candidate : scriptAttacks(state.at(slot))) {
@@ -317,7 +349,138 @@ battle::BattlerSet sketchTargets(std::mt19937& rng, const battle::BattleState& s
     return battle::BattlerSet::of(pick(rng, monsters));
 }
 
+// What the next random draw returns from `position`.
+std::uint8_t nextDraw(std::uint8_t position) {
+    return battle::kRngTableEntries[static_cast<std::uint8_t>(position + 1)];
+}
+
+// The random numbers' position set, from one drawn and on, to the first whose next draw `wanted` accepts.
+template <typename Wanted>
+void aimTheDraw(std::mt19937& rng, battle::BattleState& state, Wanted wanted) {
+    const auto first = static_cast<std::uint8_t>(byte(rng));
+    for (int step = 0; step < 256; ++step) {
+        const auto position = static_cast<std::uint8_t>(first + step);
+        if (wanted(nextDraw(position))) {
+            state.rng = battle::BattleRng{position};
+            return;
+        }
+    }
+}
+
+bool desperationConditionsMet(const battle::BattleState& state, battle::BattlerSlot slot,
+                              const battle::BattlerSet& targets) {
+    const battle::Battler& member = state.at(slot);
+    return slot.isCharacter() && state.turnCounter >= battle::kTimeUpdatesBeforeDesperation &&
+           member.status.has(StatusId::NEAR_FATAL) &&
+           std::none_of(kDesperationBars.begin(), kDesperationBars.end(),
+                        [&](StatusId bar) { return member.status.has(bar); }) &&
+           !targets.monstersOnly().empty();
+}
+
+// The desperation attack's conditions met for the member's Fight (Cmd_00 :3399-3413): late enough in the
+// battle, Near Fatal with none of its bars, a monster among the targets; then the attack already used one
+// case in three, or the draw aimed to succeed or to fail.
+void meetTheDesperationConditions(std::mt19937& rng, CommandCase& c) {
+    battle::BattleState& state = c.step.state;
+    battle::Battler& member = state.at(c.actor);
+    state.turnCounter = static_cast<std::uint16_t>(battle::kTimeUpdatesBeforeDesperation + upTo(rng, 0xFF));
+    member.status.set(StatusId::NEAR_FATAL);
+    for (const StatusId bar : kDesperationBars) {
+        member.status.clear(bar);
+    }
+    if (c.command.targets.monstersOnly().empty()) {
+        c.command.targets = battle::BattlerSet::of(pick(rng, monstersStanding(state)));
+    }
+    if (oneIn(rng, 3)) {
+        state.desperationUsed.add(c.actor);
+        return;
+    }
+    state.desperationUsed.remove(c.actor);
+    const bool succeeds = oneIn(rng, 2);
+    aimTheDraw(rng, state, [&](std::uint8_t draw) { return ((draw & kDesperationDrawBits) == 0) == succeeds; });
+}
+
+// Umaro in the member's seat, taking an attack drawn among his four: the relic it needs worn — a Rage Ring
+// for his throw, a Blizzard Orb for his Storm — and the other one case in two, in either relic slot; then
+// the random numbers' position set so that he takes it.
+void seatUmaro(std::mt19937& rng, CommandCase& c) {
+    battle::BattleState& state = c.step.state;
+    battle::Battler& umaro = state.at(c.actor);
+    umaro.actor = CharacterPropId::UMARO;
+    battle::BattlerSet others = state.alive.charactersOnly();
+    others.remove(c.actor);
+    std::vector<UmaroAttackTaken> offered{UmaroAttackTaken::Fight, UmaroAttackTaken::Tackle, UmaroAttackTaken::Storm};
+    if (!others.empty()) {
+        offered.push_back(UmaroAttackTaken::Throw);
+    }
+    const UmaroAttackTaken wanted = pick(rng, offered);
+    umaro.relics = {wanted == UmaroAttackTaken::Throw || oneIn(rng, 2) ? ItemId::RAGE_RING : ItemId::EMPTY,
+                    wanted == UmaroAttackTaken::Storm || oneIn(rng, 2) ? ItemId::BLIZZARD_ORB : ItemId::EMPTY};
+    if (oneIn(rng, 2)) {
+        std::swap(umaro.relics[0], umaro.relics[1]);
+    }
+    const auto first = static_cast<std::uint8_t>(byte(rng));
+    for (int step = 0; step < 256; ++step) {
+        state.rng = battle::BattleRng{static_cast<std::uint8_t>(first + step)};
+        if (umaroAttackTaken(portCommand(c).script) == wanted) {
+            return;
+        }
+    }
+}
+
+// The branches of the plain hit and the self commands, laid once the case's command is whole.
+void layTheBranches(std::mt19937& rng, CommandCase& c) {
+    if (c.actor.isMonster()) {
+        return;
+    }
+    battle::BattleState& state = c.step.state;
+    battle::Battler& member = state.at(c.actor);
+    switch (c.command.command) {
+        case Id::FIGHT:
+            if (oneIn(rng, 4)) {
+                seatUmaro(rng, c);
+            } else if (member.actor != CharacterPropId::UMARO && !oneIn(rng, 4) && !monstersStanding(state).empty()) {
+                meetTheDesperationConditions(rng, c);
+            }
+            break;
+        case Id::CAPTURE:
+            if (oneIn(rng, 2)) {
+                seatUmaro(rng, c);
+            }
+            break;
+        case Id::REVERT:
+            // A morph under way, as UpdateMorph leaves a member it has morphed (:1679-1756).
+            if (oneIn(rng, 2)) {
+                member.status.set(StatusId::MORPH);
+                state.morphedBattler = c.actor;
+                state.morphCounter = static_cast<std::uint16_t>(rng());
+                state.morphCounterSpeed = static_cast<std::uint16_t>(rng());
+            }
+            break;
+        default: break;
+    }
+}
+
 }  // namespace
+
+UmaroAttackTaken umaroAttackTaken(const std::vector<battle::BattleScriptCommand>& script) {
+    for (const battle::BattleScriptCommand& command : script) {
+        const auto* animation = std::get_if<battle::AttackAnimation>(&command);
+        if (animation == nullptr) {
+            continue;
+        }
+        if (const auto* special = std::get_if<battle::SpecialAnimation>(&animation->what)) {
+            if (*special == battle::SpecialAnimation::UmaroTackle) {
+                return UmaroAttackTaken::Tackle;
+            }
+            if (*special == battle::SpecialAnimation::UmaroThrow) {
+                return UmaroAttackTaken::Throw;
+            }
+        }
+        return animation->attack == AttackId::STORM ? UmaroAttackTaken::Storm : UmaroAttackTaken::Fight;
+    }
+    return UmaroAttackTaken::Fight;
+}
 
 CommandCase drawCommandCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                             const assets::HiRomImage& cartridge, std::span<const BattleCommandId> commands) {
@@ -328,7 +491,7 @@ CommandCase drawCommandCase(std::mt19937& rng, const TextCorpus& text, const Mon
         CommandCase c;
         c.command.command = command;
         std::optional<AttackId> attack;
-        if (isMonsterCommand(command) && oneIn(rng, 4)) {
+        if (isMonsterCommand(command) && oneIn(rng, 3)) {
             AttackId made{};
             if (const std::optional<battle::BattlerSlot> monster = monsterFor(rng, state, command, made)) {
                 c.actor = *monster;
@@ -351,10 +514,15 @@ CommandCase drawCommandCase(std::mt19937& rng, const TextCorpus& text, const Mon
             if (impMayUse(command) && oneIn(rng, 16)) {
                 member.status.set(StatusId::IMP);
             }
-            // Terra's spell while the story asks for her scene (Cmd_02 :3660-3672).
-            if ((command == Id::MAGIC || command == Id::X_MAGIC) && member.actor == CharacterPropId::TERRA &&
-                oneIn(rng, 2)) {
-                state.switches.set(game::kTerraMagicSceneSwitch);
+            // Terra's spell while the story asks for her scene (Cmd_02 :3660-3672): Terra's own, or one case
+            // in eight the member made Terra.
+            if (command == Id::MAGIC || command == Id::X_MAGIC) {
+                if (oneIn(rng, 8)) {
+                    member.actor = CharacterPropId::TERRA;
+                }
+                if (member.actor == CharacterPropId::TERRA && oneIn(rng, 2)) {
+                    state.switches.set(game::kTerraMagicSceneSwitch);
+                }
             }
             attack = memberAttack(rng, state, c.actor, command);
             if (!attack) {
@@ -373,6 +541,7 @@ CommandCase drawCommandCase(std::mt19937& rng, const TextCorpus& text, const Mon
             }
         }
         c.step = std::move(step);
+        layTheBranches(rng, c);
         return c;
     }
 }
@@ -402,25 +571,38 @@ std::string describe(const CommandCase& c) {
 
 namespace {
 
-constexpr std::array<std::string_view, 42> kCommandRows{{
-    "Magic",
-    "X-Magic",
-    "Lore",
-    "Magitek",
-    "Summon",
-    "Slot",
-    "Health",
-    "Shock",
+// One row per command, in id order, then the branches the bodies take.
+constexpr std::array<std::string_view, 69> kCommandRows{{
+    "Fight",
     "Item",
+    "Magic",
+    "Morph",
+    "Revert",
+    "Steal",
+    "Capture",
+    "Bushido",
     "Throw",
     "Tools",
-    "Dance",
     "Blitz",
-    "Bushido",
-    "Jump",
-    "Rage",
+    "Runic",
+    "Lore",
     "Sketch",
     "Control",
+    "Slot",
+    "Rage",
+    "Leap",
+    "Mimic",
+    "Dance",
+    "Row",
+    "Def",
+    "Jump",
+    "X-Magic",
+    "GP Rain",
+    "Summon",
+    "Health",
+    "Shock",
+    "Possess",
+    "Magitek",
     "the command $1E",
     "MP not met",
     "Terra's scene",
@@ -440,26 +622,42 @@ constexpr std::array<std::string_view, 42> kCommandRows{{
     "a rage taken from the last rager",
     "a monster held by Control",
     "Palidor's Sonic Dive",
+    "a desperation attack",
+    "a desperation attack's draw lost",
+    "a desperation attack already used",
+    "Umaro's plain hit",
+    "Umaro's tackle",
+    "Umaro's Storm",
+    "Umaro's throw",
+    "Revert while morphed",
+    "Revert with no Morph",
     "targets aimed by the body",
     "an Imp actor",
+    "a monster's Fight",
+    "a monster's special attack",
     "a monster's Magic",
     "a monster's Lore",
+    "a monster's Steal",
+    "a monster's Capture",
+    "a monster's GP Rain",
+    "a monster's Jump",
     "a party member's command",
 }};
 
 std::string_view commandRow(Id command) {
-    for (std::size_t i = 0; i < kCommandsWithAnAttackOfTheirOwn.size(); ++i) {
-        if (kCommandsWithAnAttackOfTheirOwn[i] == command) {
-            return kCommandRows[i];
-        }
-    }
-    return {};
+    const auto id = static_cast<std::size_t>(command);
+    return id < kCommandsWithABody.size() ? kCommandRows[id] : std::string_view{};
 }
 
 std::string_view monsterRow(Id command) {
     switch (command) {
+        case Id::FIGHT: return "a monster's Fight";
         case Id::MAGIC: return "a monster's Magic";
         case Id::LORE: return "a monster's Lore";
+        case Id::STEAL: return "a monster's Steal";
+        case Id::CAPTURE: return "a monster's Capture";
+        case Id::GP_RAIN: return "a monster's GP Rain";
+        case Id::JUMP: return "a monster's Jump";
         default: return {};
     }
 }
@@ -480,6 +678,9 @@ std::vector<std::string_view> commandReached(const CommandCase& c) {
         if (const std::string_view row = monsterRow(command); !row.empty()) {
             reached.push_back(row);
         }
+        if (command == Id::FIGHT && c.command.attack == kSpecialAttack) {
+            reached.emplace_back("a monster's special attack");
+        }
     } else {
         reached.emplace_back("a party member's command");
     }
@@ -496,6 +697,33 @@ std::vector<std::string_view> commandReached(const CommandCase& c) {
         reached.emplace_back("Palidor's Sonic Dive");
     }
     switch (command) {
+        case Id::FIGHT:
+        case Id::CAPTURE:
+            if (c.actor.isMonster()) {
+                break;
+            }
+            if (actor.actor == CharacterPropId::UMARO) {
+                switch (umaroAttackTaken(portCommand(c).script)) {
+                    case UmaroAttackTaken::Fight: reached.emplace_back("Umaro's plain hit"); break;
+                    case UmaroAttackTaken::Tackle: reached.emplace_back("Umaro's tackle"); break;
+                    case UmaroAttackTaken::Storm: reached.emplace_back("Umaro's Storm"); break;
+                    case UmaroAttackTaken::Throw: reached.emplace_back("Umaro's throw"); break;
+                }
+            }
+            if (command == Id::FIGHT && desperationConditionsMet(state, c.actor, c.command.targets)) {
+                const bool hasOne = actor.actor && (*actor.actor == CharacterPropId::GOGO || *actor.actor < CharacterPropId::GAU);
+                if (state.desperationUsed.has(c.actor)) {
+                    reached.emplace_back("a desperation attack already used");
+                } else if ((nextDraw(state.rng.position()) & kDesperationDrawBits) != 0) {
+                    reached.emplace_back("a desperation attack's draw lost");
+                } else if (hasOne) {
+                    reached.emplace_back("a desperation attack");
+                }
+            }
+            break;
+        case Id::REVERT:
+            reached.emplace_back(actor.status.has(StatusId::MORPH) ? "Revert while morphed" : "Revert with no Morph");
+            break;
         case Id::MAGIC:
         case Id::X_MAGIC:
             if (c.actor.isCharacter() && actor.actor == CharacterPropId::TERRA &&

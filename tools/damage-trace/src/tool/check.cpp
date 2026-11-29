@@ -379,7 +379,7 @@ constexpr std::array<Sweep, 39> kSweeps{{
     {.name = "commands",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const trace::CommandCase c = trace::drawCommandCase(rng, oracle.text(), oracle.monsterSprites(),
-                                                             oracle.cartridge(), trace::kCommandsWithAnAttackOfTheirOwn);
+                                                             oracle.cartridge(), trace::kCommandsWithABody);
          std::string differences = oracle.checkCommand(c);
          std::vector<std::string_view> reached;
          if (differences.empty()) {

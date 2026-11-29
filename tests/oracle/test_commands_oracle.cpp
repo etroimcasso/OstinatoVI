@@ -30,12 +30,15 @@
 #include "battle/actions.h"
 #include "battle/attack.h"
 #include "battle/battle_state.h"
+#include "battle/battle_rng.h"
 #include "battle/battler_set.h"
+#include "battle/commands.h"
 #include "battle/links.h"
 #include "data/battle_commands.h"
 #include "data/battle_tables.h"
 #include "data/dance_properties.h"
 #include "data/monster_attacks.h"
+#include "data/text_corpus.h"
 #include "game/battle_switches.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_command_flags.h"
@@ -95,6 +98,17 @@ constexpr std::uint8_t kSonicDiveBit = 0x10;
 // Joker Doom's name, the attack-name entry ShowAttackName_07 queues (:8760-8762).
 constexpr int kJokerDoomName = 0x55;
 
+// The first monster on the field and standing.
+std::optional<BattlerSlot> firstMonster(const battle::BattleState& state) {
+    for (int position = 0; position < battle::kMonsterSlots; ++position) {
+        const battle::Battler& monster = state.at(BattlerSlot::monster(position));
+        if (monster.present && !monster.status.has(StatusId::DEAD)) {
+            return BattlerSlot::monster(position);
+        }
+    }
+    return std::nullopt;
+}
+
 class CommandsOracleTest : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
@@ -153,16 +167,6 @@ protected:
             }
         }
         return *base_;
-    }
-
-    static std::optional<BattlerSlot> firstMonster(const battle::BattleState& state) {
-        for (int position = 0; position < battle::kMonsterSlots; ++position) {
-            const battle::Battler& monster = state.at(BattlerSlot::monster(position));
-            if (monster.present && !monster.status.has(StatusId::DEAD)) {
-                return BattlerSlot::monster(position);
-            }
-        }
-        return std::nullopt;
     }
 
     static std::vector<std::uint8_t>* image_;
@@ -684,29 +688,292 @@ std::vector<CommandRow> commandRows() {
     return rows;
 }
 
+// --- the plain hit and the self commands ---------------------------------------------------------
+
+constexpr BattlerSlot kAlly = BattlerSlot::character(1);
+
+// The random numbers' position set to the first whose next draw `wanted` accepts.
+void aimTheDraw(battle::BattleState& state, const std::function<bool(std::uint8_t)>& wanted) {
+    for (int position = 0; position < 256; ++position) {
+        if (wanted(battle::kRngTableEntries[static_cast<std::uint8_t>(position + 1)])) {
+            state.rng = battle::BattleRng{static_cast<std::uint8_t>(position)};
+            return;
+        }
+    }
+    ADD_FAILURE() << "no position draws what the case wants";
+}
+
+// The member's Fight at the monster with the desperation attack's conditions met (Cmd_00 :3399-3413): Terra,
+// late enough in the battle, Near Fatal with none of its bars; the attack used or not, and the draw's low
+// four bits clear or not (:3414-3416).
+void desperateFight(trace::CommandCase& c, BattlerSlot m, bool used, bool lowBitsClear) {
+    battle::BattleState& s = c.step.state;
+    battle::Battler& member = s.at(kMember);
+    member.actor = CharacterPropId::TERRA;
+    member.status.set(StatusId::NEAR_FATAL);
+    for (const StatusId bar : {StatusId::IMAGE, StatusId::CONFUSE, StatusId::ZOMBIE, StatusId::INVISIBLE}) {
+        member.status.clear(bar);
+    }
+    s.turnCounter = battle::kTimeUpdatesBeforeDesperation;
+    if (used) {
+        s.desperationUsed.add(kMember);
+    } else {
+        s.desperationUsed.remove(kMember);
+    }
+    aimTheDraw(s, [lowBitsClear](std::uint8_t draw) { return ((draw & 0x0F) == 0) == lowBitsClear; });
+    command(c, Id::FIGHT, static_cast<AttackId>(0), BattlerSet::of(m));
+}
+
+// Umaro's Fight at the monster, a Rage Ring and a Blizzard Orb worn, the random numbers' position set so
+// that he takes `wanted` (the port picks it; both sides must then show it).
+void umaroFight(trace::CommandCase& c, BattlerSlot m, trace::UmaroAttackTaken wanted) {
+    battle::BattleState& s = c.step.state;
+    battle::Battler& umaro = s.at(kMember);
+    umaro.actor = CharacterPropId::UMARO;
+    umaro.relics = {ItemId::RAGE_RING, ItemId::BLIZZARD_ORB};
+    s.desperationUsed.add(kMember);
+    command(c, Id::FIGHT, static_cast<AttackId>(0), BattlerSet::of(m));
+    for (int position = 0; position < 256; ++position) {
+        s.rng = battle::BattleRng{static_cast<std::uint8_t>(position)};
+        if (trace::umaroAttackTaken(trace::portCommand(c).script) == wanted) {
+            return;
+        }
+    }
+    ADD_FAILURE() << "no position has Umaro take the attack";
+}
+
+// The plain hit's body and the self commands' (CmdTbl, battle/battle_main.asm:4157-4209), and the monsters'
+// commands among them, each read against the listing.
+std::vector<CommandRow> plainHitAndSelfRows() {
+    std::vector<CommandRow> rows;
+    const auto plainAt = [](Id id) {
+        return [id](trace::CommandCase& c, BattlerSlot m) { command(c, id, static_cast<AttackId>(0), BattlerSet::of(m)); };
+    };
+    const auto shownAs = [](int command) {
+        return [command](const trace::CommandCase&) { return std::vector<std::string>{"animation " + std::to_string(command)}; };
+    };
+    // Fight (Cmd_00 :3398-3431, falling through to FightAttack :3445-3459): the plain hit, shown as Fight.
+    rows.push_back({.name = "Fight", .setUp = plainAt(Id::FIGHT), .lines = shownAs(0x00), .cells = noCells, .port = noPort});
+    // The desperation attack (:3420-3431, DesperationAttack :3591-3594): Terra's, $F0, cast as Magic under its
+    // own name; her bit set in $3F2F (:3417-3418).
+    rows.push_back({.name = "a desperation attack",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot m) { desperateFight(c, m, false, true); },
+                    .lines = [](const trace::CommandCase&) {
+                        return std::vector{name(0, raw(AttackId::RIOT_BLADE)), animation(Id::MAGIC, raw(AttackId::RIOT_BLADE))};
+                    },
+                    .cells = [](const trace::CommandCase&) {
+                        return std::vector<CellBits>{{trace::cells::kDesperationUsed, 0x01, 0x01}};
+                    },
+                    .port = [](const battle::BattleState& s, const trace::CommandCase&) {
+                        EXPECT_TRUE(s.desperationUsed.has(kMember));
+                    }});
+    // A draw whose low four bits are not clear (:3414-3416): the plain hit, the attack still unused.
+    rows.push_back({.name = "a desperation attack's draw lost",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot m) { desperateFight(c, m, false, false); },
+                    .lines = shownAs(0x00),
+                    .cells = [](const trace::CommandCase&) {
+                        return std::vector<CellBits>{{trace::cells::kDesperationUsed, 0x01, 0x00}};
+                    },
+                    .port = [](const battle::BattleState& s, const trace::CommandCase&) {
+                        EXPECT_FALSE(s.desperationUsed.has(kMember));
+                    }});
+    // The attack already used (:3417-3419): the plain hit.
+    rows.push_back({.name = "a desperation attack already used",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot m) { desperateFight(c, m, true, true); },
+                    .lines = shownAs(0x00),
+                    .cells = [](const trace::CommandCase&) {
+                        return std::vector<CellBits>{{trace::cells::kDesperationUsed, 0x01, 0x01}};
+                    },
+                    .port = noPort});
+    // Umaro's four attacks (UmaroAttackTbl :3493-3497): the plain hit; the tackle, shown as $23 by him; Storm,
+    // $54 cast as Magic (UmaroAttack_01 :3581-3585); the throw, shown as $24 and made by the ally thrown, the
+    // one asleep, whose Sleep is set to clear (UmaroAttack_00 :3518-3575) and is gone once the attack has
+    // applied its statuses.
+    rows.push_back({.name = "Umaro's plain hit",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot m) { umaroFight(c, m, trace::UmaroAttackTaken::Fight); },
+                    .lines = shownAs(0x00),
+                    .cells = noCells,
+                    .port = noPort});
+    rows.push_back({.name = "Umaro's tackle",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot m) { umaroFight(c, m, trace::UmaroAttackTaken::Tackle); },
+                    .lines = [](const trace::CommandCase&) { return std::vector<std::string>{"animation 35 0 | attacker 0"}; },
+                    .cells = noCells,
+                    .port = noPort});
+    rows.push_back({.name = "Umaro's Storm",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot m) { umaroFight(c, m, trace::UmaroAttackTaken::Storm); },
+                    .lines = [](const trace::CommandCase&) {
+                        return std::vector{name(0, raw(AttackId::STORM)), animation(Id::MAGIC, raw(AttackId::STORM))};
+                    },
+                    .cells = noCells,
+                    .port = noPort});
+    rows.push_back({.name = "Umaro's throw",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot m) {
+                        for (int position = 0; position < battle::kPartySlots; ++position) {
+                            c.step.state.at(BattlerSlot::character(position)).status.clear(StatusId::SLEEP);
+                        }
+                        c.step.state.at(kAlly).status.set(StatusId::SLEEP);
+                        umaroFight(c, m, trace::UmaroAttackTaken::Throw);
+                    },
+                    .lines = [](const trace::CommandCase&) { return std::vector<std::string>{"animation 36 0 | attacker 1"}; },
+                    .cells = [](const trace::CommandCase&) {
+                        return std::vector<CellBits>{{at(trace::cells::kStatus12 + 1, kAlly), 0x80, 0x00}};
+                    },
+                    .port = [](const battle::BattleState& s, const trace::CommandCase&) {
+                        EXPECT_FALSE(s.at(kAlly).status.has(StatusId::SLEEP));
+                    }});
+    // Capture (Cmd_06 :3438-3459): the plain hit, shown as Capture.
+    rows.push_back({.name = "Capture", .setUp = plainAt(Id::CAPTURE), .lines = shownAs(0x06), .cells = noCells, .port = noPort});
+    // Steal (Cmd_05 :3360-3365), GP Rain (Cmd_18 :4011-4024), Possess (Cmd_1c :3847-3854) and Leap (Cmd_11
+    // :4121-4130): an attack with the command's special effect, shown as the command.
+    rows.push_back({.name = "Steal", .setUp = plainAt(Id::STEAL), .lines = shownAs(0x05), .cells = noCells, .port = noPort});
+    rows.push_back({.name = "GP Rain", .setUp = plainAt(Id::GP_RAIN), .lines = shownAs(0x18), .cells = noCells, .port = noPort});
+    rows.push_back({.name = "Possess", .setUp = plainAt(Id::POSSESS), .lines = shownAs(0x1C), .cells = noCells, .port = noPort});
+    rows.push_back({.name = "Leap", .setUp = plainAt(Id::LEAP), .lines = shownAs(0x11), .cells = noCells, .port = noPort});
+    // Morph (Cmd_03 :4046-4058): an attack on the user setting Morph, status 4 bit 3 ($11AD), set once the
+    // attack has applied its statuses.
+    rows.push_back({.name = "Morph",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot) {
+                        c.step.state.at(kMember).status.clear(StatusId::MORPH);
+                        command(c, Id::MORPH, static_cast<AttackId>(0), BattlerSet{});
+                    },
+                    .lines = shownAs(0x03),
+                    .cells = [](const trace::CommandCase&) {
+                        return std::vector<CellBits>{{at(trace::cells::kStatus34 + 1, kMember), 0x08, 0x08}};
+                    },
+                    .port = [](const battle::BattleState& s, const trace::CommandCase&) {
+                        EXPECT_TRUE(s.at(kMember).status.has(StatusId::MORPH));
+                    }});
+    // Revert while morphed (Cmd_04 :4030-4033): Morph's body lifting the status ($11A4 bit 2).
+    rows.push_back({.name = "Revert while morphed",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot) {
+                        battle::BattleState& s = c.step.state;
+                        s.at(kMember).status.set(StatusId::MORPH);
+                        s.morphedBattler = kMember;
+                        command(c, Id::REVERT, static_cast<AttackId>(0), BattlerSet{});
+                    },
+                    .lines = shownAs(0x04),
+                    .cells = [](const trace::CommandCase&) {
+                        return std::vector<CellBits>{{at(trace::cells::kStatus34 + 1, kMember), 0x08, 0x00}};
+                    },
+                    .port = [](const battle::BattleState& s, const trace::CommandCase&) {
+                        EXPECT_FALSE(s.at(kMember).status.has(StatusId::MORPH));
+                    }});
+    // Revert with no Morph (_c2192e :4035-4040): battle script command $0E for the user alone, its pose reset.
+    rows.push_back({.name = "Revert with no Morph",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot) {
+                        c.step.state.at(kMember).status.clear(StatusId::MORPH);
+                        command(c, Id::REVERT, static_cast<AttackId>(0), BattlerSet{});
+                    },
+                    .lines = [](const trace::CommandCase&) { return std::vector<std::string>{"pose reset 0"}; },
+                    .cells = noCells,
+                    .port = noPort});
+    // Row (Cmd_14 :4064-4070): the row bit, $3AA1 bit 5, turned over; shown as Row.
+    rows.push_back({.name = "Row",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot) {
+                        c.step.state.at(kMember).backRow = false;
+                        command(c, Id::ROW, static_cast<AttackId>(0), BattlerSet{});
+                    },
+                    .lines = shownAs(0x14),
+                    .cells = [](const trace::CommandCase&) {
+                        return std::vector<CellBits>{{at(trace::cells::kStance, kMember), 0x20, 0x20}};
+                    },
+                    .port = [](const battle::BattleState& s, const trace::CommandCase&) { EXPECT_TRUE(s.at(kMember).backRow); }});
+    // Runic (Cmd_0b :4076-4082): $3E4C bit 2 set; shown as Runic.
+    rows.push_back({.name = "Runic",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot) {
+                        c.step.state.at(kMember).triggers.runic = false;
+                        command(c, Id::RUNIC, static_cast<AttackId>(0), BattlerSet{});
+                    },
+                    .lines = shownAs(0x0B),
+                    .cells = [](const trace::CommandCase&) {
+                        return std::vector<CellBits>{{at(trace::cells::kTriggers, kMember), trace::cells::kRunicBit,
+                                                      trace::cells::kRunicBit}};
+                    },
+                    .port = [](const battle::BattleState& s, const trace::CommandCase&) {
+                        EXPECT_TRUE(s.at(kMember).triggers.runic);
+                    }});
+    // Def (Cmd_15 :4088-4093): $3AA1 bit 1 set; shown as Def.
+    rows.push_back({.name = "Def",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot) {
+                        c.step.state.at(kMember).defending = false;
+                        command(c, Id::DEF, static_cast<AttackId>(0), BattlerSet{});
+                    },
+                    .lines = shownAs(0x15),
+                    .cells = [](const trace::CommandCase&) {
+                        return std::vector<CellBits>{{at(trace::cells::kStance, kMember), 0x02, 0x02}};
+                    },
+                    .port = [](const battle::BattleState& s, const trace::CommandCase&) { EXPECT_TRUE(s.at(kMember).defending); }});
+    // Mimic's body (CmdNoEffect :3292-3293) does nothing.
+    rows.push_back({.name = "Mimic",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot m) { command(c, Id::MIMIC, static_cast<AttackId>(0), BattlerSet::of(m)); },
+                    .lines = [](const trace::CommandCase&) { return std::vector<std::string>{}; },
+                    .cells = noCells,
+                    .port = noPort});
+    // A monster's commands: the plain hit its script names as Battle ($EE, GetCmdForAI :5006-5032), and
+    // Steal, Capture, GP Rain and Jump, which scripts name outright with attack 0 (AICmd_f4 :4413-4416). A
+    // monster's GP Rain is named by its command (kind 5, $3412 = 5, :4018-4021).
+    const auto monsterMakes = [](Id id, AttackId attack) {
+        return [id, attack](trace::CommandCase& c, BattlerSlot m) {
+            c.actor = m;
+            c.command = battle::CommandAction{.command = id, .attack = attack, .targets = BattlerSet::of(kMember)};
+            c.command.mpCost = battle::commandMpCost(c.step.state, c.actor, c.command);
+        };
+    };
+    rows.push_back({.name = "a monster's Fight", .setUp = monsterMakes(Id::FIGHT, AttackId::BATTLE), .lines = shownAs(0x00),
+                    .cells = noCells, .port = noPort});
+    rows.push_back({.name = "a monster's Steal", .setUp = monsterMakes(Id::STEAL, static_cast<AttackId>(0)), .lines = shownAs(0x05),
+                    .cells = noCells, .port = noPort});
+    rows.push_back({.name = "a monster's Capture", .setUp = monsterMakes(Id::CAPTURE, static_cast<AttackId>(0)), .lines = shownAs(0x06),
+                    .cells = noCells, .port = noPort});
+    rows.push_back({.name = "a monster's GP Rain",
+                    .setUp = monsterMakes(Id::GP_RAIN, static_cast<AttackId>(0)),
+                    .lines = [](const trace::CommandCase&) {
+                        return std::vector{name(5, static_cast<int>(Id::GP_RAIN)), std::string{"animation 24"}};
+                    },
+                    .cells = noCells,
+                    .port = noPort});
+    rows.push_back({.name = "a monster's Jump", .setUp = monsterMakes(Id::JUMP, static_cast<AttackId>(0)),
+                    .lines = [](const trace::CommandCase&) { return std::vector<std::string>{}; }, .cells = noCells, .port = noPort});
+    return rows;
+}
+
 // Each row's command run by its body on both sides: the script lines, the cells and the state the listing
 // gives, and the two sides the same throughout (checkCommand()).
+void runRows(DamageOracle& oracle, const trace::LoopStep& step, const std::vector<CommandRow>& rows,
+             const TextCorpus& text) {
+    for (const CommandRow& row : rows) {
+        SCOPED_TRACE(row.name);
+        trace::CommandCase c{.step = step};
+        row.setUp(c, *firstMonster(c.step.state));
+        const DamageOracle::CommandRun guest = oracle.command(c);
+        const trace::PortCommand port = trace::portCommand(c);
+        const std::vector<std::string> wanted = row.lines(c);
+        expectLines(trace::scriptShown(guest.script, text), wanted, "the cartridge");
+        expectLines(trace::scriptShown(port.script, text), wanted, "the port");
+        for (const CellBits& cell : row.cells(c)) {
+            EXPECT_EQ(guest.cells.after[cell.at - trace::cells::kWorkRam] & cell.mask, cell.value)
+                << "cartridge's " << std::hex << cell.at;
+        }
+        row.port(port.state, c);
+        EXPECT_EQ(oracle.checkCommand(c), "");
+    }
+}
+
 TEST_F(CommandsOracleTest, EachBodyRunsAsTheListingSays) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
         ready(oracle);
-        for (const CommandRow& row : commandRows()) {
-            SCOPED_TRACE(row.name);
-            trace::CommandCase c{.step = base(oracle)};
-            row.setUp(c, *firstMonster(c.step.state));
-            const DamageOracle::CommandRun guest = oracle.command(c);
-            const trace::PortCommand port = trace::portCommand(c);
-            const std::vector<std::string> wanted = row.lines(c);
-            expectLines(trace::scriptShown(guest.script, content().text), wanted, "the cartridge");
-            expectLines(trace::scriptShown(port.script, content().text), wanted, "the port");
-            for (const CellBits& cell : row.cells(c)) {
-                EXPECT_EQ(guest.cells.after[cell.at - trace::cells::kWorkRam] & cell.mask, cell.value)
-                    << "cartridge's " << std::hex << cell.at;
-            }
-            row.port(port.state, c);
-            EXPECT_EQ(oracle.checkCommand(c), "");
-        }
+        runRows(oracle, base(oracle), commandRows(), content().text);
+    });
+}
+
+TEST_F(CommandsOracleTest, ThePlainHitAndTheSelfCommandsRunAsTheListingSays) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        runRows(oracle, base(oracle), plainHitAndSelfRows(), content().text);
     });
 }
 
@@ -733,7 +1000,7 @@ TEST_F(CommandsOracleTest, EveryCellABodyWritesIsCovered) {
     });
 }
 
-TEST_F(CommandsOracleTest, DrawnCommandsWithAnAttackOfTheirOwnRunAsThePortRunsThem) {
+TEST_F(CommandsOracleTest, DrawnCommandsRunAsThePortRunsThem) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
@@ -743,7 +1010,7 @@ TEST_F(CommandsOracleTest, DrawnCommandsWithAnAttackOfTheirOwnRunAsThePortRunsTh
         int agreed = 0;
         for (int i = 0; i < kSweepDraws; ++i) {
             const trace::CommandCase c = trace::drawCommandCase(rng, content().text, content().monsterSprites,
-                                                                oracle.cartridge(), trace::kCommandsWithAnAttackOfTheirOwn);
+                                                                oracle.cartridge(), trace::kCommandsWithABody);
             const std::string differences = oracle.checkCommand(c);
             if (differences.empty()) {
                 ++agreed;

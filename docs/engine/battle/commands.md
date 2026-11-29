@@ -128,7 +128,10 @@ original game does the same ([Bugs.md](../../Bugs.md)).
 - **Throw**: an ally is thrown — the highest-placed one asleep or confused, else one at random, never
   one in hiding; with no one to throw he tackles. The thrown ally's power joins his, one more for Mog
   and any ally after him, at most 255. Throwing Mog is a critical hit. The ally wakes and comes to its
-  senses.
+  senses. The throw is the thrown ally's attack: `runAttack()` is called with the ally as the attacker,
+  so the animation shows the ally making it, the ally is the one battler it never reaches (Umaro may be),
+  and everything the attack reads of its attacker is the ally's. The level and vigor behind it stay
+  Umaro's.
 
 ### Item, Throw and Tools
 

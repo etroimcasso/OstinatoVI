@@ -7,6 +7,8 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <random>
 #include <span>
 #include <string>
@@ -38,6 +40,15 @@ inline constexpr std::array<BattleCommandId, 19> kCommandsWithAnAttackOfTheirOwn
     BattleCommandId::SKETCH,  BattleCommandId::CONTROL, battle::kRouletteCommand,
 }};
 
+// Every command with a body of its own: the 31 ids $00-$1E, in id order. Mimic's body ($12) does nothing.
+inline constexpr std::array<BattleCommandId, 31> kCommandsWithABody = [] {
+    std::array<BattleCommandId, 31> commands{};
+    for (std::size_t id = 0; id < commands.size(); ++id) {
+        commands[id] = static_cast<BattleCommandId>(id);
+    }
+    return commands;
+}();
+
 // A command about to run, as the battle program holds it once the action is at the top of the queue and
 // InitPlayerAction has read it: the step it runs on, who makes it, and the command with its attack, its
 // targets and its cost.
@@ -48,15 +59,24 @@ struct CommandCase {
 };
 
 // One case drawn over drawLoopStep()'s state, its command one of `commands`, each as likely:
-// - the actor a party member seated and standing with the command in its menu, or, for Magic and Lore, one
-//   case in four a monster present whose script lists an attack made as the command (commandForAttack()),
-//   with that attack: the monsters' scripts list no attack made as any other of these commands;
+// - the actor a party member seated and standing with the command in its menu, or, one case in three, a
+//   monster present: for Magic, Lore and Fight one whose script lists an attack made as the command
+//   (commandForAttack()), with that attack; for Steal, Capture, GP Rain and Jump, the commands the monsters'
+//   scripts name outright, any monster standing, with attack 0 as the script's command step leaves it. The
+//   monsters' scripts make no other of these commands;
 // - one party member in sixteen an Imp, its command one an Imp may use;
 // - the attack what the command makes, within the game's ranges: a spell or lore from the member's list or
-//   any, with its MP met but one case in eight; the esper equipped, or Palidor one case in eight; a slot reel's spell or esper; an item from
-//   the inventory, kept in hand one case in two; a dance or a rage named, or none and the last one's; a
-//   Blitz known, or none; a Bushido technique, Retort up or not; a spear or a Dragon Horn on a jumper; a
-//   monster to sketch; a monster held by Control, or none;
+//   any, with its MP met but one case in eight; the esper equipped, or Palidor one case in eight; a slot
+//   reel's spell or esper; an item from the inventory, kept in hand one case in two; a dance or a rage
+//   named, or none and the last one's; a Blitz known, or none; a Bushido technique, Retort up or not; a
+//   spear or a Dragon Horn on a jumper; a monster to sketch; a monster held by Control, or none;
+// - for Magic and X-Magic, the member Terra one case in eight, and Terra's scene asked for one case in two;
+// - Umaro, for a Fight one case in four and for a Capture one case in two, taking an attack drawn among his
+//   four: the relic it needs worn and the other one case in two, and the random numbers' position set so
+//   that he takes it; for any other Fight three cases in four the desperation attack's conditions met, the
+//   attack already used one case in three, and otherwise the position set so that its draw succeeds or
+//   fails, each one case in two;
+// - for Revert, the member morphed one case in two;
 // - targets as the command's targeting allows, or none for the body to aim.
 [[nodiscard]] CommandCase drawCommandCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                                           const assets::HiRomImage& cartridge, std::span<const BattleCommandId> commands);
@@ -71,8 +91,14 @@ struct PortCommand {
 
 [[nodiscard]] std::string describe(const CommandCase& c);
 
-// The rows of the sweep's reach table: one per command of kCommandsWithAnAttackOfTheirOwn, then the branches
-// their bodies take; and the rows a case reaches.
+// The attack Umaro takes under a Fight or a Capture (UmaroAttackTbl, battle/battle_main.asm:3493-3497), as
+// the port's script shows it: his Storm is Magic's animation of Storm, his tackle and his throw animations of
+// their own, and anything else his plain hit.
+enum class UmaroAttackTaken : std::uint8_t { Fight, Tackle, Storm, Throw };
+[[nodiscard]] UmaroAttackTaken umaroAttackTaken(const std::vector<battle::BattleScriptCommand>& script);
+
+// The rows of the sweep's reach table: one per command of kCommandsWithABody, then the branches their bodies
+// take; and the rows a case reaches.
 [[nodiscard]] std::span<const std::string_view> commandReachRows();
 [[nodiscard]] std::vector<std::string_view> commandReached(const CommandCase& c);
 

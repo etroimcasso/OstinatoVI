@@ -516,7 +516,11 @@ routine, shared with `ChooseBattleType`.
   `cmp #$0a`** — one for Mog and any actor after him — capped at 255 (`$fe` plus the carry), plus
   Umaro's power, capped at 255. Shown as `$24`; ignore defense; criticals allowed; never the user
   (`$ba.0`). The ally's Sleep and Confuse are set to **clear** (`$3dfd`, status-2 to clear): being
-  thrown wakes it and brings it to its senses.
+  thrown wakes it and brings it to its senses. **The ally makes the attack**: `BitToTargetID
+  :13438-13452` leaves the picked ally's index in Y, `tyx` (`:3549`) puts it in X, and `ExecAttack`
+  (`:3575`) runs with Y the ally — the attacker of the animation's block, the "user" `$ba.0` keeps out
+  of the targets, and every read of the attacker's cells in the attack frame. The level and vigor
+  (`$11af`, `$11ae`) stay what `InitUmaroAttack` wrote from Umaro.
 - **Storm** `UmaroAttack_01 :3581-3585`: targets aimed at random (`$3415` cleared), attack `$54` cast
   as Magic under its own name.
 

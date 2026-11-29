@@ -429,6 +429,22 @@ TEST(Commands, TheThrownPowerStopsAt255) {
     EXPECT_EQ(log.made[0].record.power, 255);
 }
 
+// The throw is made by the ally thrown: the attack runs with it as the attacker (BitToTargetID
+// :13438-13452 leaves it in Y, ExecAttack :3575), so it is shown making the throw and is the one the
+// throw never reaches; Umaro may be.
+TEST(Commands, TheThrownAllyMakesTheThrowAndIsNeverItsTarget) {
+    BattleState state = throwingUmaro();
+    battle::AttackHooks hooks;
+    const CommandAction atTheParty{.command = BattleCommandId::FIGHT,
+                                   .targets = BattlerSet::of(kTerra) | BattlerSet::of(kLocke)};
+    const auto shown = animations(run(state, hooks, kTerra, atTheParty));
+    ASSERT_FALSE(shown.empty());
+    EXPECT_EQ(shown[0].what, Shown{SpecialAnimation::UmaroThrow});
+    EXPECT_EQ(shown[0].params.attacker, kLocke);
+    EXPECT_FALSE(shown[0].params.targets.has(kLocke));
+    EXPECT_TRUE(shown[0].params.targets.has(kTerra));
+}
+
 TEST(Commands, AHiddenAllyIsNotThrownAndWithNoOneLeftUmaroTackles) {
     BattleState state = throwingUmaro();
     state.at(kLocke).status.set(StatusId::HIDE);
