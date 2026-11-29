@@ -518,4 +518,20 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     return reached;
 }
 
+LoopStep drawLoopStep(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                      const assets::HiRomImage& cartridge) {
+    while (true) {
+        const BattleScenario scenario = drawBattleScenario(rng, text, sprites, cartridge);
+        PortBattle port = portBattle(scenario, text, sprites);
+        if (port.steps.empty()) {
+            continue;
+        }
+        const auto step = static_cast<std::size_t>(rng() % port.steps.size());
+        PartyCells boosts = boostsAtStep(scenario.start.cells, port, step);
+        return LoopStep{.state = std::move(port.steps[step]),
+                        .boosts = std::move(boosts),
+                        .byteAboveRngPosition = scenario.start.byteAboveRngPosition};
+    }
+}
+
 }  // namespace ostinato::trace

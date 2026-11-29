@@ -42,6 +42,11 @@ inline constexpr std::array<std::uint32_t, 3> kAiCommands{0xC21DFA, 0xC21E1A, 0x
 // Four of the battle's own actions: damage over time (Cmd_22), a spell with no caster (Cmd_26), status
 // timers running out (Cmd_29) and Seize's drain (Cmd_2d).
 inline constexpr std::array<std::uint32_t, 4> kOwnActions{0xC2500B, 0xC24F5F, 0xC25161, 0xC251B2};
+// The player's records taken in (GetPlayerAction, battle/battle_main.asm:12620-12653), which the battle's
+// clock runs first on every frame it is called (UpdateBattleTime :2671); and a command's advance wait and
+// aim as it is chosen by anything but the menu (CalcCmdDelay :614-647).
+inline constexpr std::uint32_t kGetPlayerAction = 0xC24D1F;
+inline constexpr std::uint32_t kCalcCmdDelay = 0xC203E4;
 // The calls each AI routine returns to as the battle program makes them: loading a monster's
 // properties calls InitAI, taking a turn calls ExecMonsterAction, making a counterattack calls
 // ExecAIRetal, and running a command calls the command's routine through its table.
@@ -170,7 +175,7 @@ struct RoutineOpening {
     std::size_t length;
 };
 // Each routine's first instruction, as the cartridge holds it.
-inline constexpr std::array<RoutineOpening, 59> kOpenings{{
+inline constexpr std::array<RoutineOpening, 61> kOpenings{{
     {"Battle_ext", kBattleExt, {0x4C, 0x0C, 0x00, 0x00}, 3},                         // jmp BattleMain
     {"BattleMain", kBattleMain, {0x08, 0xE2, 0x30, 0x00}, 3},                        // php; shortai
     {"InitRAM", kInitRam, {0x7B, 0xA2, 0x5F, 0x9D}, 4},                              // tdc; ldx #$5f; sta
@@ -210,6 +215,8 @@ inline constexpr std::array<RoutineOpening, 59> kOpenings{{
     {"Cmd_26", kOwnActions[1], {0xA5, 0xB8, 0xA6, 0xB6}, 4},                         // lda $b8; ldx $b6
     {"Cmd_29", kOwnActions[2], {0xAE, 0x7D, 0x3A, 0x20}, 4},                         // ldx $3a7d; jsr _c2298a
     {"Cmd_2d", kOwnActions[3], {0xB9, 0xA1, 0x3A, 0x29}, 4},                         // lda $3aa1,y; and #$ef
+    {"GetPlayerAction", kGetPlayerAction, {0xAC, 0x6A, 0x3A, 0xB9, 0xAE}, 5},         // ldy $3a6a; lda $2bae,y
+    {"CalcCmdDelay", kCalcCmdDelay, {0x08, 0xE2, 0x30, 0x8D, 0x7A}, 5},               // php; shortai; sta $3a7a
     {"ExecSelfAttack", kExecSelfAttack, {0xA9, 0x80, 0x14, 0xB3}, 4},                 // lda #$80; trb $b3
     {"ExecAttack", kExecAttack, {0xDA, 0xA5, 0xBD, 0x85}, 4},                         // phx; lda $bd; sta
     // The calls they return to.

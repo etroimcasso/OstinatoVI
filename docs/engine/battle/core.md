@@ -188,7 +188,8 @@ When a battler's gauge fills, its action does not run at once: the battler joins
 line, its turn is set up, and its advance wait runs — half its ATB rate per update into
 `advanceWaitCounter` — until the counter's high byte reaches `advanceWait`. Then it joins the action
 line. Each command adds its own wait from the command table when its turn is set up
-(`addAdvanceWait()`); a wait stops at 254, and one not yet set counts as 255.
+(`addAdvanceWait()`); a wait stops at 254, and one not yet set counts as 255. A command past the menu's
+thirty takes no wait and no aim.
 
 ## The status timers
 
@@ -239,8 +240,8 @@ removeAllActions(state, slot);
 | `addAutomaticAction()` | at the end of the battler's list, with its advance wait added and aimed |
 
 A command's MP cost is set when it is added (`commandMpCost()`): Magic, X-Magic, Lore and Summon cost
-a party member the cost in its spell list — a summon what its esper's entry costs, a spell not in the
-list nothing — and a monster the spell's base cost from the attack table. Setting `state.mimicking`
+a party member the cost in its spell list — a summon what its esper's entry costs, 255 with no esper
+equipped, a spell not in the list nothing — and a monster the spell's base cost from the attack table. Setting `state.mimicking`
 makes the next action added free.
 
 `BattlerQueue` is a line of battlers: `push`, `pop`, `erase` (everywhere), `contains`, `size`,

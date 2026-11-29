@@ -160,7 +160,8 @@ after the action.
 
 ### Dance
 
-A dancer dances the dance it chose, or the last one chosen (`state.lastDance`). A dance that matches
+A dancer dances the dance it chose, or the last one chosen (`state.lastDance`, Wind Song until the menu
+chooses one, none once the menu asks for a dance at random). A dance that matches
 the battlefield (`backgroundDance()`) is danced. Otherwise a coin decides: heads, the battlefield
 changes to the dance's (`danceBackground()`, shown as the animation's `newBackground`) and it is
 danced; tails, the dancer stumbles — no more dancing, the "stumbled" message, and only the stumble

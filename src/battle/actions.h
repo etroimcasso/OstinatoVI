@@ -38,7 +38,7 @@ void addImmediateAction(BattleState& state, Action action);
 
 // Lengthen the battler's advance wait by the command's wait and have the command aimed. The wait
 // adds to whatever is already set — one for each pending command — and stops at 254; a wait not
-// yet set counts as 255.
+// yet set counts as 255. A command past the menu's thirty takes neither.
 void addAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot slot, CommandAction& command);
 
 // Give a battle command chosen for the battler its advance wait and aim, and add it to the
@@ -47,7 +47,8 @@ void addAutomaticAction(BattleState& state, ActionExecutor& executor, BattlerSlo
 
 // The MP `command` costs `slot`: a Magic, X-Magic, Lore or Summon spell costs a party member what
 // its spell list says and a monster the spell's base cost; everything else costs nothing, and so
-// does any action Mimic adds.
+// does any action Mimic adds. An esper's summon costs a party member its own esper's cost, and 255
+// when it has no esper.
 std::uint8_t commandMpCost(const BattleState& state, BattlerSlot slot, const CommandAction& command);
 
 // Take the first action off the battler's list, or off its counterattack list.

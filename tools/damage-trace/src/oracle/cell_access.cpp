@@ -111,6 +111,10 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
     if (!gateCalling_) {
         return;
     }
+    // A routine run alone on a laid loop step: the cells it writes, for the write-set gate.
+    if (onALaidStep_ && write && !answering_ && cell < kGateEnd) {
+        writtenSincePoint_.insert(cell);
+    }
     // A whole battle's gates: the battle program's writes up to the comparison point, and its reads
     // after it of a cell nothing has written since. The graphics
     // program's writes inside an answer count as writes since the point; its reads are its own.

@@ -108,6 +108,10 @@ void CommandExecutor::aim(BattleState& state, BattlerSlot actor, CommandAction& 
         return;
     }
     AttackInFlight attack = startAttack(command);
+    // The aim reaches the battlers away from the field as the last command left them reachable: every
+    // command makes them unreachable as it starts, and an attack aimed at its own attacker makes them
+    // reachable.
+    attack.scratch.awayFromTheFieldUnreachable = state.awayFromTheFieldUnreachable;
     initTargeting(attack, command.command, command.attack);
     // Aiming a command loads its record, so the last attack's physical flag is the queued command's
     // from here, whether or not it already has targets.

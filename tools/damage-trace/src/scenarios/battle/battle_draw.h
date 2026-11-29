@@ -87,6 +87,23 @@ struct AimedBattle {
                                                   const MonsterSprites& sprites, const assets::HiRomImage& cartridge,
                                                   BattleAim aim);
 
+// One loop step of the port's own battle over a drawn scenario: the state at the step's frame wait, and the
+// records' cells as they stand there (boostsAtStep()). A routine run alone is run over one: it carries what a
+// battle leaves between steps — the menus, the lists, the inventory, the gauges, the statuses and the last
+// attack's leavings.
+struct LoopStep {
+    battle::BattleState state;
+    PartyCells boosts;
+    // The start's byte above the random numbers' position (StartScenario::byteAboveRngPosition), which no
+    // step writes and the state's Chain Saw entries were picked by.
+    std::uint8_t byteAboveRngPosition = 0;
+};
+
+// drawBattleScenario()'s battle run on the port (portBattle()) and one of its loop steps, the first to the
+// last alike.
+[[nodiscard]] LoopStep drawLoopStep(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                                    const assets::HiRomImage& cartridge);
+
 // The reach table's row an aim is for; Terra's event, which is no row of it, is named as its own.
 [[nodiscard]] std::string_view aimName(BattleAim aim);
 

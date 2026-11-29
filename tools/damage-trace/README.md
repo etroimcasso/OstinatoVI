@@ -497,6 +497,8 @@ work RAM and run through each routine and through the port's rule for it. Each s
 | `write-back` | `UpdateSRAM`, what the game keeps, against `battle::writeBack()` | `tests/oracle/test_battle_end_oracle.cpp` |
 | `start` | the battle program whole from its entry to the loop's first frame wait, over a drawn start (`drawStartScenario()`), against `battle::startBattle()`: every cell compared, and the write-set, carried-read and read-set gates (`checkStart()`, below) | `tests/oracle/test_battle_start_oracle.cpp` |
 | `battle` | the battle program whole from its start to its end, a loop step at a time, over a drawn battle with no player, aimed now and then at a row of the reach table (`drawBattle()`), against `battle::BattleSim`: every step compared with both gates, the requests, the end and what the game keeps (`checkBattle()`, below) | `tests/oracle/test_battle_whole_oracle.cpp` |
+| `intake` | `GetPlayerAction`, one to four of the player's records taken in on a loop step of a drawn battle (`drawIntakeCase()`), each drawn by what its member's lists hold (`drawPlayerRecord()`), against `battle::takePlayerActions()`: the state compared with both gates (`checkIntake()`, below) | `tests/oracle/test_intake_oracle.cpp` |
+| `aim` | `CalcCmdDelay`, a command given its advance wait and aimed as anything but the menu chooses it, on a loop step of a drawn battle (`drawAimCase()`), against `battle::addAdvanceWait()`: the wait, the targets and the state compared with both gates (`checkAim()`, below) | `tests/oracle/test_intake_oracle.cpp` |
 
 `start` also prints, after its draws, how many reached each row of its reach table (`startReachRows()`):
 each battle type, a preemptive strike, the colosseum, the final battle, a scripted setup, Gau's return, an
@@ -505,7 +507,21 @@ battle type's choice a Back Guard, a Gale Hairpin and a party of fewer than thre
 reached is named. The test's sweep draws 1,300 starts and fails on any row at zero; a short `--check` run
 draws too few to reach every row and only names them. `battle` prints its reach table the same way
 (`battleReachRows()`, below), and its test's sweep draws 100 battles and fails on any row at zero. A
-battle the oracle cannot run or lay is reported as a difference, with the reason.
+battle the oracle cannot run or lay is reported as a difference, with the reason. `intake` and `aim` print
+theirs too (`intakeReachRows()`, `aimReachRows()`): for the intake, how many records, the ring wrapping,
+each command a record's attack is settled for — the counted bases and a count past the last attack, a
+Blitz known and not, a Summon of the esper equipped and of one named, each kind of slot reel, a dance and a
+rage at random and named — a Muddled or Zombie member and a record taken in while the end plays; for the
+aim, a party member's command and a monster's, a command past the menu's, a wait from unset and one run up
+to its longest, targets given and aimed, and a battler away from the field kept in reach and left out.
+Their tests' sweeps draw 500 each and fail on any row at zero.
+
+`intake` and `aim` lay a loop step of the port's own battle over a drawn scenario into the cells
+(`drawLoopStep()`, `writeBattleState()`) and call the routine on it alone (`intake()`, `aim()`). The
+comparison is the whole battle's (`compareBattleState()`), with its two gates over the call: every cell the
+routine wrote is covered, and every cell it read that the laying did not write is one the step's state
+holds. The aim also compares the targets it leaves at `$B8-$B9` and the command and attack it sets at
+`$7E:3A7A-3A7B`. Each draws a whole battle on the port to pick its step, so a draw takes about 45 ms.
 
 With `--brief` each routine draws no more than its own brief count, 20 for every routine but `battle`,
 whose battles take about a second each and which draws 2:

@@ -94,8 +94,6 @@ For the same reason, this port will not be adding the convenience features commo
 | `scripts/` | Development tooling |
 | `media/` | The screenshots on this page |
 
-> **Note on the engine submodule:** it is public and initializes without credentials (`git submodule update --init --recursive`).
->
 > **The disassembly, for development only:** the data parsers under `tools/asm_parser/` read the upstream disassembly from `original-src/`, which is not part of this repository. Clone it there at the commit the parsers are written against:
 >
 > ```sh

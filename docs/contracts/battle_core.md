@@ -236,7 +236,7 @@ the next action added, of any kind, uses that up (`:12975-12977`).
 command table (16 for most; 32 for Magic, Lore, X-Magic, Health and Shock; 0 for Morph and
 Revert; 224 for Jump) adds to the
 battler's current wait, which stops at 254; a wait not yet set counts as 255. The command is then
-aimed (`executor.aim`).
+aimed (`executor.aim`). A command of `$1E` or above takes neither (`:621-622`).
 
 **Removing everything** (`removeAllActions()`): the battler's actions go (its counterattacks stay), it
 leaves the advance-wait line, a full gauge is set one step from full with the menu, stopped and
@@ -626,7 +626,9 @@ is below the member's MP plus one, at most 255; an **Imp** can cast only Imp; an
 summoned this battle cannot be summoned again. It runs whenever an action leaves it pending.
 
 **What a party member's spell costs** (`GetMPCost` `:12970-13013`): its entry's cost; a summon costs
-the list's summon; a spell not in the list costs nothing.
+the list's summon; a spell not in the list costs nothing. Every esper's place in the list is its first
+entry, the equipped esper's (`InitSpellList :14052-14054`), and a member with no esper keeps that entry
+as the start's fill (`ValidateSpellList :14217-14220`): a summon costs it 255.
 
 ### Status immunity
 
@@ -884,7 +886,8 @@ Settling a command (`FixPlayerAttack` `:12686-12785`, `FixPlayerCmd` `:12671-126
 - **Dance** remembers the dance for the dancer and as the last dance chosen, and the dancer's step
   is chosen (`executor.chooseDanceStep`); **Rage** remembers the monster and its attack is chosen
   (`executor.chooseRageAttack`). A dance or rage of none is chosen at random when it is used
-  (`:12732-12748`).
+  (`:12732-12748`). The last dance is the record's own byte (`$3a6f`): a dance at random leaves none
+  (`$ff`), and until the menu chooses one it is the start's zero, Wind Song (`state.lastDance`).
 - **Blitz**: a blitz the party has not learned becomes none (`:12749-12763`).
 - **Summon, Lore, Magitek, Blitz and Bushido** count their attack from a base
   (`kCommandAttackBases`): the attack's place in its own list plus the base, and one that runs past

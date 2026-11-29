@@ -745,7 +745,9 @@ struct BattleState {
     int loresKnown = 0;
     std::array<std::optional<DanceId>, 8> dancesKnown{};  // by DanceId; empty where not known
     std::vector<MonsterId> ragesKnown;                    // in MonsterId order
-    std::optional<DanceId> lastDance;                     // the dance last chosen from the menu
+    // The dance last chosen from the menu, which a dancer with none of its own dances: Wind Song until the
+    // menu chooses one, and none once the menu asks for a dance at random.
+    std::optional<DanceId> lastDance = DanceId::WIND_SONG;
 
     // What the battle's actions have used up or learned so far.
     BattlerSet desperationUsed;                           // party members who have used theirs

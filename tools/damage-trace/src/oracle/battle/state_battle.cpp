@@ -43,6 +43,8 @@ constexpr std::uint8_t kNothingWaiting = 0xFF;
 constexpr std::uint32_t kNextAttackCostHigh = kWorkRam + 0x3A4D;
 // The bits below bit 7 of the acting or counterattacking battler's byte while no battler is.
 constexpr std::uint8_t kRotateLeavings = 0x7F;
+// A Dance record's byte asking for a dance at random.
+constexpr std::uint8_t kRandomDance = 0xFF;
 }  // namespace
 
 void DamageOracle::holdPosition(std::uint32_t at, std::uint32_t count) {
@@ -175,7 +177,9 @@ void DamageOracle::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& sta
     }
 
     layByteAsTheCartridgeHoldsIt(kPartyRelicEffects2, state.partyRelicEffects2.bits);
-    layByteAsTheCartridgeHoldsIt(kLastDance, state.lastDance ? static_cast<std::uint8_t>(*state.lastDance) : 0);
+    // The last dance: the start's zero (Wind Song), then the byte of the menu's last Dance record — $FF for a
+    // dance at random (FixPlayerAttack :12732-12737).
+    layByteAsTheCartridgeHoldsIt(kLastDance, state.lastDance ? static_cast<std::uint8_t>(*state.lastDance) : kRandomDance);
     layByteAsTheCartridgeHoldsIt(kPartyPresentAtStart, static_cast<std::uint8_t>(maskOf(state.partyPresentAtStart)));
     layByteAsTheCartridgeHoldsIt(kWaitMode, state.config.waitMode ? 1 : 0);
     layByteAsTheCartridgeHoldsIt(kMonsterSpeedFactor, state.config.monsterSpeedFactor());

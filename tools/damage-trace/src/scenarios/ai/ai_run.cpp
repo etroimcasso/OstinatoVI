@@ -312,11 +312,6 @@ AiScenario drawAiRunScenario(std::mt19937& rng, std::uint16_t script, battle::Ba
     s.actor = actor;
     s.run = {};
     battle::BattleState& state = s.state;
-    // The battler's aim reads the reach flag the way the shipped aim does only while no one is
-    // away from the field.
-    if (!state.awayFromTheFieldUnreachable) {
-        state.awayFromTheField = {};
-    }
     battle::Battler& battler = state.at(actor);
     battler.present = true;
     if (actor.isMonster() && !battler.monster) {

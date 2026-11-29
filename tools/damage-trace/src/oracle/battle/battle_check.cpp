@@ -105,46 +105,6 @@ std::string requestDifferences(const std::vector<std::string>& port, const std::
     return lines;
 }
 
-// A boost as the two top bits of a record's maximum hold it (CheckHPBoost :2456-2472, read by
-// CalcMaxHPMP): 1 for 25% more, 2 for 50%, 3 for 12.5%.
-std::uint8_t boostBits(battle::MaxBoost boost) {
-    switch (boost) {
-        case battle::MaxBoost::None: return 0;
-        case battle::MaxBoost::Plus25Percent: return 1;
-        case battle::MaxBoost::Plus50Percent: return 2;
-        case battle::MaxBoost::Plus12Point5Percent: return 3;
-    }
-    return 0;
-}
-
-// The records of every party member seated at a loop step up to `steps`: the start, and each stage of the
-// final battle, refreshes each one for its equipment (InitChars :6201-6222, UpdateEquip :2349-2362).
-std::set<std::size_t> refreshedRecords(const PortBattle& port, std::size_t steps) {
-    std::set<std::size_t> records;
-    for (std::size_t step = 0; step < std::min(steps, port.steps.size()); ++step) {
-        const battle::BattleState& state = port.steps[step];
-        for (int position = 0; position < battle::kPartySlots; ++position) {
-            if (const std::optional<std::size_t> record = state.at(battle::BattlerSlot::character(position)).record) {
-                records.insert(*record);
-            }
-        }
-    }
-    return records;
-}
-
-// The records' cells at a loop step: a record seated at that step or any before it holds the boosts its
-// equipment gives in the top two bits of its maximum HP and MP; every other record keeps the bits the battle
-// came in with.
-PartyCells boostsAtStep(const PartyCells& start, const PortBattle& port, std::size_t step) {
-    PartyCells cells = start;
-    for (const std::size_t record : refreshedRecords(port, step + 1)) {
-        const battle::DerivedStats derived = battle::deriveEquipment(port.steps[step].party.characters[record]);
-        cells.hpBoostBits[record] = boostBits(derived.hpBoost);
-        cells.mpBoostBits[record] = boostBits(derived.mpBoost);
-    }
-    return cells;
-}
-
 // Whether a final-battle stage starts between the frame wait of the step before `step` and its own: the
 // stage's start runs InitBattle again inside that window (RestartBattle :63-64), so its reads are a
 // start's.
@@ -336,13 +296,8 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
     // record the battle refreshed for its equipment keeps the boosts its equipment gives (UpdateEquip
     // :2349-2362, CheckHPBoost :2456-2472); every other record keeps the ones it came in with.
     WriteBackResult kept;
-    kept.cells = scenario.start.cells;
+    kept.cells = withEquipmentBoosts(scenario.start.cells, port.result->party, refreshedRecords(port, port.steps.size()));
     kept.cells.party = port.result->party;
-    for (const std::size_t record : refreshedRecords(port, port.steps.size())) {
-        const battle::DerivedStats derived = battle::deriveEquipment(port.result->party.characters[record]);
-        kept.cells.hpBoostBits[record] = boostBits(derived.hpBoost);
-        kept.cells.mpBoostBits[record] = boostBits(derived.mpBoost);
-    }
     kept.inventory = port.result->party.inventory;
     kept.switches = port.result->switches;
     kept.veldtBattles = cartridge.veldtBattlesBefore;

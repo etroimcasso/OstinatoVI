@@ -196,6 +196,19 @@ TEST(PlayerIntake, DanceAndRageRememberTheChoiceAndLetTheChooserPickTheAttack) {
     EXPECT_FALSE(state.at(kFriend).rage.has_value());
 }
 
+TEST(PlayerIntake, TheLastDanceIsWindSongUntilOneIsChosenAndNoneOnceADanceAtRandomIs) {
+    // $3A6F: the start's zero, Wind Song (Cmd_13 :3713-3716 reads it as a dance), then the Dance record's own
+    // byte, $FF for a dance at random (:12732-12737).
+    BattleState state = makeBattle();
+    Choosers executor;
+    EXPECT_EQ(state.lastDance, DanceId::WIND_SONG);
+    takeIn(state, executor, {.character = kHero, .command = BattleCommandId::DANCE, .attack = AttackId::NONE});
+    EXPECT_FALSE(state.lastDance.has_value());
+    takeIn(state, executor, {.character = kHero, .command = BattleCommandId::DANCE,
+                             .attack = static_cast<AttackId>(DanceId::EARTH_BLUES)});
+    EXPECT_EQ(state.lastDance, DanceId::EARTH_BLUES);
+}
+
 TEST(PlayerIntake, TheCommandsThatAimAgainDropTheirTargets) {
     // RetargetCmdTbl, :12775-12781.
     for (BattleCommandId command : {BattleCommandId::BUSHIDO, BattleCommandId::BLITZ, BattleCommandId::RAGE,

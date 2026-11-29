@@ -140,6 +140,11 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
             kOwnActions[i], {.inputs = {retropp::snes::Y, retropp::snes::P, retropp::snes::DB, retropp::snes::D},
                              .isa = retropp::Isa::Wdc65816});
     }
+    getPlayerAction_ = machine_.bindRoutine<Call>(kGetPlayerAction, byteWide);
+    // The command in the accumulator's low byte and its attack in the high byte, the battler in X.
+    calcCmdDelay_ = machine_.bindRoutine<TargetCall>(
+        kCalcCmdDelay, {.inputs = {retropp::snes::C, retropp::snes::X, retropp::snes::P, retropp::snes::DB, retropp::snes::D},
+                        .isa = retropp::Isa::Wdc65816});
     execSelfAttack_ = machine_.bindRoutine<Call>(kExecSelfAttack, byteWide);
     execAttack_ = machine_.bindRoutine<Call>(kExecAttack, byteWide);
 

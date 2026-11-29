@@ -1,6 +1,8 @@
 #include "battle/actions.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <utility>
 #include <variant>
 
@@ -14,6 +16,10 @@ namespace {
 
 constexpr int kLongestAdvanceWait = 254;
 constexpr int kUnsetAdvanceWait = 255;
+// What an esper's summon costs a party member with no esper: every esper is read from the first
+// entry of the member's list (GetMPCost :12987-13002), which the battle's start leaves filled for a
+// member with no esper (ValidateSpellList :14217-14220, InitBattle :6061-6067).
+constexpr std::uint8_t kSummonCostWithNoEsper = 255;
 
 bool isEsperSummon(AttackId attack) {
     return attack >= AttackId::RAMUH && static_cast<std::size_t>(attack) - static_cast<std::size_t>(AttackId::RAMUH) <
@@ -46,7 +52,7 @@ std::uint8_t commandMpCost(const BattleState& state, BattlerSlot slot, const Com
     // spell not in their list costs nothing.
     const SpellList& spells = state.at(slot).spells;
     if (isEsperSummon(command.attack)) {
-        return spells.esper ? spells.summon.mpCost : 0;
+        return spells.esper ? spells.summon.mpCost : kSummonCostWithNoEsper;
     }
     const SpellListEntry* known = spells.find(command.attack);
     return known == nullptr ? 0 : known->mpCost;
@@ -80,6 +86,10 @@ void addImmediateAction(BattleState& state, Action action) {
 }
 
 void addAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot slot, CommandAction& command) {
+    // A command past the menu's takes no wait and no aim (CalcCmdDelay :621-622).
+    if (static_cast<std::size_t>(command.command) >= kCommandAdvanceWait.size()) {
+        return;
+    }
     Battler& battler = state.at(slot);
     const int wait = battler.advanceWait.value_or(kUnsetAdvanceWait) + commandAdvanceWait(command.command);
     battler.advanceWait = static_cast<std::uint8_t>(std::min(wait, kLongestAdvanceWait));

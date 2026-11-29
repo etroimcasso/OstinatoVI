@@ -82,6 +82,7 @@
 #include "scenarios/ai/ai_targets.h"
 #include "scenarios/ai/own_actions.h"
 #include "scenarios/battle/battle_cells.h"
+#include "scenarios/battle/intake.h"
 #include "scenarios/battle/start.h"
 #include "scenarios/battle/whole_battle.h"
 #include "scenarios/damage/attack.h"
@@ -378,6 +379,25 @@ public:
     // stopping at the first step that parts. Needs useMonsterSprites() and useText().
     [[nodiscard]] BattleCheck checkBattle(const BattleScenario& scenario);
 
+    // The case's records taken in (GetPlayerAction), called as the battle's clock calls it on every frame
+    // it runs (UpdateBattleTime :2671): the case's step laid (writeBattleState()), the records' ring read
+    // from the case's place in it, both register widths narrow.
+    [[nodiscard]] RoutineOnAStep intake(const IntakeCase& c);
+
+    // The case's command given its advance wait and aimed (CalcCmdDelay), called as a party member's
+    // automatic chooser and a monster's script call it: the case's step laid, the command's targets where
+    // the chooser leaves them ($B8-$B9), the command in the accumulator's low byte and its attack in the
+    // high byte, the actor in X, both register widths narrow.
+    [[nodiscard]] RoutineOnAStep aim(const AimCase& c);
+
+    // The cartridge's intake over the case (intake()) against the port's (portIntake()), and the
+    // cartridge's aim (aim()) against the port's (portAim()): the state after it (compareBattleState()),
+    // the aim's command, attack and targets as the call leaves them, and the two gates — every cell the
+    // routine wrote is covered (uncoveredWrites()), and every cell it read that the laying did not write is
+    // one the step's state holds (carriedReads()) — one line per difference, each gate's lines named.
+    [[nodiscard]] std::string checkIntake(const IntakeCase& c);
+    [[nodiscard]] std::string checkAim(const AimCase& c);
+
     // The scenario's cells as battleStart() writes them, with nothing called: the field's cells the
     // start reads.
     void writeStartScenario(const StartScenario& scenario);
@@ -597,6 +617,16 @@ private:
                                                      const CartridgeStep& step);
     // `laid` written into the battlers' status and HP cells, as layFirstStep() lays it onto the port's state.
     void writeFirstStep(const FirstStepLaid& laid);
+    // `routine` called on `step` laid into the cells, with `inFlight` writing what the routine's caller leaves
+    // for it once the step is laid; the guest's writes kept while it runs.
+    [[nodiscard]] RoutineOnAStep runOnALaidStep(const LoopStep& step, const std::function<void()>& inFlight,
+                                                const std::function<void()>& routine);
+    // `after`, the port's state once its side of the routine ran, against the cells `run` left: the state
+    // and the two gates.
+    [[nodiscard]] std::string stepRoutineDifferences(const LoopStep& step, const battle::BattleState& after,
+                                                     const RoutineOnAStep& run);
+    // While runOnALaidStep() calls its routine: the guest's writes are kept in writtenSincePoint_.
+    bool onALaidStep_ = false;
     // A whole battle, stepped or in one call, from the cells as they stand, with `firstStep` laid at the
     // first loop step.
     [[nodiscard]] WholeBattleResult runWholeBattle(const PresentationModel& model, const FirstStepLaid& firstStep,
@@ -738,6 +768,9 @@ private:
     std::array<retropp::Routine<Call>, 3> aiCommands_;
     // Damage over time, a spell with no caster, status timers running out and Seize's drain.
     std::array<retropp::Routine<Call>, 4> ownActions_;
+    // The player's records taken in, and a command's advance wait and aim at choice.
+    retropp::Routine<Call> getPlayerAction_;
+    retropp::Routine<TargetCall> calcCmdDelay_;
     retropp::Routine<Call> execSelfAttack_;
     retropp::Routine<Call> execAttack_;
     // A win's rewards, and the two graphics commands that keep the items obtained.

@@ -112,7 +112,8 @@ TEST(MpCost, PartyMembersPayWhatTheirSpellListSays) {
 
 TEST(MpCost, ASummonCostsWhatTheEquippedEsperDoes) {
     // :12993-13002 with InitSpellList :14052-14054: an esper's spell-list place is the list's first
-    // entry, the equipped esper's, whichever esper the attack names.
+    // entry, the equipped esper's, whichever esper the attack names. With no esper equipped the start
+    // leaves that entry as its fill (ValidateSpellList :14217-14220), whose cost byte is 255.
     BattleState state = makeBattle();
     state.at(kHero).spells.esper = EsperId::SHIVA;
     state.at(kHero).spells.summon = battle::SpellListEntry{.spell = AttackId::SHIVA, .mpCost = 17};
@@ -125,7 +126,7 @@ TEST(MpCost, ASummonCostsWhatTheEquippedEsperDoes) {
     state.at(kHero).spells.esper.reset();
     EXPECT_EQ(battle::commandMpCost(state, kHero, CommandAction{.command = BattleCommandId::SUMMON,
                                                                  .attack = AttackId::SHIVA}),
-              0);
+              255);
 }
 
 TEST(MpCost, AnActionMimicAddsIsFreeAndTheMarkIsUsedOnce) {
@@ -165,6 +166,17 @@ TEST(AdvanceWaitLength, EachCommandAddsItsWaitUpTo254) {
     battle::addAdvanceWait(state, executor, kHero, item);
     EXPECT_EQ(state.at(kHero).advanceWait, 254);
     EXPECT_EQ(executor.aimed.size(), 4u);
+}
+
+TEST(AdvanceWaitLength, ACommandPastTheMenusTakesNoWaitAndNoAim) {
+    // CalcCmdDelay :621-622: a command of $1E or more returns before the wait and the aim.
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    state.at(kHero).advanceWait = 40;
+    CommandAction past{.command = static_cast<BattleCommandId>(0x20)};
+    battle::addAdvanceWait(state, executor, kHero, past);
+    EXPECT_EQ(state.at(kHero).advanceWait, 40);
+    EXPECT_TRUE(executor.aimed.empty());
 }
 
 TEST(RemoveAllActions, DropsTheChoicesButNotTheCounters) {

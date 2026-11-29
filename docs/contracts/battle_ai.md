@@ -171,8 +171,9 @@ second*: the first two times in three. The value `$fe` is nothing, as above.
 **D.5 — the action** (`_1b28 :4431-4444`): the targets are `$fc`; while the battler's status holds
 **Confuse** (`bit #STATUS12::CONFUSE` on the status now, `:4436-4439`) they are empty. Lore's Roulette
 becomes the AI's Roulette command (`FixRoulette`). `CalcCmdDelay`: a command below `$1e` adds its
-advance wait and is aimed — targets given stand, none are chosen (`ChooseTarget`); the AI's Roulette
-(`$1e`) takes neither. `CreateDefaultAction` puts it on the counterattack list while a counterattack
+advance wait and is aimed — targets given stand, none are chosen (`ChooseTarget`), reaching the
+battlers away from the field as the last command left them (E); the AI's Roulette (`$1e`) takes
+neither. `CreateDefaultAction` puts it on the counterattack list while a counterattack
 runs (`$b1` bit 0), else on the battler's own list. **`$fc` is not cleared**: the targets stay for every
 later action of the run until a skipped block puts back `$fe` or a step changes them.
 

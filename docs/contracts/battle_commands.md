@@ -192,7 +192,9 @@ the no-party trait keeps party members out. An item that is the attack itself sk
    has not hidden, and while `$341b` is negative not those away from the field (jumping, carried
    off, held in Seize). `_c25917 :14638-14644` loads `$341a` with a 16-bit accumulator, so its `bpl`
    tests the high byte, `$341b`: set as every command starts and cleared only by an attack aimed at
-   its own attacker (`ExecSelfAttack :8004`; `AttackScratch::awayFromTheFieldUnreachable`).
+   its own attacker (`ExecSelfAttack :8004`; `AttackScratch::awayFromTheFieldUnreachable`). A
+   command aimed as it is chosen (`CalcCmdDelay :637-644`) is aimed with `$341b` as the last command
+   left it (`BattleState::awayFromTheFieldUnreachable`).
    `$341a`, the counterattack cell `TargetEffect_23 :9753` clears, plays no part. Then the no-party
    and never-the-user rules.
 3. A random-target rule re-aims at once (step 5). Otherwise, unless the fallen may be aimed at, the
@@ -592,8 +594,8 @@ hands the battle (`docs/Bugs.md`).
 ### Dance
 
 `Cmd_13 :3707-3736`: Dance status set; no background change (`$b7 = $ff`); the dancer's dance
-(`$32e1`, a `DanceId`), or with none the last one chosen (`$3a6f`, `state.lastDance`), which becomes
-its own. Matching `BattleBGDance[$11e2]` → Magic's path. Otherwise a draw's low bit: set, the
+(`$32e1`, a `DanceId`), or with none the last one chosen (`$3a6f`, `state.lastDance`: Wind Song until
+the menu chooses one), which becomes its own. Matching `BattleBGDance[$11e2]` → Magic's path. Otherwise a draw's low bit: set, the
 background becomes `DanceBG[dance]` (`$b7`, `$11e2`) and Magic's path; clear, the stumble — Dance
 cleared, message 6, shown as `$20`, the plain hit (`_c2298d` with `$20`, which has no aiming byte)
 at the dancer itself. Every Dance carries a dance: the menu's choice, or the one chosen for a dancer

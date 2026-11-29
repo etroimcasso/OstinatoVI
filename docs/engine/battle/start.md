@@ -218,7 +218,7 @@ party member's list has the same places, so a spell sits in the same place in ev
 | `refreshCastableSpells(state, slot)` | marks what they can cast now; the battle calls it whenever an action leaves `pendingUpdates.enabledMagic` set |
 
 A party member's MP cost for an action (`commandMpCost()`) is the entry's `mpCost`; a summon costs the
-list's summon.
+list's summon, and 255 when the member has no esper.
 
 ## Status immunity
 

@@ -158,6 +158,20 @@ struct PortBattle {
 [[nodiscard]] PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text,
                                     const MonsterSprites& sprites);
 
+// The records of every party member seated at a loop step of `port` before `steps`: the start, and each
+// stage of the final battle, refreshes each one for its equipment (InitChars :6201-6222, UpdateEquip
+// :2349-2362).
+[[nodiscard]] std::set<std::size_t> refreshedRecords(const PortBattle& port, std::size_t steps);
+
+// `cells` with each of `records` holding the boosts its equipment in `party` gives, in the top two bits of
+// its maximum HP and MP (CheckHPBoost :2456-2472); every other record keeps the bits it holds.
+[[nodiscard]] PartyCells withEquipmentBoosts(PartyCells cells, const game::Party& party,
+                                             const std::set<std::size_t>& records);
+
+// The records' cells at loop step `step` of `port`: a record seated at that step or any before it holds the
+// boosts its equipment gives; every other record keeps the bits the battle came in with (`start`).
+[[nodiscard]] PartyCells boostsAtStep(const PartyCells& start, const PortBattle& port, std::size_t step);
+
 // The script command that scrolls the final battle's background between its stages (InitBattle
 // :6185-6193, GfxCmd_12 btlgfx_main.asm:22118).
 inline constexpr std::uint8_t kFinalBattleScrollCommand = 0x12;
