@@ -89,6 +89,9 @@ constexpr std::uint32_t kExtraMultiplier = 0x7E00BD;
 constexpr std::uint8_t kDanceBit = 0x01;
 constexpr std::uint8_t kRageBit = 0x01;
 constexpr std::uint8_t kHideBit = 0x20;
+// $3A46 bit 4: the caster's turn ends once the action is over.
+constexpr std::uint32_t kTurnFlags = 0x7E3A46;
+constexpr std::uint8_t kSonicDiveBit = 0x10;
 // Joker Doom's name, the attack-name entry ShowAttackName_07 queues (:8760-8762).
 constexpr int kJokerDoomName = 0x55;
 
@@ -368,6 +371,16 @@ std::vector<CommandRow> commandRows() {
                     },
                     .cells = noCells,
                     .port = noPort});
+    // Palidor's Sonic Dive (AttackerEffect_13 :10763-10766) sets $3A46 bit 4, which ends the caster's turn
+    // once the action is over (ExecAction :271-273).
+    rows.push_back({.name = "Palidor's Sonic Dive",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot) {
+                        c.step.state.at(kMember).mp = 999;
+                        command(c, Id::SUMMON, AttackId::PALIDOR, BattlerSet{BattleSlotMask{0x0F}, BattleSlotMask{}});
+                    },
+                    .lines = [](const trace::CommandCase&) { return std::vector{animation(Id::SUMMON, raw(AttackId::PALIDOR))}; },
+                    .cells = [](const trace::CommandCase&) { return std::vector<CellBits>{{kTurnFlags, kSonicDiveBit, kSonicDiveBit}}; },
+                    .port = [](const battle::BattleState& s, const trace::CommandCase&) { EXPECT_TRUE(s.endTurnAfterAction); }});
     // Slot (Cmd_0f :3639-3652): Joker Doom named $55 (kind 0, ShowAttackName_07 :8754-8763); a reel's esper
     // through Summon's body, shown as Slot; Lagomorph with battle message 7, which ExecAttack queues after
     // the attack (:8111-8118); any other through Magic's body.

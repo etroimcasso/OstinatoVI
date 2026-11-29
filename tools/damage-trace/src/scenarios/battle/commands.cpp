@@ -183,6 +183,10 @@ std::optional<AttackId> memberAttack(std::mt19937& rng, battle::BattleState& sta
         }
         case Id::MAGITEK: return anyIn(rng, kFirstMagitek, kFirstMagitek + kEight - 1);
         case Id::SUMMON:
+            // Palidor one case in eight: its Sonic Dive ends the caster's turn (AttackerEffect_13 :10763-10766).
+            if (oneIn(rng, 8)) {
+                return AttackId::PALIDOR;
+            }
             if (member.spells.esper) {
                 return attackAt(kFirstEsper + static_cast<int>(*member.spells.esper) - static_cast<int>(EsperId::RAMUH));
             }
@@ -398,7 +402,7 @@ std::string describe(const CommandCase& c) {
 
 namespace {
 
-constexpr std::array<std::string_view, 41> kCommandRows{{
+constexpr std::array<std::string_view, 42> kCommandRows{{
     "Magic",
     "X-Magic",
     "Lore",
@@ -435,6 +439,7 @@ constexpr std::array<std::string_view, 41> kCommandRows{{
     "a rage named",
     "a rage taken from the last rager",
     "a monster held by Control",
+    "Palidor's Sonic Dive",
     "targets aimed by the body",
     "an Imp actor",
     "a monster's Magic",
@@ -486,6 +491,9 @@ std::vector<std::string_view> commandReached(const CommandCase& c) {
     }
     if (c.command.targets.empty()) {
         reached.emplace_back("targets aimed by the body");
+    }
+    if ((command == Id::SUMMON || command == Id::SLOT) && c.command.attack == AttackId::PALIDOR) {
+        reached.emplace_back("Palidor's Sonic Dive");
     }
     switch (command) {
         case Id::MAGIC:

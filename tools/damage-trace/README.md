@@ -518,7 +518,7 @@ to its longest, targets given and aimed, and a battler away from the field kept 
 `commands` prints a row per command, then the branches its bodies take: MP not met, Terra's scene, each
 kind of slot reel, a dancer with no dance of its own and a dance on its own field, a Blitz not known,
 Retort readied and answered, a jump with a spear and with a Dragon Horn, a rage named and one taken from
-the last rager, a monster held by Control, targets left for the body to aim, an Imp, and a monster's Magic
+the last rager, a monster held by Control, Palidor's Sonic Dive, targets left for the body to aim, an Imp, and a monster's Magic
 and Lore. The monsters' scripts list no attack made as any other of these commands, so a monster's draw is
 of those two alone. Their tests' sweeps draw 500 each and fail on any row at zero.
 

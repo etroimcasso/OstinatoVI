@@ -53,7 +53,7 @@ struct CommandCase {
 //   with that attack: the monsters' scripts list no attack made as any other of these commands;
 // - one party member in sixteen an Imp, its command one an Imp may use;
 // - the attack what the command makes, within the game's ranges: a spell or lore from the member's list or
-//   any, with its MP met but one case in eight; the esper equipped; a slot reel's spell or esper; an item from
+//   any, with its MP met but one case in eight; the esper equipped, or Palidor one case in eight; a slot reel's spell or esper; an item from
 //   the inventory, kept in hand one case in two; a dance or a rage named, or none and the last one's; a
 //   Blitz known, or none; a Bushido technique, Retort up or not; a spear or a Dragon Horn on a jumper; a
 //   monster to sketch; a monster held by Control, or none;

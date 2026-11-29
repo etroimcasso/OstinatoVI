@@ -112,8 +112,11 @@ void DamageOracle::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& sta
                                  state.rouletteTarget ? maskOf(battle::BattlerSet::of(*state.rouletteTarget)) : kNoBattlers);
     layByteAsTheCartridgeHoldsIt(kPartyRunning, state.partyRunning ? kPartyRunsByte : 0);
     // Gau just turned up (GauAppears :12014-12015), until the loop's next step drops the party's choices
-    // (:81-84); between steps the byte's other bits are an attack's and are clear.
-    layByteAsTheCartridgeHoldsIt(kAimFlags, state.gauJoining ? kGauJoiningBit : 0);
+    // (:81-84); and Sonic Dive's end of the turn (AttackerEffect_13 :10765-10766), from the attack until the
+    // action's end reads it (ExecAction :271-273). Between steps the byte's other bits are an attack's and are
+    // clear.
+    layByteAsTheCartridgeHoldsIt(kAimFlags, static_cast<std::uint8_t>((state.gauJoining ? kGauJoiningBit : 0) |
+                                                                      (state.endTurnAfterAction ? kEndTurnBit : 0)));
     layWordAsTheCartridgeHoldsIt(kJoining, maskOf(state.joiningAfterAction));
     // The battler acting, and the one counterattacking: with none, bit 7 is set (ExecAction's sec; ror
     // :195-196, :12411-12412) and the other bits are the rotate's leavings, the slot last kept halved. The
