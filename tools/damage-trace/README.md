@@ -975,8 +975,8 @@ equipment gives in the top bits of its maximums, and the final battle's line wit
 took from holding `$FF` — and leaves out the cells no field decides: the hands and control menus of a
 slot with none, what a battler was last hit with before it has been hit, the places of a line's ring
 outside the line, and below the top bit of each control row's second byte, which holds what
-`SetControlCmd` (`:8874-8896`) rotates in under the uncastable bit and which the menu's two readers never
-test (`GetTextColor` `btlgfx_main.asm:10699-10702`, `_c17a70` `:18739-18740`). Every battler's special attack (`$322D,x`) and the monster it is named for
+`SetControlCmd` (`:8874-8896`) rotates in under the uncastable bit and which none of the menu's three reads
+tests (`GetTextColor` `btlgfx_main.asm:10699-10702` from `:10140` and `:10152`, `_c17a70` `:18739-18740`). Every battler's special attack (`$322D,x`) and the monster it is named for
 (`$33A8-$33A9,x`, `$FFFF` for a battler with no monster and no rage, read by `ShowAttackName_06`
 `:8745-8747`) are laid and compared. It also lays the party played
 (`$1A6D`) and each record's party byte (`$1850-$185F`), which Gau's joining reads and writes. A cell two

@@ -275,8 +275,8 @@ void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& st
             // A control row's second byte is what SetControlCmd rotates the uncastable bit into
             // (:8874-8896): below the bit, the attack's MP cost shifted down one, or for a monster with 255
             // MP or more the high byte of its MP plus one shifted down one, and every bit set for an empty
-            // row. Its two readers test the top bit alone (GetTextColor btlgfx_main.asm:10699-10702,
-            // _c17a70 :18739-18740).
+            // row. Its three reads test the top bit alone: two through GetTextColor (btlgfx_main.asm:10140
+            // and :10152 into :10699-10702) and _c17a70's (:18739-18740).
             for (std::uint32_t row = 0; row < kControlMenuSize / kControlRowSize; ++row) {
                 leaveOutBits(kControlMenus + static_cast<std::uint32_t>(position) * kControlMenuSize +
                                  row * kControlRowSize + 1,

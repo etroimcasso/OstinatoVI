@@ -886,8 +886,10 @@ Settling a command (`FixPlayerAttack` `:12686-12785`, `FixPlayerCmd` `:12671-126
 - **Dance** remembers the dance for the dancer and as the last dance chosen, and the dancer's step
   is chosen (`executor.chooseDanceStep`); **Rage** remembers the monster and its attack is chosen
   (`executor.chooseRageAttack`). A dance or rage of none is chosen at random when it is used
-  (`:12732-12748`). The last dance is the record's own byte (`$3a6f`): a dance at random leaves none
-  (`$ff`), and until the menu chooses one it is the start's zero, Wind Song (`state.lastDance`).
+  (`:12732-12748`). The last dance is the record's own byte (`$3a6f`): a record carrying a dance of none
+  (`$ff`) leaves none — a byte the battle menu does not write, since a list entry below zero is refused
+  (`UpdateMenuState_21` `btlgfx_main.asm:20364-20373`; the rage menu the same, `:20264-20275`) — and
+  until the menu chooses one it is the start's zero, Wind Song (`state.lastDance`).
 - **Blitz**: a blitz the party has not learned becomes none (`:12749-12763`).
 - **Summon, Lore, Magitek, Blitz and Bushido** count their attack from a base
   (`kCommandAttackBases`): the attack's place in its own list plus the base, and one that runs past
