@@ -317,7 +317,8 @@ TEST_F(BattleScriptsOracleTest, EveryScriptOfTheDrawnBattlesIsRead) {
         std::mt19937 rng{trace::kSweepSeed};
         for (int draw = 0; draw < kDrawnBattles; ++draw) {
             const trace::BattleScenario scenario =
-                trace::drawBattleScenario(rng, content().text, content().monsterSprites, oracle.cartridge());
+                trace::drawBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                          oracle.cartridge());
             const trace::BattleCheck check = oracle.checkBattle(scenario);
             EXPECT_EQ(check.differences, "") << "draw " << draw << ": " << trace::describe(scenario);
             std::size_t played = 0;

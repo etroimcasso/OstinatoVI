@@ -210,6 +210,7 @@ std::optional<BattleCommandId> commandForRow(std::mt19937& rng, std::string_view
 // a row of each member's menu, as the menu lets it be chosen; a Muddled or Zombie member, and the end playing,
 // for their rows.
 IntakeCase drawIntakeOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                          BattleBackgroundId noDanceBackground,
                           const assets::HiRomImage& cartridge, std::string_view aimed) {
     const auto recordsRow =
         std::find(kIntakeRows.begin() + kOneRecordRow, kIntakeRows.begin() + kWrappingRow, aimed);
@@ -219,7 +220,7 @@ IntakeCase drawIntakeOnce(std::mt19937& rng, const TextCorpus& text, const Monst
     const bool wrapping = aimed == kIntakeRows[kWrappingRow];
     const int fewest = wrapping ? 2 : std::max(recordsAimed, 1);
     while (true) {
-        LoopStep step = drawLoopStep(rng, text, sprites, cartridge);
+        LoopStep step = drawLoopStep(rng, text, sprites, noDanceBackground, cartridge);
         battle::BattleState& state = step.state;
         std::vector<battle::BattlerSlot> members = seatedAndStanding(state);
         if (static_cast<int>(members.size()) < fewest) {
@@ -269,11 +270,11 @@ IntakeCase drawIntakeOnce(std::mt19937& rng, const TextCorpus& text, const Monst
 // or near its longest, for theirs; targets given or left for the aim; a battler away, kept in reach or left
 // out.
 AimCase drawAimOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                    const assets::HiRomImage& cartridge, std::string_view aimed) {
+                    BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge, std::string_view aimed) {
     const auto at = [&](AimRow row) { return aimed == kAimRows[row]; };
     const bool aMenuCommand = !aimed.empty() && !at(kMemberCommandRow) && !at(kMonsterCommandRow) && !at(kPastTheMenuRow);
     while (true) {
-        LoopStep step = drawLoopStep(rng, text, sprites, cartridge);
+        LoopStep step = drawLoopStep(rng, text, sprites, noDanceBackground, cartridge);
         battle::BattleState& state = step.state;
         std::vector<battle::BattlerSlot> actors = seatedAndStanding(state);
         std::vector<battle::BattlerSlot> present;
@@ -331,16 +332,17 @@ AimCase drawAimOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSpri
 }  // namespace
 
 IntakeCase drawIntakeCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                          const assets::HiRomImage& cartridge) {
-    return drawIntakeOnce(rng, text, sprites, cartridge, {});
+                          BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge) {
+    return drawIntakeOnce(rng, text, sprites, noDanceBackground, cartridge, {});
 }
 
 AimedIntakeCase drawAimedIntakeCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                                    BattleBackgroundId noDanceBackground,
                                     const assets::HiRomImage& cartridge, std::string_view row) {
     AimedIntakeCase drawn;
     drawn.row = row;
     for (int tried = 0; tried < kAimTries; ++tried) {
-        drawn.c = drawIntakeOnce(rng, text, sprites, cartridge, row);
+        drawn.c = drawIntakeOnce(rng, text, sprites, noDanceBackground, cartridge, row);
         const std::vector<std::string_view> reached = intakeReached(drawn.c);
         if (std::find(reached.begin(), reached.end(), row) != reached.end()) {
             drawn.reached = true;
@@ -446,16 +448,17 @@ std::vector<std::string_view> intakeReached(const IntakeCase& c) {
 }
 
 AimCase drawAimCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                    const assets::HiRomImage& cartridge) {
-    return drawAimOnce(rng, text, sprites, cartridge, {});
+                    BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge) {
+    return drawAimOnce(rng, text, sprites, noDanceBackground, cartridge, {});
 }
 
 AimedAimCase drawAimedAimCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                              BattleBackgroundId noDanceBackground,
                               const assets::HiRomImage& cartridge, std::string_view row) {
     AimedAimCase drawn;
     drawn.row = row;
     for (int tried = 0; tried < kAimTries; ++tried) {
-        drawn.c = drawAimOnce(rng, text, sprites, cartridge, row);
+        drawn.c = drawAimOnce(rng, text, sprites, noDanceBackground, cartridge, row);
         const std::vector<std::string_view> reached = aimReached(drawn.c);
         if (std::find(reached.begin(), reached.end(), row) != reached.end()) {
             drawn.reached = true;

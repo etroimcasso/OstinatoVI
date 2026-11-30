@@ -3,10 +3,10 @@
 // tables.
 //
 //     std::mt19937 rng{seed};
-//     const IntakeCase intake = drawIntakeCase(rng, text, sprites, cartridge);
+//     const IntakeCase intake = drawIntakeCase(rng, text, sprites, noDanceBackground, cartridge);
 //     const std::string parted = oracle.checkIntake(intake);        // the cartridge's against portIntake()
 //
-//     const AimCase aim = drawAimCase(rng, text, sprites, cartridge);
+//     const AimCase aim = drawAimCase(rng, text, sprites, noDanceBackground, cartridge);
 //     const std::string aimed = oracle.checkAim(aim);               // the cartridge's against portAim()
 #pragma once
 
@@ -24,6 +24,7 @@
 #include "battle/battler_set.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
+#include "ostinato/battle_background_id.h"
 
 #include "scenarios/battle/battle_cells.h"
 #include "scenarios/battle/battle_draw.h"
@@ -53,7 +54,7 @@ struct IntakeCase {
 // Muddled or a Zombie; the ring read from each of its four places alike, so the records wrap past its end; and
 // one case in eight taken in while the battle's end plays (BattleState::ending set, no battle menu to open).
 [[nodiscard]] IntakeCase drawIntakeCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                                        const assets::HiRomImage& cartridge);
+                                        BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge);
 
 // A case drawn for a row of the intake sweep's table, and whether it reached the row.
 struct AimedIntakeCase {
@@ -70,7 +71,8 @@ struct AimedIntakeCase {
 // drawPlayerRecord()'s. Then drawn again whole — every draw from `rng`, in order — until intakeReached() names
 // the row, at most kAimTries times; when none does, the last drawn is the case, with `reached` false.
 [[nodiscard]] AimedIntakeCase drawAimedIntakeCase(std::mt19937& rng, const TextCorpus& text,
-                                                  const MonsterSprites& sprites, const assets::HiRomImage& cartridge,
+                                                  const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
+                                                  const assets::HiRomImage& cartridge,
                                                   std::string_view row);
 
 // The port's intake over the case (battle::takePlayerActions()): the state once every record is taken in.
@@ -98,7 +100,7 @@ struct AimCase {
 // field, or every battler present on its side, with the last command's reach flag
 // (BattleState::awayFromTheFieldUnreachable) drawn either way.
 [[nodiscard]] AimCase drawAimCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                                  const assets::HiRomImage& cartridge);
+                                  BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge);
 
 // A case drawn for a row of the aim sweep's table, and whether it reached the row.
 struct AimedAimCase {
@@ -113,6 +115,7 @@ struct AimedAimCase {
 // away, kept in reach or left out. Then drawn again whole — every draw from `rng`, in order — until aimReached()
 // names the row, at most kAimTries times; when none does, the last drawn is the case, with `reached` false.
 [[nodiscard]] AimedAimCase drawAimedAimCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                                            BattleBackgroundId noDanceBackground,
                                             const assets::HiRomImage& cartridge, std::string_view row);
 
 // The port's advance wait and aim over the case (battle::addAdvanceWait()): the state after it, and the

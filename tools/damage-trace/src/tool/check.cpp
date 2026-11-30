@@ -306,7 +306,8 @@ constexpr std::array<Sweep, 39> kSweeps{{
      }},
     {.name = "start",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::StartScenario s = trace::drawStartScenario(rng, oracle.text(), oracle.monsterSprites(), oracle.cartridge());
+         const trace::StartScenario s = trace::drawStartScenario(rng, oracle.text(), oracle.monsterSprites(),
+                                                                 oracle.noDanceBackground(), oracle.cartridge());
          trace::StartCheck check = oracle.checkStart(s);
          std::vector<std::string_view> reached;
          if (check.cartridge.reachedTheLoop) {
@@ -320,7 +321,8 @@ constexpr std::array<Sweep, 39> kSweeps{{
      .reach = trace::startReachRows},
     {.name = "battle",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::AimedBattle drawn = trace::drawBattle(rng, oracle.text(), oracle.monsterSprites(), oracle.cartridge());
+         const trace::AimedBattle drawn = trace::drawBattle(rng, oracle.text(), oracle.monsterSprites(),
+                                                            oracle.noDanceBackground(), oracle.cartridge());
          const trace::BattleScenario& s = drawn.scenario;
          trace::BattleCheck check;
          try {
@@ -350,7 +352,8 @@ constexpr std::array<Sweep, 39> kSweeps{{
      .briefDraws = 2},
     {.name = "intake",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::IntakeCase c = trace::drawIntakeCase(rng, oracle.text(), oracle.monsterSprites(), oracle.cartridge());
+         const trace::IntakeCase c = trace::drawIntakeCase(rng, oracle.text(), oracle.monsterSprites(),
+                                                           oracle.noDanceBackground(), oracle.cartridge());
          std::string differences = oracle.checkIntake(c);
          std::vector<std::string_view> reached;
          if (differences.empty()) {
@@ -364,7 +367,8 @@ constexpr std::array<Sweep, 39> kSweeps{{
      .reach = trace::intakeReachRows},
     {.name = "aim",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::AimCase c = trace::drawAimCase(rng, oracle.text(), oracle.monsterSprites(), oracle.cartridge());
+         const trace::AimCase c = trace::drawAimCase(rng, oracle.text(), oracle.monsterSprites(),
+                                                     oracle.noDanceBackground(), oracle.cartridge());
          std::string differences = oracle.checkAim(c);
          std::vector<std::string_view> reached;
          if (differences.empty()) {
@@ -379,7 +383,8 @@ constexpr std::array<Sweep, 39> kSweeps{{
     {.name = "commands",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const trace::CommandCase c = trace::drawCommandCase(rng, oracle.text(), oracle.monsterSprites(),
-                                                             oracle.cartridge(), trace::kCommandsWithABody);
+                                                             oracle.noDanceBackground(), oracle.cartridge(),
+                                                             trace::kCommandsWithABody);
          std::string differences = oracle.checkCommand(c);
          std::vector<std::string_view> reached;
          if (differences.empty()) {
@@ -398,7 +403,8 @@ int runCheck(std::span<const std::uint8_t> image, const std::filesystem::path& d
     int mismatches = 0;
     int sweeps = 0;
     int unreached = 0;
-    // The game's text and the monsters' sprites, which the start's sweep reads.
+    // The game's text, the monsters' sprites and the battlefield a dance of none changes to, which the
+    // drawn starts read.
     const assets::IngestedContent content = assets::ingestCartridge(image);
     trace::runOnLoop([&] {
         trace::DamageOracle oracle{image};
@@ -406,6 +412,9 @@ int runCheck(std::span<const std::uint8_t> image, const std::filesystem::path& d
         oracle.trace(options.replayTraced);
         oracle.useText(content.text);
         oracle.useMonsterSprites(content.monsterSprites);
+        if (content.noDanceBackground) {
+            oracle.useNoDanceBackground(*content.noDanceBackground);
+        }
         for (const Sweep& sweep : kSweeps) {
             if (!options.only.empty() && std::find(options.only.begin(), options.only.end(), sweep.name) == options.only.end()) {
                 continue;

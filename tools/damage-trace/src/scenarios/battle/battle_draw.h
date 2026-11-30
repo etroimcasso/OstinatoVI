@@ -2,12 +2,12 @@
 // the table of what each one took and how it ended.
 //
 //     std::mt19937 rng{seed};
-//     const AimedBattle drawn = drawBattle(rng, text, sprites, oracle.cartridge());
+//     const AimedBattle drawn = drawBattle(rng, text, sprites, noDanceBackground, oracle.cartridge());
 //     const BattleCheck check = oracle.checkBattle(drawn.scenario);
 //     for (const std::string_view row : battleReached(drawn.scenario, check)) ++counts[row];
 //
 //     const AimedBattle terra =
-//         drawAimedBattleScenario(rng, text, sprites, oracle.cartridge(), BattleAim::TerrasMagicEvent);
+//         drawAimedBattleScenario(rng, text, sprites, noDanceBackground, oracle.cartridge(), BattleAim::TerrasMagicEvent);
 //     if (!terra.reached) { /* no try of kAimTries reached it: terra.scenario is the last drawn */ }
 #pragma once
 
@@ -22,6 +22,7 @@
 #include "assets/rom_reader.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
+#include "ostinato/battle_background_id.h"
 
 #include "scenarios/battle/whole_battle.h"
 
@@ -61,11 +62,12 @@ struct AimedBattle {
 // dancing member, Gau turning up, Shadow walking off and a final stage scrolled on
 // (drawAimedBattleScenario()).
 [[nodiscard]] AimedBattle drawBattle(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                                     const assets::HiRomImage& cartridge);
+                                     BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge);
 
 // drawBattle()'s battle alone.
 [[nodiscard]] BattleScenario drawBattleScenario(std::mt19937& rng, const TextCorpus& text,
-                                                const MonsterSprites& sprites, const assets::HiRomImage& cartridge);
+                                                const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
+                                                const assets::HiRomImage& cartridge);
 
 // One battle drawn as drawBattle() draws one and given what `aim` needs, then drawn again whole — every
 // draw from `rng`, in order — until the port's own battle over it reaches the aim, at most kAimTries times.
@@ -84,7 +86,8 @@ struct AimedBattle {
 //     spell she can pay for, with battle switch 65 set.
 // BattleAim::None draws once.
 [[nodiscard]] AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text,
-                                                  const MonsterSprites& sprites, const assets::HiRomImage& cartridge,
+                                                  const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
+                                                  const assets::HiRomImage& cartridge,
                                                   BattleAim aim);
 
 // One loop step of the port's own battle over a drawn scenario: the state at the step's frame wait, and the
@@ -102,7 +105,7 @@ struct LoopStep {
 // drawBattleScenario()'s battle run on the port (portBattle()) and one of its loop steps, the first to the
 // last alike.
 [[nodiscard]] LoopStep drawLoopStep(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                                    const assets::HiRomImage& cartridge);
+                                    BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge);
 
 // The reach table's row an aim is for; Terra's event, which is no row of it, is named as its own.
 [[nodiscard]] std::string_view aimName(BattleAim aim);

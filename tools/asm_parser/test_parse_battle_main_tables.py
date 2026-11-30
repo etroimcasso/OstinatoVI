@@ -367,5 +367,57 @@ class EndToEndS2Tests(unittest.TestCase):
         self.assertEqual(pbmt.to_signed8(self.t["black_order"][0]), 9)
 
 
+@unittest.skipUnless(_find_source_root(),
+                     "original-src battle_main.asm not present")
+class DanceBgPlacementTests(unittest.TestCase):
+    """place_dance_bg() over an image of zeros holding the real source's ten
+    bytes and the long load naming them, each where the case puts it."""
+
+    IMAGE_SIZE = 0x300000
+    TABLE_AT = 0xD1F9AB
+    LOAD_AT = 0xC217A3
+    OTHER_TABLE_AT = 0xD18000
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = _find_source_root()
+        cls.table = pbmt.read_dance_bg_bytes(cls.root)
+
+    def _image(self, tables, loads):
+        rom = bytearray(self.IMAGE_SIZE)
+        for at in tables:
+            offset = common.hirom_file_offset(at)
+            rom[offset:offset + len(self.table)] = self.table
+        load = bytes([pbmt.LDA_LONG_X, self.TABLE_AT & 0xFF,
+                      (self.TABLE_AT >> 8) & 0xFF, self.TABLE_AT >> 16])
+        for at in loads:
+            offset = common.hirom_file_offset(at)
+            rom[offset:offset + len(load)] = load
+        return rom
+
+    def test_placed_once_its_reach_with_the_table_proved(self):
+        placed = pbmt.place_dance_bg(
+            self.root, self._image([self.TABLE_AT], [self.LOAD_AT]))
+        self.assertEqual([(p.language, p.begin, p.size, p.proved)
+                          for p in placed],
+                         [("en", self.TABLE_AT, 256, 10)])
+
+    def test_not_placed_without_a_cartridge(self):
+        with self.assertRaises(ParseError) as caught:
+            pbmt.place_dance_bg(self.root, None)
+        self.assertIn("FF6_VANILLA_ROM", str(caught.exception))
+
+    def test_the_table_found_twice_is_refused(self):
+        rom = self._image([self.TABLE_AT, self.OTHER_TABLE_AT], [self.LOAD_AT])
+        with self.assertRaises(ParseError) as caught:
+            pbmt.place_dance_bg(self.root, rom)
+        self.assertIn("occur 2 times", str(caught.exception))
+
+    def test_the_table_with_no_long_load_is_refused(self):
+        with self.assertRaises(ParseError) as caught:
+            pbmt.place_dance_bg(self.root, self._image([self.TABLE_AT], []))
+        self.assertIn("0 long loads", str(caught.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

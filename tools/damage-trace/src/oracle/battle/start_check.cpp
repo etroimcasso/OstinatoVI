@@ -41,6 +41,14 @@ const TextCorpus& DamageOracle::text() const {
     return *text_;
 }
 
+BattleBackgroundId DamageOracle::noDanceBackground() const {
+    if (!noDanceBackground_) {
+        throw std::logic_error(
+            "the oracle was handed no battlefield for a dance of none (DamageOracle::useNoDanceBackground)");
+    }
+    return *noDanceBackground_;
+}
+
 StartCheck DamageOracle::checkStart(const StartScenario& scenario) {
     const TextCorpus& corpus = text();
     StartCheck check{.differences = {}, .cartridge = battleStart(scenario),

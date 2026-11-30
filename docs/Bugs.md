@@ -1410,6 +1410,44 @@ Jump's stance the top slot's targets, gives the shipped game's aim.
 
 ---
 
+## A dance of none with no last dance changes the field to the byte past the dance table
+
+**What happens.** A Dance dances the dancer's own dance, or the last dance chosen when it has none of
+its own. When there is neither, the dance is none, and none matches no battlefield's dance. On the
+coin's heads the battlefield changes to the byte the cartridge holds 255 places past its table of each
+dance's battlefield, and the step attack is cast; on tails the dancer stumbles. On FF3 1.1 (U) that byte
+is `$00`, `FIELD_WOB`. Only Mimic copying a Dance for a member who has never danced reaches it, and only
+while the last dance is none, which follows only a Dance record carrying no dance. The battle menu never
+writes one, so the shipped game does not reach it.
+
+**Where the original does it.** `Cmd_13` (`battle/battle_main.asm:3707-3736`) takes `$3a6f` for a dancer
+whose `$32e1,y` is negative (`:3713-3716`), leaving A `$FF` when both are, and compares A with the
+field's dance in `BattleBGDance`, which holds dances 0 to 7 (`:3717-3719`). On a set carry from
+`RandCarry` (`:3720-3721`), `tax` and `lda f:DanceBG,x` (`:3722-3723`), with the index registers eight
+bits wide from `BattleMain`'s `shortai` (`:56-57`), read `$D1:FAAA`, 255 bytes past `DanceBG` at
+`$D1:F9AB` and inside the map initialization events; `:3724-3726` make it the animation's new background
+and the field, and `Cmd_02` casts the step. A clear carry is the stumble (`:3727-3736`). Mimic
+(`_c201d9`, `:298-327`) queues the copied command word for the mimicker, whose `$32e1,y` is `$FF` from
+the start's fill (`:6061-6067`) until it dances. `$3a6f` is zero from the start's clear (`:6056-6060`)
+and takes each Dance record's byte (`FixPlayerAttack`, `:12732-12738`). The battle menu's Dance input
+refuses an entry of none (`btlgfx/btlgfx_main.asm:20364-20373`).
+
+**Where the port keeps it.** `danceCommand()` in `src/battle/commands.cpp` dances none when
+`Battler::dance` and `BattleState::lastDance` are both empty: heads changes the battlefield to
+`BattleState::noDanceBackground` and casts the step; tails, the stumble. `ingestCartridge()` in
+`src/assets/cartridge.cpp` reads the byte from the region `RomAsset::DANCE_BG` at the dance byte of none
+as `IngestedContent::noDanceBackground`, and a battle takes it as `BattleStart::noDanceBackground`.
+`tests/test_commands.cpp`
+(`Commands.ADanceOfNoneChangesTheBattlefieldToTheBytePastTheTableOrStumbles`) pins the dance,
+`tests/test_cartridge.cpp` (`Cartridge.ReadingACartridgeYieldsItsContent`) the byte, and
+`tests/oracle/test_commands_oracle.cpp` (`CommandsOracleTest.EachBodyRunsAsTheListingSays`, its two rows
+for a dance of none) runs heads and tails against the cartridge.
+
+**If you want to change it.** Having `danceCommand()` stumble on a dance of none, or keep the battlefield
+as it stands on heads, keeps the battlefield from taking a byte outside the dance table.
+
+---
+
 ## A Blitz past the eighth is checked against the blitzes known around nine places
 
 **What happens.** A Blitz record names its technique by a number, and the battle checks that the party has

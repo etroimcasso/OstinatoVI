@@ -230,8 +230,8 @@ void giveAMuddledMemberTheChainSaw(game::Party& party, const std::array<MemberPa
 
 // One battle drawn whole from `rng`, given what `aim` needs.
 BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                        const assets::HiRomImage& cartridge, BattleAim aim) {
-    BattleScenario scenario{.start = drawStartScenario(rng, text, sprites, cartridge),
+                        BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge, BattleAim aim) {
+    BattleScenario scenario{.start = drawStartScenario(rng, text, sprites, noDanceBackground, cartridge),
                             .model = {},
                             .firstStep = {},
                             .frameCap = kBattleFrameCap};
@@ -372,14 +372,15 @@ bool portReaches(const BattleScenario& scenario, BattleAim aim, const TextCorpus
 }  // namespace
 
 AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                                    BattleBackgroundId noDanceBackground,
                                     const assets::HiRomImage& cartridge, BattleAim aim) {
     AimedBattle drawn{.aim = aim};
     if (aim == BattleAim::None) {
-        drawn.scenario = drawOnce(rng, text, sprites, cartridge, aim);
+        drawn.scenario = drawOnce(rng, text, sprites, noDanceBackground, cartridge, aim);
         return drawn;
     }
     for (int tried = 0; tried < kAimTries; ++tried) {
-        drawn.scenario = drawOnce(rng, text, sprites, cartridge, aim);
+        drawn.scenario = drawOnce(rng, text, sprites, noDanceBackground, cartridge, aim);
         if (portReaches(drawn.scenario, aim, text, sprites)) {
             drawn.reached = true;
             return drawn;
@@ -389,15 +390,15 @@ AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text, c
 }
 
 AimedBattle drawBattle(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                       const assets::HiRomImage& cartridge) {
+                       BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge) {
     const unsigned pick = rng() % kAimOneIn;
     const BattleAim aim = pick < kSweepAims.size() ? kSweepAims[pick] : BattleAim::None;
-    return drawAimedBattleScenario(rng, text, sprites, cartridge, aim);
+    return drawAimedBattleScenario(rng, text, sprites, noDanceBackground, cartridge, aim);
 }
 
 BattleScenario drawBattleScenario(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                                  const assets::HiRomImage& cartridge) {
-    return drawBattle(rng, text, sprites, cartridge).scenario;
+                                  BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge) {
+    return drawBattle(rng, text, sprites, noDanceBackground, cartridge).scenario;
 }
 
 std::string_view aimName(BattleAim aim) {
@@ -519,9 +520,9 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
 }
 
 LoopStep drawLoopStep(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                      const assets::HiRomImage& cartridge) {
+                      BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge) {
     while (true) {
-        const BattleScenario scenario = drawBattleScenario(rng, text, sprites, cartridge);
+        const BattleScenario scenario = drawBattleScenario(rng, text, sprites, noDanceBackground, cartridge);
         PortBattle port = portBattle(scenario, text, sprites);
         if (port.steps.empty()) {
             continue;

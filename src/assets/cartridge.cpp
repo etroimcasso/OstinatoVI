@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -17,6 +18,8 @@
 
 #include "assets/rom_reader.h"
 #include "data/rom_regions.h"
+#include "ostinato/attack_id.h"
+#include "ostinato/battle_background_id.h"
 #include "ostinato/rom_asset.h"
 #include "ostinato/rom_identity.h"
 #include "ostinato/text_class.h"
@@ -247,6 +250,13 @@ IngestedContent ingestCartridge(std::span<const std::uint8_t> rawImage) {
     if (const auto deathPalette = romRegion(RomAsset::MONSTER_DEATH_PAL, spoken)) {
         monsterDeathColors = art.read(*deathPalette);
     }
+    // A dance indexes the dance table by the record's dance byte, so a dance of none, the attack byte
+    // of none, reads the byte that far past the table's start, beyond its own rows.
+    std::optional<BattleBackgroundId> noDanceBackground;
+    if (const auto dancePlace = romRegion(RomAsset::DANCE_BG, spoken)) {
+        noDanceBackground = static_cast<BattleBackgroundId>(
+            cartridge.read(*dancePlace)[static_cast<std::size_t>(AttackId::NONE)]);
+    }
 
     IngestedContent content{
         .version = *version,
@@ -278,6 +288,7 @@ IngestedContent ingestCartridge(std::span<const std::uint8_t> rawImage) {
         .statusArt = artBytes(RomAsset::STATUS, "status art"),
         .titleProgram = artBytes(RomAsset::CUTSCENE, "title program"),
         .monsterDeathColors = monsterDeathColors,
+        .noDanceBackground = noDanceBackground,
         .routines = std::move(routines),
     };
     return content;

@@ -183,7 +183,7 @@ bool paysMp(Id command) {
 // --- the reach table's rows, and an aimed case's choices ---------------------------------------------
 
 // One row per command, in id order, then the branches the bodies take.
-constexpr std::array<std::string_view, 69> kCommandRows{{
+constexpr std::array<std::string_view, 70> kCommandRows{{
     "Fight",
     "Item",
     "Magic",
@@ -223,6 +223,7 @@ constexpr std::array<std::string_view, 69> kCommandRows{{
     "another reel",
     "a dancer with no dance of its own",
     "a dance on its own field",
+    "a dance of none with no last dance",
     "a Blitz not known",
     "Retort readied",
     "Retort answered",
@@ -327,13 +328,14 @@ bool isMemberRow(std::string_view aimed) {
 }
 
 // The branch rows one command's body takes, with the command.
-constexpr std::array<std::pair<std::string_view, Id>, 18> kBranchCommands{{
+constexpr std::array<std::pair<std::string_view, Id>, 19> kBranchCommands{{
     {"a Joker Doom", Id::SLOT},
     {"a reel's esper", Id::SLOT},
     {"Lagomorph", Id::SLOT},
     {"another reel", Id::SLOT},
     {"a dancer with no dance of its own", Id::DANCE},
     {"a dance on its own field", Id::DANCE},
+    {"a dance of none with no last dance", Id::DANCE},
     {"a Blitz not known", Id::BLITZ},
     {"Retort readied", Id::BUSHIDO},
     {"Retort answered", Id::BUSHIDO},
@@ -449,6 +451,15 @@ std::optional<AttackId> memberAttack(std::mt19937& rng, battle::BattleState& sta
             return static_cast<AttackId>(item);
         }
         case Id::DANCE: {
+            // A dance of none with no last dance one Dance in eight: a member who has never danced, mimicking
+            // a Dance while the last dance is none, carries none into the body (Cmd_13 :3713-3716), with the
+            // step attack of the record it copied.
+            if (chance(rng, 8, is(aimed, "a dance of none with no last dance"), is(aimed, "a dance on its own field"))) {
+                member.dance.reset();
+                state.lastDance.reset();
+                const auto copied = static_cast<DanceId>(upTo(rng, kEight - 1));
+                return getDanceProperties(copied).attacks[static_cast<std::size_t>(upTo(rng, kDanceSteps - 1))];
+            }
             if (chance(rng, 2, false, is(aimed, "a dancer with no dance of its own"))) {
                 member.dance = static_cast<DanceId>(upTo(rng, kEight - 1));
             } else {
@@ -707,6 +718,7 @@ void layTheBranches(std::mt19937& rng, CommandCase& c, std::string_view aimed) {
 // One case drawn as drawCommandCase() draws one; aimed at the row `aimed` (none when empty), its command one
 // the row can hold and every choice the row names made its way.
 CommandCase drawOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                     BattleBackgroundId noDanceBackground,
                      const assets::HiRomImage& cartridge, std::span<const BattleCommandId> commands,
                      std::string_view aimed) {
     std::vector<Id> held;
@@ -719,7 +731,7 @@ CommandCase drawOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSpr
         throw std::logic_error{"no command offered can reach " + std::string{aimed}};
     }
     while (true) {
-        LoopStep step = drawLoopStep(rng, text, sprites, cartridge);
+        LoopStep step = drawLoopStep(rng, text, sprites, noDanceBackground, cartridge);
         battle::BattleState& state = step.state;
         const Id command = aimed.empty() ? commands[rng() % commands.size()] : pick(rng, held);
         CommandCase c;
@@ -807,17 +819,19 @@ UmaroAttackTaken umaroAttackTaken(const std::vector<battle::BattleScriptCommand>
 }
 
 CommandCase drawCommandCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                            BattleBackgroundId noDanceBackground,
                             const assets::HiRomImage& cartridge, std::span<const BattleCommandId> commands) {
-    return drawOnce(rng, text, sprites, cartridge, commands, {});
+    return drawOnce(rng, text, sprites, noDanceBackground, cartridge, commands, {});
 }
 
 AimedCommandCase drawAimedCommandCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                                      BattleBackgroundId noDanceBackground,
                                       const assets::HiRomImage& cartridge, std::span<const BattleCommandId> commands,
                                       std::string_view row) {
     AimedCommandCase drawn;
     drawn.row = row;
     for (int tried = 0; tried < kAimTries; ++tried) {
-        drawn.c = drawOnce(rng, text, sprites, cartridge, commands, row);
+        drawn.c = drawOnce(rng, text, sprites, noDanceBackground, cartridge, commands, row);
         const std::vector<std::string_view> reached = commandReached(drawn.c);
         if (std::find(reached.begin(), reached.end(), row) != reached.end()) {
             drawn.reached = true;
@@ -931,6 +945,9 @@ std::vector<std::string_view> commandReached(const CommandCase& c) {
         case Id::DANCE: {
             if (!actor.dance) {
                 reached.emplace_back("a dancer with no dance of its own");
+            }
+            if (!actor.dance && !state.lastDance) {
+                reached.emplace_back("a dance of none with no last dance");
             }
             const std::optional<DanceId> danced = actor.dance ? actor.dance : state.lastDance;
             if (danced && backgroundDance(state.background) == *danced) {

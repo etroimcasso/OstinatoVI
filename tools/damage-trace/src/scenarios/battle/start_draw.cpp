@@ -344,8 +344,9 @@ void giveTheCastRecords(StartScenario& scenario) {
 }
 
 StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                                const assets::HiRomImage& cartridge) {
+                                BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge) {
     StartScenario s;
+    s.start.noDanceBackground = noDanceBackground;
     // The byte above the random numbers' position, from a generator of its own so every other draw is
     // what it would be without it: 0 three times in four, 1 to 255 otherwise.
     std::mt19937 above = generatorOfItsOwn(rng, kAboveRngPositionPlace);

@@ -2,7 +2,7 @@
 // and the rows of the sweep's reach table.
 //
 //     std::mt19937 rng{seed};
-//     const CommandCase c = drawCommandCase(rng, text, sprites, cartridge, kCommandsWithAnAttackOfTheirOwn);
+//     const CommandCase c = drawCommandCase(rng, text, sprites, noDanceBackground, cartridge, kCommandsWithAnAttackOfTheirOwn);
 //     const std::string parted = oracle.checkCommand(c);   // the cartridge's body against portCommand()
 #pragma once
 
@@ -23,6 +23,7 @@
 #include "battle/battler_set.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
+#include "ostinato/battle_background_id.h"
 #include "ostinato/battle_command_id.h"
 
 #include "scenarios/battle/battle_draw.h"
@@ -68,8 +69,9 @@ struct CommandCase {
 // - the attack what the command makes, within the game's ranges: a spell or lore from the member's list or
 //   any, with its MP met but one case in eight; the esper equipped, or Palidor one case in eight; a slot
 //   reel's spell or esper; an item from the inventory, kept in hand one case in two; a dance or a rage
-//   named, or none and the last one's; a Blitz known, or none; a Bushido technique, Retort up or not; a
-//   spear or a Dragon Horn on a jumper; a monster to sketch; a monster held by Control, or none;
+//   named, or none and the last one's; one Dance in eight none and no last dance, with a step of any
+//   dance; a Blitz known, or none; a Bushido technique, Retort up or not; a spear or a Dragon
+//   Horn on a jumper; a monster to sketch; a monster held by Control, or none;
 // - for Magic and X-Magic, the member Terra one case in eight, and Terra's scene asked for one case in two;
 // - Umaro, for a Fight one case in four and for a Capture one case in two, taking an attack drawn among his
 //   four: the relic it needs worn and the other one case in two, and the random numbers' position set so
@@ -81,6 +83,7 @@ struct CommandCase {
 // - for Revert, the member morphed one case in two;
 // - targets as the command's targeting allows, or none for the body to aim.
 [[nodiscard]] CommandCase drawCommandCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                                          BattleBackgroundId noDanceBackground,
                                           const assets::HiRomImage& cartridge, std::span<const BattleCommandId> commands);
 
 // A case drawn for a row of the reach table, and whether it reached the row.
@@ -93,13 +96,14 @@ struct AimedCommandCase {
 // One case drawn as drawCommandCase() draws one, aimed at `row` (one of commandReachRows()): its command one
 // of `commands` the row can hold, the actor a monster for a monster's row and a party member for a row only a
 // party member's case reaches, and every choice the row names made its way — Palidor, a dance of the
-// member's own or none, a Blitz not known, Retort and its trigger, a spear or a Dragon Horn, a rage named or
+// member's own or none, none with no last dance, a Blitz not known, Retort and its trigger, a spear or a Dragon Horn, a rage named or
 // none, a monster held by Control, an Imp, Terra and her scene, MP short, targets left for the body, Umaro
 // and the attack he takes, the desperation attack's conditions and its draw, a morph under way. Then drawn
 // again whole — every draw from `rng`, in order — until commandReached() names the row, at most kAimTries
 // times; when none does, the last drawn is the case, with `reached` false.
 [[nodiscard]] AimedCommandCase drawAimedCommandCase(std::mt19937& rng, const TextCorpus& text,
-                                                    const MonsterSprites& sprites, const assets::HiRomImage& cartridge,
+                                                    const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
+                                                    const assets::HiRomImage& cartridge,
                                                     std::span<const BattleCommandId> commands, std::string_view row);
 
 // The port's command over the case (battle::CommandExecutor::execute()), the action's scratch cleared first

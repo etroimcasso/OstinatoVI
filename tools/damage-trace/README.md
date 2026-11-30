@@ -517,7 +517,8 @@ taken in while the end plays; for the
 aim, a party member's command and a monster's, a command past the menu's, a wait from unset and one run up
 to its longest, targets given and aimed, and a battler away from the field kept in reach and left out.
 `commands` prints a row per command, then the branches its bodies take: MP not met, Terra's scene, each
-kind of slot reel, a dancer with no dance of its own and a dance on its own field, a Blitz not known,
+kind of slot reel, a dancer with no dance of its own, a dance on its own field and a dance of none with no
+last dance, a Blitz not known,
 Retort readied and answered, a jump with a spear and with a Dragon Horn, a rage named and one taken from
 the last rager, a monster held by Control, Palidor's Sonic Dive, a desperation attack made, its draw lost
 and the attack already used, each of Umaro's four attacks, Revert while morphed and with no Morph, targets
@@ -526,7 +527,10 @@ Rain and Jump. A monster makes Magic, Lore and Fight with an attack its script l
 GP Rain and Jump, the commands the scripts name outright, with attack 0; the scripts make no other. The
 draw sets the random numbers' position for the branches a draw decides: Umaro's attack and the desperation
 attack's chance. A relabeled member, Umaro or Terra, has the relics it then wears written into its record
-and its equipment worked out again from it, so its relic effects are those of what it wears.
+and its equipment worked out again from it, so its relic effects are those of what it wears. One Dance in
+eight carries no dance and no last dance, as Mimic carries one for a member who has never danced, with a
+step of any dance: on heads the battlefield becomes the byte the cartridge holds 255 places past its dance
+table, which the port's state carries from the drawn start.
 
 Their tests' sweeps draw 500 each. After the draws, a row no draw reached is drawn for: the case is aimed
 at the row (`drawAimedIntakeCase()`, `drawAimedAimCase()`, `drawAimedCommandCase()`), its command one the
@@ -673,6 +677,12 @@ carried-read gates, and every read before anything wrote it that is not left as 
 in the battle's cells or past them. It returns a `StartCheck`: one line per difference, each gate's
 lines under its name, with the cartridge's `StartResult` and the port's `BattleState`. It needs the
 monsters' sprites and the game's text (`useMonsterSprites()`, `useText()`).
+
+Every drawer takes the content a drawn start needs beside the cartridge: the game's text, the monsters'
+sprites and the battlefield a dance of none changes to, the cartridge's own byte
+(`assets::IngestedContent::noDanceBackground`), which the drawn start hands the port's battle as
+`BattleStart::noDanceBackground`. The tests pass the content's; `--check` passes what the oracle was
+handed (`useNoDanceBackground()`, read back by `noDanceBackground()`).
 
 The watch past the battle's cells (`$7E:4000-$7F:FFFF`) is armed by a whole battle and left armed, so
 starts called one after another arm it once; any other routine's call disarms it first. Arming or

@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -16,8 +17,11 @@
 #include "assets/rom_reader.h"
 #include "data/rng_table.h"
 #include "data/rom_regions.h"
+#include "ostinato/battle_background_id.h"
+#include "ostinato/rom_asset.h"
 #include "ostinato/rom_identity.h"
 
+#include "fixtures/battle_formula_tables_expected.h"
 #include "vanilla_rom.h"
 
 namespace {
@@ -168,6 +172,24 @@ TEST(Cartridge, ReadingACartridgeYieldsItsContent) {
     // Every monster graphic's stencil.
     EXPECT_TRUE(content.monsterSprites.valid());
     EXPECT_EQ(content.monsterSprites.graphicsCount(), 416u);
+    // The battlefield a dance of none changes to: on this cartridge the byte 255 past the dance
+    // table's start, at $D1:FAAA, is $00.
+    ASSERT_TRUE(content.noDanceBackground.has_value());
+    EXPECT_EQ(*content.noDanceBackground, BattleBackgroundId::FIELD_WOB);
+}
+
+// The dance table's region begins with the dance table: its first ten bytes, read out of the
+// cartridge, are the battlefield each dance changes to.
+TEST(Cartridge, TheDanceTablesRegionBeginsWithTheDanceTable) {
+    const std::vector<std::uint8_t> rom = test::vanillaRom();
+    const assets::HiRomImage cartridge{assets::stripCopierHeader(rom)};
+    const auto place = romRegion(RomAsset::DANCE_BG, Language::EN);
+    ASSERT_TRUE(place.has_value());
+    const std::span<const std::uint8_t> bytes = cartridge.read(*place);
+    ASSERT_EQ(bytes.size(), 256u);
+    for (std::size_t i = 0; i < test::kExpectedDanceBG.size(); ++i) {
+        EXPECT_EQ(bytes[i], test::kExpectedDanceBG[i]) << "row " << i;
+    }
 }
 
 TEST(Cartridge, ReadingAnUnrecognizedImageThrows) {

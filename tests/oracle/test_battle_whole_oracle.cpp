@@ -284,7 +284,8 @@ TEST_F(BattleWholeOracleTest, ATailNoRecordCouldFillIsHandedBackAsItCame) {
         ready(oracle);
         std::mt19937 rng{trace::kSweepSeed};
         trace::BattleScenario scenario =
-            trace::drawBattleScenario(rng, content().text, content().monsterSprites, oracle.cartridge());
+            trace::drawBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                      oracle.cartridge());
         scenario.start.start.itemsObtainedTail = handed;
         const trace::BattleCheck check = oracle.checkBattle(scenario);
         EXPECT_EQ(check.differences, "") << trace::describe(scenario);
@@ -323,7 +324,8 @@ void expectTheCellReachesNothing(DamageOracle& oracle, const assets::IngestedCon
                                  const std::vector<std::uint8_t>& second) {
     std::mt19937 rng{trace::kSweepSeed};
     const trace::AimedBattle drawn =
-        trace::drawAimedBattleScenario(rng, content.text, content.monsterSprites, oracle.cartridge(), aim);
+        trace::drawAimedBattleScenario(rng, content.text, content.monsterSprites, *content.noDanceBackground,
+                                       oracle.cartridge(), aim);
     ASSERT_TRUE(drawn.reached) << "no battle of " << trace::kAimTries << " drawn reached " << trace::aimName(aim);
     const trace::PortBattle port = trace::portBattle(drawn.scenario, content.text, content.monsterSprites);
     const std::optional<std::size_t> step = stepBeforeTheEventIsQueued(port, event);
@@ -398,7 +400,8 @@ std::optional<DrawnBattle> aWonBattle(
     const std::function<bool(const trace::BattleScenario&)>& suits = [](const trace::BattleScenario&) { return true; }) {
     std::mt19937 rng{trace::kSweepSeed};
     for (int drawn = 0; drawn < 100; ++drawn) {
-        const trace::BattleScenario scenario = trace::drawBattleScenario(rng, content.text, content.monsterSprites, cartridge);
+        const trace::BattleScenario scenario = trace::drawBattleScenario(rng, content.text, content.monsterSprites,
+                                                                         *content.noDanceBackground, cartridge);
         const trace::PortBattle port = trace::portBattle(scenario, content.text, content.monsterSprites);
         if (port.result && std::holds_alternative<battle::BattleWon>(port.result->outcome) && !port.steps.empty() &&
             !port.steps.front().colosseum && suits(scenario)) {
@@ -528,7 +531,8 @@ std::vector<EmptySlotAtALaterStage> battlesWithAnEmptySlotAtALaterStage(const as
     std::vector<EmptySlotAtALaterStage> found;
     std::mt19937 rng{trace::kSweepSeed};
     for (int drawn = 0; drawn < 100; ++drawn) {
-        const trace::AimedBattle battle = trace::drawBattle(rng, content.text, content.monsterSprites, cartridge);
+        const trace::AimedBattle battle = trace::drawBattle(rng, content.text, content.monsterSprites,
+                                                            *content.noDanceBackground, cartridge);
         if (battle.aim != trace::BattleAim::FinalStageScrolledOn || !battle.reached) {
             continue;
         }
@@ -777,7 +781,8 @@ std::optional<DrawnBattle> anEmptyHandedColosseumWin(const assets::IngestedConte
                                                      const assets::HiRomImage& cartridge) {
     std::mt19937 rng{trace::kSweepSeed};
     for (int drawn = 0; drawn < kDrawsLookedThrough; ++drawn) {
-        trace::BattleScenario scenario = trace::drawBattleScenario(rng, content.text, content.monsterSprites, cartridge);
+        trace::BattleScenario scenario = trace::drawBattleScenario(rng, content.text, content.monsterSprites,
+                                                                   *content.noDanceBackground, cartridge);
         if (!scenario.start.start.colosseum) {
             continue;
         }
@@ -843,7 +848,8 @@ TEST_F(BattleWholeOracleTest, AnEmptySlotsHandRecordsReachNothing) {
         std::optional<int> empty;
         for (int drawn = 0; drawn < kDrawsLookedThrough && !taken; ++drawn) {
             const trace::BattleScenario scenario =
-                trace::drawBattleScenario(rng, content().text, content().monsterSprites, oracle.cartridge());
+                trace::drawBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                          oracle.cartridge());
             const trace::PortBattle port = trace::portBattle(scenario, content().text, content().monsterSprites);
             if (port.steps.empty() || port.steps.front().finalBattleChain) {
                 continue;
@@ -883,7 +889,8 @@ trace::BattleScenario theDraw(int draw, const assets::IngestedContent& content, 
     std::mt19937 rng{trace::kSweepSeed};
     trace::BattleScenario scenario;
     for (int drawn = 0; drawn <= draw; ++drawn) {
-        scenario = trace::drawBattleScenario(rng, content.text, content.monsterSprites, cartridge);
+        scenario = trace::drawBattleScenario(rng, content.text, content.monsterSprites, *content.noDanceBackground,
+                                             cartridge);
     }
     return scenario;
 }
@@ -1238,7 +1245,8 @@ TEST_F(BattleWholeOracleTest, AStateWithItsListOutOfOrderWrittenIntoAMachineRead
         trace::PartyCells boosts;
         for (int drawn = 0; drawn < 10 && !taken; ++drawn) {
             const trace::BattleScenario scenario =
-                trace::drawBattleScenario(rng, content().text, content().monsterSprites, oracle.cartridge());
+                trace::drawBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                          oracle.cartridge());
             const trace::BattleCheck check = oracle.checkBattle(scenario);
             ASSERT_EQ(check.differences, "") << "draw " << drawn;
             const std::size_t steps = std::min(check.port.steps.size(), check.cartridge.steps.size());
@@ -1304,7 +1312,8 @@ TEST_F(BattleWholeOracleTest, AChainSawsRollWithTheByteAboveThePositionAtOneRead
         std::mt19937 rng{trace::kSweepSeed};
         trace::BattleScenario pastTheTable;
         for (int draw = 0; draw <= kChainSawDraw; ++draw) {
-            pastTheTable = trace::drawBattleScenario(rng, content().text, content().monsterSprites, oracle.cartridge());
+            pastTheTable = trace::drawBattleScenario(rng, content().text, content().monsterSprites,
+                                                     *content().noDanceBackground, oracle.cartridge());
         }
         trace::BattleScenario inTheTable = pastTheTable;
         trace::setByteAboveRngPosition(pastTheTable.start, oracle.cartridge(), 1);
@@ -1407,7 +1416,8 @@ TEST_F(BattleWholeOracleTest, DrawnBattlesAreThePorts) {
         std::mt19937 rng{trace::kSweepSeed};
         for (int draw = 0; draw < kDrawnBattles; ++draw) {
             const trace::BattleScenario scenario =
-                trace::drawBattleScenario(rng, content().text, content().monsterSprites, oracle.cartridge());
+                trace::drawBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                          oracle.cartridge());
             const trace::BattleCheck check = oracle.checkBattle(scenario);
             EXPECT_EQ(check.differences, "") << "draw " << draw << ": " << trace::describe(scenario);
             if (check.differences.empty()) {

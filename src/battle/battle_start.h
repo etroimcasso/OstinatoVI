@@ -100,7 +100,9 @@ struct BattleStart {
     // The background a dance of none switches the battle to on heads: the byte the cartridge holds
     // 255 places past its table of each dance's background, where a dance of none, read as a place in
     // that table, lands. The battle menu never chooses a dance of none; a member who has never danced
-    // mimicking a Dance while the last dance is none dances one.
+    // mimicking a Dance while the last dance is none dances one. A battle started from the cartridge
+    // takes it from assets::IngestedContent::noDanceBackground. FIELD_WOB by default, the byte FF3 1.1
+    // (U) holds there.
     BattleBackgroundId noDanceBackground{};
 };
 

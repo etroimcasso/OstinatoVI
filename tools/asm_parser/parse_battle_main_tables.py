@@ -33,6 +33,10 @@ Structural guarantees, hard-errored at emit time:
     / ATTACK enumerator;
   * CmdDelayTbl rows $1E/$1F are the expected unused ($00) padding.
 
+It also places DanceBG in the cartridge for parse_rom_regions.py
+(place_dance_bg): the 256 bytes a dance index reaches from the table, which
+the game reads out of the player's cartridge.
+
 Python 3 standard library only; targets 3.9+.
 
 Usage:
@@ -955,6 +959,83 @@ def render_s2_fixture(t):
                               [v for v, _n in t["desperation"]]))
     out.append("\n}  // namespace ostinato::test\n")
     return "".join(out)
+
+
+# --- the dance table's place in the cartridge ---------------------------------
+#
+# A dance changes the battlefield through `tax; lda f:DanceBG,x` (Cmd_13,
+# battle_main.asm:3722-3723), with the dance byte in A and the index registers
+# eight bits wide, so the load reaches the 256 bytes from DanceBG: the ten rows
+# the source writes and what the cartridge holds after them. The dance byte of
+# none, $FF, reads the last of those bytes. parse_rom_regions.py places the 256
+# through place_dance_bg(), and the game reads the byte out of the cartridge.
+
+DANCE_INDEX_REACH = 0x100   # the bytes an eight-bit index reaches from DanceBG
+BANK_SIZE = 0x10000
+LDA_LONG_X = 0xBF           # lda long,x
+
+
+def read_dance_bg_bytes(source_root):
+    """DanceBG's ten bytes, each resolved through BATTLE_BG."""
+    asm = os.path.join(source_root, "src", "battle", "battle_main.asm")
+    bg_inc = os.path.join(source_root, "include", "gfx", "battle_bg.inc")
+    with open(asm, "r", encoding="utf-8") as fh:
+        lines = fh.readlines()
+    bg_by_name = read_name_values(common.parse_ca65_constants(bg_inc),
+                                  "BATTLE_BG", bg_inc)
+    return bytes(value for value, _name in
+                 enum_run(asm, lines, "DanceBG", DANCE_BG_LEN, "BATTLE_BG",
+                          bg_by_name))
+
+
+def _places_in_bank(rom, bank, wanted):
+    """The SNES address of every place `wanted` begins in `bank`."""
+    base = common.hirom_file_offset(bank)
+    data = bytes(rom[base:base + BANK_SIZE])
+    places = []
+    found = data.find(wanted)
+    while found >= 0:
+        places.append(bank | found)
+        found = data.find(wanted, found + 1)
+    return places
+
+
+def place_dance_bg(source_root, rom):
+    """DanceBG and the bytes a dance index reaches past it: English only, read
+    off the cartridge.
+
+    The table's ten bytes must occur once in the bank the English bank map loads
+    `dance_bg` into, and the one `lda long,x` naming that address must occur once
+    in the bank it loads `battle_code` into. Returns one Placement of the 256
+    bytes, the table's ten proved.
+    """
+    import parse_font_metrics
+    import parse_monster_sprites
+
+    asm = os.path.join(source_root, "src", "battle", "battle_main.asm")
+    table = read_dance_bg_bytes(source_root)
+    if rom is None:
+        raise ParseError(asm, 0, "the dance table's address is read off the "
+                         "cartridge — set FF6_VANILLA_ROM")
+    table_bank = parse_monster_sprites.read_segment_bank(source_root, "dance_bg")
+    code_bank = parse_monster_sprites.read_segment_bank(source_root,
+                                                        "battle_code")
+    tables = _places_in_bank(rom, table_bank, table)
+    if len(tables) != 1:
+        raise ParseError(asm, 0, "DanceBG's bytes occur {} times in bank "
+                         "${:02X}, expected exactly once"
+                         .format(len(tables), table_bank >> 16))
+    begin = tables[0]
+    load = bytes([LDA_LONG_X, begin & 0xFF, (begin >> 8) & 0xFF,
+                  (begin >> 16) & 0xFF])
+    loads = _places_in_bank(rom, code_bank, load)
+    if len(loads) != 1:
+        raise ParseError(asm, 0, "{} long loads of ${:06X} in bank ${:02X}, "
+                         "expected Cmd_13's one"
+                         .format(len(loads), begin, code_bank >> 16))
+    return [parse_font_metrics.Placement(language="en", begin=begin,
+                                         size=DANCE_INDEX_REACH,
+                                         proved=len(table))]
 
 
 # --- driver ------------------------------------------------------------------

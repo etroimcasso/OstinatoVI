@@ -3,7 +3,7 @@
 // them.
 //
 //     std::mt19937 rng{seed};
-//     const LoopStep step = drawLoopStep(rng, text, sprites, cartridge);
+//     const LoopStep step = drawLoopStep(rng, text, sprites, noDanceBackground, cartridge);
 //     if (const std::optional<battle::PlayerAction> record =
 //             drawPlayerRecord(rng, step.state, battle::BattlerSlot::character(0))) {
 //         state.chosenActions.push_back(*record);

@@ -610,8 +610,17 @@ has never danced reaches (`_c201d9 :298-327`), and only after a record carrying 
 the battle menu does not write — leaves A `$ff` at `:3713-3716`. It matches no battlefield's dance
 (`:3717-3719`); on a set low bit `tax` makes X `$ff` and `lda f:DanceBG,x` (`:3723`) reads the byte 255
 past `DanceBG`, which becomes `$b7` and `$11e2`, and Magic's path casts the step attack the record
-carried; on a clear bit, the stumble. The port takes that byte as `BattleStart::noDanceBackground`,
-carried into `state.noDanceBackground`.
+carried; on a clear bit, the stumble. X is eight bits wide there: `BattleMain` runs `shortai`
+(`:56-57`), and the listing's `.i16` (`:34-35`) is the entry stubs' state, as the cartridge's own
+two-byte `ldx` immediates at `:3106` and `:12764` show. So `ldx $11e2` reads one byte and the load
+reaches exactly the 256 bytes from `DanceBG`.
+
+The port reads those 256 bytes out of the hosted cartridge (`RomAsset::DANCE_BG`, `$D1:F9AB` on the
+English cartridges) and takes the one at the dance byte of none, `AttackId::NONE`, as
+`assets::IngestedContent::noDanceBackground`: `$00`, `FIELD_WOB`, on FF3 1.1 (U), where `$D1:FAAA`
+falls inside the map initialization events (`cfg/ff6-en.cfg:111`). The Japanese cartridge has no known place for the table, so it has no byte. A
+battle started from the cartridge takes it as `BattleStart::noDanceBackground`, carried into
+`state.noDanceBackground`.
 
 ### Morph, Revert, Row, Runic and Def
 

@@ -74,6 +74,7 @@
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
 #include "game/character_record.h"
+#include "ostinato/battle_background_id.h"
 #include "ostinato/character_prop_id.h"
 
 #include "cells/damage/per_target.h"
@@ -330,10 +331,15 @@ public:
     // The game's text the port's start reads in checkStart(). Kept by reference.
     void useText(const TextCorpus& text) { text_ = &text; }
 
-    // What useMonsterSprites() and useText() handed the oracle; each throws std::logic_error when it
-    // was handed none.
+    // The battlefield a dance of none changes to on the hosted cartridge
+    // (assets::IngestedContent::noDanceBackground), which the tool's drawn starts hand the port's battle.
+    void useNoDanceBackground(BattleBackgroundId background) { noDanceBackground_ = background; }
+
+    // What useMonsterSprites(), useText() and useNoDanceBackground() handed the oracle; each throws
+    // std::logic_error when it was handed none.
     [[nodiscard]] const MonsterSprites& monsterSprites() const;
     [[nodiscard]] const TextCorpus& text() const;
+    [[nodiscard]] BattleBackgroundId noDanceBackground() const;
 
     // The image the oracle hosts, read as the cartridge addresses it: where a drawn scenario takes the
     // Chain Saw's entries from (setByteAboveRngPosition()). The image must outlive the oracle.
@@ -879,6 +885,7 @@ private:
     bool beyondArmed_ = false;
     const MonsterSprites* monsterSprites_ = nullptr;
     const TextCorpus* text_ = nullptr;
+    std::optional<BattleBackgroundId> noDanceBackground_;
     assets::HiRomImage cartridge_;
     // While layState() lays a state out: the cells laid, instead of writing the machine.
     LaidState* capture_ = nullptr;

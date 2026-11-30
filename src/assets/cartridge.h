@@ -28,6 +28,7 @@
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
 #include "data/world_map.h"
+#include "ostinato/battle_background_id.h"
 #include "ostinato/game_version.h"
 #include "text/font.h"
 #include "text/window_art.h"
@@ -108,6 +109,11 @@ struct IngestedContent {
     // The sixteen colors a dying monster fades out in. RomAsset::MONSTER_DEATH_PAL; empty on a
     // cartridge where it has no known place (the Japanese one).
     std::span<const std::uint8_t> monsterDeathColors;
+
+    // The battlefield a dance of none changes to: the byte of the dance table a record's dance byte
+    // of none indexes, past the table's own rows. A battle takes it as BattleStart::noDanceBackground.
+    // RomAsset::DANCE_BG; empty on a cartridge where the table has no known place (the Japanese one).
+    std::optional<BattleBackgroundId> noDanceBackground;
 
     // The cartridge's decompressor on a machine of its own, which the backgrounds decode through.
     // Empty on a cartridge whose decompressor has no known place (the Japanese one).

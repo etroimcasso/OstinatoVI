@@ -102,7 +102,8 @@ protected:
             std::mt19937 rng{trace::kSweepSeed};
             while (base_ == nullptr) {
                 trace::LoopStep step =
-                    trace::drawLoopStep(rng, content().text, content().monsterSprites, oracle.cartridge());
+                    trace::drawLoopStep(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                        oracle.cartridge());
                 int standing = 0;
                 for (int position = 0; position < battle::kPartySlots; ++position) {
                     const battle::Battler& member = step.state.at(BattlerSlot::character(position));
@@ -672,7 +673,8 @@ TEST_F(IntakeOracleTest, EveryCellTheIntakeWritesIsCovered) {
         ready(oracle);
         std::mt19937 rng{trace::kSweepSeed};
         const trace::IntakeCase c =
-            trace::drawIntakeCase(rng, content().text, content().monsterSprites, oracle.cartridge());
+            trace::drawIntakeCase(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                  oracle.cartridge());
         const trace::RoutineOnAStep guest = oracle.intake(c);
         EXPECT_TRUE(guest.writes.contains(trace::cells::kRecordsNext));
         EXPECT_TRUE(guest.writes.contains(trace::cells::kPlayerRecords + c.recordsNext));
@@ -690,7 +692,8 @@ TEST_F(IntakeOracleTest, EveryCellTheAimWritesIsCovered) {
         DamageOracle oracle{image()};
         ready(oracle);
         std::mt19937 rng{trace::kSweepSeed};
-        trace::AimCase c = trace::drawAimCase(rng, content().text, content().monsterSprites, oracle.cartridge());
+        trace::AimCase c = trace::drawAimCase(rng, content().text, content().monsterSprites,
+                                              *content().noDanceBackground, oracle.cartridge());
         c.command.command = BattleCommandId::FIGHT;
         const trace::RoutineOnAStep guest = oracle.aim(c);
         EXPECT_TRUE(guest.writes.contains(trace::cells::kAdvanceWaitDuration + static_cast<std::uint32_t>(c.actor.index()) * 2));
@@ -751,10 +754,12 @@ TEST_F(IntakeOracleTest, DrawnRecordsAreTakenInAsThePortTakesThem) {
         sweep(
             trace::intakeReachRows(),
             [&](std::mt19937& rng) {
-                return trace::drawIntakeCase(rng, content().text, content().monsterSprites, oracle.cartridge());
+                return trace::drawIntakeCase(rng, content().text, content().monsterSprites,
+                                             *content().noDanceBackground, oracle.cartridge());
             },
             [&](std::mt19937& rng, std::string_view row) {
-                return trace::drawAimedIntakeCase(rng, content().text, content().monsterSprites, oracle.cartridge(), row);
+                return trace::drawAimedIntakeCase(rng, content().text, content().monsterSprites,
+                                                  *content().noDanceBackground, oracle.cartridge(), row);
             },
             [&](const trace::IntakeCase& c) { return oracle.checkIntake(c); }, trace::intakeReached);
     });
@@ -768,10 +773,12 @@ TEST_F(IntakeOracleTest, DrawnCommandsAreGivenTheirWaitAndAimedAsThePortDoes) {
         sweep(
             trace::aimReachRows(),
             [&](std::mt19937& rng) {
-                return trace::drawAimCase(rng, content().text, content().monsterSprites, oracle.cartridge());
+                return trace::drawAimCase(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                          oracle.cartridge());
             },
             [&](std::mt19937& rng, std::string_view row) {
-                return trace::drawAimedAimCase(rng, content().text, content().monsterSprites, oracle.cartridge(), row);
+                return trace::drawAimedAimCase(rng, content().text, content().monsterSprites,
+                                               *content().noDanceBackground, oracle.cartridge(), row);
             },
             [&](const trace::AimCase& c) { return oracle.checkAim(c); }, trace::aimReached);
     });

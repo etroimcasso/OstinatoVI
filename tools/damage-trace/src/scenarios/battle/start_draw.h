@@ -13,6 +13,7 @@
 #include "battle/battle_state.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
+#include "ostinato/battle_background_id.h"
 
 #include "scenarios/battle/start.h"
 
@@ -38,8 +39,11 @@ void giveTheCastRecords(StartScenario& scenario);
 // preemptive strike) when the formation allows it. The cast of any setup is given records
 // (giveTheCastRecords()). The byte above the random numbers' position is 0 three starts in four and 1
 // to 255 otherwise, with the Chain Saw's entries it picks on `cartridge` (setByteAboveRngPosition()),
-// drawn from a generator of its own so the rest of the draw is what it would be without it.
+// drawn from a generator of its own so the rest of the draw is what it would be without it. The battle
+// takes `noDanceBackground`, the cartridge's own (assets::IngestedContent::noDanceBackground), as the
+// battlefield a dance of none changes to.
 [[nodiscard]] StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                                              BattleBackgroundId noDanceBackground,
                                               const assets::HiRomImage& cartridge);
 
 // One line naming a start scenario's formation, the party played and its members, the play clock's

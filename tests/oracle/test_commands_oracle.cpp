@@ -95,6 +95,8 @@ constexpr std::uint8_t kHideBit = 0x20;
 // $3A46 bit 4: the caster's turn ends once the action is over.
 constexpr std::uint32_t kTurnFlags = 0x7E3A46;
 constexpr std::uint8_t kSonicDiveBit = 0x10;
+// The battlefield, a word whose low byte is the background (BATTLE_BG).
+constexpr std::uint32_t kBattlefield = 0x7E11E2;
 // Joker Doom's name, the attack-name entry ShowAttackName_07 queues (:8760-8762).
 constexpr int kJokerDoomName = 0x55;
 
@@ -141,7 +143,8 @@ protected:
             std::mt19937 rng{trace::kSweepSeed};
             while (base_ == nullptr) {
                 trace::LoopStep step =
-                    trace::drawLoopStep(rng, content().text, content().monsterSprites, oracle.cartridge());
+                    trace::drawLoopStep(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                        oracle.cartridge());
                 int standing = 0;
                 for (int position = 0; position < battle::kPartySlots; ++position) {
                     const battle::Battler& member = step.state.at(BattlerSlot::character(position));
@@ -282,6 +285,17 @@ std::uint32_t at(std::uint32_t base, BattlerSlot slot) {
 
 const auto noCells = [](const trace::CommandCase&) { return std::vector<CellBits>{}; };
 const auto noPort = [](const battle::BattleState&, const trace::CommandCase&) {};
+
+// The random numbers' position set to the first whose next draw `wanted` accepts.
+void aimTheDraw(battle::BattleState& state, const std::function<bool(std::uint8_t)>& wanted) {
+    for (int position = 0; position < 256; ++position) {
+        if (wanted(battle::kRngTableEntries[static_cast<std::uint8_t>(position + 1)])) {
+            state.rng = battle::BattleRng{static_cast<std::uint8_t>(position)};
+            return;
+        }
+    }
+    ADD_FAILURE() << "no position draws what the case wants";
+}
 
 std::vector<CommandRow> commandRows() {
     std::vector<CommandRow> rows;
@@ -513,6 +527,43 @@ std::vector<CommandRow> commandRows() {
                             EXPECT_TRUE(s.at(kMember).status.has(StatusId::DANCE));
                         }});
     }
+    // A dance of none with no last dance (Cmd_13 :3713-3736): $32E1 and $3A6F both $FF, as a member who has
+    // never danced mimicking a Dance while the last dance is none carries them, so A stays $FF and matches no
+    // field's dance (:3717-3719). On heads (RandCarry's carry set, :3720-3721) the field becomes the byte $FF
+    // past DanceBG (:3722-3725), $00 on this cartridge, and the step goes through Magic's body; on tails the
+    // stumble: Dance cleared, the stumble's animation $20, then battle message $06 (:3727-3736; the attack
+    // frame queues the message after the animation, :8111-8118).
+    for (const bool heads : {true, false}) {
+        rows.push_back({.name = heads ? "a dance of none with no last dance, heads" : "a dance of none with no last dance, tails",
+                        .setUp = [heads](trace::CommandCase& c, BattlerSlot m) {
+                            battle::BattleState& s = c.step.state;
+                            s.background = BattleBackgroundId::SNOWFIELDS;
+                            s.at(kMember).dance.reset();
+                            s.lastDance.reset();
+                            aimTheDraw(s, [heads](std::uint8_t draw) { return ((draw & 1) != 0) == heads; });
+                            command(c, Id::DANCE, getDanceProperties(DanceId::WIND_SONG).attacks[0], BattlerSet::of(m));
+                        },
+                        .lines = [heads](const trace::CommandCase& c) {
+                            if (heads) {
+                                return std::vector{name(0, raw(c.command.attack)),
+                                                   animation(Id::DANCE, raw(c.command.attack)) + " " +
+                                                       std::to_string(static_cast<int>(BattleBackgroundId::FIELD_WOB))};
+                            }
+                            return std::vector<std::string>{"animation 32", "message 6"};
+                        },
+                        .cells = [heads](const trace::CommandCase&) {
+                            const BattleBackgroundId field = heads ? BattleBackgroundId::FIELD_WOB : BattleBackgroundId::SNOWFIELDS;
+                            return std::vector<CellBits>{
+                                {kBattlefield, 0xFF, static_cast<std::uint8_t>(field)},
+                                {at(trace::cells::kDanceDanced, kMember), 0xFF, 0xFF},
+                                {at(trace::cells::kStatus34, kMember), kDanceBit, heads ? kDanceBit : std::uint8_t{0}}};
+                        },
+                        .port = [heads](const battle::BattleState& s, const trace::CommandCase&) {
+                            EXPECT_EQ(s.background, heads ? BattleBackgroundId::FIELD_WOB : BattleBackgroundId::SNOWFIELDS);
+                            EXPECT_FALSE(s.at(kMember).dance.has_value());
+                            EXPECT_EQ(s.at(kMember).status.has(StatusId::DANCE), heads);
+                        }});
+    }
     // Blitz (Cmd_0a :3371-3392): a blitz named by its attack (kind 0 from $3A7D, ShowAttackName_08
     // :8769-8773), shown by its index; one the party has not learned ($EE) is Pummel's, hitting no one, with
     // battle message $43 (:3372-3380).
@@ -691,17 +742,6 @@ std::vector<CommandRow> commandRows() {
 // --- the plain hit and the self commands ---------------------------------------------------------
 
 constexpr BattlerSlot kAlly = BattlerSlot::character(1);
-
-// The random numbers' position set to the first whose next draw `wanted` accepts.
-void aimTheDraw(battle::BattleState& state, const std::function<bool(std::uint8_t)>& wanted) {
-    for (int position = 0; position < 256; ++position) {
-        if (wanted(battle::kRngTableEntries[static_cast<std::uint8_t>(position + 1)])) {
-            state.rng = battle::BattleRng{static_cast<std::uint8_t>(position)};
-            return;
-        }
-    }
-    ADD_FAILURE() << "no position draws what the case wants";
-}
 
 // The member's Fight at the monster with the desperation attack's conditions met (Cmd_00 :3399-3413): Terra,
 // late enough in the battle, Near Fatal with none of its bars; the attack used or not, and the draw's low
@@ -1010,7 +1050,8 @@ TEST_F(CommandsOracleTest, DrawnCommandsRunAsThePortRunsThem) {
         int agreed = 0;
         for (int i = 0; i < kSweepDraws; ++i) {
             const trace::CommandCase c = trace::drawCommandCase(rng, content().text, content().monsterSprites,
-                                                                oracle.cartridge(), trace::kCommandsWithABody);
+                                                                *content().noDanceBackground, oracle.cartridge(),
+                                                                trace::kCommandsWithABody);
             const std::string differences = oracle.checkCommand(c);
             if (differences.empty()) {
                 ++agreed;
@@ -1028,7 +1069,8 @@ TEST_F(CommandsOracleTest, DrawnCommandsRunAsThePortRunsThem) {
                 continue;
             }
             const trace::AimedCommandCase drawn = trace::drawAimedCommandCase(
-                rng, content().text, content().monsterSprites, oracle.cartridge(), trace::kCommandsWithABody, row);
+                rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                oracle.cartridge(), trace::kCommandsWithABody, row);
             if (!drawn.reached) {
                 ADD_FAILURE() << "no case of " << trace::kAimTries << " aimed at " << row << " reached it";
                 continue;

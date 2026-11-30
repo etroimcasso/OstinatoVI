@@ -175,6 +175,21 @@ battlefield changes to `state.noDanceBackground` and the step is cast; tails, th
 `BattleStart::noDanceBackground` sets it for the battle. The battle menu never makes this case: it takes
 a member who has never danced mimicking a Dance while the last dance is none.
 
+The byte is the cartridge's own. The dance table is indexed by the record's dance byte, so a dance of
+none, `AttackId::NONE`, reads 255 places past the table's start. The ingest reads those 256 places
+(`RomAsset::DANCE_BG`) and hands the byte over as `assets::IngestedContent::noDanceBackground`; a battle
+started from the cartridge copies it into `BattleStart::noDanceBackground`:
+
+```cpp
+const assets::IngestedContent content = assets::ingestCartridge();
+battle::BattleStart start{.formation = FormationRef::of(FormationId::LOBO),
+                          .noDanceBackground = *content.noDanceBackground};
+```
+
+`noDanceBackground` is empty on a cartridge where the table has no known place, the Japanese one, and the
+battle preview refuses such a cartridge. A `BattleStart` built by hand keeps `FIELD_WOB`, which is the
+byte FF3 1.1 (U) holds there.
+
 ### Sketch, Rage and Control
 
 These three make a second command inside the first, into the same script.
