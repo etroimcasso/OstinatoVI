@@ -107,6 +107,15 @@ struct LoopStep {
 [[nodiscard]] LoopStep drawLoopStep(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                                     BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge);
 
+// A loop step at the final battle's second stage or later with a party slot left empty: a battle aimed at a
+// final stage scrolled on (drawAimedBattleScenario()), drawn until the port's battle over it reaches a later
+// stage seating fewer than four, and one of the steps of such a stage, at most kAimTries battles. Nothing
+// when none does.
+[[nodiscard]] std::optional<LoopStep> drawLaterFinalStageStep(std::mt19937& rng, const TextCorpus& text,
+                                                              const MonsterSprites& sprites,
+                                                              BattleBackgroundId noDanceBackground,
+                                                              const assets::HiRomImage& cartridge);
+
 // The reach table's row an aim is for; Terra's event, which is no row of it, is named as its own.
 [[nodiscard]] std::string_view aimName(BattleAim aim);
 

@@ -997,13 +997,13 @@ TEST(EquipmentChanges, TheRefreshLeavesTheMembersStaminaAsTheLastAttacksPhysical
     }
 }
 
-// The level an attack is made at stands at this before the refreshes below, a value no hand holds.
-constexpr std::uint8_t kLevelBeforeTheRefresh = 77;
+// The last attack's level and stat stand at this before the refreshes below, a value no hand holds.
+constexpr std::uint8_t kValueBeforeTheRefresh = 77;
 
-// A weapon whose hit rate is neither the empty hand's, nor 0, nor kLevelBeforeTheRefresh.
+// A weapon whose hit rate is neither the empty hand's, nor 0, nor kValueBeforeTheRefresh.
 ItemId aWeaponWithItsOwnHitRate() {
     return firstItem(ItemType::WEAPON, [](const ItemProperties& properties) {
-        return properties.hitRateOrDefense != 0 && properties.hitRateOrDefense != kLevelBeforeTheRefresh &&
+        return properties.hitRateOrDefense != 0 && properties.hitRateOrDefense != kValueBeforeTheRefresh &&
                properties.hitRateOrDefense != item(ItemId::EMPTY).hitRateOrDefense;
     });
 }
@@ -1019,7 +1019,7 @@ std::uint8_t levelAfterTheRefresh(std::initializer_list<ItemId> shieldHands) {
     battle::placeParty(state, {});
     battle::loadParty(state, {}, {});
     battle::loadBattleInventory(state);
-    state.lastAttackLevel = kLevelBeforeTheRefresh;
+    state.lastAttackLevel = kValueBeforeTheRefresh;
     for (std::size_t position = 0; position < shieldHands.size(); ++position) {
         state.equipmentChangeFlags[position] = 1;
     }
@@ -1055,6 +1055,47 @@ TEST(EquipmentChanges, OfTwoMembersRefreshedTheLowerSlotLeavesTheLevel) {
     EXPECT_EQ(levelAfterTheRefresh({ItemId::EMPTY, weapon}), item(ItemId::EMPTY).hitRateOrDefense);
 }
 
+// The attacker's stat once the loop's equipment step has refreshed Locke in slot 0 holding `weaponHand` in
+// his weapon hand, the change pending.
+std::uint8_t statAfterTheRefresh(ItemId weaponHand) {
+    BattleState state = battleWithParty({CharacterPropId::LOCKE});
+    state.party.characters[0].weapon = weaponHand;
+    battle::placeParty(state, {});
+    battle::loadParty(state, {}, {});
+    battle::loadBattleInventory(state);
+    state.lastAttackStat = kValueBeforeTheRefresh;
+    state.equipmentChangeFlags[0] = 1;
+    RecordingExecutor executor;
+    battle::applyEquipmentChanges(state, executor);
+    return state.lastAttackStat;
+}
+
+TEST(EquipmentChanges, TheRefreshLeavesTheWeaponHandsHitRateAsTheLastAttacksStat) {
+    // CalcEquipEffect stores a weapon's hit rate at $11ae,y, Y 0 for the weapon hand (:2611-2641), after
+    // UpdateEquip's clear of $11a0-$11de (:2301-2304); the empty item takes the same branch (:2624-2628).
+    // An attack whose setup writes no stat of its own reads it (Cmd_1c :3847-3854).
+    const ItemId weapon = aWeaponWithItsOwnHitRate();
+    EXPECT_EQ(statAfterTheRefresh(weapon), item(weapon).hitRateOrDefense);
+    EXPECT_EQ(statAfterTheRefresh(ItemId::EMPTY), item(ItemId::EMPTY).hitRateOrDefense);
+}
+
+TEST(EquipmentChanges, TheRefreshLeavesNoStatWithAShieldInTheWeaponHand) {
+    // A shield takes the other branch of CalcEquipEffect (:2546-2573), which writes no $11ae,y.
+    EXPECT_EQ(statAfterTheRefresh(ItemId::BUCKLER), 0);
+}
+
+TEST(EquipmentChanges, TheStartLeavesTheFirstSlotsWeaponHandsHitRateAsTheLastAttacksStat) {
+    // InitChars refreshes each member from slot 3 down (:6204-6221); the start's 20 is written to $11af
+    // alone (:6130-6131).
+    const ItemId weapon = aWeaponWithItsOwnHitRate();
+    BattleState state = battleWithParty({CharacterPropId::LOCKE, CharacterPropId::TERRA});
+    state.party.characters[0].weapon = weapon;
+    state.party.characters[1].weapon = ItemId::EMPTY;
+    battle::placeParty(state, {});
+    battle::loadParty(state, {}, {});
+    EXPECT_EQ(state.lastAttackStat, item(weapon).hitRateOrDefense);
+}
+
 TEST(EquipmentChanges, AStartThatRefreshesNoMemberLeavesTheLastAttacksPhysicalFlagSet) {
     // InitChars builds the spell lists over $FF in $11A0-$11D5 (InitSpellList :14055-14059) before it
     // refreshes each member (:6204-6221): with no member seated, $11A2 keeps the fill.
@@ -1062,6 +1103,15 @@ TEST(EquipmentChanges, AStartThatRefreshesNoMemberLeavesTheLastAttacksPhysicalFl
     state.lastAttackPhysical = false;
     battle::loadParty(state, {}, {});
     EXPECT_TRUE(state.lastAttackPhysical);
+}
+
+TEST(EquipmentChanges, AStartThatRefreshesNoMemberLeavesTheLastAttacksStatAtTheFill) {
+    // The same fill covers $11AE, and no refresh writes it after (InitSpellList :14055-14059, InitChars
+    // :6204-6221). The start's 20 goes to $11AF alone (:6130-6131).
+    BattleState state;
+    state.lastAttackStat = kValueBeforeTheRefresh;
+    battle::loadParty(state, {}, {});
+    EXPECT_EQ(state.lastAttackStat, 0xFF);
 }
 
 TEST(EquipmentChanges, RunAtTheStartOfEveryLoopStep) {

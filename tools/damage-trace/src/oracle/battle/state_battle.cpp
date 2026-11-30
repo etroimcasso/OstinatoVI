@@ -100,6 +100,7 @@ void DamageOracle::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& sta
                                                            (state.monsterListChanged ? kMonsterNamesChangedBit : 0) |
                                                            (state.runActionQueued ? kRunActionWaitingBit : 0)));
     layByteAsTheCartridgeHoldsIt(kLastAttackLevel, state.lastAttackLevel);
+    layByteAsTheCartridgeHoldsIt(kLastAttackStat, state.lastAttackStat);
     layByteAsTheCartridgeHoldsIt(kAttackRecordFlags, state.lastAttackPhysical ? kPhysicalHitBit : 0);
     // Shadow available, among the field's other characters, which the battle never reads.
     const std::uint8_t available = readByte(kAvailableCharacters);

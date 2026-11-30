@@ -467,6 +467,53 @@ refresh keeps the last attack's level through an equipment change.
 
 ---
 
+## An equipment change sets the attacker stat Possess is made with
+
+**What happens.** Beside the level, the battle keeps the attacker's stat the
+last attack was made with, and an attack whose setup chooses none is made with
+that one. Possess is such an attack. Changing a party member's equipment during
+a battle rewrites the stat: until the next attack sets one, it is the hit rate
+of what the member holds in the weapon hand — a weapon's, 200 for an empty
+hand, 0 for a shield there. A Possess made then is made with that number. As
+with the level, the member in the lowest slot refreshed decides it, and the
+battle's start leaves the first slot's, or 255 when it refreshes no one. At a
+later stage of the final battle, a refresh that ends on an empty party slot
+leaves that slot's sums instead (the entry below), and a Possess made as the
+stage's first action is made with them.
+
+**Where the original does it.** `UpdateEquip` clears `$11a0-$11de`
+(`battle/battle_main.asm:2301-2304`), and `CalcEquipEffect` stores the hit rate
+of an item of the weapon type at `$11ae,y`, Y being 0 for the weapon hand
+(`:2611-2641`); a shield's branch writes no hit rate (`:2546-2573`). `$11ae` is
+the byte every attack setup that writes the level writes the stat into
+(`_c2298d :6907-6908`, `_c2299f :6919-6920` and the others), and the two damage
+formulas read it (`:7198`, `:7248`). Possess loads no attack of its own
+(`Cmd_1c :3847-3854`). At the start `InitSpellList` lays `$FF` over
+`$11a0-$11d5` (`:14055-14059`) before any member is refreshed, and the start's
+20 goes to `$11af` alone (`:6130-6131`).
+
+**Where the port keeps it.** `refreshTheLastAttackStat()` in
+`src/battle/party_setup.cpp` sets `BattleState::lastAttackStat` to the weapon
+hand's `Hand::hitRate`, from `loadParty()` and `applyEquipmentChanges()`;
+`loadParty()` sets it to 255 before it refreshes anyone; and
+`CommandExecutor::execute()` starts every action's attack from it and keeps the
+attack's stat after it, as it does the level. `tests/test_party_setup.cpp`
+(`EquipmentChanges.TheRefreshLeavesTheWeaponHandsHitRateAsTheLastAttacksStat`,
+`EquipmentChanges.TheRefreshLeavesNoStatWithAShieldInTheWeaponHand`,
+`EquipmentChanges.TheStartLeavesTheFirstSlotsWeaponHandsHitRateAsTheLastAttacksStat`,
+`EquipmentChanges.AStartThatRefreshesNoMemberLeavesTheLastAttacksStatAtTheFill`)
+and `tests/test_system_commands.cpp`
+(`LastAttackStat.EachAttackLeavesItsStatAndPossessIsMadeWithTheLastOne`,
+`LastAttackStat.AnActionWithoutAnAttackLeavesTheLastOne`) pin it; the cartridge
+checks compare the stat with `$11ae` at every loop step of a whole battle and
+after every refresh, except while an empty slot's refresh has left it (the entry
+below).
+
+**If you want to change it.** Leaving `lastAttackStat` alone in the equipment
+refresh keeps the last attack's stat through an equipment change.
+
+---
+
 ## A strong enough spell does almost nothing at level 99
 
 **What happens.** A spell's base damage is four times its power plus the power
@@ -1217,9 +1264,12 @@ actor is a byte a deeper call left, and the weapon is a byte of bank `$7F`.
 Almost all of it lands in cells nothing reads: the empty slot's own stats, immunities and command rows,
 and two bytes of bank `$7F`. The slot's menu is drawn again. When the empty slot is the last slot the
 refresh takes — the slots below it seated by nobody, or by members whose flags an Imp's carry zeroed —
-its sums also stand as the last attack's level and physical flag. The level is item 0's hit rate, 180,
-and the physical flag is the low bit of the stamina sum: `$61` plus the six items' stamina modifiers.
-Both stand until the next refresh or the next action writes them, and nothing reads either before then.
+its sums also stand as the last attack's level, attacker stat and physical flag. The level is item 0's
+hit rate, 180; the stat is the hit rate of the item the bank-`$7F` weapon byte names; and the physical
+flag is the low bit of the stamina sum: `$61` plus the six items' stamina modifiers. All three stand until
+the next refresh or the next action writes them. Nothing reads them before then but a Possess made as the
+stage's first action, which is made with them: the level 180, the stat the hit rate of the item bank
+`$7F`'s byte names.
 
 **Where the original does it.** `UpdateCharProp` (`battle/battle_main.asm:5597-5631`) refreshes every slot
 whose equipment-change flag is not zero, the fourth first, and at a later stage an empty slot's flag is the
@@ -1230,10 +1280,12 @@ record at `$15DB-$15FF`. It clears `$11A0-$11DE` (`:2301-2304`) and sums into it
 (`:2311`), the stats at `$15F5-$15F8` (`:2334-2339`), the status at `$15EF` (`:2340`), and the equipment at
 `$15FB-$15FF` and, with the index wrapped to `$FFFF`, `$7F:15FA` (`:2342-2348`). Absolute indexed
 addressing carries the index into the bank, so its two boost writes land at `$7F:15EB` and `$7F:15E7`
-(`:2349-2362`). The shield hand's hit rate is the last attack's level at `$11AF` (`CalcEquipEffect`
-`:2640-2641`), and the stamina sum sits at `$11A2`. `StartCondemn` reads the level (`:1513-1516`) and
-`CheckRetal` the flag's bit 0 (`:12567-12569`), each after an action, which writes the level first
-(`:6999`, `:7297`). `UpdateEquipBattle` (`:6733-6834`), `FixImmuneStatus` and `UpdateImmuneStatus`
+(`:2349-2362`). The shield hand's hit rate is the last attack's level at `$11AF` and the weapon hand's the
+stat at `$11AE` (`CalcEquipEffect` `:2640-2641`), and the stamina sum sits at `$11A2`. `StartCondemn`
+reads the level (`:1513-1516`) and `CheckRetal` the flag's bit 0 (`:12567-12569`), each after an action,
+which writes the level first (`:6999`, `:7297`). Possess sets up no attack before `ExecAttack` (`Cmd_1c`
+`:3847-3854`), so the damage formulas read both as the refresh left them (`:7188`, `:7198`, `:7225`,
+`:7248`). `UpdateEquipBattle` (`:6733-6834`), `FixImmuneStatus` and `UpdateImmuneStatus`
 (`:6359-6433`) and `UpdateCmdList` (`:13560-13617`) then write the slot's cells, its command rows and the
 party's relic byte `$3A6D` from the sums, and mark its menu to be drawn again (`:13568-13569`).
 
@@ -1250,9 +1302,10 @@ a machine parked at the reset code.
 **Where the port keeps it.** `applyEquipmentChanges()` in `src/battle/party_setup.cpp` zeroes an empty
 slot's flag and marks its menu to be drawn again (`BattleState::menusToRefresh`), and runs none of the
 sums: the bytes are the processor's call frames, which the port has no counterpart for. Where the empty
-slot is refreshed last, `BattleState::lastAttackLevel` and `lastAttackPhysical` stay as the refresh before
-it left them, where the game holds 180 and the stamina sum's low bit, until the next refresh or action
-writes them. `tests/test_battle_start.cpp`
+slot is refreshed last, `BattleState::lastAttackLevel`, `lastAttackStat` and `lastAttackPhysical` stay as
+the refresh before it left them, where the game holds 180, the bank-`$7F` item's hit rate and the stamina
+sum's low bit, until the next refresh or action writes them. A Possess made as the stage's first action is
+made with the port's values there. `tests/test_battle_start.cpp`
 (`StartFinalBattle.AnEmptySlotAtTheNextStageHasItsMenuDrawnAgainAtTheFirstStep`) pins the menu, and
 `tests/oracle/test_battle_whole_oracle.cpp`
 (`BattleWholeOracleTest.WhatAnEmptySlotsRefreshWritesReachesNothing`,
@@ -1260,9 +1313,11 @@ writes them. `tests/test_battle_start.cpp`
 `BattleWholeOracleTest.TheHandsAndRowsAnEmptySlotsRefreshReadsReachNothing`,
 `BattleWholeOracleTest.TheBoostsAnEmptySlotsRefreshWritesInBank7FReachNothing`,
 `BattleWholeOracleTest.TheBlockAnEmptySlotsRefreshLeavesReachesNothing`) shows against the cartridge that
-what the sums write reaches nothing the battle reads, the block at `$11A0-$11DE` included. Those tests run
-the battle program on the power-on stack page, where the thirty-seven bytes are zero, so there the sums
-are item 0's in every place.
+in the battles drawn what the sums write reaches nothing the battle reads, the block at `$11A0-$11DE`
+included. `tests/oracle/test_equipment_change_oracle.cpp`
+(`EquipmentChangeOracleTest.EachRefreshAndTheCommandAfterItRunAsTheListingSays`) runs the Possess case on
+both sides. Those tests run the battle program on the power-on stack page, where the thirty-seven bytes
+and the bank-`$7F` weapon byte are zero, so there the sums are item 0's in every place.
 
 **If you want to change it.** Passing over a slot with no one in it before its flag is read, in
 `applyEquipmentChanges()`, leaves an empty slot's flag set and draws its menu no more than any other

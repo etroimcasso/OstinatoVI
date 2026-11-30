@@ -84,6 +84,7 @@
 #include "scenarios/ai/own_actions.h"
 #include "scenarios/battle/battle_cells.h"
 #include "scenarios/battle/commands.h"
+#include "scenarios/battle/equipment_change.h"
 #include "scenarios/battle/intake.h"
 #include "scenarios/battle/script_shown.h"
 #include "scenarios/battle/start.h"
@@ -422,6 +423,46 @@ public:
     // two gates — one line per difference, each part's lines named. Needs useText().
     [[nodiscard]] std::string checkCommand(const CommandCase& c);
 
+    // A command run by its body on the cells as they stand, with nothing laid: the action's cells written as
+    // command() writes them, then the body called as command() calls it.
+    [[nodiscard]] CommandRun commandAsItStands(battle::BattlerSlot actor, const battle::CommandAction& command);
+
+    // The case's equipment refresh (UpdateCharProp) as the loop's head makes it (BattleLoop :74): the case's
+    // step laid, its flags among it, both register widths narrow; then the case's command, made by a member
+    // the refresh took, on the cells the refresh left (commandAsItStands()).
+    struct EquipmentChangeRun {
+        RoutineOnAStep refresh;
+        CommandRun command;
+    };
+    [[nodiscard]] EquipmentChangeRun equipmentChange(const EquipmentChangeCase& c);
+
+    // The cartridge's refresh and command after it (equipmentChange()) against the port's
+    // (portEquipmentChange()): the state after the refresh and the two gates; then the command after it as
+    // checkCommand() checks one, from the state the port's refresh left. Where the refresh takes an empty
+    // party slot last, the last attack's level and physical bit are left out until the command writes the
+    // level (theRefreshEndsOnAnEmptySlot()). One line per difference, each part's lines named. Needs
+    // useText().
+    [[nodiscard]] std::string checkEquipmentChange(const EquipmentChangeCase& c);
+
+    // Whether the equipment refresh at the head of the loop step after `state` takes an empty party slot
+    // last: it refreshes every slot whose flag is not zero, the fourth first, so the last it takes is the
+    // lowest of them (UpdateCharProp :5597-5631). At a final-battle stage after the first an empty slot's
+    // flag is the start's fill, and its refresh works the last attack's level and physical bit out from the
+    // bytes below the first character record (docs/Bugs.md).
+    [[nodiscard]] static bool theRefreshEndsOnAnEmptySlot(const battle::BattleState& state);
+
+    // `member`'s command rows enabled or grayed (UpdateCmdList) and its spells, esper and lores enabled or
+    // grayed (UpdateEnabledMagic), each called as the refresh and the end of an action call them: the case's
+    // step laid, X the member's index times two, both register widths narrow.
+    [[nodiscard]] RoutineOnAStep commandList(const CommandListsCase& c, battle::BattlerSlot member);
+    [[nodiscard]] RoutineOnAStep enabledMagic(const CommandListsCase& c, battle::BattlerSlot member);
+
+    // For each party member of the case (listedMembers()), the cartridge's rows (commandList()) against the
+    // port's (portCommandList()) and the cartridge's spells (enabledMagic()) against the port's
+    // (portEnabledMagic()): the state after each and the two gates, one line per difference, each part's
+    // lines named by the routine and the member.
+    [[nodiscard]] std::string checkCommandLists(const CommandListsCase& c);
+
     // The scenario's cells as battleStart() writes them, with nothing called: the field's cells the
     // start reads.
     void writeStartScenario(const StartScenario& scenario);
@@ -635,6 +676,8 @@ private:
     // LoadMagicProp :6858-6868).
     void magicEventUndodgeableNext();
     bool magicEventUndodgeablePending_ = false;
+    // While equipmentChange() runs the command after the refresh, on the cells the refresh left.
+    bool commandAfterARefresh_ = false;
     // The copy rule at a step: a slot whose targets a copy of a carried $B8-$B9 filled must be one whose
     // targets `state` leaves out. A line per slot whose targets are compared, naming its command.
     [[nodiscard]] std::string carriedTargetsCompared(const battle::BattleState& state, const PartyCells& boosts,
@@ -645,6 +688,13 @@ private:
     // for it once the step is laid; the guest's writes kept while it runs.
     [[nodiscard]] RoutineOnAStep runOnALaidStep(const LoopStep& step, const std::function<void()>& inFlight,
                                                 const std::function<void()>& routine);
+    // The same on the cells as they stand, with nothing laid first.
+    [[nodiscard]] RoutineOnAStep runAsItStands(const std::function<void()>& inFlight,
+                                               const std::function<void()>& routine);
+    // A command's run (command()) against the port's over it (portCommand()), from `step`, the state the
+    // command was made on: the script a command at a time, then the state after it and the two gates.
+    [[nodiscard]] std::string commandDifferences(const LoopStep& step, const CommandRun& cartridge,
+                                                 const PortCommand& port);
     // `after`, the port's state once its side of the routine ran, against the cells `run` left: the state
     // and the two gates.
     [[nodiscard]] std::string stepRoutineDifferences(const LoopStep& step, const battle::BattleState& after,
@@ -797,6 +847,10 @@ private:
     // The player's records taken in, and a command's advance wait and aim at choice.
     retropp::Routine<Call> getPlayerAction_;
     retropp::Routine<TargetCall> calcCmdDelay_;
+    // The equipment refresh, and a party member's command rows and spells enabled or grayed.
+    retropp::Routine<Call> updateCharProp_;
+    retropp::Routine<Call> updateCmdList_;
+    retropp::Routine<Call> updateEnabledMagic_;
     retropp::Routine<Call> execSelfAttack_;
     retropp::Routine<Call> execAttack_;
     // A win's rewards, and the two graphics commands that keep the items obtained.

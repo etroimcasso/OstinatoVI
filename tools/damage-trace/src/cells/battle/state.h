@@ -55,6 +55,8 @@ inline constexpr std::uint32_t kSaveMinutes = kWorkRam + 0x1864;
 // leaves the shield hand's hit rate there until an attack sets a level (UpdateEquip :2301-2304,
 // CalcEquipEffect :2640-2641).
 inline constexpr std::uint32_t kLastAttackLevel = kWorkRam + 0x11AF;
+// The attacker's stat the last attack was made with, beside the level.
+inline constexpr std::uint32_t kLastAttackStat = kWorkRam + 0x11AE;
 // The attack's first flags byte: bit 0 a physical hit, which CheckRetal reads (:12567-12569). Loaded with
 // the attack's record (InitTarget :6452-6480); an equipment refresh leaves the member's stamina there
 // (UpdateEquip :2334-2339).

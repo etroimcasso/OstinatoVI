@@ -81,10 +81,10 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
             "it sums (:2302-2304)"},
     {.at = kAttackRecordFlags, .bits = static_cast<std::uint8_t>(~kPhysicalHitBit),
      .why = "the attack's first flags but bit 0: the attack's own, loaded with its record before it reads them"},
-    {.at = kWorkRam + 0x11A3, .count = 12,
+    {.at = kWorkRam + 0x11A3, .count = 11,
      .why = "the attack's record and the equipment sums of the last party member refreshed, at the start or in a "
             "loop step: every attack loads its record before reading it, and UpdateEquip clears $11A0-$11DE before "
-            "it sums (:2302-2304)"},
+            "it sums (:2302-2304); $11AE, beside them, is the last attack's stat"},
     {.at = kWorkRam + 0x11B0, .count = 47,
      .why = "the attack's damage and the equipment sums of the last party member refreshed, at the start or in a "
             "loop step (UpdateEquip :2302-2304, CalcEquipEffect :2480 on); every attack writes its damage before it "

@@ -365,7 +365,8 @@ battler, slot 9 first, while the command has not disabled counters:
    after an equipment change (`UpdateCharProp` `:5621-5624`), leaves the member's stamina there. So the
    flag starts set when no member is refreshed, and otherwise reads whether the last refreshed member's
    stamina is odd until an attack loads its record. The same refresh leaves the last refreshed member's
-   shield-hand hit rate where the last attack's level is kept (`$11af`, step 9 below). **Retort** answers with
+   shield-hand hit rate where the last attack's level is kept (`$11af`, step 9 below), and the
+   weapon-hand hit rate where its attack stat is kept (`$11ae`). **Retort** answers with
    Bushido's Retort; then, only against a monster: guarded by **Interceptor**, one random entry
    decides — odd: Interceptor answers, with Wild Fang if bit 1 is set and Takedown if not, both
    under the Magic command; and a **Black Belt** wearer the action allows, when the next entry is
@@ -707,10 +708,13 @@ frames and nothing the port holds stands for them: `applyEquipmentChanges()` zer
 marks its menu to be drawn again, which the cartridge does whatever the bytes hold (`tsb $3a58`,
 `:13568-13569`). What the sums write for the slot reaches nothing the battle reads
 (`tests/oracle/test_battle_whole_oracle.cpp`). Where the empty slot is the last the refresh takes, its
-sums also stand in `$11A0-$11DE`: the last attack's level at `$11AF` is item 0's hit rate, 180, and its
-physical bit at `$11A2` the low bit of the stamina sum. The port keeps `lastAttackLevel` and
-`lastAttackPhysical` as the refresh before left them until the next refresh or action writes them, and
-nothing reads either before then ([`docs/Bugs.md`](../Bugs.md)).
+sums also stand in `$11A0-$11DE`: the last attack's level at `$11AF` is item 0's hit rate, 180, its stat
+at `$11AE` the hit rate of the item the byte at `$7F:15FA` names, and its physical bit at `$11A2` the low
+bit of the stamina sum. The port keeps `lastAttackLevel`, `lastAttackStat` and `lastAttackPhysical` as the
+refresh before left them until the next refresh or action writes them. Nothing reads them before then but a
+Possess made as the stage's first action, which sets up no attack (`Cmd_1c :3847-3854`) and is made with
+the level and the stat: 180 and the `$7F:15FA` item's hit rate in the game, the refresh before's in the port
+([`docs/Bugs.md`](../Bugs.md)).
 
 ## A battle's start
 

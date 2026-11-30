@@ -315,7 +315,8 @@ record sets — an action that makes an attack, and a command being aimed as it 
 after an action that makes none it still holds the last record's. The start
 sets it, and a party member's equipment refresh writes it too, at the battle's start and after an
 equipment change: it becomes whether that member's stamina is odd, and `state.lastAttackLevel` becomes
-their shield hand's hit rate. The counterattack checks read both straight after.
+their shield hand's hit rate (and `state.lastAttackStat` their weapon hand's). The counterattack checks
+read the flag and the level straight after.
 
 ```cpp
 struct Swing : ActionExecutor {

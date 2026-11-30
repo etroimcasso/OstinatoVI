@@ -265,6 +265,7 @@ add_library(ostinato-battle-scenarios STATIC
     tools/damage-trace/src/scenarios/battle/battle_draw.cpp
     tools/damage-trace/src/scenarios/battle/cells_not_compared.cpp
     tools/damage-trace/src/scenarios/battle/commands.cpp
+    tools/damage-trace/src/scenarios/battle/equipment_change.cpp
     tools/damage-trace/src/scenarios/battle/intake.cpp
     tools/damage-trace/src/scenarios/battle/presentation_model.cpp
     tools/damage-trace/src/scenarios/battle/records.cpp
@@ -306,6 +307,7 @@ add_library(ostinato-damage-oracle STATIC
     tools/damage-trace/src/oracle/battle/battle_check.cpp
     tools/damage-trace/src/oracle/battle/battle_state.cpp
     tools/damage-trace/src/oracle/battle/commands.cpp
+    tools/damage-trace/src/oracle/battle/equipment_change.cpp
     tools/damage-trace/src/oracle/battle/intake.cpp
     tools/damage-trace/src/oracle/battle/script_read.cpp
     tools/damage-trace/src/oracle/battle/script_read_attack.cpp
@@ -890,6 +892,7 @@ add_executable(ostinato-vi-battle-whole-tests
     tests/oracle/test_battle_start_oracle.cpp
     tests/oracle/test_commands_oracle.cpp
     tests/oracle/test_battle_whole_oracle.cpp
+    tests/oracle/test_equipment_change_oracle.cpp
     tests/oracle/test_intake_oracle.cpp)
 target_compile_features(ostinato-vi-battle-whole-tests PRIVATE cxx_std_20)
 target_compile_options(ostinato-vi-battle-whole-tests PRIVATE ${_ostinato_warn})

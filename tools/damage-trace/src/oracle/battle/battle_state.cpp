@@ -506,11 +506,16 @@ void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& st
             leaveOutAsCarriedToNothing(kCommandMenus + offset * kCommandMenuSize, kCommandMenuSize);
         }
     }
-    // The last attack's level and physical bit as an empty slot's refresh left them, from the bytes below the
-    // first character record (docs/Bugs.md): the port keeps the refresh before's, and the window checkBattle()
-    // names reads neither (BattleWholeOracleTest.TheBlockAnEmptySlotsRefreshLeavesReachesNothing).
+    // The last attack's level, stat and physical bit as an empty slot's refresh left them, from the bytes below
+    // the first character record (docs/Bugs.md): the port keeps the refresh before's, and the window
+    // checkBattle() names reads none of them in a whole battle
+    // (BattleWholeOracleTest.TheBlockAnEmptySlotsRefreshLeavesReachesNothing). A Possess made as the stage's
+    // first action reads the level and the stat (Cmd_1c :3847-3854, no setup before ExecAttack), so a read of
+    // either passes the carried-read gate here; the attack it is made with stays compared whole, and a damage
+    // that differs shows the difference (docs/Bugs.md, the empty-slot entry).
     if (lastAttackFromAnEmptySlot_) {
-        leaveOut(kLastAttackLevel, 1);
+        leaveOutAsCarriedToNothing(kLastAttackLevel, 1);
+        leaveOutAsCarriedToNothing(kLastAttackStat, 1);
         leaveOutBits(kAttackRecordFlags, kPhysicalHitBit);
     }
 }

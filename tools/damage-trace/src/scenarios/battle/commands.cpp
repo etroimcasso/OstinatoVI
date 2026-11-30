@@ -715,6 +715,81 @@ void layTheBranches(std::mt19937& rng, CommandCase& c, std::string_view aimed) {
     }
 }
 
+// One case drawn over `step` as drawCommandCase() draws one: its command one of `commands` (when `aimed` is
+// empty) or of `held`, the ones the row `aimed` can hold, with every choice the row names made its way; made by
+// `memberActor` when given, else by a party member seated and standing or a monster. Nothing when the step
+// offers no actor or nothing to make the command with.
+std::optional<CommandCase> drawOver(std::mt19937& rng, LoopStep& step, std::span<const BattleCommandId> commands,
+                                    const std::vector<Id>& held, std::string_view aimed,
+                                    std::optional<battle::BattlerSlot> memberActor) {
+    battle::BattleState& state = step.state;
+    const Id command = aimed.empty() ? commands[rng() % commands.size()] : pick(rng, held);
+    CommandCase c;
+    c.command.command = command;
+    std::optional<AttackId> attack;
+    if (!memberActor && isMonsterCommand(command) && chance(rng, 3, isMonsterRow(aimed), isMemberRow(aimed))) {
+        AttackId made{};
+        if (const std::optional<battle::BattlerSlot> monster = monsterFor(rng, state, command, made)) {
+            c.actor = *monster;
+            attack = made;
+        }
+    }
+    if (!attack) {
+        if (memberActor) {
+            c.actor = *memberActor;
+        } else {
+            const std::vector<battle::BattlerSlot> members = seatedAndStanding(state);
+            if (members.empty()) {
+                return std::nullopt;
+            }
+            c.actor = pick(rng, members);
+        }
+        battle::Battler& member = state.at(c.actor);
+        if (command != battle::kRouletteCommand) {
+            battle::MenuCommand& row = member.commands[static_cast<std::size_t>(upTo(rng, 3))];
+            row = battle::MenuCommand{.command = command,
+                                      .usable = true,
+                                      .targeting = battleCommandProperties(command).targeting};
+        }
+        if (impMayUse(command) && chance(rng, 16, is(aimed, "an Imp actor"))) {
+            member.status.set(StatusId::IMP);
+        }
+        // Terra's spell while the story asks for her scene (Cmd_02 :3660-3672): Terra's own, or one case
+        // in eight the member made Terra, its equipment worked out again.
+        if (command == Id::MAGIC || command == Id::X_MAGIC) {
+            if (chance(rng, 8, is(aimed, "Terra's scene"))) {
+                member.actor = CharacterPropId::TERRA;
+                wearWhatItHolds(state, c.actor);
+            }
+            if (member.actor == CharacterPropId::TERRA && chance(rng, 2, is(aimed, "Terra's scene"))) {
+                state.switches.set(game::kTerraMagicSceneSwitch);
+            }
+        }
+        attack = memberAttack(rng, state, c.actor, command, aimed);
+        if (!attack) {
+            return std::nullopt;
+        }
+    }
+    c.command.attack = *attack;
+    if (command == Id::SKETCH) {
+        c.command.targets = sketchTargets(rng, state, aimed);
+    } else {
+        c.command.targets = is(aimed, "targets aimed by the body") ? battle::BattlerSet{} : drawRecordTargets(rng, state);
+    }
+    c.command.mpCost = battle::commandMpCost(state, c.actor, c.command);
+    if (paysMp(command)) {
+        battle::Battler& actor = state.at(c.actor);
+        if (c.command.mpCost > 0 && chance(rng, 8, is(aimed, "MP not met"))) {
+            actor.mp = static_cast<std::uint16_t>(c.command.mpCost - 1);
+        } else if (actor.mp < c.command.mpCost) {
+            actor.mp = c.command.mpCost;
+        }
+    }
+    c.step = std::move(step);
+    layTheBranches(rng, c, aimed);
+    return c;
+}
+
 // One case drawn as drawCommandCase() draws one; aimed at the row `aimed` (none when empty), its command one
 // the row can hold and every choice the row names made its way.
 CommandCase drawOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
@@ -732,68 +807,9 @@ CommandCase drawOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSpr
     }
     while (true) {
         LoopStep step = drawLoopStep(rng, text, sprites, noDanceBackground, cartridge);
-        battle::BattleState& state = step.state;
-        const Id command = aimed.empty() ? commands[rng() % commands.size()] : pick(rng, held);
-        CommandCase c;
-        c.command.command = command;
-        std::optional<AttackId> attack;
-        if (isMonsterCommand(command) && chance(rng, 3, isMonsterRow(aimed), isMemberRow(aimed))) {
-            AttackId made{};
-            if (const std::optional<battle::BattlerSlot> monster = monsterFor(rng, state, command, made)) {
-                c.actor = *monster;
-                attack = made;
-            }
+        if (std::optional<CommandCase> c = drawOver(rng, step, commands, held, aimed, std::nullopt)) {
+            return std::move(*c);
         }
-        if (!attack) {
-            const std::vector<battle::BattlerSlot> members = seatedAndStanding(state);
-            if (members.empty()) {
-                continue;
-            }
-            c.actor = pick(rng, members);
-            battle::Battler& member = state.at(c.actor);
-            if (command != battle::kRouletteCommand) {
-                battle::MenuCommand& row = member.commands[static_cast<std::size_t>(upTo(rng, 3))];
-                row = battle::MenuCommand{.command = command,
-                                          .usable = true,
-                                          .targeting = battleCommandProperties(command).targeting};
-            }
-            if (impMayUse(command) && chance(rng, 16, is(aimed, "an Imp actor"))) {
-                member.status.set(StatusId::IMP);
-            }
-            // Terra's spell while the story asks for her scene (Cmd_02 :3660-3672): Terra's own, or one case
-            // in eight the member made Terra, its equipment worked out again.
-            if (command == Id::MAGIC || command == Id::X_MAGIC) {
-                if (chance(rng, 8, is(aimed, "Terra's scene"))) {
-                    member.actor = CharacterPropId::TERRA;
-                    wearWhatItHolds(state, c.actor);
-                }
-                if (member.actor == CharacterPropId::TERRA && chance(rng, 2, is(aimed, "Terra's scene"))) {
-                    state.switches.set(game::kTerraMagicSceneSwitch);
-                }
-            }
-            attack = memberAttack(rng, state, c.actor, command, aimed);
-            if (!attack) {
-                continue;
-            }
-        }
-        c.command.attack = *attack;
-        if (command == Id::SKETCH) {
-            c.command.targets = sketchTargets(rng, state, aimed);
-        } else {
-            c.command.targets = is(aimed, "targets aimed by the body") ? battle::BattlerSet{} : drawRecordTargets(rng, state);
-        }
-        c.command.mpCost = battle::commandMpCost(state, c.actor, c.command);
-        if (paysMp(command)) {
-            battle::Battler& actor = state.at(c.actor);
-            if (c.command.mpCost > 0 && chance(rng, 8, is(aimed, "MP not met"))) {
-                actor.mp = static_cast<std::uint16_t>(c.command.mpCost - 1);
-            } else if (actor.mp < c.command.mpCost) {
-                actor.mp = c.command.mpCost;
-            }
-        }
-        c.step = std::move(step);
-        layTheBranches(rng, c, aimed);
-        return c;
     }
 }
 
@@ -822,6 +838,12 @@ CommandCase drawCommandCase(std::mt19937& rng, const TextCorpus& text, const Mon
                             BattleBackgroundId noDanceBackground,
                             const assets::HiRomImage& cartridge, std::span<const BattleCommandId> commands) {
     return drawOnce(rng, text, sprites, noDanceBackground, cartridge, commands, {});
+}
+
+std::optional<CommandCase> drawMemberCommand(std::mt19937& rng, LoopStep step, battle::BattlerSlot actor,
+                                             std::span<const BattleCommandId> commands) {
+    const std::vector<Id> held(commands.begin(), commands.end());
+    return drawOver(rng, step, commands, held, {}, actor);
 }
 
 AimedCommandCase drawAimedCommandCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,

@@ -318,7 +318,7 @@ void DamageOracle::targetsCopyNext() {
 }
 
 void DamageOracle::magicEventUndodgeableNext() {
-    if (whole_ && !answering_) {
+    if ((whole_ || commandAfterARefresh_) && !answering_) {
         magicEventUndodgeablePending_ = true;
     }
 }

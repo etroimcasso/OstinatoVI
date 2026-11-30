@@ -702,6 +702,9 @@ struct BattleState {
     // what the last member refreshed holds in the shield hand, a second weapon's, the empty hand's 200,
     // or 0 (docs/Bugs.md).
     std::uint8_t lastAttackLevel = 20;
+    // The attacker's stat the last attack was made with (AttackInFlight::attackerStat), kept as the level
+    // is: an attack whose setup sets no stat of its own — Possess's — is made with it.
+    std::uint8_t lastAttackStat = 0;
     // Whether the last record loaded was a physical hit's, which the counterattack check tests (Retort,
     // Interceptor and a Black Belt answer a physical hit only). An action that makes an attack sets it, and
     // so does a command being aimed as it is queued (ActionExecutor::aim()); an action that makes no attack

@@ -535,4 +535,37 @@ LoopStep drawLoopStep(std::mt19937& rng, const TextCorpus& text, const MonsterSp
     }
 }
 
+std::optional<LoopStep> drawLaterFinalStageStep(std::mt19937& rng, const TextCorpus& text,
+                                                const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
+                                                const assets::HiRomImage& cartridge) {
+    for (int tried = 0; tried < kAimTries; ++tried) {
+        const AimedBattle drawn =
+            drawAimedBattleScenario(rng, text, sprites, noDanceBackground, cartridge, BattleAim::FinalStageScrolledOn);
+        if (!drawn.reached) {
+            continue;
+        }
+        PortBattle port = portBattle(drawn.scenario, text, sprites);
+        std::vector<std::size_t> later;
+        for (std::size_t step = 0; step < port.steps.size(); ++step) {
+            const battle::BattleState& state = port.steps[step];
+            bool anEmptySlot = false;
+            for (int position = 0; position < battle::kPartySlots; ++position) {
+                anEmptySlot = anEmptySlot || !state.at(battle::BattlerSlot::character(position)).actor;
+            }
+            if (state.finalBattleChain && state.formation != state.startingFormation && anEmptySlot) {
+                later.push_back(step);
+            }
+        }
+        if (later.empty()) {
+            continue;
+        }
+        const std::size_t step = later[rng() % later.size()];
+        PartyCells boosts = boostsAtStep(drawn.scenario.start.cells, port, step);
+        return LoopStep{.state = std::move(port.steps[step]),
+                        .boosts = std::move(boosts),
+                        .byteAboveRngPosition = drawn.scenario.start.byteAboveRngPosition};
+    }
+    return std::nullopt;
+}
+
 }  // namespace ostinato::trace

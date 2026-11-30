@@ -64,7 +64,7 @@ std::string numberAnswers(long port, long cartridge) {
 
 }  // namespace
 
-constexpr std::array<Sweep, 39> kSweeps{{
+constexpr std::array<Sweep, 41> kSweeps{{
     {.name = "base-damage",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const trace::DamageScenario s = trace::drawScenario(rng);
@@ -396,6 +396,36 @@ constexpr std::array<Sweep, 39> kSweeps{{
                            .reached = std::move(reached)};
      },
      .reach = trace::commandReachRows},
+    {.name = "equipment-change",
+     .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
+         const trace::EquipmentChangeCase c = trace::drawEquipmentChangeCase(
+             rng, oracle.text(), oracle.monsterSprites(), oracle.noDanceBackground(), oracle.cartridge());
+         std::string differences = oracle.checkEquipmentChange(c);
+         std::vector<std::string_view> reached;
+         if (differences.empty()) {
+             reached = trace::equipmentChangeReached(c);
+         }
+         return DrawResult{.described = trace::describe(c),
+                           .answers = "",
+                           .differences = std::move(differences),
+                           .reached = std::move(reached)};
+     },
+     .reach = trace::equipmentChangeReachRows},
+    {.name = "command-lists",
+     .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
+         const trace::CommandListsCase c = trace::drawCommandListsCase(rng, oracle.text(), oracle.monsterSprites(),
+                                                                       oracle.noDanceBackground(), oracle.cartridge());
+         std::string differences = oracle.checkCommandLists(c);
+         std::vector<std::string_view> reached;
+         if (differences.empty()) {
+             reached = trace::commandListsReached(c);
+         }
+         return DrawResult{.described = trace::describe(c),
+                           .answers = "",
+                           .differences = std::move(differences),
+                           .reached = std::move(reached)};
+     },
+     .reach = trace::commandListsReachRows},
 }};
 
 int runCheck(std::span<const std::uint8_t> image, const std::filesystem::path& directory, const CheckOptions& options) {

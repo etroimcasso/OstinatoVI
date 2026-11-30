@@ -500,6 +500,8 @@ work RAM and run through each routine and through the port's rule for it. Each s
 | `intake` | `GetPlayerAction`, one to four of the player's records taken in on a loop step of a drawn battle (`drawIntakeCase()`), each drawn by what its member's lists hold (`drawPlayerRecord()`), against `battle::takePlayerActions()`: the state compared with both gates (`checkIntake()`, below) | `tests/oracle/test_intake_oracle.cpp` |
 | `aim` | `CalcCmdDelay`, a command given its advance wait and aimed as anything but the menu chooses it, on a loop step of a drawn battle (`drawAimCase()`), against `battle::addAdvanceWait()`: the wait, the targets and the state compared with both gates (`checkAim()`, below) | `tests/oracle/test_intake_oracle.cpp` |
 | `commands` | a command's body from the cartridge's table of them (`CmdTbl`, `$C2:19C7`), run alone as the action at the top of the queue on a loop step of a drawn battle (`drawCommandCase()`), for every command with a body, the 31 ids `$00` to `$1E` (`kCommandsWithABody`), each as likely, against `battle::CommandExecutor::execute()`: the script and the state compared with both gates (`checkCommand()`, below) | `tests/oracle/test_commands_oracle.cpp` |
+| `equipment-change` | `UpdateCharProp` (`$C2:2095`), the equipment refresh the loop's head makes, over a loop step whose party slots' flags are drawn (`drawEquipmentChangeCase()`), against `battle::applyEquipmentChanges()`; then a command of any of the 31 ids by a member it refreshed, on the cells as the refresh left them: the state, the script and both gates (`checkEquipmentChange()`, below) | `tests/oracle/test_equipment_change_oracle.cpp` |
+| `command-lists` | `UpdateCmdList` (`$C2:527D`) and `UpdateEnabledMagic` (`$C2:5763`), a party member's command rows and spells enabled or grayed, for each member seated on a drawn loop step (`drawCommandListsCase()`), against `battle::refreshCommandMenu()` and `battle::refreshCastableSpells()`: the state compared with both gates (`checkCommandLists()`, below) | `tests/oracle/test_equipment_change_oracle.cpp` |
 
 `start` also prints, after its draws, how many reached each row of its reach table (`startReachRows()`):
 each battle type, a preemptive strike, the colosseum, the final battle, a scripted setup, Gau's return, an
@@ -553,6 +555,27 @@ narrow, and returns before `ExecCmd` ends the script. The script compared is the
 up to `$7E:3A72`'s place, read the way a whole battle's is (below). The port's side is the command run by
 `execute()` with the action's scratch cleared first. The 31 entries of the table, `$00` to `$1E`, are read
 from the cartridge as the oracle is made, and an image whose table points anywhere else is refused.
+
+`equipment-change` lays its step the same way and calls `UpdateCharProp` with both register widths narrow,
+as the loop's head calls it. The step's flags are drawn: 1 for a member whose hands the battle's Item menu
+left as they were, swapped, traded with a place of the inventory or emptied into it; 2 for one member in
+eight, as two status changes leave it; and, one case in eight, a step at the final battle's second stage or
+later (`drawLaterFinalStageStep()`) with every empty slot's flag at `$FF`. A refresh that takes an empty slot
+last leaves the last attack's level, stat and physical bit out of the comparison until something writes the
+level again, as the whole battle does. Then a command drawn as `commands` draws a party member's is made by a
+member the refresh took, through `commandAsItStands()`: nothing is laid again, so the cells the laying wrote
+are held as `commands` holds them, and a read of a cell the refresh wrote is carried from the refresh and
+held against the state the port's refresh left. A Possess made after an empty slot's refresh reads the level
+and the stat that refresh left; the carried-read gate passes those two reads, and the attack made with them
+is compared whole. The comparison is `checkCommand()`'s. It prints a row per
+kind of hand change, a flag of two, two members refreshed, an empty slot refreshed, what the last member
+refreshed holds in its shield hand, a Genji Glove, an Imp, and a row per command made after.
+
+`command-lists` calls `UpdateCmdList` and `UpdateEnabledMagic` with the member's index times two in X, both
+widths narrow, once for each member seated, each on its own laying of the step. Each member is given, one
+case in four each: Imp, Mute, a Runic or a Bushido weapon in a hand, an Offering, its MP at a cost its list
+holds or one off it, MP of 255 or more, and its esper summoned; the Morph supply is 15 or 16 one case in two.
+It prints a row per verdict those reach.
 
 With `--brief` each routine draws no more than its own brief count, 20 for every routine but `battle`,
 whose battles take about a second each and which draws 2:
@@ -920,8 +943,9 @@ slot's stat, equipment and immunity cells with the Genji Glove byte, its command
 two boost bytes in bank `$7F`. The fourth writes at the stage's first step, before the refresh reads
 them: the slot's hands, command rows, `$3A21,x` and `$3330-$3331,x`. The fifth takes every battle whose first
 step's refresh takes an empty slot, wherever it ends, and writes the whole block `$11A0-$11DE` at the
-stage's second step. Where a seated member was refreshed last, it writes the two cells the comparison
-holds as the port holds them. Each run agrees with the port to the battle's end.
+stage's second step. Where a seated member was refreshed last, it writes the three cells the comparison
+holds — the last attack's level, stat and physical bit — as the port holds them. Each run agrees with the
+port to the battle's end.
 
 `AChainSawsRollWithTheByteAboveThePositionAtOneReadsPastTheTable` takes draw 12 of the sweep's, whose Chain
 Saw kills otherwise with the byte above the random numbers' position at 1 than at 0, starts it with the

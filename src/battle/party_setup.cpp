@@ -341,6 +341,14 @@ void refreshTheLastAttackLevel(BattleState& state, const DerivedStats& stats) {
     state.lastAttackLevel = stats.shieldHand.hitRate;
 }
 
+// LEGACY VERBATIM (docs/Bugs.md): the same refresh leaves the weapon hand's hit rate in the byte that holds
+// the last attack's attacker stat — a weapon's, the empty hand's 200, or 0 with a shield there (CalcEquipEffect
+// :2640-2641 into $11ae). An attack whose setup writes no stat of its own is made with it (Possess, Cmd_1c
+// :3847-3854), until an attack sets one.
+void refreshTheLastAttackStat(BattleState& state, const DerivedStats& stats) {
+    state.lastAttackStat = stats.weaponHand.hitRate;
+}
+
 }  // namespace
 
 std::uint8_t hitCheckFactor(int rating) {
@@ -646,9 +654,12 @@ void buildCommandList(BattleState& state, BattlerSlot slot) {
 
 void loadParty(BattleState& state, BattlerSet joinedFromSetup, game::PlayTime savedPlayTime) {
     buildSpellLists(state, savedPlayTime);
-    // The spell lists are built over $FF in the byte that holds the last attack's physical flag
-    // (InitSpellList :14055-14059); each member's refresh below writes it again.
+    // The spell lists are built over $FF in the bytes that hold the last attack's physical flag, its
+    // attack stat and its level (InitSpellList :14055-14059); each member's refresh below writes all
+    // three again. A start that refreshes no one keeps the flag and the stat at the fill. The level
+    // needs no write: the battle's start sets it to 20 before anything reads it (:6130-6131).
     state.lastAttackPhysical = true;
+    state.lastAttackStat = 0xFF;
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         Battler& battler = state.at(slot);
@@ -664,6 +675,7 @@ void loadParty(BattleState& state, BattlerSet joinedFromSetup, game::PlayTime sa
         applyDerivedStats(state, slot, stats);
         refreshTheLastAttackPhysical(state, stats);
         refreshTheLastAttackLevel(state, stats);
+        refreshTheLastAttackStat(state, stats);
         loadPartyMember(state, slot, stats, joinedFromSetup.has(slot));
         loadSpellList(state, slot);
         buildCommandList(state, slot);
@@ -678,10 +690,11 @@ void applyEquipmentChanges(BattleState& state, ActionExecutor& executor) {
             continue;
         }
         if (!battler.actor) {
-            // The refresh checks no one is in the slot (UpdateCharProp :5597-5631): an empty slot's flag at
-            // a final-battle stage after the first is the fill's $FF, and the refresh works its sums out from
-            // the field program's stack, which the port does not do (docs/Bugs.md). It still marks the slot's
-            // menu to be drawn again (UpdateCmdList :13568-13569).
+            // The original's refresh does not ask whether anyone is in the slot: it tests the flag alone
+            // (UpdateCharProp :5597-5631). An empty slot's flag at a final-battle stage after the first is the
+            // fill's $FF, and the refresh works its sums out from the field program's stack, which the port
+            // does not do (docs/Bugs.md). It still marks the slot's menu to be drawn again (UpdateCmdList
+            // :13568-13569).
             state.menusToRefresh.add(slot);
             continue;
         }
@@ -696,6 +709,7 @@ void applyEquipmentChanges(BattleState& state, ActionExecutor& executor) {
         applyDerivedStats(state, slot, stats);
         refreshTheLastAttackPhysical(state, stats);
         refreshTheLastAttackLevel(state, stats);
+        refreshTheLastAttackStat(state, stats);
         executor.refreshCommandList(state, slot);
         refreshStatusImmunity(state, slot);
     }

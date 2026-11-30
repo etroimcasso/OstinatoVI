@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <span>
 #include <string>
@@ -85,6 +86,14 @@ struct CommandCase {
 [[nodiscard]] CommandCase drawCommandCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                                           BattleBackgroundId noDanceBackground,
                                           const assets::HiRomImage& cartridge, std::span<const BattleCommandId> commands);
+
+// A command drawn over `step` as drawCommandCase() draws a party member's, its command one of `commands`,
+// made by `actor`, a party member seated and standing: the command put in its menu, the attack and what the
+// body reads laid on it, the targets and the cost. Nothing when the step offers nothing to make the command
+// with — no item for Item, Throw or Tools, no other rager to take a rage from, or a monster for Control to
+// hold that is already held.
+[[nodiscard]] std::optional<CommandCase> drawMemberCommand(std::mt19937& rng, LoopStep step, battle::BattlerSlot actor,
+                                                           std::span<const BattleCommandId> commands);
 
 // A case drawn for a row of the reach table, and whether it reached the row.
 struct AimedCommandCase {

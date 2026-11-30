@@ -51,6 +51,12 @@ RoutineOnAStep DamageOracle::runOnALaidStep(const LoopStep& step, const std::fun
                                             const std::function<void()>& routine) {
     byteAboveRngPosition_ = step.byteAboveRngPosition;
     writeBattleState(step.state, step.boosts);
+    RoutineOnAStep run = runAsItStands(inFlight, routine);
+    byteAboveRngPosition_.reset();
+    return run;
+}
+
+RoutineOnAStep DamageOracle::runAsItStands(const std::function<void()>& inFlight, const std::function<void()>& routine) {
     inFlight();
     RoutineOnAStep run;
     const retropp::MemoryRegion cells{.at = kWorkRam, .size = static_cast<std::uint32_t>(run.before.size())};
@@ -64,7 +70,6 @@ RoutineOnAStep DamageOracle::runOnALaidStep(const LoopStep& step, const std::fun
     run.reads = unwrittenReads();
     const std::vector<std::uint8_t> after = machine_.read(cells);
     std::copy(after.begin(), after.end(), run.after.begin());
-    byteAboveRngPosition_.reset();
     return run;
 }
 

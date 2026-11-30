@@ -702,6 +702,38 @@ TEST(LastAttackLevel, ACountStartedAfterAnEquipmentRefreshIsWorkedOutFromTheRefr
     EXPECT_EQ(state.at(kMonster).condemnedNumber, 81);
 }
 
+// --- the attacker's stat an attack with none of its own is made with -------------------------------
+
+TEST(LastAttackStat, EachAttackLeavesItsStatAndPossessIsMadeWithTheLastOne) {
+    // Every setup that writes the level writes the attacker's stat at $11ae beside it: the plain hit
+    // clears both (_c2298d :6907-6908). Possess loads no attack of its own (Cmd_1c :3847-3854), so its
+    // attack is made with the $11ae the last setup or equipment refresh left.
+    BattleState state = makeAimableBattle();
+    state.lastAttackStat = 61;
+    AttackLog log;
+    battle::CommandExecutor executor(log, blankMonsterNames(), noMonsterSprites());
+    executor.execute(state, kTerra,
+                     battle::CommandAction{.command = BattleCommandId::POSSESS, .targets = BattlerSet::of(kMonster)});
+    ASSERT_EQ(log.made.size(), 1u);
+    EXPECT_EQ(log.made.back().attackerStat, 61);
+    EXPECT_EQ(state.lastAttackStat, 61);
+    executor.execute(state, kTerra,
+                     battle::CommandAction{.command = BattleCommandId::STEAL, .targets = BattlerSet::of(kMonster)});
+    EXPECT_EQ(state.lastAttackStat, 0);
+    executor.execute(state, kTerra,
+                     battle::CommandAction{.command = BattleCommandId::POSSESS, .targets = BattlerSet::of(kMonster)});
+    EXPECT_EQ(log.made.back().attackerStat, 0);
+}
+
+TEST(LastAttackStat, AnActionWithoutAnAttackLeavesTheLastOne) {
+    BattleState state = makeAimableBattle();
+    state.lastAttackStat = 44;
+    battle::AttackHooks hooks;
+    battle::CommandExecutor executor(hooks, blankMonsterNames(), noMonsterSprites());
+    executor.execute(state, kMonster, battle::MonsterDialogAction{.dialog = 3});
+    EXPECT_EQ(state.lastAttackStat, 44);
+}
+
 // --- items obtained -------------------------------------------------------------------------------
 
 TEST(ItemsObtained, AnItemStillInHandGoesIntoTheInventoryOnceTheActionIsOver) {

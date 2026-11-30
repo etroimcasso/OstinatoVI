@@ -40,6 +40,7 @@ AttackResult DamageOracle::ownAction(const DamageScenario& scenario, const battl
     const battle::BattleState& state = scenario.state;
     battle::AttackInFlight starting;
     starting.attackerLevel = state.lastAttackLevel;
+    starting.attackerStat = state.lastAttackStat;
     writeAttackCells(DamageScenario{.state = state, .attack = starting, .attacker = scenario.attacker});
     writeCommandStart();
     writeByte(kEnemyCount, state.enemyCount);

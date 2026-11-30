@@ -29,10 +29,11 @@ bool isMenuCommand(BattleCommandId command) {
 
 std::vector<BattleScriptCommand> CommandExecutor::execute(BattleState& state, std::optional<BattlerSlot> actor,
                                                           const Action& action) {
-    // The attack starts at the last attack's level: an action whose attack sets none keeps it, and
-    // so does an action that makes no attack.
+    // The attack starts at the last attack's level and attacker stat: an action whose attack sets none
+    // keeps them, and so does an action that makes no attack.
     AttackInFlight attack;
     attack.attackerLevel = state.lastAttackLevel;
+    attack.attackerStat = state.lastAttackStat;
     BattleScriptBuilder script;
     if (const auto* command = std::get_if<CommandAction>(&action)) {
         if (!actor) {
@@ -40,6 +41,7 @@ std::vector<BattleScriptCommand> CommandExecutor::execute(BattleState& state, st
         }
         attack = startAttack(*command);
         attack.attackerLevel = state.lastAttackLevel;
+        attack.attackerStat = state.lastAttackStat;
         runCommand(state, hooks_, script, attack, *actor);
     } else if (const auto* dot = std::get_if<DamageOverTime>(&action)) {
         attack.queuedCommand = kDamageOverTimeCommand;
@@ -99,6 +101,7 @@ std::vector<BattleScriptCommand> CommandExecutor::execute(BattleState& state, st
     }
     state.scratch.finalTargets = attack.scratch.currentTargets;
     state.lastAttackLevel = attack.attackerLevel;
+    state.lastAttackStat = attack.attackerStat;
     state.awayFromTheFieldUnreachable = attack.scratch.awayFromTheFieldUnreachable;
     return script.take();
 }

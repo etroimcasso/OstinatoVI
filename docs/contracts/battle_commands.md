@@ -637,9 +637,9 @@ battle started from the cartridge takes it as `BattleStart::noDanceBackground`, 
 - Steal `:3360-3365`: the plain hit with effect `$52`. Capture is a Fight whose blows carry `$52`.
 - Leap `:4121-4130`: the plain hit with effect `$54`, not physical, targeting `$40`.
 - Possess `:3847-3854`: aimed, undodgeable, effect `$50`. It writes neither the level nor the attack
-  stat (`$11af`/`$11ae`, outside the record copy). Its level is the one carried from before — the
-  last attack's, or what an equipment refresh left (§ The level a condemned count reads) — and the
-  port carries it the same way; the port's attack stat starts at 0.
+  stat (`$11af`/`$11ae`, outside the record copy). Both are the ones carried from before — the last
+  attack's, or what an equipment refresh left (§ The level a condemned count reads) — and the port
+  carries both the same way.
 - GP Rain `:4011-4024`: the plain hit, power one more, ignore defense and unsplit (`$11a2 |= $60`),
   damage modification off; a monster's is named by the command (kind 5); effect `$51`.
 - Control `:4099-4115`: a party member in Chant (status-4 `$10`, the controller's status) goes back
@@ -838,6 +838,16 @@ level in place, and a count started after it (a formation change's new monsters,
 from that. `CommandExecutor::execute()` starts each action's attack at `BattleState::lastAttackLevel`
 and writes the attack's level back when the action ends; `applyEquipmentChanges()` and `loadParty()`
 write the refresh's (`refreshTheLastAttackLevel()` in `src/battle/party_setup.cpp`).
+
+The attack stat beside it, `$11ae`, is carried the same way. Every setup that writes the level writes
+the stat (`_c2298d :6908`, `_c2299f :6919-6920`, `CalcItemEffect :6999` and `:7010-7011`, `_c2385e
+:9061`, `InitUmaroAttack :3839-3840`, Seize's `:13392`), and the damage formulas read it (`:7198`,
+`:7248`). The equipment refresh stores the weapon hand's hit rate there (`CalcEquipEffect
+:2611-2641`, Y 0): a weapon's, the empty hand's 200, and 0 with a shield in that hand. An attack whose
+setup writes none — Possess's — is made with the stat carried. `CommandExecutor::execute()` starts each
+action's attack at `BattleState::lastAttackStat` and writes the attack's stat back when the action ends;
+`applyEquipmentChanges()` and `loadParty()` write the refresh's (`refreshTheLastAttackStat()`,
+`docs/Bugs.md`).
 
 ### The rest
 

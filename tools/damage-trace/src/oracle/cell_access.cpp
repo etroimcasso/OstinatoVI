@@ -179,6 +179,12 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
             }
         }
     }
+    // The command after a refresh (equipmentChange()): Magic's read of $11A4 after its battle event reaches
+    // nothing, as the whole battle's branch above holds it.
+    if (commandAfterARefresh_ && !write && magicEventUndodgeablePending_ && cell == cells::kAttackRecordFlags3) {
+        magicEventUndodgeablePending_ = false;
+        return;
+    }
     if (write) {
         gateWritten_.insert(cell);
     } else if (!gateWritten_.contains(cell)) {

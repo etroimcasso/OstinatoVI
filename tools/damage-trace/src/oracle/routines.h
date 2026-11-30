@@ -47,6 +47,12 @@ inline constexpr std::array<std::uint32_t, 4> kOwnActions{0xC2500B, 0xC24F5F, 0x
 // aim as it is chosen by anything but the menu (CalcCmdDelay :614-647).
 inline constexpr std::uint32_t kGetPlayerAction = 0xC24D1F;
 inline constexpr std::uint32_t kCalcCmdDelay = 0xC203E4;
+// The equipment refresh the loop's head makes for every party slot whose flag is set (UpdateCharProp
+// :5595-5631); a party member's command rows enabled or grayed (UpdateCmdList :13560-13617); and a party
+// member's spells, esper and lores enabled or grayed (UpdateEnabledMagic :14362-14397).
+inline constexpr std::uint32_t kUpdateCharProp = 0xC22095;
+inline constexpr std::uint32_t kUpdateCmdList = 0xC2527D;
+inline constexpr std::uint32_t kUpdateEnabledMagic = 0xC25763;
 // The calls each AI routine returns to as the battle program makes them: loading a monster's
 // properties calls InitAI, taking a turn calls ExecMonsterAction, making a counterattack calls
 // ExecAIRetal, and running a command calls the command's routine through its table.
@@ -185,7 +191,7 @@ struct RoutineOpening {
     std::size_t length;
 };
 // Each routine's first instruction, as the cartridge holds it.
-inline constexpr std::array<RoutineOpening, 61> kOpenings{{
+inline constexpr std::array<RoutineOpening, 64> kOpenings{{
     {"Battle_ext", kBattleExt, {0x4C, 0x0C, 0x00, 0x00}, 3},                         // jmp BattleMain
     {"BattleMain", kBattleMain, {0x08, 0xE2, 0x30, 0x00}, 3},                        // php; shortai
     {"InitRAM", kInitRam, {0x7B, 0xA2, 0x5F, 0x9D}, 4},                              // tdc; ldx #$5f; sta
@@ -227,6 +233,9 @@ inline constexpr std::array<RoutineOpening, 61> kOpenings{{
     {"Cmd_2d", kOwnActions[3], {0xB9, 0xA1, 0x3A, 0x29}, 4},                         // lda $3aa1,y; and #$ef
     {"GetPlayerAction", kGetPlayerAction, {0xAC, 0x6A, 0x3A, 0xB9, 0xAE}, 5},         // ldy $3a6a; lda $2bae,y
     {"CalcCmdDelay", kCalcCmdDelay, {0x08, 0xE2, 0x30, 0x8D, 0x7A}, 5},               // php; shortai; sta $3a7a
+    {"UpdateCharProp", kUpdateCharProp, {0xA2, 0x03, 0xBD, 0x30, 0x2F}, 5},           // ldx #3; lda $2f30,x
+    {"UpdateCmdList", kUpdateCmdList, {0xDA, 0x08, 0xC2, 0x30, 0x9B}, 5},             // phx; php; longai; txy
+    {"UpdateEnabledMagic", kUpdateEnabledMagic, {0xE0, 0x08, 0xB0, 0x42, 0xDA}, 5},   // cpx #$08; bcs; phx
     {"ExecSelfAttack", kExecSelfAttack, {0xA9, 0x80, 0x14, 0xB3}, 4},                 // lda #$80; trb $b3
     {"ExecAttack", kExecAttack, {0xDA, 0xA5, 0xBD, 0x85}, 4},                         // phx; lda $bd; sta
     // The calls they return to.

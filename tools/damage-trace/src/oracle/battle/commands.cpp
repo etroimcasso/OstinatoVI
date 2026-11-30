@@ -57,21 +57,28 @@ std::string scriptDifferences(const std::vector<std::string>& port, const std::v
 }  // namespace
 
 DamageOracle::CommandRun DamageOracle::command(const CommandCase& c) {
-    const auto command = static_cast<std::uint8_t>(c.command.command);
-    const auto attack = static_cast<std::uint8_t>(c.command.attack);
+    byteAboveRngPosition_ = c.step.byteAboveRngPosition;
+    writeBattleState(c.step.state, c.step.boosts);
+    CommandRun run = commandAsItStands(c.actor, c.command);
+    byteAboveRngPosition_.reset();
+    return run;
+}
+
+DamageOracle::CommandRun DamageOracle::commandAsItStands(battle::BattlerSlot actor, const battle::CommandAction& made) {
+    const auto command = static_cast<std::uint8_t>(made.command);
+    const auto attack = static_cast<std::uint8_t>(made.attack);
     CommandRun run;
-    run.cells = runOnALaidStep(
-        c.step,
+    run.cells = runAsItStands(
         [&] {
             writeCommandStart();
             writeByte(kCommand, command);
             writeByte(kCommandAttack, attack);
             writeByte(kQueuedCommand, command);
             writeByte(kQueuedAttack, attack);
-            writeWord(kCommandTargets, maskOf(c.command.targets));
-            writeByte(kActionCost, c.command.mpCost);
+            writeWord(kCommandTargets, maskOf(made.targets));
+            writeByte(kActionCost, made.mpCost);
         },
-        [&] { commandBodies_[command](slotIndex(c.actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+        [&] { commandBodies_[command](slotIndex(actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     const auto cell = [&](std::uint32_t at) { return run.cells.after[at - kWorkRam]; };
     std::vector<std::uint8_t> queue(run.cells.after.begin() + (kQueue - kWorkRam),
                                     run.cells.after.begin() + (kQueue - kWorkRam) + cell(kQueueEnd));
@@ -89,12 +96,15 @@ DamageOracle::CommandRun DamageOracle::command(const CommandCase& c) {
     return run;
 }
 
-std::string DamageOracle::checkCommand(const CommandCase& c) {
-    const CommandRun cartridge = command(c);
-    const PortCommand port = portCommand(c);
+std::string DamageOracle::commandDifferences(const LoopStep& step, const CommandRun& cartridge, const PortCommand& port) {
     std::string lines = named("the script", scriptDifferences(scriptShown(port.script, text()),
                                                               scriptShown(cartridge.script, text())));
-    return lines + stepRoutineDifferences(c.step, port.state, cartridge.cells);
+    return lines + stepRoutineDifferences(step, port.state, cartridge.cells);
+}
+
+std::string DamageOracle::checkCommand(const CommandCase& c) {
+    const CommandRun cartridge = command(c);
+    return commandDifferences(c.step, cartridge, portCommand(c));
 }
 
 }  // namespace ostinato::trace

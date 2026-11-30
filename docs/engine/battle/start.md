@@ -268,13 +268,16 @@ byte, or from the fourth slot into `state.menuWindowDesign`. An Ogre Nix breakin
 fight no byte stands at `$FF`; at a final-battle stage after the first all four start there (below).
 
 The members whose equipment changed are refreshed from slot 3 down, and the last one refreshed — the
-lowest slot — leaves two of the battle's own values behind: `state.lastAttackPhysical` is whether
-their stamina is odd, and `state.lastAttackLevel` is the hit rate of what they hold in the shield hand
-(a second weapon's, the empty hand's 200, or 0 for a shield). A condemned count started before the
-next attack sets a level is worked out from that number ([`docs/Bugs.md`](../../Bugs.md)). The battle's
-start refreshes every member the same way, then sets the level to 20. A slot with no one in it is not
-refreshed: when it is the last slot whose byte is set, as at a final-battle stage after the first,
-`lastAttackLevel` and `lastAttackPhysical` stay as the refresh before left them
+lowest slot — leaves three of the battle's own values behind: `state.lastAttackPhysical` is whether
+their stamina is odd, `state.lastAttackLevel` is the hit rate of what they hold in the shield hand
+(a second weapon's, the empty hand's 200, or 0 for a shield), and `state.lastAttackStat` the hit rate
+of what they hold in the weapon hand, the same way. A condemned count started before the next attack
+sets a level is worked out from the level, and a Possess made before the next attack sets a stat is
+made with the stat ([`docs/Bugs.md`](../../Bugs.md)). The battle's start refreshes every member the
+same way, then sets the level to 20 and leaves the stat, or 255 when it refreshes no one. A slot with
+no one in it is not refreshed: when it is the last slot whose byte is set, as at a final-battle stage
+after the first, `lastAttackLevel`, `lastAttackStat` and `lastAttackPhysical` stay as the refresh
+before left them, and a Possess made as the stage's first action is made with that level and stat
 ([`docs/Bugs.md`](../../Bugs.md)).
 
 ## The formation

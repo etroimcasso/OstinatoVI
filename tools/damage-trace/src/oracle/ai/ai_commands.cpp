@@ -87,6 +87,7 @@ AiCommandResult DamageOracle::aiCommand(const AiScenario& scenario, const battle
     // SetStatus and ClearStatus run the frame whole.
     battle::AttackInFlight starting;
     starting.attackerLevel = state.lastAttackLevel;
+    starting.attackerStat = state.lastAttackStat;
     writeAttackCells(DamageScenario{.state = state, .attack = starting, .attacker = scenario.actor});
     writeAiCells(scenario);
     // The AI's untargetable monsters as their own cell holds them, which the effects change; the

@@ -516,8 +516,10 @@ struct EmptySlotAtALaterStage {
     std::size_t firstStep = 0;
     std::vector<int> empty;
     bool refreshEndsOnAnEmptySlot = false;
-    // The port's last attack's level and physical bit at the stage's second step.
+    // The port's last attack's level, attack stat and physical bit at the stage's second step: the three cells
+    // of the block a proof keeps at the port's values.
     std::uint8_t lastAttackLevel = 0;
+    std::uint8_t lastAttackStat = 0;
     bool lastAttackPhysical = false;
 };
 
@@ -563,6 +565,7 @@ std::vector<EmptySlotAtALaterStage> battlesWithAnEmptySlotAtALaterStage(const as
                                                            : last && !later.refreshEndsOnAnEmptySlot;
             if (!later.empty.empty() && taken && step + 1 < port.steps.size()) {
                 later.lastAttackLevel = port.steps[step + 1].lastAttackLevel;
+                later.lastAttackStat = port.steps[step + 1].lastAttackStat;
                 later.lastAttackPhysical = port.steps[step + 1].lastAttackPhysical;
                 found.push_back(std::move(later));
             }
@@ -593,6 +596,7 @@ constexpr std::uint32_t kBelowTheRecordsMpBoost = 0x7F15EB;
 // The block UpdateEquip clears and sums into, $11A0-$11DE (:2301-2304).
 constexpr std::uint32_t kEquipmentSums = 0x7E11A0;
 constexpr std::uint32_t kEquipmentSumBytes = 0x3F;
+constexpr std::uint32_t kLastAttackStat = 0x7E11AE;
 constexpr std::uint32_t kLastAttackLevel = 0x7E11AF;
 constexpr std::uint32_t kAttackFirstFlags = 0x7E11A2;
 constexpr std::uint8_t kPhysicalHitBit = 0x01;
@@ -728,12 +732,13 @@ TEST_F(BattleWholeOracleTest, TheBoostsAnEmptySlotsRefreshWritesInBank7FReachNot
 
 // The block the refresh sums into holds, after an empty slot's refresh, that slot's sums of the record
 // below the first character record, unless a seated member is refreshed after it (UpdateCharProp
-// :5597-5631, UpdateEquip :2301-2348). The port holds two of its cells, the last attack's level ($11AF) and
-// its physical bit ($11A2 bit 0), as the refresh before left them, and the comparison leaves them out from
-// the step after such a refresh until the level is written again (docs/Bugs.md). Every battle the sweep
-// draws whose first step at a later stage refreshes an empty slot, run twice on the cartridge with the
-// whole block written 0 and then 255 at the stage's second step — the two held cells as the port holds
-// them where a seated member was refreshed last: both runs agree with the port to the battle's end.
+// :5597-5631, UpdateEquip :2301-2348). The port holds three of its cells, the last attack's level ($11AF),
+// its attack stat ($11AE) and its physical bit ($11A2 bit 0), as the refresh before left them, and the
+// comparison leaves them out from the step after such a refresh until the level is written again
+// (docs/Bugs.md). Every battle the sweep draws whose first step at a later stage refreshes an empty slot,
+// run twice on the cartridge with the whole block written 0 and then 255 at the stage's second step — the
+// three held cells as the port holds them where a seated member was refreshed last: both runs agree with
+// the port to the battle's end.
 TEST_F(BattleWholeOracleTest, TheBlockAnEmptySlotsRefreshLeavesReachesNothing) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
@@ -750,6 +755,7 @@ TEST_F(BattleWholeOracleTest, TheBlockAnEmptySlotsRefreshLeavesReachesNothing) {
                 std::vector<std::uint8_t> block(kEquipmentSumBytes, value);
                 if (!battle.refreshEndsOnAnEmptySlot) {
                     block[kLastAttackLevel - kEquipmentSums] = battle.lastAttackLevel;
+                    block[kLastAttackStat - kEquipmentSums] = battle.lastAttackStat;
                     std::uint8_t& flags = block[kAttackFirstFlags - kEquipmentSums];
                     flags = static_cast<std::uint8_t>((flags & ~kPhysicalHitBit) |
                                                       (battle.lastAttackPhysical ? kPhysicalHitBit : 0));

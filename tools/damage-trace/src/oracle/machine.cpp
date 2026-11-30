@@ -159,6 +159,10 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
     calcCmdDelay_ = machine_.bindRoutine<TargetCall>(
         kCalcCmdDelay, {.inputs = {retropp::snes::C, retropp::snes::X, retropp::snes::P, retropp::snes::DB, retropp::snes::D},
                         .isa = retropp::Isa::Wdc65816});
+    updateCharProp_ = machine_.bindRoutine<Call>(kUpdateCharProp, byteWide);
+    // The party member's index times two in X.
+    updateCmdList_ = machine_.bindRoutine<Call>(kUpdateCmdList, byteWide);
+    updateEnabledMagic_ = machine_.bindRoutine<Call>(kUpdateEnabledMagic, byteWide);
     execSelfAttack_ = machine_.bindRoutine<Call>(kExecSelfAttack, byteWide);
     execAttack_ = machine_.bindRoutine<Call>(kExecAttack, byteWide);
 
