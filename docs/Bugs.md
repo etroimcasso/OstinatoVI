@@ -1407,3 +1407,34 @@ is `hitInTheBack()` in `src/battle/attack.cpp`, read from `BattleState::facingRi
 **If you want to change it.** Carrying the action slots in `BattleState`, a slot for each action handed
 out highest free first as `AddToQueue` does and its targets kept after the action is gone, and handing a
 Jump's stance the top slot's targets, gives the shipped game's aim.
+
+---
+
+## A Blitz past the eighth is checked against the blitzes known around nine places
+
+**What happens.** A Blitz record names its technique by a number, and the battle checks that the party has
+learned it before making the attack: a Blitz not learned becomes the plain attack. A number from 8 to 127
+is checked too, against the place it lands on counting around the eight blitzes and one place more, which
+no blitz fills. So 12 is taken as the fourth blitz and is made as attack `$5D` + 12 when the fourth is
+learned, and 17 lands on the extra place and is never learned. The battle menu writes 0 to 7 for a Blitz
+that was input and `$FF` for one that was not, so no record in the shipped game carries 8 to 127.
+
+**Where the original does it.** `FixPlayerAttack` (`battle/battle_main.asm:12749-12763`) skips the check
+for a number with bit 7 set (`bmi`, `:12754`) and otherwise calls `_c21e57` (`:5119-5126`) with the number
+in X. That routine clears A, sets the carry, and rotates A left X + 1 times (`rol`, `dex`, `bpl`), with A
+eight bits wide: the bit goes around the eight bits of A and the carry, nine places, so it lands on bit
+X mod 9, and on the carry, leaving A zero, when X mod 9 is 8. `bit $1d28` (`:12757`) tests it against the
+blitzes known, and a number whose bit is not set becomes `$FF` (`:12759-12760`), which the base `$5D` carries
+past 255 to the plain attack `$EE` (`:12764-12774`). The menu's Blitz input stores what `CheckBlitzCode`
+returns as the record's attack (`btlgfx/btlgfx_main.asm:17243-17247`): the blitz matched, 0 to 7, or `$FF`
+(`:17193-17204`).
+
+**Where the port keeps it.** `settleCommand()` in `src/battle/player_intake.cpp` checks a Blitz number below
+`$80` as the place it lands on counting around nine places, the ninth never learned.
+`tests/test_player_intake.cpp`
+(`PlayerIntake.ABlitzCountPastTheEightIsCheckedAgainstTheKnownBlitzesAroundNinePlaces`) pins it, and
+`tests/oracle/test_intake_oracle.cpp` (`IntakeOracleTest.EachRecordIsTakenInAsTheListingSays`, its three
+rows for a Blitz count past the eight) runs it against the cartridge.
+
+**If you want to change it.** Checking only the numbers 0 to 7 in `settleCommand()` and keeping a larger one
+as it is gives a number past the eight its own count from the base.

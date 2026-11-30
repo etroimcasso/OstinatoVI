@@ -270,6 +270,12 @@ rage by `MonsterId`, a slot reel outcome 0-7, and for Summon, Lore, Magitek, Bli
 attack's place in its own list. `AttackId::NONE` asks for the equipped esper, a random dance or a
 random rage.
 
+A Blitz the party has not learned becomes the plain attack. A Blitz number from 8 to 127 is checked
+as the place it lands on counting around nine places, the eight blitzes and one that is never learned:
+12 is made as the fourth blitz when the party knows it, and 17 is always the plain attack. The battle
+menu writes only 0-7 or `AttackId::NONE` for a Blitz; the check the original makes on the larger
+numbers is in [`docs/Bugs.md`](../../Bugs.md).
+
 ## The battle loop
 
 Each `stepBattle()` first works out again any party member whose equipment the Item menu changed,

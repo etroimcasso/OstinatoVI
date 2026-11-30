@@ -142,6 +142,32 @@ TEST(PlayerIntake, ABlitzThePartyHasNotLearnedBecomesAPlainAttack) {
     EXPECT_EQ(unknown.back().attack, AttackId::BATTLE);
 }
 
+TEST(PlayerIntake, ABlitzCountPastTheEightIsCheckedAgainstTheKnownBlitzesAroundNinePlaces) {
+    // :12754-12760 with _c21e57 :5119-5126: a byte below $80 rotates one bit through the eight and the
+    // carry, so byte 12 tests the fourth blitz (12 mod 9 = 3) and byte 17 lands on the carry and tests none.
+    battle::NullExecutor executor;
+    BattleState fourthKnown = makeBattle();
+    fourthKnown.party.blitzesKnown = AbilityLearnedSet{0x08};
+    EXPECT_EQ(static_cast<int>(takeIn(fourthKnown, executor, {.character = kHero, .command = BattleCommandId::BLITZ,
+                                                              .attack = AttackId{12}})
+                                   .back()
+                                   .attack),
+              0x5D + 12);
+    BattleState fourthNotKnown = makeBattle();
+    fourthNotKnown.party.blitzesKnown = AbilityLearnedSet{0xF7};
+    EXPECT_EQ(takeIn(fourthNotKnown, executor, {.character = kHero, .command = BattleCommandId::BLITZ,
+                                                .attack = AttackId{12}})
+                  .back()
+                  .attack,
+              AttackId::BATTLE);
+    BattleState allKnown = makeBattle();
+    allKnown.party.blitzesKnown = AbilityLearnedSet{0xFF};
+    EXPECT_EQ(takeIn(allKnown, executor, {.character = kHero, .command = BattleCommandId::BLITZ, .attack = AttackId{17}})
+                  .back()
+                  .attack,
+              AttackId::BATTLE);
+}
+
 TEST(PlayerIntake, ItemsAndThrowsTakeTheItemInHand) {
     // :12705-12711.
     for (BattleCommandId command : {BattleCommandId::ITEM, BattleCommandId::THROW}) {

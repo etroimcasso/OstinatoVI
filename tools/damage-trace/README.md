@@ -511,8 +511,9 @@ draws too few to reach every row and only names them. `battle` prints its reach 
 battle the oracle cannot run or lay is reported as a difference, with the reason. `intake` and `aim` print
 theirs too (`intakeReachRows()`, `aimReachRows()`): for the intake, how many records, the ring wrapping,
 each command a record's attack is settled for — the counted bases and a count past the last attack, a
-Blitz known and not, a Summon of the esper equipped and of one named, each kind of slot reel, a dance and a
-rage at random and named — a Muddled or Zombie member and a record taken in while the end plays; for the
+Blitz known and not and a Blitz count past the eight, a Summon of the esper equipped and of one named,
+each kind of slot reel, a dance and a rage at random and named — a Muddled or Zombie member and a record
+taken in while the end plays; for the
 aim, a party member's command and a monster's, a command past the menu's, a wait from unset and one run up
 to its longest, targets given and aimed, and a battler away from the field kept in reach and left out.
 `commands` prints a row per command, then the branches its bodies take: MP not met, Terra's scene, each
@@ -524,7 +525,14 @@ left for the body to aim, an Imp, and a monster's Fight, special attack, Magic, 
 Rain and Jump. A monster makes Magic, Lore and Fight with an attack its script lists, and Steal, Capture,
 GP Rain and Jump, the commands the scripts name outright, with attack 0; the scripts make no other. The
 draw sets the random numbers' position for the branches a draw decides: Umaro's attack and the desperation
-attack's chance. Their tests' sweeps draw 500 each and fail on any row at zero.
+attack's chance. A relabeled member, Umaro or Terra, has the relics it then wears written into its record
+and its equipment worked out again from it, so its relic effects are those of what it wears.
+
+Their tests' sweeps draw 500 each. After the draws, a row no draw reached is drawn for: the case is aimed
+at the row (`drawAimedIntakeCase()`, `drawAimedAimCase()`, `drawAimedCommandCase()`), its command one the
+row can hold and every choice the row names made its way, and drawn again until it reaches the row, at
+most `kAimTries` (128) times. The case that reaches it is checked and counted as the others are, and the
+test fails on a row no aimed case reaches. A `--check` run draws without aiming and names a row at zero.
 
 `intake` and `aim` lay a loop step of the port's own battle over a drawn scenario into the cells
 (`drawLoopStep()`, `writeBattleState()`) and call the routine on it alone (`intake()`, `aim()`). The

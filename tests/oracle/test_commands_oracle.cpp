@@ -1022,6 +1022,24 @@ TEST_F(CommandsOracleTest, DrawnCommandsRunAsThePortRunsThem) {
             }
         }
         EXPECT_EQ(agreed, kSweepDraws);
+        // A row no unaimed draw reached is drawn for, and the case the aim reaches it with checked and counted.
+        for (const std::string_view row : trace::commandReachRows()) {
+            if (counts[row] > 0) {
+                continue;
+            }
+            const trace::AimedCommandCase drawn = trace::drawAimedCommandCase(
+                rng, content().text, content().monsterSprites, oracle.cartridge(), trace::kCommandsWithABody, row);
+            if (!drawn.reached) {
+                ADD_FAILURE() << "no case of " << trace::kAimTries << " aimed at " << row << " reached it";
+                continue;
+            }
+            const std::string differences = oracle.checkCommand(drawn.c);
+            if (differences.empty()) {
+                ++counts[row];
+            } else {
+                ADD_FAILURE() << "aimed at " << row << ": " << trace::describe(drawn.c) << "\n" << differences;
+            }
+        }
         for (const std::string_view row : trace::commandReachRows()) {
             EXPECT_GT(counts[row], 0) << row;
         }

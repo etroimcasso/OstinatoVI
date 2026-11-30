@@ -73,13 +73,34 @@ struct CommandCase {
 // - for Magic and X-Magic, the member Terra one case in eight, and Terra's scene asked for one case in two;
 // - Umaro, for a Fight one case in four and for a Capture one case in two, taking an attack drawn among his
 //   four: the relic it needs worn and the other one case in two, and the random numbers' position set so
-//   that he takes it; for any other Fight three cases in four the desperation attack's conditions met, the
-//   attack already used one case in three, and otherwise the position set so that its draw succeeds or
-//   fails, each one case in two;
+//   that he takes it. A member made Terra or Umaro has the relics it wears written into its record and its
+//   equipment worked out again from the record (battle::deriveEquipment(), battle::applyDerivedStats());
+// - for any other Fight three cases in four the desperation attack's conditions met, the attack already
+//   used one case in three, and otherwise the position set so that its draw succeeds or fails, each one
+//   case in two;
 // - for Revert, the member morphed one case in two;
 // - targets as the command's targeting allows, or none for the body to aim.
 [[nodiscard]] CommandCase drawCommandCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                                           const assets::HiRomImage& cartridge, std::span<const BattleCommandId> commands);
+
+// A case drawn for a row of the reach table, and whether it reached the row.
+struct AimedCommandCase {
+    CommandCase c;
+    std::string_view row;
+    bool reached = false;
+};
+
+// One case drawn as drawCommandCase() draws one, aimed at `row` (one of commandReachRows()): its command one
+// of `commands` the row can hold, the actor a monster for a monster's row and a party member for a row only a
+// party member's case reaches, and every choice the row names made its way — Palidor, a dance of the
+// member's own or none, a Blitz not known, Retort and its trigger, a spear or a Dragon Horn, a rage named or
+// none, a monster held by Control, an Imp, Terra and her scene, MP short, targets left for the body, Umaro
+// and the attack he takes, the desperation attack's conditions and its draw, a morph under way. Then drawn
+// again whole — every draw from `rng`, in order — until commandReached() names the row, at most kAimTries
+// times; when none does, the last drawn is the case, with `reached` false.
+[[nodiscard]] AimedCommandCase drawAimedCommandCase(std::mt19937& rng, const TextCorpus& text,
+                                                    const MonsterSprites& sprites, const assets::HiRomImage& cartridge,
+                                                    std::span<const BattleCommandId> commands, std::string_view row);
 
 // The port's command over the case (battle::CommandExecutor::execute()), the action's scratch cleared first
 // as running an action clears it: the state after it, and the script it wrote.

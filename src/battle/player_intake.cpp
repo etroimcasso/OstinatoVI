@@ -20,6 +20,10 @@ constexpr std::size_t kJokerDoomOutcomes = 2;
 
 // The menu numbers the eight blitzes 0-7.
 constexpr int kBlitzes = 8;
+// The check for a known blitz counts a record's byte around nine places: the eight blitzes' bits and one
+// that is none of them. A byte from kUncheckedBlitzFrom up is not checked.
+constexpr int kBlitzCheckPlaces = kBlitzes + 1;
+constexpr int kUncheckedBlitzFrom = 0x80;
 
 // Settle what one chosen command will do: the attack it comes down to, and whether it keeps its
 // targets. `command` is the command as it runs, which for X-Magic's first spell is Magic.
@@ -67,9 +71,16 @@ CommandAction settleCommand(BattleState& state, ActionExecutor& executor, Battle
             attack = executor.chooseRageAttack(state, slot, attack);
             break;
         case BattleCommandId::BLITZ: {
-            const int blitz = static_cast<int>(attack);
-            if (blitz < kBlitzes && !state.party.blitzesKnown.has(static_cast<std::uint8_t>(blitz))) {
-                attack = AttackId::NONE;
+            // A blitz the party has not learned becomes none. A byte past the eight is checked as the place it
+            // lands on counting around the eight blitzes and one more, which is never learned: byte 12 asks for
+            // the fourth blitz, byte 17 for none.
+            const int byte = static_cast<int>(attack);
+            if (byte < kUncheckedBlitzFrom) {
+                const int place = byte % kBlitzCheckPlaces;
+                const bool known = place < kBlitzes && state.party.blitzesKnown.has(static_cast<std::uint8_t>(place));
+                if (!known) {
+                    attack = AttackId::NONE;
+                }
             }
             break;
         }

@@ -55,6 +55,24 @@ struct IntakeCase {
 [[nodiscard]] IntakeCase drawIntakeCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                                         const assets::HiRomImage& cartridge);
 
+// A case drawn for a row of the intake sweep's table, and whether it reached the row.
+struct AimedIntakeCase {
+    IntakeCase c;
+    std::string_view row;
+    bool reached = false;
+};
+
+// One case drawn as drawIntakeCase() draws one, aimed at `row` (one of intakeReachRows()): for a count of
+// records, that many wanted from a step seating as many; for the ring wrapping past its end, two or more read
+// from its last place; for a row a command names, that command in a row of each member's menu before its
+// record is drawn (for a count past the last attack, one of the commands counted from a base); every member
+// with a record Muddled or a Zombie, or the battle's end playing, for those rows. The records themselves are
+// drawPlayerRecord()'s. Then drawn again whole — every draw from `rng`, in order — until intakeReached() names
+// the row, at most kAimTries times; when none does, the last drawn is the case, with `reached` false.
+[[nodiscard]] AimedIntakeCase drawAimedIntakeCase(std::mt19937& rng, const TextCorpus& text,
+                                                  const MonsterSprites& sprites, const assets::HiRomImage& cartridge,
+                                                  std::string_view row);
+
 // The port's intake over the case (battle::takePlayerActions()): the state once every record is taken in.
 [[nodiscard]] battle::BattleState portIntake(const IntakeCase& c);
 
@@ -81,6 +99,21 @@ struct AimCase {
 // (BattleState::awayFromTheFieldUnreachable) drawn either way.
 [[nodiscard]] AimCase drawAimCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                                   const assets::HiRomImage& cartridge);
+
+// A case drawn for a row of the aim sweep's table, and whether it reached the row.
+struct AimedAimCase {
+    AimCase c;
+    std::string_view row;
+    bool reached = false;
+};
+
+// One case drawn as drawAimCase() draws one, aimed at `row` (one of aimReachRows()): the actor a party member
+// or a monster for those rows; a command past the menu's for its row, and one of the menu's for every row that
+// needs a wait or an aim; the wait unset, or near its longest; targets given, or left for the aim; a battler
+// away, kept in reach or left out. Then drawn again whole — every draw from `rng`, in order — until aimReached()
+// names the row, at most kAimTries times; when none does, the last drawn is the case, with `reached` false.
+[[nodiscard]] AimedAimCase drawAimedAimCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
+                                            const assets::HiRomImage& cartridge, std::string_view row);
 
 // The port's advance wait and aim over the case (battle::addAdvanceWait()): the state after it, and the
 // command with the targets the aim gave it.

@@ -564,6 +564,7 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
 
     state.rng = BattleRng(static_cast<std::uint8_t>(start.playTimeFrames * 4));
     state.chainSawRollEntries = start.chainSawRollEntries;
+    state.noDanceBackground = start.noDanceBackground;
     state.playClockFrames = start.playTimeFrames;
     state.frameCount = start.frameCount;
     state.formation = chooseFormation(state, start.formation);

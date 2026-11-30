@@ -409,6 +409,10 @@ void selfCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
 // battlefield is danced; otherwise, on a coin, the battlefield changes to the dance's and it is
 // danced, or the dancer stumbles — no more dancing, the "stumbled" message, and only its own
 // stumble shown.
+//
+// A dancer with no dance and none chosen last dances none, which matches no battlefield: on heads
+// the battlefield changes to state.noDanceBackground and the step is cast. Only a member who has
+// never danced, mimicking a Dance while the last dance is none, dances none.
 void danceCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                   BattlerSlot actor) {
     Battler& battler = state.at(actor);
@@ -417,18 +421,13 @@ void danceCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& s
     if (!battler.dance) {
         battler.dance = state.lastDance;
     }
-    // Every Dance has a dance: the player's choice, or the one chosen for a dancer acting on its
-    // own.
-    if (!battler.dance) {
-        return;
-    }
-    const DanceId dance = *battler.dance;
-    if (backgroundDance(state.background) == dance) {
+    const std::optional<DanceId> dance = battler.dance;
+    if (dance && backgroundDance(state.background) == *dance) {
         magicCommand(state, hooks, script, attack, actor);
         return;
     }
     if (state.rng.coin()) {
-        const BattleBackgroundId background = danceBackground(dance);
+        const BattleBackgroundId background = dance ? danceBackground(*dance) : state.noDanceBackground;
         attack.newBackground = background;
         state.background = background;
         magicCommand(state, hooks, script, attack, actor);

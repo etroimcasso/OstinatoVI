@@ -890,7 +890,12 @@ Settling a command (`FixPlayerAttack` `:12686-12785`, `FixPlayerCmd` `:12671-126
   (`$ff`) leaves none — a byte the battle menu does not write, since a list entry below zero is refused
   (`UpdateMenuState_21` `btlgfx_main.asm:20364-20373`; the rage menu the same, `:20264-20275`) — and
   until the menu chooses one it is the start's zero, Wind Song (`state.lastDance`).
-- **Blitz**: a blitz the party has not learned becomes none (`:12749-12763`).
+- **Blitz**: a blitz the party has not learned becomes none (`:12749-12763`). A number below `$80` is
+  checked as the bit `_c21e57` (`:5119-5126`) leaves for it, one bit rotated through the eight bits of A
+  and the carry: number n tests blitz n mod 9, and a number whose n mod 9 is 8 tests none and becomes
+  none. A number from `$80` up is not checked. The battle menu writes 0-7 or `$ff`
+  (`CheckBlitzCode` `btlgfx_main.asm:17193-17204`, stored at `:17243-17247`), so a number from 8 to 127
+  reaches the check only from a record the menu does not write (`docs/Bugs.md`).
 - **Summon, Lore, Magitek, Blitz and Bushido** count their attack from a base
   (`kCommandAttackBases`): the attack's place in its own list plus the base, and one that runs past
   the last attack becomes the plain attack, `BATTLE` (`:12764-12774`).

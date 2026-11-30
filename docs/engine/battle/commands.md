@@ -170,6 +170,11 @@ changes to the dance's (`danceBackground()`, shown as the animation's `newBackgr
 danced; tails, the dancer stumbles — no more dancing, the "stumbled" message, and only the stumble
 shown.
 
+A dancer with no dance and no last dance dances none, which matches no battlefield. Heads, the
+battlefield changes to `state.noDanceBackground` and the step is cast; tails, the dancer stumbles.
+`BattleStart::noDanceBackground` sets it for the battle. The battle menu never makes this case: it takes
+a member who has never danced mimicking a Dance while the last dance is none.
+
 ### Sketch, Rage and Control
 
 These three make a second command inside the first, into the same script.

@@ -749,6 +749,9 @@ struct BattleState {
     // menu chooses one, and none once a record carries a dance of none, which the battle menu does not
     // write.
     std::optional<DanceId> lastDance = DanceId::WIND_SONG;
+    // The background a dance of none switches the battlefield to on heads, from
+    // BattleStart::noDanceBackground.
+    BattleBackgroundId noDanceBackground{};
 
     // What the battle's actions have used up or learned so far.
     BattlerSet desperationUsed;                           // party members who have used theirs

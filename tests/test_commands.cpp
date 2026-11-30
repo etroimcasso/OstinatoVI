@@ -742,6 +742,47 @@ TEST(Commands, ADancerWithoutADanceDancesTheLastOneChosen) {
     EXPECT_TRUE(state.at(kTerra).status.has(StatusId::DANCE));
 }
 
+// Cmd_13 :3713-3736: a dancer with no dance of its own and none chosen last dances none, which no
+// battlefield's dance matches. On heads the battlefield becomes the byte past the dance table, the
+// state's noDanceBackground, and the step is cast; on tails the dancer stumbles.
+TEST(Commands, ADanceOfNoneChangesTheBattlefieldToTheBytePastTheTableOrStumbles) {
+    const auto noDance = [] {
+        BattleState state = commandBattle();
+        state.background = BattleBackgroundId::CAVES;
+        state.lastDance.reset();
+        state.noDanceBackground = BattleBackgroundId::SNOWFIELDS;
+        return state;
+    };
+    {
+        BattleState state = noDance();
+        rngWhere(state, {heads});
+        battle::AttackHooks hooks;
+        const auto script = run(state, hooks, kTerra, danceStep());
+        EXPECT_EQ(state.at(kTerra).dance, std::nullopt);
+        EXPECT_TRUE(state.at(kTerra).status.has(StatusId::DANCE));
+        EXPECT_EQ(state.background, BattleBackgroundId::SNOWFIELDS);
+        const auto shown = animations(script);
+        ASSERT_FALSE(shown.empty());
+        EXPECT_EQ(shown[0].what, Shown{BattleCommandId::DANCE});
+        EXPECT_EQ(shown[0].newBackground, BattleBackgroundId::SNOWFIELDS);
+        ASSERT_EQ(allOf<battle::AttackNameShown>(script).size(), 1u);
+        EXPECT_EQ(allOf<battle::AttackNameShown>(script)[0].attack, AttackId::WIND_SLASH);
+    }
+    {
+        BattleState state = noDance();
+        rngWhere(state, {tails});
+        battle::AttackHooks hooks;
+        const auto script = run(state, hooks, kTerra, danceStep());
+        EXPECT_FALSE(state.at(kTerra).status.has(StatusId::DANCE));
+        EXPECT_EQ(state.background, BattleBackgroundId::CAVES);
+        EXPECT_EQ(messages(script), (std::vector<std::uint8_t>{battle::kMessageStumbled}));
+        const auto shown = animations(script);
+        ASSERT_FALSE(shown.empty());
+        EXPECT_EQ(shown[0].what, Shown{SpecialAnimation::DanceStumble});
+        EXPECT_EQ(shown[0].params.targets, BattlerSet::of(kTerra));
+    }
+}
+
 // --- the commands that act on the user -------------------------------------------------------
 
 CommandAction plain(BattleCommandId command) {

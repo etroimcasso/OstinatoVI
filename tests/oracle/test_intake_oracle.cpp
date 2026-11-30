@@ -402,6 +402,20 @@ std::vector<IntakeRow> intakeRows() {
                     .setUp = [](battle::BattleState& state, BattlerSlot) { state.party.blitzesKnown = AbilityLearnedSet{0x04}; },
                     .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::BLITZ, 2, BattlerSet::of(m))}; },
                     .actions = [](const auto&, BattlerSlot) { return std::vector{queued(0, Id::BLITZ, 0x5F, {})}; }});
+    // A count past the eight is checked as _c21e57 :5119-5126 leaves the bit, rotated through the carry: byte
+    // 12 tests the fourth blitz (12 mod 9), and byte 17 lands on the carry and is never known.
+    rows.push_back({.name = "a Blitz count past the eight, its place known",
+                    .setUp = [](battle::BattleState& state, BattlerSlot) { state.party.blitzesKnown = AbilityLearnedSet{0x08}; },
+                    .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::BLITZ, 12, BattlerSet::of(m))}; },
+                    .actions = [](const auto&, BattlerSlot) { return std::vector{queued(0, Id::BLITZ, 0x69, {})}; }});
+    rows.push_back({.name = "a Blitz count past the eight, its place not known",
+                    .setUp = [](battle::BattleState& state, BattlerSlot) { state.party.blitzesKnown = AbilityLearnedSet{0xF7}; },
+                    .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::BLITZ, 12, BattlerSet::of(m))}; },
+                    .actions = [](const auto&, BattlerSlot) { return std::vector{queued(0, Id::BLITZ, 0xEE, {})}; }});
+    rows.push_back({.name = "a Blitz count past the eight on the carry",
+                    .setUp = [](battle::BattleState& state, BattlerSlot) { state.party.blitzesKnown = AbilityLearnedSet{0xFF}; },
+                    .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::BLITZ, 17, BattlerSet::of(m))}; },
+                    .actions = [](const auto&, BattlerSlot) { return std::vector{queued(0, Id::BLITZ, 0xEE, {})}; }});
     // The other bases (CmdAttackOffsetTbl :12795): Lore $8B, Magitek $83, Bushido $55 (which aims again); a count
     // past the last attack is the plain attack $EE.
     rows.push_back({.name = "Lore's base",
@@ -688,9 +702,10 @@ TEST_F(IntakeOracleTest, EveryCellTheAimWritesIsCovered) {
     });
 }
 
-// A sweep: `draws` cases checked, every one agreeing, and every row of its reach table reached.
-template <typename Draw, typename Check, typename Reached>
-void sweep(std::span<const std::string_view> rows, Draw draw, Check check, Reached reached) {
+// A sweep: `draws` cases checked, every one agreeing; then a row no draw reached drawn for (`aim`), the case
+// the aim reaches it with checked and counted; and every row of its reach table reached.
+template <typename Draw, typename Aim, typename Check, typename Reached>
+void sweep(std::span<const std::string_view> rows, Draw draw, Aim aim, Check check, Reached reached) {
     std::mt19937 rng{trace::kSweepSeed};
     std::map<std::string_view, int> counts;
     int agreed = 0;
@@ -708,6 +723,22 @@ void sweep(std::span<const std::string_view> rows, Draw draw, Check check, Reach
     }
     EXPECT_EQ(agreed, kSweepDraws);
     for (const std::string_view row : rows) {
+        if (counts[row] > 0) {
+            continue;
+        }
+        const auto drawn = aim(rng, row);
+        if (!drawn.reached) {
+            ADD_FAILURE() << "no case of " << trace::kAimTries << " aimed at " << row << " reached it";
+            continue;
+        }
+        const std::string differences = check(drawn.c);
+        if (differences.empty()) {
+            ++counts[row];
+        } else {
+            ADD_FAILURE() << "aimed at " << row << ": " << trace::describe(drawn.c) << "\n" << differences;
+        }
+    }
+    for (const std::string_view row : rows) {
         EXPECT_GT(counts[row], 0) << row;
     }
 }
@@ -722,6 +753,9 @@ TEST_F(IntakeOracleTest, DrawnRecordsAreTakenInAsThePortTakesThem) {
             [&](std::mt19937& rng) {
                 return trace::drawIntakeCase(rng, content().text, content().monsterSprites, oracle.cartridge());
             },
+            [&](std::mt19937& rng, std::string_view row) {
+                return trace::drawAimedIntakeCase(rng, content().text, content().monsterSprites, oracle.cartridge(), row);
+            },
             [&](const trace::IntakeCase& c) { return oracle.checkIntake(c); }, trace::intakeReached);
     });
 }
@@ -735,6 +769,9 @@ TEST_F(IntakeOracleTest, DrawnCommandsAreGivenTheirWaitAndAimedAsThePortDoes) {
             trace::aimReachRows(),
             [&](std::mt19937& rng) {
                 return trace::drawAimCase(rng, content().text, content().monsterSprites, oracle.cartridge());
+            },
+            [&](std::mt19937& rng, std::string_view row) {
+                return trace::drawAimedAimCase(rng, content().text, content().monsterSprites, oracle.cartridge(), row);
             },
             [&](const trace::AimCase& c) { return oracle.checkAim(c); }, trace::aimReached);
     });

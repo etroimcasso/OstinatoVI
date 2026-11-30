@@ -602,8 +602,16 @@ hands the battle (`docs/Bugs.md`).
 the menu chooses one), which becomes its own. Matching `BattleBGDance[$11e2]` → Magic's path. Otherwise a draw's low bit: set, the
 background becomes `DanceBG[dance]` (`$b7`, `$11e2`) and Magic's path; clear, the stumble — Dance
 cleared, message 6, shown as `$20`, the plain hit (`_c2298d` with `$20`, which has no aiming byte)
-at the dancer itself. Every Dance carries a dance: the menu's choice, or the one chosen for a dancer
-acting on its own.
+at the dancer itself. Every Dance the battle menu makes carries a dance: the menu's choice, or the one
+chosen for a dancer acting on its own (`RandDance :920-930`, Wind Song when no dance is known).
+
+A dance of none — `$32e1,y` and `$3a6f` both `$ff`, which only Mimic copying a Dance for a member that
+has never danced reaches (`_c201d9 :298-327`), and only after a record carrying a dance of none, which
+the battle menu does not write — leaves A `$ff` at `:3713-3716`. It matches no battlefield's dance
+(`:3717-3719`); on a set low bit `tax` makes X `$ff` and `lda f:DanceBG,x` (`:3723`) reads the byte 255
+past `DanceBG`, which becomes `$b7` and `$11e2`, and Magic's path casts the step attack the record
+carried; on a clear bit, the stumble. The port takes that byte as `BattleStart::noDanceBackground`,
+carried into `state.noDanceBackground`.
 
 ### Morph, Revert, Row, Runic and Def
 
