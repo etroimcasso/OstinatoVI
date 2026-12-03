@@ -16,7 +16,8 @@
 #include <variant>
 #include <vector>
 
-#include "ai_script_bytes.h"
+#include "battle/actions.h"
+#include "data/ai_script_bytes.h"
 #include "battle/ai.h"
 #include "battle/attack.h"
 #include "battle/battle_hooks.h"
@@ -71,7 +72,7 @@ const std::map<const AiStep*, std::uint16_t>& stepPlaces() {
                 std::uint16_t at = start;
                 for (const AiStep& step : part) {
                     map.emplace(&step, at);
-                    at = static_cast<std::uint16_t>(at + test::aiStepBytes(step).size());
+                    at = static_cast<std::uint16_t>(at + aiStepBytes(step).size());
                 }
             };
             add(script.turn, row.turnOffset);
@@ -115,43 +116,43 @@ std::string cellsText(const ActionCells& cells) {
 
 ActionCells readCells(std::uint8_t command, std::uint8_t attack, std::uint16_t targets, std::uint8_t mpCost) {
     ActionCells cells{.command = command, .attack = attack, .mpCost = mpCost};
-    if (command == kMonsterDialogCommand || command == kBattleEventCommand) {
+    if (command == kBattleEventCommand) {
         return cells;
     }
     cells.targetsLow = static_cast<std::uint8_t>(targets & 0xFF);
-    if (command != kVariableCommand && command != kEffectCommand) {
-        cells.targetsHigh = static_cast<std::uint8_t>(targets >> 8);
-    }
+    cells.targetsHigh = static_cast<std::uint8_t>(targets >> 8);
     return cells;
 }
 
 std::vector<std::uint8_t> stepBytesFor(const battle::BattleVariableAction& a) {
     switch (a.change) {
     case AiVariableChange::Set:
-        return test::aiStepBytes(AiStep::setVariable({.variable = a.variable, .value = a.amount}));
+        return aiStepBytes(AiStep::setVariable({.variable = a.variable, .value = a.amount}));
     case AiVariableChange::Add:
-        return test::aiStepBytes(AiStep::addToVariable({.variable = a.variable, .amount = a.amount}));
+        return aiStepBytes(AiStep::addToVariable({.variable = a.variable, .amount = a.amount}));
     default:
-        return test::aiStepBytes(AiStep::subtractFromVariable({.variable = a.variable, .amount = a.amount}));
+        return aiStepBytes(AiStep::subtractFromVariable({.variable = a.variable, .amount = a.amount}));
     }
 }
 
 std::vector<std::uint8_t> stepBytesFor(const battle::BattleSwitchAction& a) {
-    return test::aiStepBytes(AiStep{ai::ChangeSwitch{a.which, a.change}});
+    return aiStepBytes(AiStep{ai::ChangeSwitch{a.which, a.change}});
 }
 
 std::vector<std::uint8_t> stepBytesFor(const battle::AiEffectAction& a) {
-    return test::aiStepBytes(AiStep{ai::Effect{.effect = a.effect, .target = a.target, .status = a.status}});
+    return aiStepBytes(AiStep{ai::Effect{.effect = a.effect, .target = a.target, .status = a.status}});
 }
 }  // namespace detail
 
 namespace {
 
-// A step that queues an action of its own puts its first operand in the attack byte and the next
-// two in the targets word.
-ActionCells stepCells(std::uint8_t command, const std::vector<std::uint8_t>& bytes) {
-    const auto at = [&](std::size_t i) -> std::uint8_t { return i < bytes.size() ? bytes[i] : 0; };
-    return readCells(command, at(1), static_cast<std::uint16_t>(at(2) | at(3) << 8), 0);
+// A step that queues an action of its own puts its first operand in the attack byte and what
+// storedTargets() gives in the targets word: the next two bytes the cartridge read, the first of
+// them the next step's for a three-byte step.
+ActionCells stepCells(std::uint8_t command, const std::vector<std::uint8_t>& bytes, const battle::Action& action) {
+    const battle::StoredTargets stored = battle::storedTargets(action, false);
+    return readCells(command, bytes.at(1),
+                     static_cast<std::uint16_t>(stored.characters.value_or(0) | stored.monsters.value_or(0) << 8), 0);
 }
 
 AiRunResult portRunResult(const battle::BattleState& state, battle::BattlerSlot actor) {
@@ -188,14 +189,15 @@ std::optional<ActionCells> listedActionCells(const battle::Action& action) {
                                  maskOf(a.targets), a.mpCost);
             } else if constexpr (std::is_same_v<T, battle::FormationChange>) {
                 return stepCells(kFormationChangeCommand,
-                                 test::aiStepBytes(AiStep::changeBattle({.formation = a.formation,
-                                                                         .exit = a.exit,
-                                                                         .restoreMonsters = a.restoreMonsters,
-                                                                         .scrollBackground = a.scrollBackground})));
+                                 aiStepBytes(AiStep::changeBattle({.formation = a.formation,
+                                                                   .exit = a.exit,
+                                                                   .restoreMonsters = a.restoreMonsters,
+                                                                   .scrollBackground = a.scrollBackground})),
+                                 a);
             } else if constexpr (std::is_same_v<T, battle::MonsterDialogAction>) {
-                return stepCells(kMonsterDialogCommand, test::aiStepBytes(AiStep::dialog(a.dialog)));
+                return stepCells(kMonsterDialogCommand, aiStepBytes(AiStep::dialog(a.dialog)), a);
             } else if constexpr (std::is_same_v<T, battle::BattleEventAction>) {
-                return stepCells(kBattleEventCommand, test::aiStepBytes(AiStep::battleEvent(a.event)));
+                return stepCells(kBattleEventCommand, aiStepBytes(AiStep::battleEvent(a.event)), a);
             } else if constexpr (std::is_same_v<T, battle::MonsterVisibilityAction>) {
                 return readCells(kMonsterVisibilityCommand, static_cast<std::uint8_t>(a.type),
                                  static_cast<std::uint16_t>(static_cast<std::uint8_t>(a.mode) | a.monsters.monsters.bits << 8),
@@ -206,11 +208,11 @@ std::optional<ActionCells> listedActionCells(const battle::Action& action) {
                     sound ? static_cast<std::uint16_t>(a.pan | a.soundEffect << 8) : a.monsters.monsters.bits;
                 return readCells(kMonsterAnimationCommand, static_cast<std::uint8_t>(a.animation), targets, 0);
             } else if constexpr (std::is_same_v<T, battle::BattleVariableAction>) {
-                return stepCells(kVariableCommand, stepBytesFor(a));
+                return stepCells(kVariableCommand, stepBytesFor(a), a);
             } else if constexpr (std::is_same_v<T, battle::BattleSwitchAction>) {
-                return stepCells(kSwitchCommand, stepBytesFor(a));
+                return stepCells(kSwitchCommand, stepBytesFor(a), a);
             } else if constexpr (std::is_same_v<T, battle::AiEffectAction>) {
-                return stepCells(kEffectCommand, stepBytesFor(a));
+                return stepCells(kEffectCommand, stepBytesFor(a), a);
             } else {
                 return std::nullopt;
             }

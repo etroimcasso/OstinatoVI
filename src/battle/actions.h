@@ -11,10 +11,15 @@
 // A command's MP cost is worked out when it is added. A battle command chosen for a battler's
 // turn also gets its advance wait: addAutomaticAction() does both.
 //
+// Every action added or taken off goes through these functions, which also keep
+// BattleState::topActionSlot: the first action added while no waiting action holds the top place
+// takes it, and writes the targets storedTargets() knows for it there.
+//
 // The rules are specified in docs/contracts/battle_core.md.
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include "battle/action_executor.h"
 #include "battle/action_queue.h"
@@ -22,8 +27,32 @@
 
 namespace ostinato::battle {
 
+// The two bytes an action's place in the shipped game's table holds as its targets, as the routine
+// that made the action stored them: both, the party's byte alone, or neither when the maker stored
+// whatever the battle last aimed with. `counterattack`: the action is among a battler's
+// counterattacks.
+struct StoredTargets {
+    std::optional<std::uint8_t> characters;
+    std::optional<std::uint8_t> monsters;
+};
+
+// What each kind of action stores: a command its targets, and a Revert among the counterattacks
+// neither (the one a morph running out makes); an AI's turn the battler it answers; a spell no one
+// cast its spell as the party's byte; status timers running out which ran out as the party's byte;
+// Seize's drain the battler held; showing or hiding monsters the mode and the monsters; a monster
+// animation the pan and the sound, or the monsters and 0; a formation change and a switch the third
+// and fourth bytes of the script step that queued them; a dialog its number's high byte and the
+// first byte of the step after it; a variable change and an effect the step's third byte and the
+// first byte of the step after it (battle/action_queue.h, nextStepByte). Damage over time, the
+// party's escape, a pose reset, a story event, a battle message and Scan store neither.
+StoredTargets storedTargets(const Action& action, bool counterattack);
+
 // Add `action` to the end of the battler's list.
 void addAction(BattleState& state, BattlerSlot slot, Action action);
+
+// Add `action` to the front of the battler's list, ahead of what it had chosen: Palidor's jump. It
+// is added as it is, with no MP worked out and Mimic's mark left alone.
+void addActionAtFront(BattleState& state, BattlerSlot slot, Action action);
 
 // Add `action` to the battler's counterattack list. A battler with no counterattack waiting also
 // joins the counterattack line.
@@ -36,6 +65,9 @@ void addActionOrCounter(BattleState& state, BattlerSlot slot, Action action);
 // Add `action` to the line of actions that run before anything else, in the order they were added.
 void addImmediateAction(BattleState& state, Action action);
 
+// Take the first action off the line of actions that run before anything else.
+Action takeImmediateAction(BattleState& state);
+
 // Lengthen the battler's advance wait by the command's wait and have the command aimed. The wait
 // adds to whatever is already set — one for each pending command — and stops at 254; a wait not
 // yet set counts as 255. A command past the menu's thirty takes neither.
@@ -44,6 +76,14 @@ void addAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot sl
 // Give a battle command chosen for the battler its advance wait and aim, and add it to the
 // battler's list.
 void addAutomaticAction(BattleState& state, ActionExecutor& executor, BattlerSlot slot, CommandAction command);
+
+// The battler's turn comes with actions already chosen: each command in its list takes its advance
+// wait and is aimed again, its new targets stored in its place.
+void retimeChosenActions(BattleState& state, ActionExecutor& executor, BattlerSlot slot);
+
+// The battler's first chosen action was rewritten where it waits (Mimic copying what it repeats):
+// its targets are stored in its place again.
+void storeFirstActionsTargets(BattleState& state, BattlerSlot slot);
 
 // The MP `command` costs `slot`: a Magic, X-Magic, Lore or Summon spell costs a party member what
 // its spell list says and a monster the spell's base cost; everything else costs nothing, and so

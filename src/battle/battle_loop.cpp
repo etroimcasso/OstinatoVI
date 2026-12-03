@@ -85,11 +85,13 @@ void replaceMimic(BattleState& state, BattlerSlot slot, CommandAction& entry) {
         entry.command = BattleCommandId::JUMP;
         entry.attack = AttackId{};
         entry.targets = state.mimic.jumpTargets;
+        storeFirstActionsTargets(state, slot);
         return;
     }
     entry.command = state.mimic.last.command;
     entry.attack = state.mimic.last.attack;
     entry.targets = state.mimic.last.targets;
+    storeFirstActionsTargets(state, slot);
     if (state.mimic.secondSpell) {
         state.mimicking = true;
         addAction(state, slot, *state.mimic.secondSpell);
@@ -542,7 +544,7 @@ void takeTurn(BattleState& state, ActionExecutor& executor, BattlerSlot slot) {
             battler.requeuePending = true;
             return;
         }
-        battler.actions.pop_front();
+        removeAction(state, slot);
         break;
     }
     battler.atbStopped = false;
@@ -587,8 +589,7 @@ void counterattack(BattleState& state, ActionExecutor& executor, BattlerSlot slo
 
 // The first action of the line that runs before anything else.
 void runImmediate(BattleState& state, ActionExecutor& executor) {
-    Action action = std::move(state.immediateActions.front());
-    state.immediateActions.pop_front();
+    Action action = takeImmediateAction(state);
     state.counterattackRunning = true;
     runCommand(state, executor, std::nullopt, action, ScriptResume::FinishImmediate);
 }
@@ -619,15 +620,11 @@ void prepareTurn(BattleState& state, ActionExecutor& executor, BattlerSlot slot)
             return;
         }
     }
-    for (Action& action : battler.actions) {
-        if (auto* command = std::get_if<CommandAction>(&action)) {
-            addAdvanceWait(state, executor, slot, *command);
-        }
-    }
+    retimeChosenActions(state, executor, slot);
 }
 
-// The battler at the front of the advance-wait line starts its advance wait, and a character steps
-// forward for its command.
+}  // namespace
+
 void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot slot) {
     Battler& battler = state.at(slot);
     battler.requeuePending = true;
@@ -644,6 +641,11 @@ void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot 
     if (command == nullptr) {
         return;
     }
+    // A command past the menu's thirty — the Roulette target's, and the battle's own — plays no stance and
+    // is no Jump (:5747-5749).
+    if (static_cast<std::size_t>(command->command) >= kCommandAdvanceWait.size()) {
+        return;
+    }
     if (command->command == BattleCommandId::JUMP) {
         if (!battler.mayActAfterJump) {
             return;
@@ -657,10 +659,14 @@ void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot 
     } else if (slot.isMonster()) {
         return;
     }
-    waitForScript(state,
-                  {ReadyStance{.actor = slot, .command = command->command, .targets = command->targets}},
+    // LEGACY VERBATIM (docs/Bugs.md): a Jump's stance faces whatever the top place of the waiting
+    // actions holds (_gaugefull :5773-5779), which is the Jump's own targets only when the Jump holds it.
+    const BattlerSet faced = command->command == BattleCommandId::JUMP ? state.topActionSlot.targets : command->targets;
+    waitForScript(state, {ReadyStance{.actor = slot, .command = command->command, .targets = faced}},
                   ScriptWait{.resume = ScriptResume::NextStep});
 }
+
+namespace {
 
 // Gau has turned up on the Veldt: every living party member on the ground drops what it had chosen.
 void dropChoicesForGau(BattleState& state) {

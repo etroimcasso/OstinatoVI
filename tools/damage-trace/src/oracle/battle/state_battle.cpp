@@ -219,14 +219,18 @@ void DamageOracle::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& sta
         layByteAsTheCartridgeHoldsIt(kMimicSecond, static_cast<std::uint8_t>(BattleCommandId::MIMIC));
         leaveOut(kMimicSecond + 1, 3);
     }
+    // A Jump's attack byte is the high byte of the word the stance stores, $0016 (_gaugefull :5763-5764),
+    // the one writer: 0 whenever Mimic holds a Jump to repeat. Otherwise the byte is whatever the last
+    // Jump left, read by nothing until the next stance writes it.
     if (mimic.replayJump) {
         layByteAsTheCartridgeHoldsIt(kMimicJump, static_cast<std::uint8_t>(BattleCommandId::JUMP));
+        layByteAsTheCartridgeHoldsIt(kMimicJump + 1, 0);
         layWordAsTheCartridgeHoldsIt(kMimicJumpTargets, maskOf(mimic.jumpTargets));
     } else {
         layByteAsTheCartridgeHoldsIt(kMimicJump, static_cast<std::uint8_t>(BattleCommandId::MIMIC));
+        leaveOut(kMimicJump + 1, 1);
         leaveOut(kMimicJumpTargets, 2);
     }
-    leaveOut(kMimicJump + 1, 1);
 
     std::uint8_t desperation = 0;
     for (int position = 0; position < battle::kPartySlots; ++position) {

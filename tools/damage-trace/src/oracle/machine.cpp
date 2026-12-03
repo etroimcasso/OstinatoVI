@@ -202,6 +202,7 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
     initRam_ = machine_.bindRoutine<Call>(kInitRam, byteWide);
     initBattle_ = machine_.bindRoutine<Call>(kInitBattle, byteWide);
     battleLoop_ = machine_.bindRoutine<Call>(kBattleLoop, byteWide);
+    gaugeFull_ = machine_.bindRoutine<Call>(kGaugeFull, byteWide);
     updateBattleTime_ = machine_.bindRoutine<Call>(retropp::snes::rtl(kUpdateBattleTimeExt), byteWide);
     // A whole battle's steps end at the loop's head and at TerminateBattle's return, each answering in
     // place of the code there with the stack pointer the step left.
@@ -264,6 +265,9 @@ void DamageOracle::answerGraphics(const GraphicsCall& call) {
     }
     if (whole_) {
         answerInWholeBattle(call);
+    }
+    if (readingStanceScript_ && call.command == kPlayBattleScript) {
+        stanceScript_ = scriptAsItStands(call);
     }
     // The handlers are entered as the graphics program's entry leaves them: the command's place in its
     // table in X, the accumulator narrow and the index registers wide.

@@ -144,7 +144,8 @@ The fields of `Battler` group as follows.
 | What it has waiting | `actions`, `counterActions` |
 
 `BattleState` holds the ten battlers and the battle as a whole: the lines (`advanceWaitQueue`,
-`actionQueue`, `counterQueue`, `immediateActions`), who is mid-turn (`actingBattler`,
+`actionQueue`, `counterQueue`, `immediateActions`), the top action slot (`topActionSlot`), who is
+mid-turn (`actingBattler`,
 `counteringBattler`), Quick (`quickTarget`, `quickTurnsLeft`), the clocks, the sets of who is
 alive, joining, leaving, standing and fallen, the battle's flags, the story facts its end depends on,
 the action's report (`scratch`), Mimic's memory (`mimic`), the player's finished commands waiting
@@ -238,6 +239,25 @@ removeAllActions(state, slot);
 | `addActionOrCounter()` | on the counterattack list while a counterattack is running, otherwise the battler's list |
 | `addImmediateAction()` | in the line that runs before everything else |
 | `addAutomaticAction()` | at the end of the battler's list, with its advance wait added and aimed |
+| `addActionAtFront()` | at the front of the battler's list, as it is (Palidor's jump) |
+
+Take actions off with `removeAction()`, `removeCounterAction()`, `takeImmediateAction()` and
+`removeAllActions()`, and re-aim a turn's chosen commands with `retimeChosenActions()`: never change
+the lists directly. These functions keep `state.topActionSlot`, the top place of the original's one
+table of waiting actions. The first action added while no waiting action holds it takes it and writes
+the targets `storedTargets()` gives for it there; taking that action off frees the place and leaves its
+targets. A Jump's ready stance faces those targets, whatever its own are
+([`docs/Bugs.md`](../../Bugs.md)).
+
+```cpp
+addAction(state, slot, CommandAction{.command = BattleCommandId::FIGHT,
+                                     .targets = BattlerSet::of(BattlerSlot::monster(0))});
+state.topActionSlot.holder;   // {ActionList::Turn, slot, 0}, when no action held the place
+state.topActionSlot.targets;  // monster 0
+removeAction(state, slot);
+state.topActionSlot.holder;   // none; the targets stay
+storedTargets(MonsterDialogAction{.dialog = 0x149, .nextStepByte = 0xFB}, false);  // {0x01, 0xFB}
+```
 
 A command's MP cost is set when it is added (`commandMpCost()`): Magic, X-Magic, Lore and Summon cost
 a party member the cost in its spell list — a summon what its esper's entry costs, 255 with no esper

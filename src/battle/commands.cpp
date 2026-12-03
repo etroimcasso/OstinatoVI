@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "battle/actions.h"
+#include "battle/battle_layout.h"
 #include "battle/battle_start.h"
 #include "battle/item_attack.h"
 #include "battle/party_setup.h"
@@ -390,7 +391,7 @@ void selfCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
     Battler& battler = state.at(actor);
     switch (attack.command) {
     case BattleCommandId::ROW:
-        battler.backRow = !battler.backRow;
+        changeRow(state, actor);
         break;
     case BattleCommandId::RUNIC:
         battler.triggers.runic = true;

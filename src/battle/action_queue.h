@@ -121,6 +121,10 @@ struct FormationChange {
 // A monster says something.
 struct MonsterDialogAction {
     std::uint16_t dialog = 0;
+    // The first byte of the script's next step. The shipped game reads every step four bytes wide and
+    // stores the last two as the action's targets, so this three-byte step's action holds the byte
+    // after it, which a Jump's ready stance can read (battle/battle_state.h, TopActionSlot).
+    std::uint8_t nextStepByte = 0;
 };
 
 // What showing or hiding monsters does to each of them (ostinato/monster_visibility_mode.h).
@@ -152,6 +156,10 @@ struct BattleVariableAction {
     AiVariable variable;
     AiVariableChange change = AiVariableChange::Set;
     std::uint8_t amount = 0;  // at most 63
+    // The first byte of the script's next step. The shipped game reads every step four bytes wide and
+    // stores the last two as the action's targets, so this three-byte step's action holds the byte
+    // after it, which a Jump's ready stance can read (battle/battle_state.h, TopActionSlot).
+    std::uint8_t nextStepByte = 0;
 };
 
 // A monster's script toggles, sets or clears a switch: a bit of one of its variables, or one of
@@ -167,6 +175,10 @@ struct AiEffectAction {
     AiEffect effect = AiEffect::Nothing;
     AiTarget target;
     StatusId status{};
+    // The first byte of the script's next step. The shipped game reads every step four bytes wide and
+    // stores the last two as the action's targets, so this three-byte step's action holds the byte
+    // after it, which a Jump's ready stance can read (battle/battle_state.h, TopActionSlot).
+    std::uint8_t nextStepByte = 0;
 };
 
 using Action = std::variant<CommandAction, AiTurn, DamageOverTime, SpellWithoutCaster, StatusTimersExpired,

@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <random>
 #include <span>
@@ -83,7 +84,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 17> kReachRows{{
+constexpr std::array<std::string_view, 20> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -101,6 +102,9 @@ constexpr std::array<std::string_view, 17> kReachRows{{
     "a story countdown ran out",
     "an ending a battle event or the story chose",
     "a Chain Saw's roll past the table",
+    "the top action slot held by a script's dialog",
+    "the top action slot held by a script's variable change",
+    "the top action slot held by a script's effect",
 }};
 
 enum ReachRow : std::size_t {
@@ -121,7 +125,24 @@ enum ReachRow : std::size_t {
     kCountdownRow,
     kOtherEndingRow,
     kChainSawPastTheTableRow,
+    kTopSlotDialogRow,
+    kTopSlotVariableRow,
+    kTopSlotEffectRow,
 };
+
+// The action holding the top action slot at a loop step, if any: the slot's targets, compared at every
+// step, are what a Jump's ready stance reads.
+const battle::Action* topSlotHolder(const battle::BattleState& state) {
+    const std::optional<battle::ActionPlace>& holder = state.topActionSlot.holder;
+    if (!holder) {
+        return nullptr;
+    }
+    const std::deque<battle::Action>& list =
+        holder->list == battle::ActionList::Immediate      ? state.immediateActions
+        : holder->list == battle::ActionList::Counterattack ? state.at(*holder->battler).counterActions
+                                                             : state.at(*holder->battler).actions;
+    return holder->position < list.size() ? &list[holder->position] : nullptr;
+}
 
 constexpr std::string_view kTerrasEventName = "Terra's Magic and her event";
 
@@ -492,6 +513,18 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     if (scenario.start.byteAboveRngPosition != 0 && std::any_of(port.requests.begin(), port.requests.end(), chainSawWorked)) {
         reach(kChainSawPastTheTableRow);
     }
+    // A script's three-byte steps' actions holding the top slot at a step, their targets the next step's
+    // first byte.
+    const auto topSlotHeldBy = [&](auto kind) {
+        using Kind = decltype(kind);
+        return std::any_of(port.steps.begin(), port.steps.end(), [](const battle::BattleState& state) {
+            const battle::Action* holder = topSlotHolder(state);
+            return holder != nullptr && std::holds_alternative<Kind>(*holder);
+        });
+    };
+    if (topSlotHeldBy(battle::MonsterDialogAction{})) reach(kTopSlotDialogRow);
+    if (topSlotHeldBy(battle::BattleVariableAction{})) reach(kTopSlotVariableRow);
+    if (topSlotHeldBy(battle::AiEffectAction{})) reach(kTopSlotEffectRow);
     if (!port.result) {
         return reached;
     }

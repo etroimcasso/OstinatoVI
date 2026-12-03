@@ -263,16 +263,16 @@ TEST_F(BattleScriptsOracleTest, TheFourthByteIsShownOnlyWhereTheAttackWroteIt) {
     EXPECT_FALSE(trace::fourthByteIsTheAttacks(battle::AttackAnimation{.what = battle::SpecialAnimation::UmaroTackle}));
 }
 
-// A Jump's ready stance shows no targets, since the cartridge's aims at the action pool's top slot's
-// (docs/Bugs.md); every other stance shows its own. Two Jump stances that differ in their targets alone
-// show the same line, and two Fight stances that differ the same way show different lines.
-TEST_F(BattleScriptsOracleTest, AJumpsReadyStanceShowsNoTargets) {
+// Every ready stance shows its targets, a Jump's among them: the port hands a Jump's stance the action
+// pool's top slot's targets, as the cartridge's aims (docs/Bugs.md). Two Jump stances that differ in their
+// targets alone show different lines, as two Fight stances do.
+TEST_F(BattleScriptsOracleTest, AJumpsReadyStanceShowsItsTargets) {
     const auto shown = [](BattleCommandId command, battle::BattlerSlot target) {
         const std::vector<battle::BattleScriptCommand> commands{battle::ReadyStance{
             .actor = battle::BattlerSlot::character(0), .command = command, .targets = battle::BattlerSet::of(target)}};
         return trace::scriptShown(commands, text()).front();
     };
-    EXPECT_EQ(shown(BattleCommandId::JUMP, battle::BattlerSlot::character(0)),
+    EXPECT_NE(shown(BattleCommandId::JUMP, battle::BattlerSlot::character(0)),
               shown(BattleCommandId::JUMP, battle::BattlerSlot::character(1)));
     EXPECT_NE(shown(BattleCommandId::FIGHT, battle::BattlerSlot::character(0)),
               shown(BattleCommandId::FIGHT, battle::BattlerSlot::character(1)));

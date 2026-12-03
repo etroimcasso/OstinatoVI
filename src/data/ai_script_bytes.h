@@ -1,11 +1,15 @@
-// A monster AI script's steps as the bytes the cartridge holds them in.
+// A monster AI script's steps as the bytes the cartridge holds them in: the inverse of the parse
+// that produced the typed steps in data/ai_scripts.h.
 //
-// Test code: the port reads scripts as typed steps and never as bytes. Turning a step back into
-// its bytes is how a test compares the generated scripts with the cartridge's own, and how a
-// place in a script's steps is turned into the place the cartridge's script reader would be at.
+// The battle reads scripts as typed steps. It needs a step's bytes in one place: the shipped game
+// reads every step four bytes wide and stores the last two as the targets of the action the step
+// queues, so an action queued by a three-byte step carries the first byte of the step after it
+// (battle/action_queue.h, nextStepByte). The same functions turn a place in a script's steps into
+// the place the cartridge's script reader would be at.
 //
-//     const std::vector<std::uint8_t> bytes = test::aiPartBytes(aiScript(MonsterId::LOBO).turn);
-//     const std::size_t offset = test::aiStepOffset(script.turn, 3);   // bytes before step 3
+//     const std::vector<std::uint8_t> bytes = aiPartBytes(aiScript(MonsterId::LOBO).turn);
+//     const std::size_t offset = aiStepOffset(script.turn, 3);   // bytes before step 3
+//     const std::uint8_t next = aiStepBytes(script.turn[4]).front();
 //
 // A step is one byte for a single attack; every other step opens with a byte from 0xF0 up and
 // runs 1 to 4 bytes (battle/battle_main.asm:4999-5000 gives the sizes).
@@ -22,7 +26,7 @@
 
 #include "data/ai_scripts.h"
 
-namespace ostinato::test {
+namespace ostinato {
 
 // The byte three-way choices hold for "no choice".
 inline constexpr std::uint8_t kAiNothing = 0xFE;
@@ -239,4 +243,4 @@ inline std::size_t aiStepOffset(std::span<const AiStep> steps, std::size_t count
     return aiPartBytes(steps.first(count)).size();
 }
 
-}  // namespace ostinato::test
+}  // namespace ostinato

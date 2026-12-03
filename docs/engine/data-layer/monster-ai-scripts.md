@@ -87,6 +87,7 @@ scripted party member's script is found. `aiScripts()` returns all 384 in
 | `AiEffect` | `data/ai_scripts.h` | The effects a script asks for besides attacks |
 | `MonsterAnimation` | `ostinato/monster_animation.h` | The animations a script plays |
 | `MonsterVisibilityMode` | `ostinato/monster_visibility_mode.h` | What showing or hiding monsters does to them |
+| `aiStepBytes()`, `aiPartBytes()`, `aiStepOffset()` | `data/ai_script_bytes.h` | A step or a part as the bytes the cartridge holds, and where a step starts |
 
 ## Actions
 
@@ -184,6 +185,28 @@ A battle switch is one of the numbered switches of `game::BattleSwitches`
 (`src/game/battle_switches.h`), which outlast the battle. Gau's script on the
 Veldt tests and sets switch 73, the one that records that Gau has joined.
 
+## A step as bytes
+
+`data/ai_script_bytes.h` turns typed steps back into the bytes the cartridge
+holds them in:
+
+```cpp
+#include "data/ai_script_bytes.h"
+
+aiStepBytes(AiStep::dialog(73));                    // {0xF3, 73, 0}
+aiStepBytes(AiStep::setStatus(StatusId::HASTE));    // {0xFB, 11, 19}
+aiPartBytes(aiScript(MonsterId::LOBO).turn);        // the whole part
+aiStepOffset(aiScript(MonsterId::LOBO).turn, 3);    // bytes before step 3
+```
+
+A single attack is one byte; every other step opens with a byte from `0xF0` up
+and runs one to four bytes. The battle reads them in one place: the game reads
+every step four bytes wide and keeps the last two as the targets of the action
+the step queues, so a dialog, a variable change or an effect — three bytes
+long — carries the first byte of the step after it (`nextStepByte` on
+`MonsterDialogAction`, `BattleVariableAction` and `AiEffectAction`,
+`src/battle/action_queue.h`).
+
 ## Changing a script
 
 A script's steps are in `src/data/generated/ai_script_steps_data.inc`, one
@@ -250,6 +273,7 @@ python3 tools/asm_parser/parse_ai_scripts.py --source-root original-src
 | A script's steps | `src/data/generated/ai_script_steps_data.inc` |
 | Which parts a monster has | `src/data/generated/ai_scripts_data.inc` |
 | A step's type or its builder | `src/data/ai_scripts.h` |
+| A step's bytes | `src/data/ai_script_bytes.h` |
 | The target selectors | `include/ostinato/ai_target_selector.h` |
 | The lookups | `src/data/ai_scripts.cpp` |
 | Where the cartridge holds each part | `tests/fixtures/ai_scripts_expected.h` |

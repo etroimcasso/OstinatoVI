@@ -152,26 +152,23 @@ bool DamageOracle::theRefreshEndsOnAnEmptySlot(const battle::BattleState& state)
 
 std::string DamageOracle::carriedTargetsCompared(const battle::BattleState& state, const PartyCells& boosts,
                                                  const CartridgeStep& step) {
-    if (step.slotsHoldingCarriedTargets.empty()) {
+    if (step.cellsHoldingCarriedTargets.empty()) {
         return {};
     }
     const LaidState laid = layState(state, boosts, &step.cells);
     std::string lines;
-    for (const std::uint8_t slot : step.slotsHoldingCarriedTargets) {
-        const std::uint32_t word = static_cast<std::uint32_t>(slot) * 2;
-        bool compared = false;
-        for (std::uint32_t byte = 0; byte < 2; ++byte) {
-            const std::uint32_t cell = cells::kActionTargets + word + byte;
-            compared = compared || (laid.cells.contains(cell) && comparedBits(laid, cell) != 0);
+    for (const std::uint32_t cell : step.cellsHoldingCarriedTargets) {
+        if (!laid.cells.contains(cell) || comparedBits(laid, cell) == 0) {
+            continue;
         }
-        if (compared) {
-            char text[160];
-            std::snprintf(text, sizeof text,
-                          "slot %u, command $%02X: its targets came from $B8 carried into the step "
-                          "(CreateAction :12960-12961) and are compared\n",
-                          slot, step.cells[cells::kActionCommand + word - kWorkRam]);
-            lines += text;
-        }
+        const std::uint32_t offset = cell - cells::kActionTargets;
+        const std::uint32_t word = offset & ~1u;
+        char text[192];
+        std::snprintf(text, sizeof text,
+                      "slot %u, command $%02X: its targets' %s byte came from $B8 carried into the step "
+                      "(CreateAction :12960-12961) and is compared\n",
+                      word / 2, step.cells[cells::kActionCommand + word - kWorkRam], (offset & 1u) != 0 ? "high" : "low");
+        lines += text;
     }
     return lines;
 }

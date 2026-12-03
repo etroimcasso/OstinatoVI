@@ -97,6 +97,9 @@ inline constexpr std::uint32_t kBattleMain = 0xC2000C;
 inline constexpr std::uint32_t kInitRam = 0xC2261E;
 inline constexpr std::uint32_t kInitBattle = 0xC223ED;
 inline constexpr std::uint32_t kBattleLoop = 0xC20019;
+// A battler's advance wait ending (_gaugefull, battle/battle_main.asm:5731-5790), entered from the loop by a
+// jump with the battler in X; it leaves by jumping back to the loop's head.
+inline constexpr std::uint32_t kGaugeFull = 0xC22188;
 // The loop's frame wait (`lda #$01` before `jsr ExecBtlGfx`, :72-73): the next graphics call is the step's
 // frame wait, the point a step's cells are read at.
 inline constexpr std::uint32_t kLoopFrameWait = 0xC20023;
@@ -191,12 +194,13 @@ struct RoutineOpening {
     std::size_t length;
 };
 // Each routine's first instruction, as the cartridge holds it.
-inline constexpr std::array<RoutineOpening, 64> kOpenings{{
+inline constexpr std::array<RoutineOpening, 65> kOpenings{{
     {"Battle_ext", kBattleExt, {0x4C, 0x0C, 0x00, 0x00}, 3},                         // jmp BattleMain
     {"BattleMain", kBattleMain, {0x08, 0xE2, 0x30, 0x00}, 3},                        // php; shortai
     {"InitRAM", kInitRam, {0x7B, 0xA2, 0x5F, 0x9D}, 4},                              // tdc; ldx #$5f; sta
     {"InitBattle", kInitBattle, {0x08, 0xC2, 0x30, 0xA2}, 4},                        // php; longai; ldx
     {"BattleLoop", kBattleLoop, {0xE6, 0xBE, 0xAD, 0x02}, 4},                        // inc $be; lda $3402
+    {"_gaugefull", kGaugeFull, {0xA9, 0x80, 0x20, 0xAB, 0x5B}, 5},                    // lda #$80; jsr SetFlag1
     {"the loop's frame wait", kLoopFrameWait, {0xA9, 0x01, 0x20, 0x11}, 4},          // lda #$01; jsr ExecBtlGfx
     {"TerminateBattle's return", kTerminateBattleReturn, {0x28, 0x6B, 0x00, 0x00}, 2},  // plp; rtl
     {"UpdateBattleTime_ext", kUpdateBattleTimeExt, {0x4C, 0x1B, 0x11, 0x00}, 3},     // jmp UpdateBattleTime

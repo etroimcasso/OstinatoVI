@@ -84,6 +84,7 @@
 #include "scenarios/ai/own_actions.h"
 #include "scenarios/battle/battle_cells.h"
 #include "scenarios/battle/commands.h"
+#include "scenarios/battle/stance.h"
 #include "scenarios/battle/equipment_change.h"
 #include "scenarios/battle/intake.h"
 #include "scenarios/battle/script_shown.h"
@@ -423,6 +424,22 @@ public:
     // two gates — one line per difference, each part's lines named. Needs useText().
     [[nodiscard]] std::string checkCommand(const CommandCase& c);
 
+    // A battler's advance wait ending (_gaugefull), as the loop runs it for the battler it takes from the
+    // front of the advance-wait line: the case's step laid, the battler in X, both register widths narrow;
+    // the graphics program's calls answered as a whole battle's are, with no frames, and the call ended where
+    // the routine jumps back to the loop's head. The script is the one it asked the graphics program to play
+    // (command $04), read as the graphics program reads it; none when it asked for none.
+    struct StanceRun {
+        RoutineOnAStep cells;
+        std::vector<ScriptCommandRead> script;
+    };
+    [[nodiscard]] StanceRun stance(const StanceCase& c);
+
+    // The cartridge's stance (stance()) against the port's (portStance()): the script a command at a time as
+    // both sides show it (scriptShown()), the state after it (compareBattleState()) and the two gates, one
+    // line per difference, each part's lines named. Needs useText().
+    [[nodiscard]] std::string checkStance(const StanceCase& c);
+
     // A command run by its body on the cells as they stand, with nothing laid: the action's cells written as
     // command() writes them, then the body called as command() calls it.
     [[nodiscard]] CommandRun commandAsItStands(battle::BattlerSlot actor, const battle::CommandAction& command);
@@ -663,8 +680,8 @@ private:
     struct TargetsCopy {
         enum class Stage { None, Reading, Storing };
         Stage stage = Stage::None;
-        int accesses = 0;     // the reads, then the writes, of this stage made so far
-        bool carried = false; // a read found a byte carried into the step
+        int accesses = 0;                 // the reads, then the writes, of this stage made so far
+        std::array<bool, 2> carried{};    // $B8 and $B9: which read found its byte carried into the step
     };
     TargetsCopy targetsCopy_;
     // The copy's part in an access the battle program makes: true where the access is the copy's read of a
@@ -678,8 +695,8 @@ private:
     bool magicEventUndodgeablePending_ = false;
     // While equipmentChange() runs the command after the refresh, on the cells the refresh left.
     bool commandAfterARefresh_ = false;
-    // The copy rule at a step: a slot whose targets a copy of a carried $B8-$B9 filled must be one whose
-    // targets `state` leaves out. A line per slot whose targets are compared, naming its command.
+    // The copy rule at a step: a targets byte a copy of a carried $B8 or $B9 filled must be one `state`
+    // leaves out. A line per byte that is compared, naming its slot and command.
     [[nodiscard]] std::string carriedTargetsCompared(const battle::BattleState& state, const PartyCells& boosts,
                                                      const CartridgeStep& step);
     // `laid` written into the battlers' status and HP cells, as layFirstStep() lays it onto the port's state.
@@ -709,6 +726,9 @@ private:
                                                    std::span<const StepCellWrite> cartridgeWrites = {});
     // The loop's head reached, or TerminateBattle's return, with the stack pointer found there.
     void stepEnded(std::uint16_t stackPointer, bool closed);
+    // The script a graphics call of command $04 asks to play, read from the buffers as they stand at the
+    // call, as the graphics program reads it.
+    [[nodiscard]] std::vector<ScriptCommandRead> scriptAsItStands(const GraphicsCall& call);
     void writeItemsObtained(const battle::ItemsObtained& list);
     [[nodiscard]] battle::ItemsObtained readItemsObtained();
     // The items-obtained list's last three places, which a battle's start leaves as they are
@@ -876,6 +896,7 @@ private:
     retropp::Routine<Call> initRam_;
     retropp::Routine<Call> initBattle_;
     retropp::Routine<Call> battleLoop_;
+    retropp::Routine<Call> gaugeFull_;
     retropp::Routine<Call> updateBattleTime_;
     // A whole battle being run (wholeBattle()): its model, what it has made so far, and the step under way.
     struct WholeBattleRun {
@@ -923,6 +944,10 @@ private:
     std::vector<GraphicsCall> graphicsCalls_;
     // A graphics command the oracle has no answer for was called (the menu queue's position, $0D).
     std::optional<std::uint8_t> unansweredGraphics_;
+    // While stance() runs: the script it asks the graphics program to play, read at the call as a whole
+    // battle reads one.
+    bool readingStanceScript_ = false;
+    std::vector<ScriptCommandRead> stanceScript_;
     // A start being run (battleStart()): what it has reached, and the cells read at the loop's first
     // frame wait.
     std::optional<StartResult> start_;

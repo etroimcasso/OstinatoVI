@@ -1,7 +1,7 @@
 // The battle's layout: the party's places by battle type against the cartridge's tables, where a
 // monster stands in each battle type, how a laid-out battle starts, how attackers turn to face
-// their targets — and, over every formation, that comparing sides decides each turn the way the
-// original's comparison of screen positions does.
+// their targets by comparing centers — and, over every formation, that the centers the layout
+// stands battlers at are the ones the original's tables give.
 
 #include <gtest/gtest.h>
 
@@ -20,9 +20,11 @@
 #include "battle/battle_layout.h"
 #include "battle/battle_start.h"
 #include "battle_test_support.h"
+#include "data/battle_gfx_tables.h"
 #include "data/battle_tables.h"
 #include "data/char_ai.h"
 #include "data/formations.h"
+#include "data/monster_align.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
 #include "fixtures/party_layout_expected.h"
@@ -88,17 +90,21 @@ TEST(PartyLayout, EachBattleTypePutsThePartyOnItsSideOfTheField) {
 // --- where a monster stands --------------------------------------------------------------------
 
 TEST(PlaceMonster, AFrontAttackLeavesTheMonsterWhereItsFormationPutsItFacingRight) {
-    const battle::MonsterPlacement placed = placeMonster(BattleType::Front, 40, 4);
+    // _c10659 :1036-1050: the center is the left (top) edge plus half the width (height).
+    const battle::MonsterPlacement placed = placeMonster(BattleType::Front, 40, 24, MonsterSpriteSize{4, 3});
     EXPECT_EQ(placed.left, 40);
     EXPECT_EQ(placed.width, 32);
     EXPECT_EQ(placed.center(), 56);
+    EXPECT_EQ(placed.top, 24);
+    EXPECT_EQ(placed.height, 24);
+    EXPECT_EQ(placed.centerY(), 36);
     EXPECT_EQ(placed.side, FieldSide::Left);
     EXPECT_EQ(placed.facing, Facing::Right);
 }
 
 TEST(PlaceMonster, ABackAttackMirrorsTheMonsterAboutTheMiddleFacingLeft) {
     // CalcMonsterPos_01 :2715-2726: x = -x - width, flipped.
-    const battle::MonsterPlacement placed = placeMonster(BattleType::Back, 16, 4);
+    const battle::MonsterPlacement placed = placeMonster(BattleType::Back, 16, 0, MonsterSpriteSize{4, 4});
     EXPECT_EQ(placed.left, 208);
     EXPECT_EQ(placed.side, FieldSide::Right);
     EXPECT_EQ(placed.facing, Facing::Left);
@@ -106,11 +112,11 @@ TEST(PlaceMonster, ABackAttackMirrorsTheMonsterAboutTheMiddleFacingLeft) {
 
 TEST(PlaceMonster, InAPincerAMonsterReachingAcrossPixel104JoinsTheRightGroup) {
     // CalcMonsterPos_02 :2742-2760: right edge below $68 stays left; otherwise mirrored about 160.
-    const battle::MonsterPlacement left = placeMonster(BattleType::Pincer, 64, 4);   // reaches 96
+    const battle::MonsterPlacement left = placeMonster(BattleType::Pincer, 64, 0, MonsterSpriteSize{4, 4});   // reaches 96
     EXPECT_EQ(left.side, FieldSide::Left);
     EXPECT_EQ(left.left, 64);
     EXPECT_EQ(left.facing, Facing::Right);
-    const battle::MonsterPlacement right = placeMonster(BattleType::Pincer, 72, 4);  // reaches 104
+    const battle::MonsterPlacement right = placeMonster(BattleType::Pincer, 72, 0, MonsterSpriteSize{4, 4});  // reaches 104
     EXPECT_EQ(right.side, FieldSide::Right);
     EXPECT_EQ(right.left, 216);
     EXPECT_EQ(right.facing, Facing::Left);
@@ -118,20 +124,20 @@ TEST(PlaceMonster, InAPincerAMonsterReachingAcrossPixel104JoinsTheRightGroup) {
 
 TEST(PlaceMonster, InASideAttackAMonsterWhoseMiddleIsLeftOfPixel128FacesLeft) {
     // CalcMonsterPos_03 :2798-2813: moved 48 right; a center below $80 is flipped.
-    const battle::MonsterPlacement leftHalf = placeMonster(BattleType::Side, 56, 5);   // center 124
+    const battle::MonsterPlacement leftHalf = placeMonster(BattleType::Side, 56, 0, MonsterSpriteSize{5, 4});   // center 124
     EXPECT_EQ(leftHalf.left, 104);
     EXPECT_EQ(leftHalf.center(), 124);
     EXPECT_EQ(leftHalf.side, FieldSide::Center);
     EXPECT_EQ(leftHalf.facing, Facing::Left);
-    const battle::MonsterPlacement rightHalf = placeMonster(BattleType::Side, 56, 6);  // center 128
+    const battle::MonsterPlacement rightHalf = placeMonster(BattleType::Side, 56, 0, MonsterSpriteSize{6, 4});  // center 128
     EXPECT_EQ(rightHalf.center(), 128);
     EXPECT_EQ(rightHalf.facing, Facing::Right);
 }
 
 // --- turning to face a target ------------------------------------------------------------------
 
-// A pincer: Terra and Locke in the middle, the guard on the left facing right and the soldier on
-// the right facing left. Terra faces right, Locke left.
+// A pincer: Terra and Locke in the middle (center x 128, on the line straight down), the guard on
+// the left facing right and the soldier on the right facing left. Terra faces right, Locke left.
 BattleState pincer() {
     BattleState state = makeAimableBattle();
     state.battleType = BattleType::Pincer;
@@ -139,6 +145,10 @@ BattleState pincer() {
     state.at(kLocke).side = FieldSide::Center;
     state.at(kGuard).side = FieldSide::Left;
     state.at(kSoldier).side = FieldSide::Right;
+    state.at(kTerra).center = {.x = 128, .y = 76};
+    state.at(kLocke).center = {.x = 128, .y = 94};
+    state.at(kGuard).center = {.x = 48, .y = 80};
+    state.at(kSoldier).center = {.x = 208, .y = 80};
     state.facingRight = BattlerSet::of(kTerra) | BattlerSet::of(kGuard);
     return state;
 }
@@ -163,7 +173,7 @@ TEST(TurnToFace, AMonsterTurnsToFaceThePartyMemberItAttacks) {
     BattleState state = pincer();
     battle::turnToFace(state, kSoldier, BattlerSet::of(kTerra));
     EXPECT_FALSE(state.facingRight.has(kSoldier));
-    state.at(kSoldier).side = FieldSide::Left;
+    state.at(kSoldier).center.x = 40;
     battle::turnToFace(state, kSoldier, BattlerSet::of(kTerra));
     EXPECT_TRUE(state.facingRight.has(kSoldier));
 }
@@ -184,12 +194,145 @@ TEST(TurnToFace, NoOneTurnsToFaceTheirOwnSide) {
 TEST(TurnToFace, TheFirstMonsterAimedAtIsFacedAheadOfAnyPartyMember) {
     // GetTargetID :28023-28035: a monster target first, the lowest-numbered one.
     BattleState state = pincer();
-    EXPECT_EQ(battle::facedTarget(BattlerSet::of(kTerra) | BattlerSet::of(kSoldier)), kSoldier);
-    EXPECT_EQ(battle::facedTarget(BattlerSet::of(kSoldier) | BattlerSet::of(kGuard)), kGuard);
-    EXPECT_EQ(battle::facedTarget(BattlerSet::of(kLocke) | BattlerSet::of(kTerra)), kTerra);
+    using battle::FacedTarget;
+    EXPECT_EQ(battle::facedTarget(BattlerSet::of(kTerra) | BattlerSet::of(kSoldier)),
+              (FacedTarget{.monster = true, .number = 1}));
+    EXPECT_EQ(battle::facedTarget(BattlerSet::of(kSoldier) | BattlerSet::of(kGuard)),
+              (FacedTarget{.monster = true, .number = 0}));
+    EXPECT_EQ(battle::facedTarget(BattlerSet::of(kLocke) | BattlerSet::of(kTerra)),
+              (FacedTarget{.monster = false, .number = 0}));
+    EXPECT_EQ(battle::facedTarget(BattlerSet{}), std::nullopt);
     // A monster aiming at a monster and a party member faces the monster, so does not turn.
     battle::turnToFace(state, kSoldier, BattlerSet::of(kTerra) | BattlerSet::of(kGuard));
     EXPECT_FALSE(state.facingRight.has(kSoldier));
+}
+
+// --- the comparison, read past the tables ------------------------------------------------------
+
+// A front attack with the first fight's standing centers (A party member's x at 195, 8 in; the
+// guard's sprite 4 x 6 tiles at (32, 88)): Terra at 203 facing left, monster 0 at (48, 112).
+BattleState frontAttack() {
+    BattleState state = makeAimableBattle();
+    state.battleType = BattleType::Front;
+    state.at(kTerra).center = {.x = 203, .y = 76};
+    state.at(kLocke).center = {.x = 211, .y = 94};
+    state.at(kGuard).center = {.x = 48, .y = 112};
+    state.at(kSoldier).center = {.x = 80, .y = 80};
+    state.facingRight = BattlerSet::of(kGuard) | BattlerSet::of(kSoldier);
+    return state;
+}
+
+BattlerSet word(std::uint8_t party, std::uint8_t monsters) {
+    return BattlerSet{BattleSlotMask(party), BattleSlotMask(monsters)};
+}
+
+TEST(TurnToFace, APartyMemberAimedAtMonsterBitSevenComparesMonsterOnesCenterY) {
+    // _c19aa2 :23284-23293: the monster number less four, doubled, indexes the six center x words
+    // and runs on into the center y words from monster 0, so bit 7 reads monster 1's center y. The
+    // cartridge turned Terra right with monster slot 1's top y written so its center y was 250, and
+    // left her facing left with it at 0.
+    BattleState state = frontAttack();
+    state.at(kSoldier).center.y = 250;
+    battle::turnToFace(state, kTerra, word(0x00, 0x80));
+    EXPECT_TRUE(state.facingRight.has(kTerra));
+
+    state = frontAttack();
+    state.at(kSoldier).center.y = 0;
+    battle::turnToFace(state, kTerra, word(0x00, 0x80));
+    EXPECT_FALSE(state.facingRight.has(kTerra));
+}
+
+TEST(TurnToFace, APartyMemberAimedAtMonsterBitSixComparesMonsterZerosCenterY) {
+    BattleState state = frontAttack();
+    state.at(kGuard).center.y = 210;
+    battle::turnToFace(state, kTerra, word(0x00, 0x40));
+    EXPECT_TRUE(state.facingRight.has(kTerra));
+    state = frontAttack();
+    battle::turnToFace(state, kTerra, word(0x00, 0x40));  // 112 is left of 203
+    EXPECT_FALSE(state.facingRight.has(kTerra));
+}
+
+TEST(TurnToFace, APartyMemberComparesOnlyTheLowNineBits) {
+    // :23289, :23292: both words masked to $01FF.
+    BattleState state = frontAttack();
+    state.at(kGuard).center.x = 512 + 250;
+    battle::turnToFace(state, kTerra, BattlerSet::of(kGuard));
+    EXPECT_TRUE(state.facingRight.has(kTerra));
+}
+
+TEST(TurnToFace, AMonsterAimedAtAPartyBitPastTheFourFacesTheMemberThatBitLessFourNames) {
+    // _c19aa2 :23330-23336: the party number is masked to two bits. The guard faces right and
+    // turns when its own center is at or past the member's; only the member named stands left of it.
+    for (int bit = 4; bit < 8; ++bit) {
+        BattleState state = frontAttack();
+        for (int member = 0; member < battle::kPartySlots; ++member) {
+            state.at(BattlerSlot::character(member)).center.x = member == bit - 4 ? 10 : 300;
+        }
+        battle::turnToFace(state, kGuard, word(static_cast<std::uint8_t>(1u << bit), 0x00));
+        EXPECT_FALSE(state.facingRight.has(kGuard)) << "bit " << bit;
+    }
+}
+
+TEST(TurnToFace, AMonsterAimedAtAMonsterBitPastTheSixTurnsNoOne) {
+    // :23330-23331: GetTargetID names a monster whenever the monsters' byte is not zero, and a
+    // monster does not turn for a monster, whatever party bits are set.
+    BattleState state = frontAttack();
+    state.at(kTerra).center.x = 10;
+    battle::turnToFace(state, kGuard, word(0x01, 0x80));
+    EXPECT_TRUE(state.facingRight.has(kGuard));
+}
+
+TEST(TurnToFace, APartyMemberAimedAtThePartyAloneTurnsNoOne) {
+    BattleState state = frontAttack();
+    battle::turnToFace(state, kTerra, word(0x02, 0x00));
+    EXPECT_FALSE(state.facingRight.has(kTerra));
+    battle::turnToFace(state, kTerra, word(0xF0, 0x00));
+    EXPECT_FALSE(state.facingRight.has(kTerra));
+}
+
+TEST(TurnToFace, EqualCentersTurnTheAttackerWhicheverWayItFaces) {
+    // :23299-23313 and :23344-23350: each branch turns on an unsigned "at or past".
+    BattleState state = frontAttack();
+    state.at(kGuard).center.x = 203;
+    battle::turnToFace(state, kTerra, BattlerSet::of(kGuard));  // facing left: turns right
+    EXPECT_TRUE(state.facingRight.has(kTerra));
+    battle::turnToFace(state, kTerra, BattlerSet::of(kGuard));  // facing right: turns left
+    EXPECT_FALSE(state.facingRight.has(kTerra));
+
+    battle::turnToFace(state, kGuard, BattlerSet::of(kTerra));  // facing right: turns left
+    EXPECT_FALSE(state.facingRight.has(kGuard));
+    battle::turnToFace(state, kGuard, BattlerSet::of(kTerra));  // facing left: turns right
+    EXPECT_TRUE(state.facingRight.has(kGuard));
+}
+
+TEST(TurnToFace, AControlledMonsterTurnsByTheWayItIsDrawn) {
+    // :23341-23353 branch on the sprite's flip, which is the facing handed to the battle inverted
+    // and flipped again for a controlled monster (UpdateFacingDir :39969-39973, $2F54 at
+    // :22305-22316). The controlled guard faces right but is drawn as one facing left, so it turns
+    // when the member stands at or right of it.
+    BattleState state = frontAttack();
+    state.flippedByControl.add(kGuard);
+    state.at(kTerra).center.x = 10;
+    battle::turnToFace(state, kGuard, BattlerSet::of(kTerra));
+    EXPECT_TRUE(state.facingRight.has(kGuard));
+    state.at(kTerra).center.x = 203;
+    battle::turnToFace(state, kGuard, BattlerSet::of(kTerra));
+    EXPECT_FALSE(state.facingRight.has(kGuard));
+}
+
+TEST(ChangeRow, APartyMembersCenterMovesWithItsRow) {
+    // CmdAnim_14 :27184-27229 moves the line 6 frames of 2 toward the new row, the back-row angle
+    // (CharRowOffsetTbl), and UpdateCharXPos :8124-8161 places the member on it.
+    BattleState state = makeBattle();
+    state.battleType = BattleType::Front;
+    battle::layOutParty(state);
+    EXPECT_EQ(state.at(kTerra).center, (battle::BattlerCenter{.x = 203, .y = 76}));
+    battle::changeRow(state, kTerra);
+    EXPECT_TRUE(state.at(kTerra).backRow);
+    EXPECT_EQ(state.at(kTerra).center.x, battle::partyMemberX(380, 68) + 8);
+    battle::changeRow(state, kTerra);
+    EXPECT_FALSE(state.at(kTerra).backRow);
+    EXPECT_EQ(state.at(kTerra).center.x, 203);
 }
 
 TEST(TurnToFaceTargets, EachAnimationTurnsItsAttackerAndIsRemembered) {
@@ -311,12 +454,6 @@ protected:
 
     static const MonsterSprites& sprites() { return cartridge_.content->monsterSprites; }
 
-    // The width a formation's slot gives its monster, in tiles.
-    static int widthOf(const Formation& formation, std::size_t slot, MonsterId monster) {
-        const auto box = monsterSpriteBox(formation.vramMap(), slot);
-        return box ? sprites().size(monster, *box).width : 0;
-    }
-
     // A battle in `formation` that the draw makes a `type` attack, for a party of three.
     static std::optional<BattleState> startAs(FormationId formation, BattleType type) {
         battle::NullExecutor executor;
@@ -344,7 +481,9 @@ TEST_F(BattleLayoutCartridgeTest, APincerStartsWithEachGroupFacingTheParty) {
     EXPECT_EQ(state->at(BattlerSlot::monster(1)).side, FieldSide::Right);
     EXPECT_TRUE(state->facingRight.has(BattlerSlot::monster(0)));
     EXPECT_FALSE(state->facingRight.has(BattlerSlot::monster(1)));
-    EXPECT_EQ(state->pincerSides[0].bits, 0x01);
+    // The two side masks count every slot, empty ones by where their formation puts them
+    // (CalcMonsterPos_02 :2742-2777, _c11607 :3006-3034): measured 3D and 02.
+    EXPECT_EQ(state->pincerSides[0].bits, 0x3D);
     EXPECT_EQ(state->pincerSides[1].bits, 0x02);
     // CharDirTbl's pincer row: right, left, right, left.
     EXPECT_TRUE(state->facingRight.has(BattlerSlot::character(0)));
@@ -356,11 +495,12 @@ TEST_F(BattleLayoutCartridgeTest, APincerStartsWithEachGroupFacingTheParty) {
 TEST_F(BattleLayoutCartridgeTest, APincerWithEveryMonsterOnOneSideStillCannotBeRunFromAtFirst) {
     // InitBattle checks running (:6162, :15184-15193) before the battle graphics place the
     // monsters (:6197), so both sides read as every monster. The Latimeria stands alone on the
-    // right; once the check runs again it can be run from.
+    // right, the five empty slots on the left (measured 3E and 01); once the check runs again it can
+    // be run from, since no monster stands on the left.
     OSTINATO_REQUIRE_CARTRIDGE(cartridge_);
     auto state = startAs(FormationId::LATIMERIA, BattleType::Pincer);
     ASSERT_TRUE(state.has_value());
-    EXPECT_EQ(state->pincerSides[0].bits, 0x00);
+    EXPECT_EQ(state->pincerSides[0].bits, 0x3E);
     EXPECT_EQ(state->pincerSides[1].bits, 0x01);
     EXPECT_TRUE(state->cannotRun);
     battle::refreshRunDifficulty(*state);
@@ -389,7 +529,163 @@ TEST_F(BattleLayoutCartridgeTest, TheNextFinalStageKeepsThePartysFacing) {
     EXPECT_EQ(next.animationTargets, BattlerSet::of(kGuard));
 }
 
-// --- the proof: sides decide every turn the original's screen positions do ---------------------
+// A battle in `formation` as `type`, with the formation's monsters in their slots and laid out.
+BattleState laidOut(FormationId formation, BattleType type, const MonsterSprites& sprites) {
+    BattleState state = makeAimableBattle();
+    state.formation = formation;
+    state.battleType = type;
+    const Formation& record = getFormation(formation);
+    for (int position = 0; position < battle::kMonsterSlots; ++position) {
+        battle::Battler& battler = state.at(BattlerSlot::monster(position));
+        battler.monster.reset();
+        if (!record.slotEmpty(static_cast<std::size_t>(position))) {
+            battler.monster = record.monsterId(static_cast<std::size_t>(position));
+        }
+    }
+    battle::layOutMonsters(state, sprites);
+    return state;
+}
+
+TEST_F(BattleLayoutCartridgeTest, AMonsterSlotWithNoMonsterStandsWhereItsFormationPutsItWithNoWidth) {
+    // The graphics program's start clears every slot's size (_c2d3d5 :43456-43460) and loads one only
+    // for a slot holding a monster (LoadMonsterStencil :4649-4652), so an empty slot is placed like any
+    // other with a width of zero (_c10659 :1036-1050). Measured: the first fight's four empty slots at
+    // (0, 0) in a front, back and pincer attack and (48, 0) in a side attack; formation 109's empty
+    // slot 1 at (96, 0), (160, 0), (96, 0) and (144, 0).
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge_);
+    const std::array<std::pair<BattleType, int>, 4> guards = {
+        {{BattleType::Front, 0}, {BattleType::Back, 0}, {BattleType::Pincer, 0}, {BattleType::Side, 48}}};
+    for (const auto& [type, x] : guards) {
+        const BattleState state = laidOut(FormationId::GUARD_X2, type, sprites());
+        for (int position : {0, 1, 4, 5}) {
+            EXPECT_EQ(state.at(BattlerSlot::monster(position)).center, (battle::BattlerCenter{.x = x, .y = 0}))
+                << "battle type " << static_cast<int>(type) << ", slot " << position;
+        }
+    }
+    const std::array<std::pair<BattleType, int>, 4> slotOne = {
+        {{BattleType::Front, 96}, {BattleType::Back, 160}, {BattleType::Pincer, 96}, {BattleType::Side, 144}}};
+    for (const auto& [type, x] : slotOne) {
+        const BattleState state = laidOut(FormationId::HARVESTER_GABBLDEGAK_X2, type, sprites());
+        EXPECT_EQ(state.at(kSoldier).center, (battle::BattlerCenter{.x = x, .y = 0}))
+            << "battle type " << static_cast<int>(type);
+    }
+}
+
+TEST_F(BattleLayoutCartridgeTest, AStanceAimedAtAnEmptySlotComparesWhereThatSlotStands) {
+    // _c19aa2 :23297-23306: a party member facing right turns left when its center x is at or past
+    // the target's. Measured with a Jump's ready stance by member 0 (center 53, facing right) in a back
+    // attack: aimed at formation 109's empty slot 1 (center 160) it kept facing right; aimed at the
+    // first fight's empty slot 0 (center 0) it turned left.
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge_);
+    BattleState harvesters = laidOut(FormationId::HARVESTER_GABBLDEGAK_X2, BattleType::Back, sprites());
+    harvesters.at(kTerra).center = {.x = 53, .y = 76};
+    harvesters.facingRight.add(kTerra);
+    battle::turnToFace(harvesters, kTerra, word(0x00, 0x02));
+    EXPECT_TRUE(harvesters.facingRight.has(kTerra));
+
+    BattleState guards = laidOut(FormationId::GUARD_X2, BattleType::Back, sprites());
+    guards.at(kTerra).center = {.x = 53, .y = 76};
+    guards.facingRight.add(kTerra);
+    battle::turnToFace(guards, kTerra, word(0x00, 0x01));
+    EXPECT_FALSE(guards.facingRight.has(kTerra));
+}
+
+TEST_F(BattleLayoutCartridgeTest, AReinforcementStandsWithItsSpriteBeforeItAppears) {
+    // A slot holding a monster that is not yet present is loaded like any other (InitMonsterGfx
+    // :5352-5364): measured in formation 40, slot 3's sprite 2 x 5 tiles with its center at (64, 92).
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge_);
+    const auto state = startAs(FormationId::OFFICER_B_DAY_SUIT, BattleType::Front);
+    ASSERT_TRUE(state.has_value());
+    const battle::Battler& reinforcement = state->at(BattlerSlot::monster(3));
+    EXPECT_FALSE(reinforcement.present);
+    EXPECT_EQ(reinforcement.spriteSize, (MonsterSpriteSize{.width = 2, .height = 5}));
+    EXPECT_EQ(reinforcement.center, (battle::BattlerCenter{.x = 64, .y = 92}));
+}
+
+TEST_F(BattleLayoutCartridgeTest, AFormationChangeKeepsTheSizeOfASlotItLeavesEmpty) {
+    // A formation change loads the new monsters' sizes and clears none (GfxCmd_12 :22146-22149,
+    // InitMonsterGfx :5343-5350): a slot the new formation leaves empty stands at its new place plus
+    // the size the old monster's sprite had.
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge_);
+    BattleState state = laidOut(FormationId::SHORT_ARM_LONG_ARM_FACE, BattleType::Front, sprites());
+    state.formation = FormationId::GIRL_SLEEP;
+    const Formation& girl = getFormation(FormationId::GIRL_SLEEP);
+    for (int position = 0; position < battle::kMonsterSlots; ++position) {
+        battle::Battler& battler = state.at(BattlerSlot::monster(position));
+        battler.monster.reset();
+        if (!girl.slotEmpty(static_cast<std::size_t>(position))) {
+            battler.monster = girl.monsterId(static_cast<std::size_t>(position));
+        }
+    }
+    battle::layOutMonsters(state, sprites());
+    EXPECT_EQ(state.at(BattlerSlot::monster(0)).spriteSize, (MonsterSpriteSize{.width = 8, .height = 8}));
+    EXPECT_EQ(state.at(BattlerSlot::monster(0)).center, (battle::BattlerCenter{.x = 32, .y = 32}));
+    EXPECT_EQ(state.at(BattlerSlot::monster(4)).spriteSize, (MonsterSpriteSize{.width = 4, .height = 4}));
+    EXPECT_EQ(state.at(BattlerSlot::monster(4)).center, (battle::BattlerCenter{.x = 16, .y = 16}));
+    EXPECT_EQ(state.at(BattlerSlot::monster(1)).center, (battle::BattlerCenter{.x = 0, .y = 0}));
+    const auto box = monsterSpriteBox(girl.vramMap(), 2);
+    ASSERT_TRUE(box.has_value());
+    const MonsterSpriteSize girlSize = sprites().size(girl.monsterId(2), *box);
+    EXPECT_EQ(state.at(BattlerSlot::monster(2)).spriteSize, girlSize);
+    EXPECT_EQ(state.at(BattlerSlot::monster(2)).center,
+              (battle::BattlerCenter{.x = girl.positionX(2) + girlSize.width * 4,
+                                     .y = girl.positionY(2) + girlSize.height * 4}));
+}
+
+TEST_F(BattleLayoutCartridgeTest, TheNextFinalStageKeepsTheSizeOfEachSlotItLeavesEmpty) {
+    // The final battle's next stage loads its own monsters' sizes and clears none (measured at the
+    // first change, 471 to 512): slots 0, 1 and 4, held by the second stage and empty in the third,
+    // keep their sizes and stand at their new places moved by them.
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge_);
+    battle::NullExecutor executor;
+    battle::BattleStart start;
+    start.formation = FormationRef::of(kFinalBattleFormations[1]);
+    start.finalBattleOrder = {0, 1, 2, 3};
+    const game::Party party = battleWithParty({CharacterPropId::TERRA, CharacterPropId::LOCKE,
+                                               CharacterPropId::EDGAR, CharacterPropId::SABIN})
+                                  .party;
+    BattleState finished = battle::startBattle(start, party, {}, noNames(), sprites(), executor);
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[2]};
+    const BattleState next =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), sprites(), executor);
+    const Formation& third = getFormation(kFinalBattleFormations[2]);
+    for (int position : {0, 1, 4}) {
+        const MonsterSpriteSize held = finished.at(BattlerSlot::monster(position)).spriteSize;
+        const auto at = static_cast<std::size_t>(position);
+        ASSERT_NE(held, MonsterSpriteSize{}) << "slot " << position;
+        ASSERT_TRUE(third.slotEmpty(at)) << "slot " << position;
+        EXPECT_EQ(next.at(BattlerSlot::monster(position)).spriteSize, held) << "slot " << position;
+        EXPECT_EQ(next.at(BattlerSlot::monster(position)).center,
+                  (battle::BattlerCenter{.x = third.positionX(at) + held.width * 4,
+                                         .y = third.positionY(at) + held.height * 4}))
+            << "slot " << position;
+    }
+}
+
+TEST_F(BattleLayoutCartridgeTest, TheFirstFightStandsEveryoneWhereTheCartridgeDoes) {
+    // Measured on the cartridge at the first fight's stances: the party's x 195, 203, 211, 218 at
+    // depths 68, 86, 104, 122, each center 8 right and below; the two guards' sprites 4 x 6 tiles
+    // with their top-left corners at (32, 88) and (64, 56).
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge_);
+    const auto state = startAs(FormationId::GUARD_X2, BattleType::Front);
+    ASSERT_TRUE(state.has_value());
+    const std::array<battle::BattlerCenter, 4> party = {{{203, 76}, {211, 94}, {219, 112}, {226, 130}}};
+    for (int member = 0; member < battle::kPartySlots; ++member) {
+        EXPECT_EQ(state->at(BattlerSlot::character(member)).center, party[static_cast<std::size_t>(member)])
+            << "member " << member;
+    }
+    // The two guards stand in monster slots 2 and 3.
+    EXPECT_EQ(state->at(BattlerSlot::monster(2)).center, (battle::BattlerCenter{.x = 48, .y = 112}));
+    EXPECT_EQ(state->at(BattlerSlot::monster(3)).center, (battle::BattlerCenter{.x = 80, .y = 80}));
+    // Handed to the battle program as measured: every slot on the first side, and every monster slot
+    // facing right with no party member.
+    EXPECT_EQ(state->pincerSides[0].bits, 0x3F);
+    EXPECT_EQ(state->pincerSides[1].bits, 0x00);
+    EXPECT_EQ(state->facingRight, BattlerSet::allMonsters());
+}
+
+// --- the proof: the layout stands every battler where the original's tables do --------------------
 
 // Where the original stands a party member (CalcCharXPos :8171-8197): on a line leaning `angle`
 // from a point 104 pixels above the screen, at depth `y`, about the middle at x = 120. The depth
@@ -414,30 +710,41 @@ constexpr int kStepForwardPx = 24;
 constexpr int colosseumMonsterLeft(int widthPx) {
     return ((128 - widthPx) >> 1) + 24;
 }
+constexpr int kColosseumGroundY = 128;
 constexpr int kColosseumFighterY = 104;
 
 struct Standing {
     int center;
+    int centerY;
     FieldSide side;
+    bool held;  // a monster is in the slot
 };
 
-// Every monster's place in `formation` in battle type `type`.
-std::vector<std::pair<std::size_t, Standing>> monstersOf(const Formation& formation, FormationId id, BattleType type,
-                                                         const std::function<int(std::size_t, MonsterId)>& width,
-                                                         MonsterId colosseumOpponent) {
+// Every monster slot's place in `formation` in battle type `type`: its center from the formation's
+// place and the size in tiles of the sprite in it (_c10659 :1036-1050), an empty slot's size zero
+// (_c2d3d5 :43456-43460). The colosseum centers its one monster, in slot 0 (InitMonsterPos
+// :2858-2891).
+std::vector<std::pair<std::size_t, Standing>> monstersOf(
+    const Formation& formation, FormationId id, BattleType type,
+    const std::function<MonsterSpriteSize(std::size_t, MonsterId)>& size, MonsterId colosseumOpponent) {
     std::vector<std::pair<std::size_t, Standing>> out;
     for (std::size_t slot = 0; slot < 6; ++slot) {
-        if (formation.slotEmpty(slot)) {
-            continue;
-        }
-        const bool colosseum = id == FormationId::PUGS;
+        const bool held = !formation.slotEmpty(slot);
+        const bool colosseum = held && id == FormationId::PUGS;
         const MonsterId monster = colosseum ? colosseumOpponent : formation.monsterId(slot);
-        const int widthTiles = width(slot, monster);
-        battle::MonsterPlacement placed = placeMonster(type, formation.positionX(slot), widthTiles);
+        const MonsterSpriteSize tiles = held ? size(slot, monster) : MonsterSpriteSize{};
+        battle::MonsterPlacement placed = placeMonster(type, formation.positionX(slot), formation.positionY(slot), tiles);
+        int top = formation.positionY(slot);
+        const int height = tiles.height * 8;
         if (colosseum) {
             placed.left = colosseumMonsterLeft(placed.width);
+            const MonsterVerticalAlignment alignment = getMonsterAlignment(monster);
+            top = alignment == MonsterVerticalAlignment::CEILING
+                      ? 0
+                      : kColosseumGroundY - height + colosseumAlignOffset(alignment);
         }
-        out.push_back({slot, Standing{.center = placed.center(), .side = placed.side}});
+        out.push_back({slot, Standing{.center = placed.left + tiles.width * 4, .centerY = top + tiles.height * 4,
+                                      .side = placed.side, .held = held}});
     }
     return out;
 }
@@ -467,7 +774,7 @@ Answer bySide(FieldSide attacker, FieldSide target) {
 struct Disagreement {
     FormationId formation;
     BattleType type;
-    int partySlot;  // -1 for a scripted battle's cast
+    int partySlot;  // the party slot; a monster's slot plus 4; -1 for a scripted battle's cast; -2 the side masks
     bool backRow;
 };
 
@@ -486,23 +793,36 @@ void forEachPartyPlace(BattleType type, Visit visit) {
     }
 }
 
-TEST_F(BattleLayoutCartridgeTest, SidesDecideEveryTurnFromWhereTheBattlersStand) {
-    // For every formation and every battle type it allows: each party member, front row and
-    // back, against each monster, both ways round — the side rule gives the original's answer,
-    // and no two middles are ever equal. The colosseum's fighter against every monster; the
-    // scripted battles' cast at their own places.
+TEST_F(BattleLayoutCartridgeTest, TheLayoutStandsEveryBattlerAtTheCentersTheTablesGive) {
+    // For every formation and every battle type it allows: each monster slot's center from its place
+    // and sprite, an empty slot's with no width, the two side masks over all six slots, and each party
+    // member's center, front row and back, on the battle type's depths and the magitek train car's, as
+    // layOutMonsters() and layOutParty() stand them — equal to the centers and masks the cartridge's
+    // tables give, and no party member's center x ever a monster's. The colosseum's
+    // fighter against every monster; the scripted battles' cast at their own places
+    // (_c2be6e :41368-41424, InitCharGfxMain :8379-8393: angle 2x + 128, depth 2y).
     OSTINATO_REQUIRE_CARTRIDGE(cartridge_);
-    const auto width = [](const Formation& formation) {
-        return [&formation](std::size_t slot, MonsterId monster) { return widthOf(formation, slot, monster); };
+    const auto sizeIn = [](const Formation& formation) {
+        return [&formation](std::size_t slot, MonsterId monster) {
+            const auto box = monsterSpriteBox(formation.vramMap(), slot);
+            return box ? sprites().size(monster, *box) : MonsterSpriteSize{};
+        };
     };
     int compared = 0;
+    int emptyAndHeld = 0;
     std::vector<Disagreement> wrong;
-    const auto compare = [&](const FormationEntry& entry, BattleType type, int slot, bool backRow, int partyCenter,
-                             FieldSide partySide, const Standing& monster) {
-        ++compared;
-        const bool partyAttacks = byPosition(partyCenter, monster.center) == bySide(partySide, monster.side);
-        const bool monsterAttacks = byPosition(monster.center, partyCenter) == bySide(monster.side, partySide);
-        if (!partyAttacks || !monsterAttacks || monster.center == partyCenter) {
+    const auto check = [&](const FormationEntry& entry, BattleType type, int slot, bool backRow,
+                           const battle::BattlerCenter& laid, int expectedX, int expectedY,
+                           const std::vector<std::pair<std::size_t, Standing>>& monsters) {
+        bool agrees = laid.x == expectedX && laid.y == expectedY;
+        for (const auto& [monsterSlot, monster] : monsters) {
+            if (!monster.held) {
+                continue;
+            }
+            ++compared;
+            agrees = agrees && monster.center != laid.x;
+        }
+        if (!agrees) {
             wrong.push_back({entry.id, type, slot, backRow});
         }
     };
@@ -513,45 +833,93 @@ TEST_F(BattleLayoutCartridgeTest, SidesDecideEveryTurnFromWhereTheBattlersStand)
             if (!possible(aux, type)) {
                 continue;
             }
-            const auto& row = battle::partyLayout(type);
+            const auto row = static_cast<std::size_t>(type);
             const bool colosseum = entry.id == FormationId::PUGS;
             for (int opponent = 0; opponent < (colosseum ? 384 : 1); ++opponent) {
-                const auto monsters =
-                    monstersOf(entry.record, entry.id, type, width(entry.record), static_cast<MonsterId>(opponent));
-                forEachPartyPlace(type, [&](int slot, bool backRow, int center) {
-                    if (colosseum && slot == 0) {
-                        const auto r = static_cast<std::size_t>(type);
-                        center = partyMemberCenter(kExpectedPartyAngle[r][0], kColosseumFighterY);
+                const auto monsterId = static_cast<MonsterId>(opponent);
+                const auto monsters = monstersOf(entry.record, entry.id, type, sizeIn(entry.record), monsterId);
+                BattleState state;
+                state.formation = entry.id;
+                state.battleType = type;
+                state.colosseum = colosseum;
+                for (std::size_t slot = 0; slot < 6; ++slot) {
+                    battle::Battler& battler = state.at(BattlerSlot::monster(static_cast<int>(slot)));
+                    if (!entry.record.slotEmpty(slot)) {
+                        battler.monster = colosseum ? monsterId : entry.record.monsterId(slot);
                     }
-                    const FieldSide side = battle::sideOfSlope(row.slots[static_cast<std::size_t>(slot)].slope);
-                    for (const auto& [monsterSlot, monster] : monsters) {
-                        compare(entry, type, slot, backRow, center, side, monster);
+                }
+                battle::layOutMonsters(state, sprites());
+                // The two side masks (_c1145a :2648-2656, _c11467 :2662-2669, CalcMonsterPos_02
+                // :2742-2777): every slot on the first in a front attack, on the second in a back or
+                // side attack, and in a pincer attack each slot on the side it stands on.
+                std::array<std::uint8_t, 2> sides{};
+                for (const auto& [slot, monster] : monsters) {
+                    ++emptyAndHeld;
+                    const battle::Battler& laid = state.at(BattlerSlot::monster(static_cast<int>(slot)));
+                    if (laid.center != battle::BattlerCenter{.x = monster.center, .y = monster.centerY} ||
+                        laid.side != monster.side) {
+                        wrong.push_back({entry.id, type, static_cast<int>(slot) + 4, false});
                     }
-                });
+                    const bool first = type == BattleType::Front ||
+                                       (type == BattleType::Pincer && monster.side == FieldSide::Left);
+                    sides[first ? 0 : 1] |= static_cast<std::uint8_t>(1u << slot);
+                }
+                if (state.pincerSides[0].bits != sides[0] || state.pincerSides[1].bits != sides[1]) {
+                    wrong.push_back({entry.id, type, -2, false});
+                }
+                for (bool train : {false, true}) {
+                    for (bool backRow : {false, true}) {
+                        state.background = train ? BattleBackgroundId::MAGITEK_TRAIN : BattleBackgroundId{};
+                        for (int slot = 0; slot < battle::kPartySlots; ++slot) {
+                            state.at(BattlerSlot::character(slot)).backRow = backRow;
+                        }
+                        battle::layOutParty(state);
+                        for (std::size_t slot = 0; slot < 4; ++slot) {
+                            const int angle = kExpectedPartyAngle[row][slot] +
+                                              (backRow ? kExpectedPartyBackRowAngle[row][slot] : 0);
+                            int y = kExpectedPartyY[train ? 4 : row][slot];
+                            if (colosseum && slot == 0) {
+                                y = kColosseumFighterY;
+                            }
+                            check(entry, type, static_cast<int>(slot), backRow,
+                                  state.at(BattlerSlot::character(static_cast<int>(slot))).center,
+                                  partyMemberCenter(angle, y), y + kPartyHalfWidthPx, monsters);
+                        }
+                    }
+                }
             }
             if (!aux.characterAiEnabled()) {
                 continue;
             }
-            // A scripted battle's cast stands where the setup puts it (_c2be6e :41368-41424):
-            // angle 2x + 128, depth 2y. Gau's place on the Veldt is not among them: he appears
+            // Gau's place on the Veldt is not among them: his entry gives no place, and he appears
             // only once every monster is down (:11933-11942), so never faces one.
-            const CharAiSetup& setup = charAiSetup(static_cast<CharAiId>(aux.characterAiIndex()));
-            for (const CharAiSlot& cast : setup.slots) {
+            const auto setupId = static_cast<CharAiId>(aux.characterAiIndex());
+            const CharAiSetup& setup = charAiSetup(setupId);
+            const auto monsters = monstersOf(entry.record, entry.id, type, sizeIn(entry.record), MonsterId{});
+            BattleState state;
+            state.formation = entry.id;
+            state.battleType = type;
+            for (std::size_t slot = 0; slot < 4; ++slot) {
+                const CharAiSlot& cast = setup.slots[slot];
+                state.at(BattlerSlot::character(static_cast<int>(slot))).actor =
+                    cast.isEmpty() ? std::nullopt : std::optional(cast.character.characterProperties());
+            }
+            battle::layOutParty(state, setupId);
+            for (std::size_t slot = 0; slot < 4; ++slot) {
+                const CharAiSlot& cast = setup.slots[slot];
                 if (cast.isEmpty() || cast.x == 0xFF) {
                     continue;
                 }
-                const int center = partyMemberCenter(2 * cast.x + 128, 2 * cast.y);
-                const FieldSide side = battle::sideOfSlope(row.slots[0].slope);
-                for (const auto& [monsterSlot, monster] :
-                     monstersOf(entry.record, entry.id, type, width(entry.record), MonsterId{})) {
-                    compare(entry, type, -1, false, center, side, monster);
-                }
+                check(entry, type, -1, false, state.at(BattlerSlot::character(static_cast<int>(slot))).center,
+                      partyMemberCenter(2 * cast.x + 128, 2 * cast.y), 2 * cast.y + kPartyHalfWidthPx, monsters);
             }
         }
     }
     EXPECT_GT(compared, 50000);
+    EXPECT_GT(emptyAndHeld, 6 * 576);
     EXPECT_TRUE(wrong.empty()) << wrong.size() << " places disagree, first in formation "
-                               << (wrong.empty() ? -1 : static_cast<int>(wrong.front().formation));
+                               << (wrong.empty() ? -1 : static_cast<int>(wrong.front().formation)) << " slot "
+                               << (wrong.empty() ? 0 : wrong.front().partySlot);
 }
 
 TEST_F(BattleLayoutCartridgeTest, AStepForwardCarriesPartyMemberZeroPastAMonsterInTwoSideAttacks) {
@@ -571,15 +939,19 @@ TEST_F(BattleLayoutCartridgeTest, AStepForwardCarriesPartyMemberZeroPastAMonster
             const auto& row = battle::partyLayout(type);
             const auto monsters = monstersOf(entry.record, entry.id, type,
                                              [&](std::size_t slot, MonsterId monster) {
-                                                 return widthOf(entry.record, slot, monster);
+                                                 const auto box = monsterSpriteBox(entry.record.vramMap(), slot);
+                                                 return box ? sprites().size(monster, *box) : MonsterSpriteSize{};
                                              },
                                              MonsterId{});
             forEachPartyPlace(type, [&](int slot, bool backRow, int center) {
                 const FieldSide side = battle::sideOfSlope(row.slots[static_cast<std::size_t>(slot)].slope);
                 for (const auto& [firstSlot, first] : monsters) {
+                    if (!first.held) {
+                        continue;
+                    }
                     const int stepped = center + (first.center > center ? kStepForwardPx : -kStepForwardPx);
                     for (const auto& [nextSlot, next] : monsters) {
-                        if (byPosition(stepped, next.center) == bySide(side, next.side)) {
+                        if (!next.held || byPosition(stepped, next.center) == bySide(side, next.side)) {
                             continue;
                         }
                         ++count;

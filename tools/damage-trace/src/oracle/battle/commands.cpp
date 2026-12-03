@@ -41,19 +41,6 @@ std::string named(const std::string& what, const std::string& lines) {
     return lines.empty() ? std::string{} : what + ":\n" + lines;
 }
 
-std::string scriptDifferences(const std::vector<std::string>& port, const std::vector<std::string>& cartridge) {
-    std::string lines;
-    const std::size_t longer = std::max(port.size(), cartridge.size());
-    for (std::size_t i = 0; i < longer; ++i) {
-        const std::string ours = i < port.size() ? port[i] : std::string{"nothing"};
-        const std::string theirs = i < cartridge.size() ? cartridge[i] : std::string{"nothing"};
-        if (ours != theirs) {
-            lines += "command " + std::to_string(i) + ": port " + ours + "; cartridge " + theirs + "\n";
-        }
-    }
-    return lines;
-}
-
 }  // namespace
 
 DamageOracle::CommandRun DamageOracle::command(const CommandCase& c) {

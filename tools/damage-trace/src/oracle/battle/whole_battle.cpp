@@ -194,14 +194,8 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
         return;
     }
     if (call.command == kPlayBattleScript) {
+        run.result.scripts[graphicsCalls_.size() - 1] = scriptAsItStands(call);
         const std::vector<std::uint8_t> queue = machine_.read(retropp::MemoryRegion{.at = kQueue, .size = kScriptQueueSpan});
-        const std::vector<std::uint8_t> blocks =
-            machine_.read(retropp::MemoryRegion{.at = kParamsBlocks, .size = kParamsBlocksSpan});
-        const std::vector<std::uint8_t> numerals =
-            machine_.read(retropp::MemoryRegion{.at = kNumeralBuffer, .size = kNumeralBuffersSpan});
-        ScriptBytes bytes{.queue = queue, .paramsBlocks = blocks, .numeralBuffers = numerals};
-        std::copy_n(call.messageVariables.begin(), bytes.messageVariables.size(), bytes.messageVariables.begin());
-        run.result.scripts[graphicsCalls_.size() - 1] = readScript(bytes);
         for (const Frame frame : run.model.scriptFrames(run.scripts++, scriptStopsTime(queue))) {
             runFrame(frame);
         }
@@ -327,6 +321,17 @@ void DamageOracle::reachedTheFrameWait() {
     if (whole_) {
         whole_->atFrameWait = true;
     }
+}
+
+std::vector<ScriptCommandRead> DamageOracle::scriptAsItStands(const GraphicsCall& call) {
+    const std::vector<std::uint8_t> queue = machine_.read(retropp::MemoryRegion{.at = kQueue, .size = kScriptQueueSpan});
+    const std::vector<std::uint8_t> blocks =
+        machine_.read(retropp::MemoryRegion{.at = kParamsBlocks, .size = kParamsBlocksSpan});
+    const std::vector<std::uint8_t> numerals =
+        machine_.read(retropp::MemoryRegion{.at = kNumeralBuffer, .size = kNumeralBuffersSpan});
+    ScriptBytes bytes{.queue = queue, .paramsBlocks = blocks, .numeralBuffers = numerals};
+    std::copy_n(call.messageVariables.begin(), bytes.messageVariables.size(), bytes.messageVariables.begin());
+    return readScript(bytes);
 }
 
 void DamageOracle::stepEnded(std::uint16_t stackPointer, bool closed) {

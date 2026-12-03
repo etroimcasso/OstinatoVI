@@ -1449,19 +1449,31 @@ and `UpdateFacingDirection` (`battle/battle_main.asm:3218-3271`), called before 
 (`:8274`), marks the targets hit in the back from them for a physical attack, the monsters in a side
 attack (`$3A55`, `:3226-3246`) and the party in a pincer attack (`$3A54`, `:3250-3270`).
 
-**Where the port keeps it.** It does not. `startAdvanceWait()` in `src/battle/battle_loop.cpp` hands the
-presentation a `ReadyStance` with the Jump's own targets, and `turnToFaceTargets()` in
-`src/battle/battle_layout.cpp` turns the jumper toward them and keeps them as the last animation's targets.
-The port keeps its actions in lists with no slot numbers, so it has no top slot to read. The script
-comparison in `tools/damage-trace` leaves a Jump stance's targets out on both sides.
-`tests/oracle/test_battle_whole_oracle.cpp` (`BattleWholeOracleTest.AJumpsReadyStanceAimsAtTheTopSlotsTargets`)
-reads a drawn colosseum match where an earlier Fight holds the top slot: the stance carries the Fight's
-targets and not the Jump's own, and the battle agrees with the port to its end. The port's hit in the back
-is `hitInTheBack()` in `src/battle/attack.cpp`, read from `BattleState::facingRight`.
+**Where the port keeps it.** `BattleState::topActionSlot` (`src/battle/battle_state.h`) is the top
+place of the shipped game's table: which waiting action holds it, if any, and the targets it holds.
+Every action added and taken off goes through `src/battle/actions.cpp`, which keeps it as
+`AddToQueue` and its callers do: an action added while no waiting action holds the place takes it and
+writes its targets there, Palidor's jump at the front of its list among them; Mimic's copies and the
+re-aim of a turn's chosen actions write the holder's targets again; taking the holder off its list
+frees the place and leaves its targets. What an action writes is `storedTargets()`
+(`src/battle/actions.h`), the bytes its maker stored: a command its targets; a script's dialog, variable
+change and effect the step's own byte and the first byte of the step after it, which those three
+actions carry as `nextStepByte` (`src/battle/action_queue.h`), since the shipped game reads every script
+step four bytes wide (`GetNextAICmd :4255-4265`); a story event, a pose reset and the other actions made
+with the targets the battle last aimed with, nothing. `startAdvanceWait()` in
+`src/battle/battle_loop.cpp` hands a Jump's `ReadyStance` the top place's targets, and
+`turnToFaceTargets()` in `src/battle/battle_layout.cpp` turns the jumper toward the battler they name by
+comparing the two centers, an empty monster slot's where it stands. The script comparison in
+`tools/damage-trace` compares a Jump stance's targets on both sides, and the action list it lays holds
+each slot's stored targets. `tests/oracle/test_battle_whole_oracle.cpp`
+(`BattleWholeOracleTest.AJumpsReadyStanceAimsAtTheTopSlotsTargets`) reads a drawn colosseum match where
+an earlier Fight holds the top slot: the stance carries the Fight's targets and not the Jump's own, and
+the battle agrees with the port to its end. The port's hit in the back is `hitInTheBack()` in
+`src/battle/attack.cpp`, read from `BattleState::facingRight`.
 
-**If you want to change it.** Carrying the action slots in `BattleState`, a slot for each action handed
-out highest free first as `AddToQueue` does and its targets kept after the action is gone, and handing a
-Jump's stance the top slot's targets, gives the shipped game's aim.
+**If you want to change it.** Handing a Jump's `ReadyStance` the Jump's own targets in
+`startAdvanceWait()`, as every other command's stance is handed, aims the stance where the Jump lands;
+`BattleState::topActionSlot` then has no reader.
 
 ---
 

@@ -330,7 +330,45 @@ is aimed again.
 If its first action is a command: a **Jump** (by a battler that may act after jumping) is remembered
 for Mimic when a party member makes it, and the battler is marked away and hidden; a monster's other
 commands show nothing; every party member's command, and every Jump, plays the **ready stance**
-(`ReadyStance` — stepping forward, or the leap), a script the loop waits on.
+(`ReadyStance` — stepping forward, or the leap), a script the loop waits on. A stance is aimed at its
+command's targets, except a Jump's: `UpdateCharGfxBuf` (`:5773`, `:15259-15275`) leaves Y at `$FE`, so
+`:5779` reads the targets of action slot 127, the top place, whatever action holds or last held it
+([`docs/Bugs.md`](../Bugs.md)).
+
+### The top action slot
+
+Every action waits in one table of 128 slots: `AddToQueue` (`:12815-12826`) hands out the highest free
+slot, so an action takes slot 127 exactly when no waiting action holds it, through any of the four
+places that add one — a normal action (`CreateNormalAction` `:12932`), an interrupting action
+(`:12887`), a counterattack (`:12914`) and Palidor's jump (`TargetEffect_13` `:9217`). A slot is freed
+when its action is taken off (`:252`, `:480`, `:5720`, `:12434`), and its targets stay. The slot's
+targets are written when its action is made (`CreateAction` `:12960-12961`), by Palidor's zero
+(`:9229`), by Mimic's copies (`:307`, `:314`) and by a turn's chosen actions aimed again (`:526`).
+The port keeps slot 127 alone (`BattleState::topActionSlot`): which action holds it, by its list and
+place, and the targets it holds, kept in `actions.cpp` by every add and removal.
+
+What a slot's targets hold is what its maker stored (`storedTargets()`):
+
+| Action | Party's byte | Monsters' byte |
+|---|---|---|
+| A command | its targets | its targets |
+| A Revert among the counterattacks (a morph running out, `:2827-2829`) | — | — |
+| An AI's turn or counterattack | the battler it answers | the battler it answers |
+| A spell with no caster | the spell | — |
+| Status timers running out | which ran out | — |
+| Seize's drain | the battler held | the battler held |
+| Showing or hiding monsters | the mode | the monsters |
+| A monster animation | the pan, or the monsters | the sound, or 0 |
+| A formation change, a switch | the step's third byte | its fourth |
+| A dialog | the dialog's high byte | the next step's first byte |
+| A variable change, an effect | the step's third byte | the next step's first byte |
+| Damage over time, the party's escape, a pose reset, a story event, a battle message, Scan | — | — |
+
+A dash is a byte the maker stored as the battle last aimed with (`$B8-$B9` as the step left them),
+which the port does not hold and writes nothing for. A script's actions store the step's bytes because
+`GetNextAICmd` (`:4255-4265`) reads every step four bytes wide whatever its size, and dialog (`$F3`),
+a variable (`$F8`) and an effect (`$FB`) are three bytes long (`AICmdSizeTbl` `:4999-5000`): their
+actions carry the next step's first byte (`nextStepByte`).
 
 ### Counterattacks
 

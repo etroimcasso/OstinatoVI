@@ -13,7 +13,7 @@
 #include <variant>
 #include <vector>
 
-#include "ai_script_bytes.h"
+#include "data/ai_script_bytes.h"
 #include "battle/ai.h"
 #include "battle/ai_targets.h"
 #include "battle/attack.h"

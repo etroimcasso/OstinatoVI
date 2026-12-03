@@ -9,7 +9,7 @@
 
 #include "retropp/memory_region.h"
 
-#include "ai_script_bytes.h"
+#include "data/ai_script_bytes.h"
 #include "battle/ai_conditions.h"
 #include "battle/ai_targets.h"
 #include "battle/attack.h"
@@ -138,7 +138,7 @@ AiTargetsResult DamageOracle::aiTargets(const AiScenario& scenario, AiTarget tar
     std::uint8_t status = 0;
     const std::uint8_t entry = reachableOnly ? kByteWideStatus : static_cast<std::uint8_t>(kByteWideStatus | kCarryBit);
     call([&] {
-        status = checkAiTarget_(test::ai_bytes::target(target), slotIndex(scenario.actor), entry, kBattleDataBank,
+        status = checkAiTarget_(ai_bytes::target(target), slotIndex(scenario.actor), entry, kBattleDataBank,
                                 kBattleDirectPage);
     });
     return AiTargetsResult{.targets = setOf(readWord(kTargets)),
@@ -149,7 +149,7 @@ AiTargetsResult DamageOracle::aiTargets(const AiScenario& scenario, AiTarget tar
 
 AiConditionResult DamageOracle::aiCondition(const AiScenario& scenario, const AiCondition& condition) {
     writeAiCells(scenario);
-    const test::ai_bytes::ConditionBytes bytes = test::ai_bytes::condition(condition);
+    const ai_bytes::ConditionBytes bytes = ai_bytes::condition(condition);
     const std::array<std::uint8_t, 4> step{kAiConditionStep, bytes.number, bytes.first, bytes.second};
     writeBytes(retropp::MemoryRegion{.at = kAiStep, .size = static_cast<std::uint32_t>(step.size())}, step);
     std::uint8_t status = 0;

@@ -29,6 +29,7 @@
 #include "battle/spell_lists.h"
 #include "data/ai_scripts.h"
 #include "data/item_properties.h"
+#include "data/monster_sprites.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
@@ -56,12 +57,58 @@
 namespace ostinato::battle {
 
 // The part of the battlefield a battler stands in, left to right. A monster and a party member
-// never stand in the same part, so whether a target is to an attacker's right is whether its part
-// is further right (battle/battle_layout.h).
+// never stand in the same part. The monsters on each side of a pincer attack are told apart by it
+// (battle/battle_layout.h).
 enum class FieldSide : std::uint8_t {
     Left,
     Center,
     Right,
+};
+
+// The middle of a battler's sprite, in pixels from the top-left of the screen, where the battle's
+// layout stands it (battle/battle_layout.h). An attacker turns to face its target by comparing these.
+struct BattlerCenter {
+    int x = 0;
+    int y = 0;
+
+    friend constexpr bool operator==(const BattlerCenter&, const BattlerCenter&) = default;
+};
+
+// The line a party member stands on: an angle from a point above the middle of the screen (256 is
+// straight down) and a depth, its y in pixels (battle/battle_layout.h, partyMemberX).
+struct PartyPlace {
+    int angle = 0;
+    int y = 0;
+
+    friend constexpr bool operator==(const PartyPlace&, const PartyPlace&) = default;
+};
+
+// Which list an action waits in: a battler's own actions, its counterattacks, or the line of
+// interrupting actions that run before anything else.
+enum class ActionList : std::uint8_t {
+    Turn,
+    Counterattack,
+    Immediate,
+};
+
+// Where one action waits: its list, the battler whose list it is (none for the interrupting
+// actions), and how far from the front.
+struct ActionPlace {
+    ActionList list = ActionList::Turn;
+    std::optional<BattlerSlot> battler;
+    std::size_t position = 0;
+
+    friend constexpr bool operator==(const ActionPlace&, const ActionPlace&) = default;
+};
+
+// The top of the shipped game's one table of waiting actions. Every action the battle adds takes
+// the highest free place in that table, so an action takes the top place exactly when no waiting
+// action holds it, and keeps it until it is taken off its list. The targets the top place last held
+// stay there after its action is gone, and a Jump's ready stance faces them, whatever the Jump's own
+// targets are (battle/battle_loop.cpp, startAdvanceWait). Kept by battle/actions.h alone.
+struct TopActionSlot {
+    std::optional<ActionPlace> holder;  // the action holding the place, none while it is free
+    BattlerSet targets;                 // the targets the place holds
 };
 
 // The ATB gauge: how close a battler is to its next turn.
@@ -306,6 +353,17 @@ struct Battler {
     BattlerTriggers triggers;
     bool actsAsEnemy = false;             // a party member fighting against the party
     FieldSide side = FieldSide::Center;   // where it stands on the field (battle/battle_layout.h)
+    // The middle of its sprite where it stands. The cartridge works it out again on every frame from
+    // the battler's place and the offsets an animation adds; an attacker turning to face a target
+    // reads it with those offsets at zero, so the port keeps it once, where the layout stands the
+    // battler. A monster slot with no monster stands where its formation puts it, with no width.
+    BattlerCenter center;
+    // A monster slot: the size in tiles of the sprite last loaded into it. Zero until a monster is
+    // loaded; a formation change that leaves the slot empty keeps it, and the slot stands that much
+    // further across and down (battle/battle_layout.h).
+    MonsterSpriteSize spriteSize;
+    // A party member: the line it stands on. Changing row moves it along by its back-row angle.
+    PartyPlace partyPlace;
     bool aiTakesTurns = false;            // its actions come from an AI script
     bool hasCounterScript = false;        // its AI answers attacks
     // The AI script it follows: a monster's own (by MonsterId), or the one a scripted battle gives
@@ -574,6 +632,7 @@ struct BattleState {
     BattlerQueue actionQueue;       // ready to act
     BattlerQueue counterQueue;      // a counterattack to make
     std::deque<Action> immediateActions;  // jump the line: run before anything else
+    TopActionSlot topActionSlot;          // which waiting action holds the top place, and its targets
 
     std::optional<BattlerSlot> actingBattler;     // mid-turn with more actions to take
     std::optional<BattlerSlot> counteringBattler; // mid-counterattack with more to make
@@ -619,7 +678,11 @@ struct BattleState {
     BattlerSet diedAwaitingCounter;  // died this action and may answer it from their AI
     BattlerSet attackedThisStep;   // were attacked by another battler during this loop step
     BattlerSet counterAiRanThisStep;
-    std::array<BattleSlotMask, 2> pincerSides{};  // the monsters on each side of a pincer attack
+    // The monster slots on each side of the field: in a front attack all six on the first, in a back or
+    // side attack all six on the second, in a pincer attack each slot by where it stands. Empty slots
+    // count too. In a pincer attack, a party attacker's monster targets reach a side when they name
+    // any slot on it (battle/targeting.h).
+    std::array<BattleSlotMask, 2> pincerSides{};
     std::optional<BattlerSlot> heldByZinger;      // the monster Zinger has taken off the field
     std::optional<BattlerSlot> swallowedByZinger; // the party member that monster swallowed
     BattlerSet flippedByControl;   // controlled monsters and muddled battlers, drawn facing the other way

@@ -195,7 +195,8 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
 bool DamageOracle::noteTargetsCopy(std::uint32_t cell, std::uint8_t value, bool write) {
     CartridgeStep& pending = whole_->pending;
     const bool inTargets = cell >= cells::kActionTargets && cell < cells::kActionTargets + cells::kActionSlots * 2;
-    const auto slot = static_cast<std::uint8_t>((cell - cells::kActionTargets) / 2);
+    // Each byte of the copy goes on its own: $B8 into a slot's low byte, $B9 into its high.
+    const auto byteOfTargets = static_cast<std::size_t>((cell - cells::kActionTargets) % 2);
     switch (targetsCopy_.stage) {
     case TargetsCopy::Stage::Reading:
         if (!write && (cell == cells::kTargets || cell == cells::kTargets + 1)) {
@@ -205,7 +206,7 @@ bool DamageOracle::noteTargetsCopy(std::uint32_t cell, std::uint8_t value, bool 
                 targetsCopy_.accesses = 0;
             }
             if (carried) {
-                targetsCopy_.carried = true;
+                targetsCopy_.carried[cell - cells::kTargets] = true;
                 pending.carriedTargetCopies.push_back(UnwrittenRead{.at = cell, .value = value});
                 return true;
             }
@@ -213,10 +214,10 @@ bool DamageOracle::noteTargetsCopy(std::uint32_t cell, std::uint8_t value, bool 
         return false;
     case TargetsCopy::Stage::Storing:
         if (write && inTargets) {
-            if (targetsCopy_.carried) {
-                pending.slotsHoldingCarriedTargets.insert(slot);
+            if (targetsCopy_.carried[byteOfTargets]) {
+                pending.cellsHoldingCarriedTargets.insert(cell);
             } else {
-                pending.slotsHoldingCarriedTargets.erase(slot);
+                pending.cellsHoldingCarriedTargets.erase(cell);
             }
             if (++targetsCopy_.accesses == 2) {
                 targetsCopy_ = TargetsCopy{};
@@ -226,7 +227,7 @@ bool DamageOracle::noteTargetsCopy(std::uint32_t cell, std::uint8_t value, bool 
     case TargetsCopy::Stage::None:
         // Anything else that writes a slot's targets replaces what a copy left there.
         if (write && inTargets) {
-            pending.slotsHoldingCarriedTargets.erase(slot);
+            pending.cellsHoldingCarriedTargets.erase(cell);
         }
         return false;
     }

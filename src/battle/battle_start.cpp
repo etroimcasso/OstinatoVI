@@ -510,6 +510,9 @@ struct StageCarry {
     BattlerSet animationTargets;
     // A stage's start empties none of the items obtained and leaves both counts where they stood.
     ItemsObtained itemsObtained;
+    // Each monster slot keeps the size of the sprite last loaded into it: the next stage loads its own
+    // monsters' sizes and clears none.
+    std::array<MonsterSpriteSize, kMonsterSlots> monsterSpriteSizes{};
 };
 
 BattleState assembleBattle(const BattleStart& start, game::Party party, game::BattleSwitches switches,
@@ -551,6 +554,10 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
         state.morphCounterSpeed = carry->morphCounterSpeed;
         state.finalBattleReserve = carry->finalBattleReserve;
         state.itemsObtained = carry->itemsObtained;
+        for (int position = 0; position < kMonsterSlots; ++position) {
+            state.at(BattlerSlot::monster(position)).spriteSize =
+                carry->monsterSpriteSizes[static_cast<std::size_t>(position)];
+        }
         // The start's fill leaves every equipment-change flag at $FF, and nothing at a stage after the
         // first clears them: a status the stage's start puts on adds to $FF.
         state.equipmentChangeFlags.fill(kEquipmentChangeFlagFilled);
@@ -645,7 +652,7 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     }
 
     layOutMonsters(state, sprites);
-    layOutParty(state);
+    layOutParty(state, lineup.scriptedSetup);
     if (carry != nullptr) {
         state.facingRight = state.facingRight.monstersOnly() | carry->partyFacingRight;
         state.animationTargets = carry->animationTargets;
@@ -805,6 +812,10 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
     carry.partyFacingRight = finished.facingRight.charactersOnly();
     carry.animationTargets = finished.animationTargets;
     carry.itemsObtained = finished.itemsObtained;
+    for (int position = 0; position < kMonsterSlots; ++position) {
+        carry.monsterSpriteSizes[static_cast<std::size_t>(position)] =
+            finished.at(BattlerSlot::monster(position)).spriteSize;
+    }
     for (std::size_t stage = 0; stage + 1 < kFinalBattleFormations.size(); ++stage) {
         if (kFinalBattleFormations[stage + 1] == next) {
             carry.scroll = kFinalBattleScroll[2 * stage].scroll;

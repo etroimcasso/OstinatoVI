@@ -46,6 +46,12 @@ void tickBattleTime(BattleState& state, bool timeRunning, ActionExecutor& execut
 // the outcome once the battle is over, and keeps returning it.
 std::optional<BattleOutcome> stepBattle(BattleState& state, ActionExecutor& executor);
 
+// The battler taken from the front of the advance-wait line starts its advance wait: unless a status
+// holds it, its turn is set up (an AI's turn, an automatic choice, or what it chose given its wait and
+// aimed again), and a party member's first command, or anyone's Jump, plays its ready stance. A Jump's
+// stance faces the top action slot's targets (BattleState::topActionSlot). Called by stepBattle().
+void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot slot);
+
 // Work out the battler's ATB rate and status-timer step from its speed and Haste or Slow.
 void recalcAtbRate(BattleState& state, BattlerSlot slot);
 

@@ -13,7 +13,7 @@
 #include <variant>
 #include <vector>
 
-#include "ai_script_bytes.h"
+#include "data/ai_script_bytes.h"
 #include "assets/rom_reader.h"
 #include "data/ai_scripts.h"
 #include "data/char_ai.h"
@@ -153,11 +153,11 @@ TEST_F(AiScriptsCartridgeTest, EveryScriptsBytesAreTheCartridges) {
     };
     for (const test::ExpectedAiScript& expected : kExpectedAiScripts) {
         const AiScript& script = aiScript(expected.id);
-        const std::vector<std::uint8_t> turn = test::aiPartBytes(script.turn);
+        const std::vector<std::uint8_t> turn = aiPartBytes(script.turn);
         place(expected.turnOffset, turn);
         if (expected.counterOffset) {
             if (script.counter.data() != aiScript(MonsterId::WILD_CAT).turn.data()) {
-                place(*expected.counterOffset, test::aiPartBytes(script.counter));
+                place(*expected.counterOffset, aiPartBytes(script.counter));
             }
         } else {
             // A script that answers nothing closes with a second end.
@@ -192,7 +192,7 @@ TEST_F(AiScriptsCartridgeTest, CounterPartsStartWhereTheSetupFindsThem) {
     const std::span<const std::uint8_t> block = image.read(
         retropp::MemoryRegion{.at = kScriptsAt, .size = static_cast<std::uint32_t>(kExpectedAiScriptBytes)});
     for (const test::ExpectedAiScript& expected : kExpectedAiScripts) {
-        const std::size_t afterTurn = expected.turnOffset + test::aiPartBytes(aiScript(expected.id).turn).size();
+        const std::size_t afterTurn = expected.turnOffset + aiPartBytes(aiScript(expected.id).turn).size();
         if (expected.counterOffset) {
             EXPECT_EQ(*expected.counterOffset, afterTurn) << "script " << expected.id;
             EXPECT_NE(block[afterTurn], 0xFF) << "script " << expected.id;
@@ -311,52 +311,52 @@ TEST(AiScriptsTest, GauOnTheVeldtReadsAsItsSource) {
 // Each builder against the bytes include/battle/ai_script.inc's macros assemble.
 TEST(AiScriptsTest, BuildersHoldWhatTheScriptSourceWrites) {
     using Bytes = std::vector<std::uint8_t>;
-    EXPECT_EQ(test::aiStepBytes(AiStep::attack(AttackId::BATTLE)), (Bytes{0xEE}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::attackOneOf({AttackId::BATTLE, kNoAttack, AttackId::SPECIAL})),
+    EXPECT_EQ(aiStepBytes(AiStep::attack(AttackId::BATTLE)), (Bytes{0xEE}));
+    EXPECT_EQ(aiStepBytes(AiStep::attackOneOf({AttackId::BATTLE, kNoAttack, AttackId::SPECIAL})),
               (Bytes{0xF0, 0xEE, 0xFE, 0xEF}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::setTarget(CharacterPropId::BANON)), (Bytes{0xF1, 0x0E}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::setTarget(AiTargetSelector::RAND_CHAR)), (Bytes{0xF1, 68}));
+    EXPECT_EQ(aiStepBytes(AiStep::setTarget(CharacterPropId::BANON)), (Bytes{0xF1, 0x0E}));
+    EXPECT_EQ(aiStepBytes(AiStep::setTarget(AiTargetSelector::RAND_CHAR)), (Bytes{0xF1, 68}));
     // An HP is held in steps of 128; a status and an element by their own values.
-    EXPECT_EQ(test::aiStepBytes(AiStep::ifHpAtMost({.target = AiTargetSelector::SELF, .hp = 10240})),
+    EXPECT_EQ(aiStepBytes(AiStep::ifHpAtMost({.target = AiTargetSelector::SELF, .hp = 10240})),
               (Bytes{0xFC, 0x06, 54, 80}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::ifStatus({.target = AiTargetSelector::CHAR_SLOT_1,
+    EXPECT_EQ(aiStepBytes(AiStep::ifStatus({.target = AiTargetSelector::CHAR_SLOT_1,
                                                   .status = StatusId::REFLECT})),
               (Bytes{0xFC, 0x08, 72, 23}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::ifWeakTo({.target = AiTargetSelector::SELF,
+    EXPECT_EQ(aiStepBytes(AiStep::ifWeakTo({.target = AiTargetSelector::SELF,
                                                   .elements = ElementSet::of(Element::FIRE, Element::ICE)})),
               (Bytes{0xFC, 0x1A, 54, 0x03}));
     // The monster's own variable is variable 36; a battle switch is a bit of variables 4 to 23.
-    EXPECT_EQ(test::aiStepBytes(AiStep::addToVariable({.variable = AiVariable::own(), .amount = 1})),
+    EXPECT_EQ(aiStepBytes(AiStep::addToVariable({.variable = AiVariable::own(), .amount = 1})),
               (Bytes{0xF8, 36, 0x81}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::subtractFromVariable({.variable = AiVariable::battle(1), .amount = 1})),
+    EXPECT_EQ(aiStepBytes(AiStep::subtractFromVariable({.variable = AiVariable::battle(1), .amount = 1})),
               (Bytes{0xF8, 1, 0xC1}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::setVariable({.variable = AiVariable::battle(3), .value = 0})),
+    EXPECT_EQ(aiStepBytes(AiStep::setVariable({.variable = AiVariable::battle(3), .value = 0})),
               (Bytes{0xF8, 3, 0x00}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::setSwitch(AiSwitch::battleSwitch(73))), (Bytes{0xF9, 1, 13, 1}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::toggleSwitch(AiSwitch::battleVariable(0, 2))), (Bytes{0xF9, 0, 0, 2}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::clearSwitch(AiSwitch::own(7))), (Bytes{0xF9, 2, 36, 7}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::ifSwitchSet(AiSwitch::own(0))), (Bytes{0xFC, 0x14, 36, 0}));
+    EXPECT_EQ(aiStepBytes(AiStep::setSwitch(AiSwitch::battleSwitch(73))), (Bytes{0xF9, 1, 13, 1}));
+    EXPECT_EQ(aiStepBytes(AiStep::toggleSwitch(AiSwitch::battleVariable(0, 2))), (Bytes{0xF9, 0, 0, 2}));
+    EXPECT_EQ(aiStepBytes(AiStep::clearSwitch(AiSwitch::own(7))), (Bytes{0xF9, 2, 36, 7}));
+    EXPECT_EQ(aiStepBytes(AiStep::ifSwitchSet(AiSwitch::own(0))), (Bytes{0xFC, 0x14, 36, 0}));
     // Monsters are a mask of slots; no slots is the monster itself, and all is every bit.
-    EXPECT_EQ(test::aiStepBytes(AiStep::ifMonstersDead(AiMonsters::self())), (Bytes{0xFC, 0x12, 0, 0}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::ifMonstersAlive(
+    EXPECT_EQ(aiStepBytes(AiStep::ifMonstersDead(AiMonsters::self())), (Bytes{0xFC, 0x12, 0, 0}));
+    EXPECT_EQ(aiStepBytes(AiStep::ifMonstersAlive(
                   AiMonsters::of(AiTargetSelector::MONSTER_SLOT_1, AiTargetSelector::MONSTER_SLOT_6))),
               (Bytes{0xFC, 0x11, 0x21, 0}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::showOrHideMonsters({.mode = MonsterVisibilityMode::Hide,
+    EXPECT_EQ(aiStepBytes(AiStep::showOrHideMonsters({.mode = MonsterVisibilityMode::Hide,
                                                             .monsters = AiMonsters::all(),
                                                             .type = MonsterEntranceType::BOSS_DEATH})),
               (Bytes{0xF5, 12, 1, 0xFF}));
     // The two counts share a condition; a sound effect holds its pan before its number.
-    EXPECT_EQ(test::aiStepBytes(AiStep::ifPartyAtLeast(2)), (Bytes{0xFC, 0x13, 0, 2}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::ifMonstersAtMost(1)), (Bytes{0xFC, 0x13, 1, 1}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::soundEffect({.sound = 48, .pan = 241})), (Bytes{0xFA, 9, 241, 48}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::throwItemOneOf({.twoInThree = ItemId::DIRK, .oneInThree = kNoItem})),
+    EXPECT_EQ(aiStepBytes(AiStep::ifPartyAtLeast(2)), (Bytes{0xFC, 0x13, 0, 2}));
+    EXPECT_EQ(aiStepBytes(AiStep::ifMonstersAtMost(1)), (Bytes{0xFC, 0x13, 1, 1}));
+    EXPECT_EQ(aiStepBytes(AiStep::soundEffect({.sound = 48, .pan = 241})), (Bytes{0xFA, 9, 241, 48}));
+    EXPECT_EQ(aiStepBytes(AiStep::throwItemOneOf({.twoInThree = ItemId::DIRK, .oneInThree = kNoItem})),
               (Bytes{0xF6, 1, static_cast<std::uint8_t>(ItemId::DIRK), 0xFE}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::makeUntargetable(AiTargetSelector::SELF)), (Bytes{0xFB, 7, 54}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::setStatus(StatusId::HASTE)), (Bytes{0xFB, 11, 19}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::hideSelf()), (Bytes{0xFB, 13, 0}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::wait()), (Bytes{0xFD}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::endIf()), (Bytes{0xFE}));
-    EXPECT_EQ(test::aiStepBytes(AiStep::end()), (Bytes{0xFF}));
+    EXPECT_EQ(aiStepBytes(AiStep::makeUntargetable(AiTargetSelector::SELF)), (Bytes{0xFB, 7, 54}));
+    EXPECT_EQ(aiStepBytes(AiStep::setStatus(StatusId::HASTE)), (Bytes{0xFB, 11, 19}));
+    EXPECT_EQ(aiStepBytes(AiStep::hideSelf()), (Bytes{0xFB, 13, 0}));
+    EXPECT_EQ(aiStepBytes(AiStep::wait()), (Bytes{0xFD}));
+    EXPECT_EQ(aiStepBytes(AiStep::endIf()), (Bytes{0xFE}));
+    EXPECT_EQ(aiStepBytes(AiStep::end()), (Bytes{0xFF}));
 }
 
 TEST(AiScriptsTest, AStepIsReadThroughItsKind) {

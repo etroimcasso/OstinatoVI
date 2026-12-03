@@ -338,6 +338,31 @@ TEST(AdvanceWaitStart, ACharacterStepsForwardForItsCommand) {
     EXPECT_EQ(stance->targets, BattlerSet::of(kMonster));
 }
 
+TEST(AdvanceWaitStart, ACommandPastTheMenusThirtyPlaysNoStance) {
+    // _c22188 :5747-5749: a command from $1E up returns before the stance, the Roulette target's among them.
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    battle::addAction(state, kHero, CommandAction{.command = battle::kRouletteCommand, .targets = BattlerSet::of(kMonster)});
+    state.advanceWaitQueue.push(kHero);
+    battle::stepBattle(state, executor);
+    EXPECT_EQ(lastScriptCommand<battle::ReadyStance>(state), nullptr);
+}
+
+TEST(AdvanceWaitStart, AJumpsStanceFacesTheTopActionSlotsTargets) {
+    // _c22188 :5773-5779: UpdateCharGfxBuf leaves Y at $FE, so the stance reads slot 127's targets. A Fight
+    // added first holds the top slot; the Jump added after it waits below.
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    battle::addAction(state, kFriend, CommandAction{.command = BattleCommandId::FIGHT, .targets = BattlerSet::of(kHero)});
+    battle::addAction(state, kHero, CommandAction{.command = BattleCommandId::JUMP, .targets = BattlerSet::of(kMonster)});
+    state.advanceWaitQueue.push(kHero);
+    battle::stepBattle(state, executor);
+    const auto* stance = lastScriptCommand<battle::ReadyStance>(state);
+    ASSERT_NE(stance, nullptr);
+    EXPECT_EQ(stance->command, BattleCommandId::JUMP);
+    EXPECT_EQ(stance->targets, BattlerSet::of(kHero));
+}
+
 TEST(AdvanceWaitStart, AMonsterWithNothingChosenGetsAnAiTurn) {
     BattleState state = makeBattle();
     RecordingExecutor executor;

@@ -938,30 +938,45 @@ Both facings mean "facing right": the monster's is stored inverted from its spri
 
 ## The battle layout
 
-Where the battlers stand decides two things the battle reads: which side of a pincer each monster
-is on (`$2eac`/`$2ead`, read by `CheckTargetsBattleType :14751-14753` and the run check
-`:15184-15193`), and which way each battler faces (`$2f50`/`$2f51`, read by
-`UpdateFacingDirection`). The port keeps, per battler, the part of the field it stands in — left,
+Where the battlers stand decides three things the battle reads: which monster slots are on each side
+of the field (`$2eac`/`$2ead`, read by `CheckTargetsBattleType :14751-14753` and the run check
+`:15184-15193`), which way each battler faces (`$2f50`/`$2f51`, read by `UpdateFacingDirection`), and
+which way an attacker turns when an animation is aimed (`_c19aa2`, below). The port keeps, per
+battler, the middle of its sprite (`Battler::center`), the part of the field it stands in — left,
 center or right — and its facing.
 
 ### The monsters
 
-Each monster's sprite stands with its left edge at its formation's x nibble × 8
-(`btlgfx:2019-2022`) and its width in tiles measured from its stencil (`InitStencil`, see
-`docs/engine/data-layer/monster-sprites.md`). `InitMonsterPos :2838-2857` clears every flip and
-places them by battle type:
+All six monster slots are placed, empty ones too. Each slot's sprite stands with its left edge at its
+formation's x nibble × 8 and its top at the y nibble × 8 (`InitMonsterPos btlgfx:2015-2038`), and its
+size in tiles is the size of the sprite last loaded into the slot (`w7e812f`): the graphics program's
+start clears every slot's size (`_c2d3d5 btlgfx:43456-43460`) and `LoadMonsterStencil btlgfx:4649-4652` loads
+one for each slot holding a monster, present or not (`InitMonsterGfx btlgfx:5352-5364`; see
+`docs/engine/data-layer/monster-sprites.md`). An empty slot therefore has a width and height of zero
+at a battle's start. A formation change (`GfxCmd_12 btlgfx:22118-22167`, the final battle's next stage
+among them) loads the new monsters' sizes and clears none (`btlgfx:22146-22149`; `InitMonsterGfx btlgfx:5343-5350`
+clears `$8117-$812E`, which stops short of the sizes), so a slot it empties keeps the size it had.
+`InitMonsterPos btlgfx:2838-2857` clears every flip and places every slot by battle type:
 
 | Battle type | Placement | Part of the field | Facing |
 |---|---|---|---|
-| Front (`_00 :2689-2699`) | as the formation puts it | left | right |
-| Back (`_01 :2705-2730`) | mirrored about x = 128: left edge 256 − (x + width) | right | left |
-| Pincer (`_02 :2736-2778`) | right edge below 104 stays; otherwise mirrored about x = 160: left edge 320 − (x + width) | left / right | right / left |
-| Side (`_03 :2784-2820`) | moved 48 right | center | left if its middle is below 128, else right |
+| Front (`_00 btlgfx:2689-2699`) | as the formation puts it | left | right |
+| Back (`_01 btlgfx:2705-2730`) | mirrored about x = 128 in eight bits: left edge (256 − (x + width)) & 255 | right | left |
+| Pincer (`_02 btlgfx:2736-2778`) | right edge below 104 stays; otherwise mirrored about x = 160: left edge 320 − (x + width) | left / right | right / left |
+| Side (`_03 btlgfx:2784-2820`) | moved 48 right | center | left if its middle is below 128, else right |
 
-The monsters on the left are the pincer's first side, those on the right its second. The colosseum's
-one monster is centered (`:2858-2891`); in a front attack that changes no side. The layout runs
-when the battle starts and when the final battle's formation changes (`GfxCmd_12
-btlgfx:22118-22149`); neither ever sees an Imp's sprite, which only an animation command turns on.
+Each slot's center is its left edge + width × 4 and its top + height × 4 (`_c10659 btlgfx:1036-1050`).
+Measured: the first fight's four empty slots stand at (0, 0) in a front, back and pincer attack and at
+(48, 0) in a side attack, and formation 109's empty slot 1 at (96, 0), (160, 0), (96, 0) and (144, 0).
+
+The two sides are six-bit masks over every slot (`_c1145a btlgfx:2648-2656`, `_c11467 btlgfx:2662-2669`,
+`_c11607 btlgfx:3006-3034`): in a front attack every slot on the first side (`3F 00`), in a back and a side
+attack every slot on the second (`00 3F`), and in a pincer each slot on the side its placement puts it
+(`btlgfx:2742-2777`; measured `3D 02` for Tyranosaur ×2 and `3E 01` for Latimeria). `CheckTargetsBattleType`
+tests them unmasked, so an empty slot's bit in a party attacker's monster targets reaches its side; the
+run check masks them by the monsters standing (`:15185-15188`). The colosseum's one monster, in slot 0,
+is centered (`btlgfx:2858-2891`); in a front attack that changes no side. Neither the start nor a formation
+change ever sees an Imp's sprite, which only an animation command turns on.
 
 ### The party
 
@@ -972,12 +987,39 @@ every member off the middle faces toward it, and that `CharFlipTbl` says the sam
 A party member fighting against the party (a scripted battle's enemy) faces the other way
 (`btlgfx:8457-8467`). At the next stage of the final battle the party keeps the way it faces.
 
+A party member's x is `CalcCharXPos btlgfx:8171-8197` of its angle and depth: the lean from 256, nine
+bits wide, scaled by the depth + 104 in eight bits, a leftward lean complemented before and after the
+scaling. A back-row member's angle leans by the slot's back-row angle; the Magitek train car gives
+each slot its own depth (`InitCharGfxMain btlgfx:8205-8209`); the colosseum's fighter stands at depth 104
+(`btlgfx:8370-8376`); a scripted battle's setup stands each cast entry it gives a place at angle 2x + 128 and
+depth 2y (`_c2be6e btlgfx:41368-41459`, `InitCharGfxMain btlgfx:8379-8393`), by slot when it hides the party and
+otherwise on the first slot whose actor is its character. Its center is x + 8 and depth + 8
+(`_c10659 btlgfx:1077-1098`). Changing row moves the angle by the slot's back-row angle (`CmdAnim_14
+btlgfx:27184-27229`, six steps of the row speed, `CharRowOffsetTbl btlgfx:42800-42805`; R. Polarity's animation
+script steps it six times by `$80 $53`, `btlgfx:30679-30712`).
+
 ### Turning to face a target
 
-`_c19aa2` turns an attacker toward the target of the animation shown: the lowest-numbered monster
-it is aimed at, or with none the lowest-numbered party member (`GetTargetID`). A party member turns
-only for a monster, a monster only for a party member; an animation aimed at no one turns no one.
-It faces right when the target's part of the field is further right than its own.
+`_c19aa2 btlgfx:23256-23353` turns an attacker toward one battler of the animation's targets
+(`GetTargetID btlgfx:28023-28035`): the lowest set bit of the monsters' byte when it is not zero, as a monster
+number 0-7, else the lowest set bit of the party's byte, 0-7; with both bytes zero no one turns. It
+compares the two battlers' centers, read where the layout stands them (every stance and animation reads
+them with the attacker's offsets at zero):
+
+- **A party member** (`btlgfx:23264-23318`) turns only for a monster. It reads its own center x and, for
+  monster number n 0-5, that monster's center x; for n 6 or 7 the read runs past the six center x
+  words into the center y words, so it reads monster (n − 6)'s center y (`btlgfx:23284-23293`). Both are
+  taken in nine bits. Facing right, it turns left when its own is at or past the target's; facing left,
+  it turns right when the target's is at or past its own. A tie turns it either way.
+- **A monster** (`btlgfx:23321-23353`) turns only for a party member, the party number masked to 0-3
+  (`btlgfx:23330-23334`), so a party bit 4-7 names the member at that bit less four. It compares its center x
+  with the member's by the way its sprite is drawn — mirrored when it faces left, and once more while it
+  is flipped by Control or Confuse (`$2F54`'s bit, `btlgfx:22305-22316`; `UpdateFacingDir btlgfx:39969-39973`):
+  drawn mirrored, it turns when the member's is at or past its own; otherwise when its own is at or
+  past the member's.
+
+No script in the game aims a word whose monsters' byte names a battler past the six, or whose party
+byte names one past the four with no monster; the port reads them as the original does all the same.
 
 Every command's animation turns its attacker, and so does the ready stance (`GfxCmd_0c →
 init_all_anim`), except:
@@ -990,25 +1032,27 @@ init_all_anim`), except:
 - A Jump's landing (`CmdAnim_16`) turns toward the targets of the last animation shown before it,
   not its own: it never sets the animation's targets.
 - A Jump's ready stance aims at the action pool's top slot's targets (`_gaugefull :5773-5779`,
-  [`docs/Bugs.md`](../Bugs.md)); the port's aims at the Jump's own.
+  [`docs/Bugs.md`](../Bugs.md)), which can name an empty monster slot: the stance then compares
+  against where that slot stands. Measured with member 0's Jump stance in a back attack (center 53,
+  facing right): aimed at formation 109's empty slot 1 (center 160) it keeps facing right, aimed at
+  the first fight's empty slot 0 (center 0) it turns left.
 
 The port turns attackers as each action's script is handed to the presentation, in script order;
 the battle reads no facing while a script plays.
 
-**The side rule is the original's comparison of screen positions.** The original compares the
-middles of the two sprites (`_c10659 btlgfx:1030-1107`: a monster's left edge + width × 4; a party
-member's place from `CalcCharXPos btlgfx:8171-8197` + 8). `tests/test_battle_layout.cpp` checks,
-for every formation and every battle type it allows, every party member front row and back, on the
-battle type's depths and the magitek train car's, against every monster both ways round, the
-colosseum's fighter against every monster and the scripted battles' cast at their own places:
-the part of the field gives the same answer and no two middles are equal. Gau's place on the Veldt
+**The centers are the original's.** `tests/test_battle_layout.cpp` checks, for every formation and
+every battle type it allows, every monster slot's center and side and the two side masks, every party
+member's center front row and back, on the battle type's depths and the magitek train car's, the
+colosseum's fighter against every monster and the scripted battles' cast at their own places, against
+the centers and masks the cartridge's tables give, and that no party member's center x is ever a held
+monster's. The first fight's centers are pinned as measured on the cartridge. Gau's place on the Veldt
 is never compared — he appears only once every monster is down (`:11933-11942`).
 
 **Not followed: an attacker that has stepped forward.** A party member steps 24 pixels toward its
-target to attack. In two side-attack formations, Cephaler ×3 and Orog + Power Demon ×2, that
-step carries party member 0, front row, past a monster whose middle is at 184, and a second
-animation in the same script turns it around. The side rule does not follow the step; the test
-pins these twelve cases as the only ones.
+target to attack, and the original compares the center where the step put it. In two side-attack
+formations, Cephaler ×3 and Orog + Power Demon ×2, that step carries party member 0, front row, past a
+monster whose middle is at 184, and a second animation in the same script turns it around there. The
+port compares the standing center; the test pins these twelve cases as the only ones.
 
 ## Lores
 

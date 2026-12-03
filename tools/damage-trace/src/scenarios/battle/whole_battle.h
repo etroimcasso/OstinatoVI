@@ -91,9 +91,10 @@ struct CartridgeStep {
     // had written since that wait, but CreateAction's copy of the targets.
     std::vector<UnwrittenRead> carriedReads;
     // CreateAction's copies of $B8-$B9 carried from the step before into an action's slot (:12960-12961):
-    // the reads, and the slots whose targets hold a carried byte at this step's frame wait.
+    // the reads, and the targets bytes holding a carried byte at this step's frame wait, each a cell of
+    // $3520 on.
     std::vector<UnwrittenRead> carriedTargetCopies;
-    std::set<std::uint8_t> slotsHoldingCarriedTargets;
+    std::set<std::uint32_t> cellsHoldingCarriedTargets;
     // The stack's two pages ($7E:0100-01FF, used by a battle called from the reset code, then $7E:1500-15FF,
     // used by one the field calls) as they stood at the first of those reads the carried-read gate reports,
     // a read of a cell wholly on kCellsNotCompared: the returns on them name the routine reading.

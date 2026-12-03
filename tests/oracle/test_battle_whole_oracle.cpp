@@ -1237,8 +1237,21 @@ bool fromTheTopDown(const std::vector<std::uint8_t>& used) {
     return true;
 }
 
+// Whether `used`, highest first, is what the writer lays into a machine: slot 127 for the action holding the
+// top place when `topHeld`, and the rest a block from 126 down.
+bool writtenFromTheTop(const std::vector<std::uint8_t>& used, bool topHeld) {
+    std::uint32_t expected = cells::kActionSlots - (topHeld ? 1 : 2);
+    for (std::size_t k = 0; k < used.size(); ++k, --expected) {
+        if (used[k] != expected) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // The battle's list as a battle leaves it mid-way, with slots freed between slots in use, written into a
-// machine: the writer lays the lists from slot 127 down, and the machine's cells read back as the state
+// machine: the writer puts the action holding the top place in slot 127 and the rest from 126 down, a free
+// slot 127 keeps the targets the port says it last held, and the machine's cells read back as the state
 // written. The state is the first of the sweep's drawn battles' steps whose cartridge list is not the block
 // from 127 down and holds two actions or more.
 TEST_F(BattleWholeOracleTest, AStateWithItsListOutOfOrderWrittenIntoAMachineReadsBackTheSame) {
@@ -1277,8 +1290,15 @@ TEST_F(BattleWholeOracleTest, AStateWithItsListOutOfOrderWrittenIntoAMachineRead
         trace::BattleCells cells{};
         std::copy(read.begin(), read.end(), cells.begin());
         const std::vector<std::uint8_t> used = slotsInUse(cells);
+        const bool topHeld = taken->topActionSlot.holder.has_value();
+        RecordProperty("top place held", topHeld ? 1 : 0);
         EXPECT_GE(used.size(), 2u);
-        EXPECT_TRUE(fromTheTopDown(used));
+        EXPECT_TRUE(writtenFromTheTop(used, topHeld));
+        if (!topHeld) {
+            const std::uint32_t top = cells::kActionTargets - cells::kWorkRam + 2u * (cells::kActionSlots - 1);
+            EXPECT_EQ(cells[top], taken->topActionSlot.targets.characters.bits);
+            EXPECT_EQ(cells[top + 1], taken->topActionSlot.targets.monsters.bits);
+        }
         EXPECT_EQ(written.compareBattleState(*taken, boosts, cells), "");
     });
 }
@@ -1408,6 +1428,31 @@ TEST_F(BattleWholeOracleTest, AJumpsReadyStanceAimsAtTheTopSlotsTargets) {
 
         EXPECT_EQ(stance.targets, wordAt(before, actionTargets(kTopActionSlot)));
         EXPECT_NE(stance.targets, wordAt(after, actionTargets(jump)));
+    });
+}
+
+// The sweep's two draws whose spells with no caster ($26) leave a carried byte in a slot's targets: the
+// spell is stored a byte wide over the high byte the step before left in $B9 (ReraiseEffect :1222-1225,
+// NearFatalEffect :1630-1653, CreateAction :12960-12961), and the comparison leaves that byte out and
+// compares the low one. Each runs to its end with the cartridge and the port alike.
+constexpr std::array<int, 2> kCarriedHighByteDraws = {253, 312};
+
+TEST_F(BattleWholeOracleTest, ASpellWithNoCastersCarriedHighByteIsTheOneByteLeftOut) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        for (const int draw : kCarriedHighByteDraws) {
+            const trace::BattleScenario drawn = theDraw(draw, content(), oracle.cartridge());
+            const trace::BattleCheck check = oracle.checkBattle(drawn);
+            EXPECT_EQ(check.differences, "") << "draw " << draw << ": " << trace::describe(drawn);
+            EXPECT_TRUE(check.cartridge.ended) << "draw " << draw;
+            bool carried = false;
+            for (const trace::CartridgeStep& step : check.cartridge.steps) {
+                carried = carried || !step.cellsHoldingCarriedTargets.empty();
+            }
+            EXPECT_TRUE(carried) << "draw " << draw << " copies no carried byte into a slot's targets";
+        }
     });
 }
 

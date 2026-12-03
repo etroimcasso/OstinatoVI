@@ -176,6 +176,12 @@ battle::changeBattleSwitch(state, monster,
 // state.switches.isSet(73)
 ```
 
+A script's dialog, variable and effect steps are three bytes long, and the action each queues carries
+the first byte of the script's next step as `nextStepByte`: the game reads every step four bytes wide
+and keeps the last two as the action's targets, which a Jump's ready stance can read when the action
+holds the top action slot (`battle/actions.h`, `storedTargets()`). The reader sets it from the step
+that follows; an action built by hand leaves it 0.
+
 | Effect | What it does |
 |---|---|
 | `ResetOwnTimer`, `ResetBattleTimer` | `Battler::turnTimer` or `BattleState::battleCounter` back to 0 |

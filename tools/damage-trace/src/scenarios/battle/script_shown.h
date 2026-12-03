@@ -64,4 +64,9 @@ struct ScriptCommandRead {
 [[nodiscard]] std::vector<std::string> scriptShown(std::span<const ScriptCommandRead> commands,
                                                    const TextCorpus& text);
 
+// The lines two scripts shown (scriptShown()) differ at, a command at a time: "command <n>: port <line>;
+// cartridge <line>", a script that runs out shown as "nothing". Empty when they agree.
+[[nodiscard]] std::string scriptDifferences(const std::vector<std::string>& port,
+                                            const std::vector<std::string>& cartridge);
+
 }  // namespace ostinato::trace
