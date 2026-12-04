@@ -212,7 +212,9 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
     {.at = kWorkRam + 0x3A5A, .count = 10,
      .why = "the targets missed and Mind Blast's picks, the attack's; $3A5E-$3A63 named by no instruction"},
     {.at = kWorkRam + 0x3A70, .count = 3, .why = "the attacks left and the script queue's places, the action's"},
-    {.at = kWorkRam + 0x3A7A, .count = 6, .why = "the command and attack being made, the action's (:617-619, :12674)"},
+    {.at = kWorkRam + 0x3A7C, .count = 2,
+     .why = "the action in flight's command and attack (InitPlayerAction :394-396)"},
+    {.at = kWorkRam + 0x3A7E, .count = 2, .why = "named by no instruction"},
     {.at = kWorkRam + 0x3A81,
      .why = "the byte under the Golem's block, loaded with it sixteen bits wide where only the sign of the block "
             "is tested (:3072-3074)"},

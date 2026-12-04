@@ -28,10 +28,6 @@ using namespace detail;
 
 namespace {
 
-// The command and the attack a command is being made with, which CalcCmdDelay sets first (:617-619).
-constexpr std::uint32_t kCommandBeingMade = kWorkRam + 0x3A7A;
-constexpr std::uint32_t kAttackBeingMade = kWorkRam + 0x3A7B;
-
 std::string named(const std::string& what, const std::string& lines) {
     return lines.empty() ? std::string{} : what + ":\n" + lines;
 }

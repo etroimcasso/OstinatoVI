@@ -37,6 +37,7 @@ enum class BattleAim : std::uint8_t {
     ShadowWalksOff,    // a won battle that Shadow leaves the party after
     FinalStageScrolledOn,  // a stage of the final battle won, and the background scrolled on to the next
     TerrasMagicEvent,  // a Muddled Terra casting Magic while battle switch 65 calls for her event
+    MorphTimerRevert,  // a morph laid on the first seated member, its meter running out while the battle runs
 };
 
 // The most times an aimed battle is drawn again before the last one drawn is taken as it is.
@@ -83,7 +84,9 @@ struct AimedBattle {
 //   - a final stage scrolled on: every member Berserk and the monsters' HP cut further, in a start at the
 //     final battle's first stage (a start of another kind is a try spent);
 //   - Terra's Magic and her event: one record of the party played is Terra, Muddled, holding Magic and a
-//     spell she can pay for, with battle switch 65 set.
+//     spell she can pay for, with battle switch 65 set;
+//   - a morph timer's Revert: a morph laid on the first member seated (MorphLaid), its meter a drawn
+//     number of time updates of 1 to 16, so it runs out while the battle runs.
 // BattleAim::None draws once.
 [[nodiscard]] AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text,
                                                   const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
@@ -119,6 +122,10 @@ struct LoopStep {
 // The reach table's row an aim is for; Terra's event, which is no row of it, is named as its own.
 [[nodiscard]] std::string_view aimName(BattleAim aim);
 
+// The aim for a row of the reach table that no odds make likely, or nothing for a row the draws reach on
+// their own. A sweep draws for each row its draws left at zero.
+[[nodiscard]] std::optional<BattleAim> aimFor(std::string_view row);
+
 // One line naming what a drawn battle is: the start (describe()), each member's part, and whether the
 // run buttons are held.
 [[nodiscard]] std::string describe(const BattleScenario& scenario);
@@ -126,11 +133,15 @@ struct LoopStep {
 // The rows of the battle sweep's reach table, in the order it prints them: each part a member took, then
 // each way a battle ended — won, won with the fanfare off, lost, fled, a final stage scrolled on, Gau
 // turning up, Shadow walking off, a story countdown running out, and an ending a battle event or the
-// story chose — and a Chain Saw's roll read past the RNG table.
+// story chose — a Chain Saw's roll read past the RNG table, the top action slot held by a script's
+// dialog or effect, a morph timer's Revert, and the party's escape made by the battle's escape job or set
+// off by a member.
 [[nodiscard]] std::span<const std::string_view> battleReachRows();
 
 // The rows `check`'s battle reached, from the scenario and the port's battle (the two sides having been
-// found the same, or the port's side alone).
+// found the same, or the port's side alone). The two escape rows are read from the cartridge's action
+// slots, since the port's escape is made and run within one step: a slot whose word becomes the escape's
+// between two steps, with the escape job's offset or a party slot's as its attack.
 [[nodiscard]] std::vector<std::string_view> battleReached(const BattleScenario& scenario, const BattleCheck& check);
 
 }  // namespace ostinato::trace

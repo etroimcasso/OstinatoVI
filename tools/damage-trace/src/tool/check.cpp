@@ -39,6 +39,34 @@ using namespace ostinato;
 
 namespace {
 
+// One drawn battle checked whole, with the rows it reached and what it was aimed at.
+DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& drawn) {
+    const trace::BattleScenario& s = drawn.scenario;
+    trace::BattleCheck check;
+    try {
+        check = oracle.checkBattle(s);
+    } catch (const std::exception& error) {
+        // A battle the oracle cannot run or lay is a failed draw, reported like a difference.
+        check.differences = std::string{"the battle could not be run: "} + error.what() + "\n";
+    }
+    std::vector<std::string_view> reached;
+    if (check.differences.empty()) {
+        reached = trace::battleReached(s, check);
+    }
+    const bool aimed = drawn.aim != trace::BattleAim::None;
+    std::string described = trace::describe(s);
+    if (aimed) {
+        described += std::string{", aimed at "} + std::string{trace::aimName(drawn.aim)} +
+                     (drawn.reached ? "" : " (missed)");
+    }
+    return DrawResult{.described = std::move(described),
+                      .answers = " in " + std::to_string(check.cartridge.frames) + " frames",
+                      .differences = std::move(check.differences),
+                      .reached = std::move(reached),
+                      .aimedAt = aimed ? std::optional(trace::aimName(drawn.aim)) : std::nullopt,
+                      .aimMissed = aimed && !drawn.reached};
+}
+
 // A line for each cell the last call read before anything wrote it, past the cells listed as left as
 // the machine has them.
 std::string unwrittenReadLines(const trace::DamageOracle& oracle) {
@@ -321,35 +349,20 @@ constexpr std::array<Sweep, 41> kSweeps{{
      .reach = trace::startReachRows},
     {.name = "battle",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::AimedBattle drawn = trace::drawBattle(rng, oracle.text(), oracle.monsterSprites(),
-                                                            oracle.noDanceBackground(), oracle.cartridge());
-         const trace::BattleScenario& s = drawn.scenario;
-         trace::BattleCheck check;
-         try {
-             check = oracle.checkBattle(s);
-         } catch (const std::exception& error) {
-             // A battle the oracle cannot run or lay is a failed draw, reported like a difference.
-             check.differences = std::string{"the battle could not be run: "} + error.what() + "\n";
-         }
-         std::vector<std::string_view> reached;
-         if (check.differences.empty()) {
-             reached = trace::battleReached(s, check);
-         }
-         const bool aimed = drawn.aim != trace::BattleAim::None;
-         std::string described = trace::describe(s);
-         if (aimed) {
-             described += std::string{", aimed at "} + std::string{trace::aimName(drawn.aim)} +
-                          (drawn.reached ? "" : " (missed)");
-         }
-         return DrawResult{.described = std::move(described),
-                           .answers = " in " + std::to_string(check.cartridge.frames) + " frames",
-                           .differences = std::move(check.differences),
-                           .reached = std::move(reached),
-                           .aimedAt = aimed ? std::optional(trace::aimName(drawn.aim)) : std::nullopt,
-                           .aimMissed = aimed && !drawn.reached};
+         return checkedBattle(oracle, trace::drawBattle(rng, oracle.text(), oracle.monsterSprites(),
+                                                        oracle.noDanceBackground(), oracle.cartridge()));
      },
      .reach = trace::battleReachRows,
-     .briefDraws = 2},
+     .briefDraws = 2,
+     .aim = [](trace::DamageOracle& oracle, std::mt19937& rng, std::string_view row) -> std::optional<DrawResult> {
+         const std::optional<trace::BattleAim> aim = trace::aimFor(row);
+         if (!aim) {
+             return std::nullopt;
+         }
+         return checkedBattle(oracle, trace::drawAimedBattleScenario(rng, oracle.text(), oracle.monsterSprites(),
+                                                                     oracle.noDanceBackground(), oracle.cartridge(),
+                                                                     *aim));
+     }},
     {.name = "intake",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const trace::IntakeCase c = trace::drawIntakeCase(rng, oracle.text(), oracle.monsterSprites(),
@@ -455,6 +468,25 @@ int runCheck(std::span<const std::uint8_t> image, const std::filesystem::path& d
             // For each row draws were aimed at: how many were, and how many missed it.
             std::map<std::string_view, std::pair<int, int>> aimCounts;
             const int draws = options.brief ? std::min(options.draws, sweep.briefDraws) : options.draws;
+            // An aimed draw's rows and aim counted, its line logged, and a mismatch reported.
+            const auto take = [&](const std::string& label, const DrawResult& result) {
+                for (const std::string_view row : result.reached) {
+                    ++reachCounts[row];
+                }
+                if (result.aimedAt) {
+                    auto& [aimedCount, missedCount] = aimCounts[*result.aimedAt];
+                    ++aimedCount;
+                    missedCount += result.aimMissed ? 1 : 0;
+                }
+                const bool same = result.differences.empty();
+                log << sweep.name << ' ' << label << ": " << result.described << result.answers
+                    << (same ? " agrees\n" : " MISMATCH\n") << result.differences;
+                if (!same) {
+                    ++mismatches;
+                    std::printf("%s %s: %s\n%s", std::string{sweep.name}.c_str(), label.c_str(),
+                                result.described.c_str(), result.differences.c_str());
+                }
+            };
             for (int draw = 0; draw < draws; ++draw) {
                 DrawResult result = sweep.draw(oracle, rng);
                 for (const std::string_view row : result.reached) {
@@ -495,6 +527,17 @@ int runCheck(std::span<const std::uint8_t> image, const std::filesystem::path& d
                     ++mismatches;
                     std::printf("%s draw %d: %s\n%s", std::string{sweep.name}.c_str(), draw, result.described.c_str(),
                                 result.differences.c_str());
+                }
+            }
+            // Each row the draws left at zero, drawn for.
+            if (sweep.reach != nullptr && sweep.aim != nullptr && !options.brief) {
+                for (const std::string_view row : sweep.reach()) {
+                    if (reachCounts[row] > 0) {
+                        continue;
+                    }
+                    if (const std::optional<DrawResult> aimed = sweep.aim(oracle, rng, row)) {
+                        take("aimed at " + std::string{row}, *aimed);
+                    }
                 }
             }
             if (sweep.reach != nullptr) {

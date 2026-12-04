@@ -633,6 +633,12 @@ struct BattleState {
     BattlerQueue counterQueue;      // a counterattack to make
     std::deque<Action> immediateActions;  // jump the line: run before anything else
     TopActionSlot topActionSlot;          // which waiting action holds the top place, and its targets
+    // The command and attack of the action last made or aimed (actions.h, storedWord()). Four kinds of
+    // action are made knowing only their command: an AI's turn, a counterattack script's turn, a
+    // stage start's Jump and a morph running out's Revert. Each takes `attackBeingMade` as its attack.
+    // A battle starts with both at 0, and so does every later stage of the final battle.
+    BattleCommandId commandBeingMade = BattleCommandId::FIGHT;
+    std::uint8_t attackBeingMade = 0;
 
     std::optional<BattlerSlot> actingBattler;     // mid-turn with more actions to take
     std::optional<BattlerSlot> counteringBattler; // mid-counterattack with more to make

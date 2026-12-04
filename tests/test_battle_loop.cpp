@@ -374,6 +374,19 @@ TEST(AdvanceWaitStart, AMonsterWithNothingChosenGetsAnAiTurn) {
     EXPECT_TRUE(state.requests.empty());
 }
 
+TEST(AdvanceWaitStart, AMonstersAiTurnCarriesTheAttackLastMade) {
+    // QueueAction :504-505 writes the command $1F alone: the turn's place stores the attack byte the
+    // battle last made.
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    state.attackBeingMade = 0x2C;
+    state.advanceWaitQueue.push(kMonster);
+    battle::stepBattle(state, executor);
+    ASSERT_EQ(state.at(kMonster).actions.size(), 1u);
+    EXPECT_EQ(std::get<battle::AiTurn>(state.at(kMonster).actions[0]).attack, 0x2C);
+    EXPECT_EQ(state.commandBeingMade, battle::kAiTurnCommand);
+}
+
 TEST(AdvanceWaitStart, AHeldBattlerWaitsToBeRequeued) {
     BattleState state = makeBattle();
     RecordingExecutor executor;
@@ -418,6 +431,24 @@ TEST(Counterattack, AMonsterWithACounterScriptAnswers) {
     EXPECT_EQ(turn->answering, BattlerSet::of(kHero));
     EXPECT_TRUE(state.counterQueue.contains(kMonster));
     EXPECT_TRUE(state.attackedThisStep.has(kMonster));
+}
+
+TEST(Counterattack, ACounterScriptsTurnCarriesTheAttackLastMade) {
+    // CheckRetal :12561-12562 writes the command $1F alone: the turn's place stores the attack byte of
+    // the command it answers, the hero's Fight here (0).
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    state.at(kMonster).hasCounterScript = true;
+    executor.onExecute = [](BattleState& s, std::optional<BattlerSlot> actor, const battle::Action&) {
+        s.at(kMonster).lastAttacker = actor;
+        s.at(kMonster).retaliationPending = true;
+        s.lastAttackPhysical = true;
+        s.attackBeingMade = 0x51;
+    };
+    readyToAct(state, kHero, CommandAction{.command = BattleCommandId::FIGHT, .targets = BattlerSet::of(kMonster)});
+    battle::stepBattle(state, executor);
+    ASSERT_EQ(state.at(kMonster).counterActions.size(), 1u);
+    EXPECT_EQ(std::get<battle::AiTurn>(state.at(kMonster).counterActions[0]).attack, 0x51);
 }
 
 TEST(Counterattack, AMonsterAnsweringItsDeathWithNoOneToBlameAnswersNoOne) {

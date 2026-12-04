@@ -544,9 +544,25 @@ TEST(Escape, NoDifficultyMeansACharacterGetsAwayAtOnce) {
     state.at(kHero).statusTimer = 1;
     runTimerJobFor(state, executor, kHero);
     EXPECT_TRUE(state.partyJustEscaped.has(kHero));
+    ASSERT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+    // The member who got away set it off: its place stores the member's index register (:15120-15132).
+    EXPECT_EQ(std::get<battle::PartyEscape>(state.immediateActions[0]).member, kHero);
+    battle::startPartyEscape(state, kHero);
     EXPECT_EQ(countImmediate<battle::PartyEscape>(state), 1);
-    battle::startPartyEscape(state);
-    EXPECT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+}
+
+TEST(Escape, AMemberWhoseGaugeFillsSetsTheEscapeOffNotTheOneWhoGotAway) {
+    // actioncounter :2757-2766 makes the escape with X the member whose gauge filled; on the running
+    // machine the first fight's escape stores party slot 2's offset while member 1 had got away.
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    state.partyRunning = true;
+    state.runDifficulty = 10;
+    state.partyJustEscaped.add(BattlerSlot::character(1));
+    state.at(kHero).gauge.counter = 0xFFFF;
+    runTimeUpdate(state, executor);
+    ASSERT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+    EXPECT_EQ(std::get<battle::PartyEscape>(state.immediateActions[0]).member, kHero);
 }
 
 TEST(Escape, EachTryAddsOneToTheRunFactor) {
@@ -582,7 +598,9 @@ TEST(Escape, TheEscapeJobRetriesOncePerEightPasses) {
     }
     state.counterPhase = 0x7F;  // reads 0x80: this pass
     runTimeUpdate(state, executor);
-    EXPECT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+    ASSERT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+    // The job makes the escape with no member (DecCounters :14886-14891).
+    EXPECT_FALSE(std::get<battle::PartyEscape>(state.immediateActions[0]).member.has_value());
 }
 
 TEST(Escape, WhenThePartyCannotRunTheEscapeJobSaysSo) {
@@ -592,7 +610,9 @@ TEST(Escape, WhenThePartyCannotRunTheEscapeJobSaysSo) {
     state.cannotRun = true;
     state.counterPhase = 15;
     runTimeUpdate(state, executor);
-    EXPECT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+    ASSERT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+    // The job makes the escape with no member (DecCounters :14886-14891).
+    EXPECT_FALSE(std::get<battle::PartyEscape>(state.immediateActions[0]).member.has_value());
 }
 
 }  // namespace

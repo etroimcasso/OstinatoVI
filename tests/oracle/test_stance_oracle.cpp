@@ -247,8 +247,8 @@ TEST_F(StanceOracleTest, AMimickedJumpFacesTheTopSlotsTargets) {
     });
 }
 
-// A monster's script dialog holding the top slot (A-130's shape, `21 23 00/FE`): its targets are the
-// dialog number's high byte and the first byte of the script's next step, which the stance faces.
+// A monster's script dialog holding the top slot (`21 23 00/FE`, as the cartridge stores it): its targets
+// are the dialog number's high byte and the first byte of the script's next step, which the stance faces.
 TEST_F(StanceOracleTest, AScriptsDialogHoldingTheTopSlotIsWhatTheStanceFaces) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
@@ -275,6 +275,26 @@ TEST_F(StanceOracleTest, AScriptsEffectHoldingTheTopSlotIsWhatTheStanceFaces) {
                           battle::AiEffectAction{.effect = AiEffect::RecruitGau, .nextStepByte = 0xF3});
         battle::addAction(state, kJumper, jumpAt(kFirstMonster));
         expectStanceFaces(oracle, c, BattlerSet{BattleSlotMask(0x00), BattleSlotMask(0xF3)});
+    });
+}
+
+// The same with a script's variable change holding the slot: Kefka's counter at the Sealed Gate adds one to
+// battle variable 0 and ends (`F8 00 81`, then `FF`), so the stance faces the step's third byte and the
+// next step's first.
+TEST_F(StanceOracleTest, AScriptsVariableChangeHoldingTheTopSlotIsWhatTheStanceFaces) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        trace::StanceCase c{.step = base(oracle), .actor = kJumper};
+        battle::BattleState& state = c.step.state;
+        battle::addAction(state, kFirstMonster,
+                          battle::BattleVariableAction{.variable = AiVariable::battle(0),
+                                                       .change = AiVariableChange::Add,
+                                                       .amount = 1,
+                                                       .nextStepByte = 0xFF});
+        battle::addAction(state, kJumper, jumpAt(kFirstMonster));
+        expectStanceFaces(oracle, c, BattlerSet{BattleSlotMask(0x81), BattleSlotMask(0xFF)});
     });
 }
 

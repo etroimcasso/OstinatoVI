@@ -59,7 +59,7 @@ void fillTheGauge(BattleState& state, BattlerSlot slot) {
         return;
     }
     if (slot.isCharacter()) {
-        startPartyEscape(state);
+        startPartyEscape(state, slot);
     }
     battler.advanceWaitCounter &= 0x00FF;
     battler.advanceWait.reset();
@@ -113,7 +113,7 @@ void tryToEscape(BattleState& state, BattlerSlot slot) {
     }
     if (state.runDifficulty == 0) {
         state.partyJustEscaped.add(slot);
-        startPartyEscape(state);
+        startPartyEscape(state, slot);
         return;
     }
     battler.runProgress += 1 + state.rng.below(battler.runFactor);
@@ -213,10 +213,12 @@ void runBattleTimers(BattleState& state, int job) {
             if (!state.partyRunning) {
                 break;
             }
+            // The job makes the escape with no member: its slot stores the job's own offset
+            // (DecCounters :14886-14891).
             if (state.cannotRun) {
-                queuePartyEscape(state);
+                queuePartyEscape(state, std::nullopt);
             } else if ((state.counterPhase & kEscapeRetryPhases) == 0) {
-                startPartyEscape(state);
+                startPartyEscape(state, std::nullopt);
             }
             break;
         default:

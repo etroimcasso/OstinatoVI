@@ -1543,3 +1543,55 @@ rows for a Blitz count past the eight) runs it against the cartridge.
 
 **If you want to change it.** Checking only the numbers 0 to 7 in `settleCommand()` and keeping a larger one
 as it is gives a number past the eight its own count from the base.
+
+---
+
+## A morph timer's Revert, an AI's turn and a stage start's Jump carry the attack byte of the action last made, and the party's escape carries the index register its maker left
+
+**What happens.** Every action waiting in the battle's table holds a command and an attack. Four kinds of
+action are made knowing only their command, and take as their attack whatever the battle last made: a
+monster's turn chosen by its script, a counterattack script's turn, a Jump for a fighter still in the air
+as a later stage of the final battle starts, and the Revert a morph makes when its meter runs out. A Revert
+made after a party member stepped back from a Fight carries that member's place, twice its index, as its
+attack. A later stage starts with nothing made, so its Jump carries the place of a near-fatal member whose
+relic cast a spell as the stage started, or 0. The party's escape holds the place of the member who set it off, or, when the battle's own escape
+job made it, the job's place in the battle's table of jobs, `$0A`, and the AI turns made after it carry
+that. Nothing shown depends on the byte: the Revert's animation plays the same whatever it holds, and the
+escape and an AI's turn never read it.
+
+**Where the original does it.** `CreateAction` (`battle/battle_main.asm:12944-12964`) copies `$3A7A-$3A7B`,
+the command and attack being made, into the new slot as a word (`:12958-12959`). `QueueAction`
+(`:504-505`), `CheckRetal` (`:12561-12562`), `InitBattle` (`:6175-6176`) and `DecMorphCounter`
+(`:2827-2828`) store the command byte alone, eight bits wide, so `$3A7B` holds the attack the last maker
+wrote. `CancelAction` (`:1595-1600`) makes a pose reset with X the character's offset, and
+`CreateImmediateAction` (`:12885-12886`) stores A as the command and X as the attack. `actioncounter`
+(`:2757-2766`) and `CheckRunAway` (`:15120-15132`) reach `CreateRunAwayAction` (`:15083-15094`) with X the
+member's offset; `DecCounters` (`:14886-14891`) dispatches the battle-wide jobs through
+`jmp (GlobalCounterTbl,x)` with X twice the job's number, and `GlobalCounter_05` (`:15067-15076`) falls
+into `CreateRunAwayAction` with X still `$0A`. `Cmd_04` (`:4031-4033`) sends the Revert to
+`ExecSelfAttack`, which puts the byte into its script command, and `CmdAnim_04`
+(`btlgfx/btlgfx_main.asm:27862-27865`) plays animation 1 for every Revert. `RestartBattle` (`:63-64`) runs
+`InitBattle` at every later stage, whose clear zeroes `$3A7A-$3A7B` (`:6056-6060`); its `AfterAction2`
+(`:6132`) has a near-fatal member's relic cast its spells with no caster (`NearFatalEffect` `:1619-1653`),
+which writes `$26` and twice the member's index, before the Jump is made (`:6175-6177`).
+
+**Where the port keeps it.** `BattleState::commandBeingMade` and `attackBeingMade`
+(`src/battle/battle_state.h`) are the two bytes, 0 at the start of a battle and of each later stage of the
+final battle. `addAdvanceWait()`, `addAction()`, `addCounterAction()` and
+`addImmediateAction()` in `src/battle/actions.cpp` write them, the last three with what `storedWord()`
+(`src/battle/actions.h`) gives for the action added. `prepareTurn()` and `checkCounterattacks()` in
+`src/battle/battle_loop.cpp` give an `AiTurn` the attack being made, as `runDownMorph()` in
+`src/battle/morph.cpp` gives the Revert and `assembleBattle()` in `src/battle/battle_start.cpp` the stage
+start's Jump, after the stage's settle has made any relic spell. `PartyEscape::member`
+(`src/battle/action_queue.h`) names the member who set the escape off, and `storedWord()` gives
+`kEscapeJobOffset` when there is none. `tests/test_action_queue.cpp` (`AttackBeingMade`, `StoredWord`),
+`tests/test_morph.cpp` (`MorphRunDown.ARevertMadeByTheMeterRunningOutCarriesTheAttackLastMade`),
+`tests/test_battle_start.cpp` (`StartFinalBattle.TheNextStageStartsWithNothingMadeAndAJumpInTheAirTakesZero`,
+`StartFinalBattle.ANearFatalRelicsSpellAtAStagesStartIsTheAttackAJumpInTheAirTakes`) and
+`tests/test_battle_clock.cpp` (`Escape`) pin it, and `tests/oracle/test_battle_whole_oracle.cpp`
+(`BattleWholeOracleTest.AMorphTimersRevertCarriesTheAttackLastMade`,
+`BattleWholeOracleTest.AnEscapeTheJobMakesStoresTheJobsOffset`) runs two drawn battles against the
+cartridge with every slot's attack byte compared.
+
+**If you want to change it.** Giving the four actions an attack of their own where they are made, and
+`storedWord()` a fixed byte for the escape, leaves `attackBeingMade` with no reader but the slot.

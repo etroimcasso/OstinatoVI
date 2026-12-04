@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "battle/battle_hooks.h"
+#include "battle/attack.h"
 #include "battle/battle_start.h"
 #include "battle/command_executor.h"
 #include "battle/party_setup.h"
@@ -1125,6 +1126,88 @@ TEST(StartFinalBattle, AFighterStillInTheAirComesDownAsTheStageOpens) {
     EXPECT_TRUE(jumper.atbStopped);
     ASSERT_FALSE(jumper.actions.empty());
     EXPECT_EQ(std::get<battle::CommandAction>(jumper.actions.back()).command, BattleCommandId::JUMP);
+}
+
+TEST(StartFinalBattle, TheNextStageStartsWithNothingMadeAndAJumpInTheAirTakesZero) {
+    // RestartBattle runs InitBattle at every later stage (:63-64), whose clear zeroes $3A20-$3C79
+    // (:6056-6060), $3A7A-$3A7B among them; a fighter in the air is then queued its Jump with the command
+    // written alone (:6175-6176), so its place stores attack 0.
+    battle::NullExecutor executor;
+    const battle::BattleStart start = finalBattle();
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    finished.commandBeingMade = battle::kPoseResetCommand;
+    finished.attackBeingMade = 0x04;
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    const BattleState next =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+    EXPECT_EQ(next.commandBeingMade, BattleCommandId::FIGHT);
+    EXPECT_EQ(next.attackBeingMade, 0);
+
+    finished.awayFromTheField.add(BattlerSlot::character(3));
+    const BattleState jumping =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+    const auto& jump = std::get<battle::CommandAction>(jumping.at(BattlerSlot::character(3)).actions.back());
+    EXPECT_EQ(jump.command, BattleCommandId::JUMP);
+    EXPECT_EQ(static_cast<std::uint8_t>(jump.attack), 0);
+    EXPECT_EQ(jumping.commandBeingMade, BattleCommandId::JUMP);
+    EXPECT_EQ(jumping.attackBeingMade, 0);
+}
+
+TEST(StartFinalBattle, ANearFatalRelicsSpellAtAStagesStartIsTheAttackAJumpInTheAirTakes) {
+    // The stage's start settles every battler (AfterAction2 :6132), and a member near fatal whose chance
+    // is set (every stage's fill sets it, :6064-6067) has its relic's spells made with no caster
+    // (NearFatalEffect :1619-1653): command $26, attack twice the member's index. The Jump is made after
+    // (:6175-6177), so it stores that attack byte. On the machine, Shell and Safe from a Czarina Ring
+    // went into slots 127 and 126 with the word 26 00 for party slot 0.
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor{hooks, noNames(), noSprites()};
+    const battle::BattleStart start = finalBattle();
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    constexpr BattlerSlot kWearer = BattlerSlot::character(2);
+    constexpr BattlerSlot kJumper = BattlerSlot::character(3);
+    finished.party.characters[*finished.at(kWearer).record].relic1 = ItemId::CZARINA_RING;
+    finished.at(kWearer).hp = 1;
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    const BattleState noJump =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+    EXPECT_EQ(noJump.commandBeingMade, battle::kSpellWithoutCasterCommand);
+    EXPECT_EQ(noJump.attackBeingMade, 4);
+
+    finished.awayFromTheField.add(kJumper);
+    const BattleState next =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+
+    std::vector<AttackId> spells;
+    for (const battle::Action& action : next.immediateActions) {
+        const auto* spell = std::get_if<battle::SpellWithoutCaster>(&action);
+        ASSERT_NE(spell, nullptr);
+        EXPECT_EQ(spell->target, kWearer);
+        spells.push_back(spell->spell);
+    }
+    EXPECT_EQ(spells, (std::vector<AttackId>{AttackId::SHELL, AttackId::SAFE}));
+
+    const auto& jump = std::get<battle::CommandAction>(next.at(kJumper).actions.back());
+    EXPECT_EQ(jump.command, BattleCommandId::JUMP);
+    EXPECT_EQ(static_cast<std::uint8_t>(jump.attack), 4);
+    EXPECT_EQ(next.commandBeingMade, BattleCommandId::JUMP);
+    EXPECT_EQ(next.attackBeingMade, 4);
+}
+
+TEST(StartBattle, ABattleStartsWithNothingMade) {
+    // The start's clear writes $3A7A-$3A7B 0 (the first fight's frame 0), and a start that makes no
+    // action leaves them there.
+    battle::NullExecutor executor;
+    const BattleState state =
+        battle::startBattle(startFor(findFormation(ordinary)), threeMembers(), {}, noNames(), noSprites(), executor);
+    ASSERT_TRUE(state.immediateActions.empty());
+    EXPECT_EQ(state.commandBeingMade, BattleCommandId::FIGHT);
+    EXPECT_EQ(state.attackBeingMade, 0);
 }
 
 // --- the writeback -------------------------------------------------------------------------------

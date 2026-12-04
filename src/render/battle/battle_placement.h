@@ -2,8 +2,9 @@
 //
 // Every battler stands where the battle's layout stands it (battle/battle_layout.h): a monster where
 // its formation puts it, moved and mirrored by the battle type, a colosseum monster centered, a party
-// member on the line its slot, its row and the battle type give it. Battlers are drawn from the one whose feet are highest on the screen to the
-// one whose feet are lowest, so a battler standing lower is in front.
+// member on the line its slot, its row and the battle type give it. Battlers are drawn from the one
+// whose feet are highest on the screen to the one whose feet are lowest, so a battler standing lower is
+// in front.
 //
 //     const MonsterStanding monster = monsterStanding(type, formation.positionX(slot),
 //                                                     formation.positionY(slot), size, overlap);

@@ -66,7 +66,7 @@ struct CellsLeftAsTheMachineHasThem {
     const char* why = "";
     bool startOnly = false;
 };
-inline constexpr std::array<CellsLeftAsTheMachineHasThem, 21> kCellsLeftAsTheMachineHasThem{{
+inline constexpr std::array<CellsLeftAsTheMachineHasThem, 19> kCellsLeftAsTheMachineHasThem{{
     {.at = 0x7E01FE, .count = 2, .why = "the return landing the engine plants for the call, read by its last rts"},
     {.at = 0x7E01EE, .count = 8,
      .why = "the return landing the engine plants for a graphics command the oracle runs inside a call, read by "
@@ -117,10 +117,6 @@ inline constexpr std::array<CellsLeftAsTheMachineHasThem, 21> kCellsLeftAsTheMac
      .why = "the field's record of the battles Gau can find on the Veldt, which the battle's end reads only to set "
             "the formation's bit in it and store it back (UpdateSRAM :12163-12178): the bit is "
             "BattleResult::veldtFormation, and the field keeps the rest"},
-    {.at = 0x7E3A7B,
-     .why = "the attack byte of an action whose routine sets only its command (an AI's turn :504-506, its "
-            "counterattack :12561-12563, the party's escape :15093-15094): CreateAction copies $3A7A-$3A7B as a word "
-            "into the action's slot (:12958-12959), whose attack byte the comparison leaves out for those actions"},
     {.at = 0x7E00B2,
      .why = "the high byte of the counterattack flag's load: CreateDefaultAction reads $B1 sixteen bits wide when "
             "an AI command calls it with the accumulator wide (AICmd_f0 :4432-4443, AICmd_f9 :4513-4518, AICmd_fa "
@@ -140,10 +136,6 @@ inline constexpr std::array<CellsLeftAsTheMachineHasThem, 21> kCellsLeftAsTheMac
      .why = "the high byte of the count of the monsters' names, read and stored back by the count's sixteen-bit "
             "step (UpdateMonsterGfxBuf :15221, :15227), which never carries into it; the flags the step sets are "
             "set again by the next instruction's cmp (:15228)"},
-    {.at = 0x7E3421, .count = 128, .stride = 2,
-     .why = "an action slot's attack byte where the routine that made the action set only its command: the action's "
-            "run loads it into $3A7D and $B6 (InitPlayerAction :394-396), which neither an AI's turn "
-            "(ExecMonsterAction :447-463) nor the party's escape reads before the next command sets them"},
 }};
 
 // Whether `cell` is one of kCellsLeftAsTheMachineHasThem; in a whole battle's step, the rows not

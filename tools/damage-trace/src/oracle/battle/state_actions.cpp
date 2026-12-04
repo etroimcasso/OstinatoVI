@@ -12,19 +12,15 @@
 // down — the interrupting actions first, then each battler's turn actions and counterattacks, battler 0
 // first. A free slot 127 is written with the targets the port says it last held.
 //
-// What an action holds is what the routine that made it stored: a command's own command, attack,
-// targets and cost; a pose reset command $2C with the party slot (CancelAction :1595-1600); a battle
-// message command $25 with the message (InitBattle :6158-6161); a spell with no caster command $26 with
-// its target and the spell in the targets' low byte (ReraiseEffect :1222-1225, NearFatalEffect
-// :1630-1653); a monster's exit or entrance command $24 with its entrance type, its mode and monsters as
-// the targets (:1255-1266); Scan command $27 with its target; an AI's turn or counterattack command $1F
-// with the attacker it answers; damage over time command $22 with the status bit; a story event $23 with
-// the event; timers run out $29 with the battler and which ran out; the party's escape $2A; Seize's drain
-// $2D with the battler seized; and a script's own actions the step's bytes as the cartridge read them
-// four at a time (GetNextAICmd :4255-4265), the next step's first byte among them after a three-byte
-// step. The targets are battle::storedTargets()'s, the bytes the port knows of what was stored; an AI
-// turn's attack byte (whatever $3A7B held) and the cost's high byte, which CreateAction never stores,
-// are left out.
+// What an action holds is what the routine that made it stored: its command and attack are
+// battle::storedWord()'s and its targets battle::storedTargets()'s. An action whose maker sets only its
+// command stores the attack the battle last made (BattleState::attackBeingMade): an AI's turn or
+// counterattack (QueueAction :504-505, CheckRetal :12561-12562), a stage start's Jump (InitBattle
+// :6175-6176) and the timer's Revert (DecMorphCounter :2827-2828). The party's escape stores twice the
+// index of the member who set it off, or the escape job's own offset (DecCounters :14886-14891). A
+// script's own actions store the step's bytes as the cartridge read them four at a time (GetNextAICmd
+// :4255-4265), the next step's first byte among them after a three-byte step. Nothing of a slot's
+// command and attack is left out; the cost's high byte, which CreateAction never stores, is.
 //
 // Two readers read a slot's targets. The action's own run loads them into $B8 (InitPlayerAction
 // :392-393), and a Jump's ready stance reads slot 127's whatever holds it (_gaugefull :5773-5779). Targets
@@ -52,7 +48,6 @@
 #include <deque>
 #include <optional>
 #include <set>
-#include <stdexcept>
 #include <variant>
 #include <vector>
 
@@ -62,8 +57,7 @@
 #include "battle/battler_set.h"
 #include "ostinato/battle_command_id.h"
 
-#include "cells/status/effects.h"
-#include "scenarios/ai/ai_run_shared.h"
+#include "cells/damage/per_target.h"
 #include "scenarios/common/bytes.h"
 
 namespace ostinato::trace {
@@ -73,107 +67,27 @@ using namespace detail;
 
 namespace {
 
-// The commands the interrupting actions carry, besides kVisibilityCommand and kScanCommand.
-constexpr std::uint8_t kPoseResetCommand = 0x2C;
-constexpr std::uint8_t kBattleMessageCommand = 0x25;
-constexpr std::uint8_t kSpellWithoutCasterCommand = 0x26;
 constexpr std::uint32_t kTopSlot = kActionSlots - 1;
 // The list's cells: the links, then the commands, targets and costs, a word a slot.
 constexpr std::uint32_t kWordCells = kActionSlots * 2;
 
-// The commands the battle's own actions carry: an AI's turn or counterattack ($1F, set at :504 and
-// :12561), damage over time ($22, :15015-15018), a story event ($23, Cmd_23's own, set by AICmd_f7
-// :4528 and :12005), timers run out ($29, :14962), the party's escape ($2A, CreateRunAwayAction :15093)
-// and Seize's drain ($2D, :15025).
-constexpr std::uint8_t kAiTurnCommand = 0x1F;
-constexpr std::uint8_t kDamageOverTimeCommand = 0x22;
-constexpr std::uint8_t kBattleEventCommand = 0x23;
-constexpr std::uint8_t kTimersRanOutCommand = 0x29;
-constexpr std::uint8_t kPartyEscapeCommand = 0x2A;
-constexpr std::uint8_t kSeizeDrainCommand = 0x2D;
-// Damage over time's attack byte: the status bit that set it off (:15000-15015) — Poison in the first
-// status byte, Regen in the third, Phantasm or Seize in the second's or the seized byte's.
-constexpr std::uint8_t kPoisonBit = 0x04;
-constexpr std::uint8_t kRegenBit = 0x02;
-constexpr std::uint8_t kSapBit = 0x40;
-
-// One action as its slot holds it, with which of its attack's and targets' bytes the action determines.
+// One action as its slot holds it, with which of its targets' bytes the action determines.
 struct SlotContents {
     std::uint8_t command = 0;
     std::uint8_t attack = 0;
     std::uint16_t targets = 0;
-    bool attackKnown = true;
     bool targetsKnown = true;
     bool targetsHighKnown = true;
     std::uint8_t mpCost = 0;
 };
 
-std::uint8_t damageOverTimeBit(battle::DamageOverTimeKind kind) {
-    switch (kind) {
-        case battle::DamageOverTimeKind::Poison: return kPoisonBit;
-        case battle::DamageOverTimeKind::Regen: return kRegenBit;
-        case battle::DamageOverTimeKind::Sap: return kSapBit;
-    }
-    return 0;
-}
-
-// The command, attack and cost an action's slot holds; its targets come from storedTargets().
-SlotContents commandOf(const battle::Action& action) {
-    if (const auto* command = std::get_if<battle::CommandAction>(&action)) {
-        return SlotContents{.command = static_cast<std::uint8_t>(command->command),
-                            .attack = static_cast<std::uint8_t>(command->attack),
-                            .mpCost = command->mpCost};
-    }
-    if (const auto* pose = std::get_if<battle::ResetBattlePose>(&action)) {
-        return SlotContents{.command = kPoseResetCommand, .attack = static_cast<std::uint8_t>(slotIndex(pose->character))};
-    }
-    if (const auto* message = std::get_if<battle::BattleMessageAction>(&action)) {
-        return SlotContents{.command = kBattleMessageCommand, .attack = message->message};
-    }
-    if (const auto* spell = std::get_if<battle::SpellWithoutCaster>(&action)) {
-        return SlotContents{.command = kSpellWithoutCasterCommand, .attack = static_cast<std::uint8_t>(slotIndex(spell->target))};
-    }
-    if (const auto* visibility = std::get_if<battle::MonsterVisibilityAction>(&action)) {
-        return SlotContents{.command = kVisibilityCommand, .attack = static_cast<std::uint8_t>(visibility->type)};
-    }
-    if (const auto* scan = std::get_if<battle::ScanAction>(&action)) {
-        return SlotContents{.command = kScanCommand, .attack = static_cast<std::uint8_t>(slotIndex(scan->target))};
-    }
-    // An AI's turn's attack byte is whatever $3A7B held.
-    if (std::holds_alternative<battle::AiTurn>(action)) {
-        return SlotContents{.command = kAiTurnCommand, .attackKnown = false};
-    }
-    if (const auto* hurt = std::get_if<battle::DamageOverTime>(&action)) {
-        return SlotContents{.command = kDamageOverTimeCommand, .attack = damageOverTimeBit(hurt->kind)};
-    }
-    if (std::holds_alternative<battle::SeizeDrain>(action)) {
-        return SlotContents{.command = kSeizeDrainCommand, .attack = 0};
-    }
-    if (const auto* timers = std::get_if<battle::StatusTimersExpired>(&action)) {
-        return SlotContents{.command = kTimersRanOutCommand, .attack = static_cast<std::uint8_t>(slotIndex(timers->battler))};
-    }
-    if (std::holds_alternative<battle::PartyEscape>(action)) {
-        return SlotContents{.command = kPartyEscapeCommand, .attackKnown = false};
-    }
-    if (const auto* event = std::get_if<battle::BattleEventAction>(&action)) {
-        return SlotContents{.command = kBattleEventCommand, .attack = event->event};
-    }
-    // The actions only a monster's script queues: a formation change $20, dialog $21, an animation $2B, a
-    // variable $2E, a switch $2F and an effect $30, each the step's first operand as its attack
-    // (AICmd_f2-AICmd_fb :4476-4549).
-    if (const std::optional<ActionCells> cells = listedActionCells(action)) {
-        return SlotContents{.command = cells->command,
-                            .attack = cells->attack.value_or(0),
-                            .attackKnown = cells->attack.has_value(),
-                            .mpCost = cells->mpCost};
-    }
-    throw std::logic_error("an action of this kind cannot be laid: its slot's form is not written (variant " +
-                           std::to_string(action.index()) + ")");
-}
-
 // `counterattack`: the action is in a battler's counterattacks.
 SlotContents contentsOf(const battle::Action& action, bool counterattack) {
-    SlotContents contents = commandOf(action);
+    const battle::StoredWord word = battle::storedWord(action);
+    SlotContents contents{.command = static_cast<std::uint8_t>(word.command), .attack = word.attack};
+    if (const auto* command = std::get_if<battle::CommandAction>(&action)) {
+        contents.mpCost = command->mpCost;
+    }
     const battle::StoredTargets stored = battle::storedTargets(action, counterattack);
     contents.targets = static_cast<std::uint16_t>(stored.characters.value_or(0) | stored.monsters.value_or(0) << 8);
     contents.targetsKnown = stored.characters.has_value();
@@ -268,9 +182,7 @@ void DamageOracle::layActionsAsTheCartridgeHoldsIt(const battle::BattleState& st
             const SlotContents contents = contentsOf((*lists[l].actions)[k], lists[l].counterattacks);
             const std::uint32_t word = static_cast<std::uint32_t>(slot) * 2;
             layByteAsTheCartridgeHoldsIt(kActionCommand + word, contents.command);
-            if (contents.attackKnown) {
-                layByteAsTheCartridgeHoldsIt(kActionCommand + word + 1, contents.attack);
-            }
+            layByteAsTheCartridgeHoldsIt(kActionCommand + word + 1, contents.attack);
             if (contents.targetsKnown) {
                 layByteAsTheCartridgeHoldsIt(kActionTargets + word, static_cast<std::uint8_t>(contents.targets & 0xFF));
                 if (contents.targetsHighKnown) {
@@ -289,6 +201,9 @@ void DamageOracle::layActionsAsTheCartridgeHoldsIt(const battle::BattleState& st
         }
     }
     layAsTheCartridgeHoldsIt(kActionNext, links);
+    // The word being made, which the four makers that set only their command store as their attack.
+    layByteAsTheCartridgeHoldsIt(kCommandBeingMade, static_cast<std::uint8_t>(state.commandBeingMade));
+    layByteAsTheCartridgeHoldsIt(kAttackBeingMade, state.attackBeingMade);
     // A free top place keeps the targets it last held, which a Jump's ready stance reads: written into a
     // machine from the port's, left out of a comparison with every free slot's.
     if (capture_ == nullptr && links[kTopSlot] == kFreeSlot) {

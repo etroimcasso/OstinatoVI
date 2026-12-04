@@ -16,6 +16,7 @@
 #include <variant>
 #include <vector>
 
+#include "battle/attack.h"
 #include "battle/battle_inventory.h"
 #include "battle/battle_requests.h"
 #include "battle/battle_script.h"
@@ -36,6 +37,7 @@
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
 
+#include "cells/status/effects.h"
 #include "scenarios/battle/start.h"
 #include "scenarios/battle/start_draw.h"
 #include "scenarios/common/draws.h"
@@ -72,6 +74,11 @@ constexpr std::array<BattleAim, 4> kSweepAims{BattleAim::Dancing, BattleAim::Gau
                                               BattleAim::FinalStageScrolledOn};
 // The spell a battle aimed at Terra's event teaches her and gives her the MP for.
 constexpr AttackId kTerrasSpell = AttackId::FIRE;
+// A battle aimed at a morph timer's Revert: the meter is this speed times 1 to kMorphUpdatesMost time
+// updates, from a supply of kMorphSupply (MorphLaid).
+constexpr std::uint16_t kMorphSpeed = 0x0100;
+constexpr std::uint16_t kMorphUpdatesMost = 16;
+constexpr std::uint8_t kMorphSupply = 200;
 
 // The part a seated member who is not Umaro and not in the colosseum takes. A Berserk or Muddled member
 // holds Rage among their commands one time in three, and a Muddled one Dance one time in three more, so
@@ -84,7 +91,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 20> kReachRows{{
+constexpr std::array<std::string_view, 22> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -103,8 +110,10 @@ constexpr std::array<std::string_view, 20> kReachRows{{
     "an ending a battle event or the story chose",
     "a Chain Saw's roll past the table",
     "the top action slot held by a script's dialog",
-    "the top action slot held by a script's variable change",
     "the top action slot held by a script's effect",
+    "a morph timer's Revert",
+    "an escape the battle's job made",
+    "an escape a member set off",
 }};
 
 enum ReachRow : std::size_t {
@@ -126,9 +135,16 @@ enum ReachRow : std::size_t {
     kOtherEndingRow,
     kChainSawPastTheTableRow,
     kTopSlotDialogRow,
-    kTopSlotVariableRow,
     kTopSlotEffectRow,
+    kMorphTimerRevertRow,
+    kEscapeJobRow,
+    kEscapeMemberRow,
 };
+
+// The word the party's escape stores in its action slot: the escape's command, and the escape job's
+// offset or a party slot's as its attack (CreateImmediateAction :12885-12886).
+constexpr std::uint8_t kPartyEscapeCommand = static_cast<std::uint8_t>(battle::kPartyEscapeCommand);
+constexpr std::uint8_t kPartySlotOffsetsEnd = battle::kPartySlots * 2;
 
 // The action holding the top action slot at a loop step, if any: the slot's targets, compared at every
 // step, are what a Jump's ready stance reads.
@@ -362,6 +378,20 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         }
     }
 
+    // A morph laid on the first member seated, its meter running out while the battle runs.
+    if (aim == BattleAim::MorphTimerRevert) {
+        for (int position = 0; position < battle::kPartySlots; ++position) {
+            const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
+            if (started.at(slot).actor) {
+                const auto updates = static_cast<std::uint16_t>(1 + rng() % kMorphUpdatesMost);
+                scenario.firstStep.morph = MorphLaid{
+                    .member = slot, .counter = static_cast<std::uint16_t>(updates * kMorphSpeed), .speed = kMorphSpeed};
+                party.morphSupply = kMorphSupply;
+                break;
+            }
+        }
+    }
+
     scenario.model = drawPresentationModel(rng(), scenario.frameCap);
     if (!scenario.model.timerRunsOutAt) {
         scenario.model.timerRunsOutAt = kCountdownFrom + rng() % (kCountdownSpread + 1);
@@ -430,8 +460,19 @@ std::string_view aimName(BattleAim aim) {
         case BattleAim::ShadowWalksOff: return kReachRows[kShadowRow];
         case BattleAim::FinalStageScrolledOn: return kReachRows[kFinalStageRow];
         case BattleAim::TerrasMagicEvent: return kTerrasEventName;
+        case BattleAim::MorphTimerRevert: return kReachRows[kMorphTimerRevertRow];
     }
     return "nothing";
+}
+
+std::optional<BattleAim> aimFor(std::string_view row) {
+    for (const BattleAim aim : {BattleAim::Dancing, BattleAim::GauTurnsUp, BattleAim::ShadowWalksOff,
+                                BattleAim::FinalStageScrolledOn, BattleAim::MorphTimerRevert}) {
+        if (aimName(aim) == row) {
+            return aim;
+        }
+    }
+    return std::nullopt;
 }
 
 std::string describe(const BattleScenario& scenario) {
@@ -523,8 +564,37 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
         });
     };
     if (topSlotHeldBy(battle::MonsterDialogAction{})) reach(kTopSlotDialogRow);
-    if (topSlotHeldBy(battle::BattleVariableAction{})) reach(kTopSlotVariableRow);
     if (topSlotHeldBy(battle::AiEffectAction{})) reach(kTopSlotEffectRow);
+    // A morph's meter running out at a time update: a step whose meter is below its speed, and the next
+    // step holding no morph.
+    for (std::size_t step = 0; step + 1 < port.steps.size(); ++step) {
+        const battle::BattleState& state = port.steps[step];
+        if (state.morphedBattler && state.morphCounter < state.morphCounterSpeed &&
+            !port.steps[step + 1].morphedBattler) {
+            reach(kMorphTimerRevertRow);
+            break;
+        }
+    }
+    // The party's escape, read from the cartridge's slots: a slot whose word becomes the escape's between two
+    // steps, its attack the escape job's offset or a party slot's.
+    bool byTheJob = false;
+    bool byAMember = false;
+    const std::vector<CartridgeStep>& steps = check.cartridge.steps;
+    for (std::size_t step = 1; step < steps.size(); ++step) {
+        for (std::uint32_t slot = 0; slot < cells::kActionSlots; ++slot) {
+            const std::size_t at = cells::kActionCommand + slot * 2 - cells::kWorkRam;
+            const bool same = steps[step].cells[at] == steps[step - 1].cells[at] &&
+                              steps[step].cells[at + 1] == steps[step - 1].cells[at + 1];
+            if (same || steps[step].cells[at] != kPartyEscapeCommand) {
+                continue;
+            }
+            const std::uint8_t attack = steps[step].cells[at + 1];
+            byTheJob = byTheJob || attack == battle::kEscapeJobOffset;
+            byAMember = byAMember || (attack < kPartySlotOffsetsEnd && attack % 2 == 0);
+        }
+    }
+    if (byTheJob) reach(kEscapeJobRow);
+    if (byAMember) reach(kEscapeMemberRow);
     if (!port.result) {
         return reached;
     }

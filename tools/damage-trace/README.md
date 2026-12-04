@@ -509,7 +509,9 @@ empty party slot, a morphed member, a randomized formation, a conditional battle
 battle type's choice a Back Guard, a Gale Hairpin and a party of fewer than three take. A row no draw
 reached is named. The test's sweep draws 1,300 starts and fails on any row at zero; a short `--check` run
 draws too few to reach every row and only names them. `battle` prints its reach table the same way
-(`battleReachRows()`, below), and its test's sweep draws 100 battles and fails on any row at zero. A
+(`battleReachRows()`, below). After its draws, each row they left at zero that an aim reaches is drawn
+for (`aimFor()`, below) and the battle checked and counted as the others are, in a `--check` run that is
+not brief and in its test's sweep of 100 battles alike; the test fails on any row still at zero. A
 battle the oracle cannot run or lay is reported as a difference, with the reason. `intake` and `aim` print
 theirs too (`intakeReachRows()`, `aimReachRows()`): for the intake, how many records, the ring wrapping,
 each command a record's attack is settled for — the counted bases and a count past the last attack, a
@@ -538,7 +540,8 @@ Their tests' sweeps draw 500 each. After the draws, a row no draw reached is dra
 at the row (`drawAimedIntakeCase()`, `drawAimedAimCase()`, `drawAimedCommandCase()`), its command one the
 row can hold and every choice the row names made its way, and drawn again until it reaches the row, at
 most `kAimTries` (128) times. The case that reaches it is checked and counted as the others are, and the
-test fails on a row no aimed case reaches. A `--check` run draws without aiming and names a row at zero.
+test fails on a row no aimed case reaches. A `--check` run of these three draws without aiming and names a
+row at zero.
 
 `intake` and `aim` lay a loop step of the port's own battle over a drawn scenario into the cells
 (`drawLoopStep()`, `writeBattleState()`) and call the routine on it alone (`intake()`, `aim()`). The
@@ -798,11 +801,12 @@ the byte the start drew above it (`Rand` `:12378-12384` with the index registers
 `ToolsEffect_03` `:7127`; `docs/Bugs.md`). `drawBattleScenario()` is the same draw's battle alone.
 
 Four rows of the reach table hang on the cartridge's own roll or on a chain no odds make likely, so one
-battle in ten is aimed at each of them (`BattleAim`). `drawAimedBattleScenario(rng, text, sprites, aim)`
-draws a battle given what its aim needs and runs the port's battle over it (`portBattle()`); while that
-battle misses the aim it draws again whole, every draw from the same generator in order, at most
-`kAimTries` (128) times, and the first that reaches it is the battle. One that never does is the last
-drawn, marked missed. The cartridge is then asked about the chosen battle step by step, as about any
+battle in ten is aimed at each of them (`BattleAim`). One more, a morph timer's Revert, is drawn for only
+after the draws, when they left its row at zero (`aimFor(row)` names the aim for a row, none for a row the
+draws reach on their own). `drawAimedBattleScenario(rng, text, sprites, aim)` draws a battle given what its
+aim needs and runs the port's battle over it (`portBattle()`); while that battle misses the aim it draws
+again whole, every draw from the same generator in order, at most `kAimTries` (128) times, and the first
+that reaches it is the battle. One that never does is the last drawn, marked missed. The cartridge is then asked about the chosen battle step by step, as about any
 other, so a row the port reaches and the cartridge does not is a difference.
 
 | Aim | What the battle is given |
@@ -812,14 +816,20 @@ other, so a row the port reaches and the cartridge does not is a difference.
 | Shadow walking off | Shadow's record in the party played and standing, free to walk off at a win (`BattleStart::shadowAvailable` set, the switch that keeps him clear), every member Berserk and the monsters' HP cut to 100 at most |
 | a final stage scrolled on | every member Berserk and the monsters' HP cut to 100 at most, in a start at the final battle's first stage (a start of another kind is a try spent) |
 | Terra's Magic and her event (the proofs' alone) | Terra's record in the party played and standing, Muddled, holding Magic and Fire with the MP for it, and battle switch 65 set |
+| a morph timer's Revert | a morph laid on the first member seated (`MorphLaid`), its meter 1 to 16 time updates long at a speed of 256, from a supply of 200 |
 
 A character's record is brought into the party played by swapping its place with the first record played,
 so each character stays in one record and a scripted setup still finds its cast. `battleReached()` names
 the rows of its reach table (`battleReachRows()`) a checked battle took: the part each member took —
 Berserk, Muddled, dancing, raging, Umaro, a member whose menu is never answered, the colosseum — and how it
 ended — won, lost, fled, a final stage scrolled on, Gau turning up, Shadow walking off, a story countdown
-running out, or an ending a battle event or the story chose — and a Chain Saw worked with the byte above
-the random numbers' position not 0, whose roll read past the table. After the table the sweep prints, for each
+running out, or an ending a battle event or the story chose — a Chain Saw worked with the byte above
+the random numbers' position not 0, whose roll read past the table, the top action slot held at a step by
+a script's dialog or effect, and a morph's meter running out (a step whose meter is below its speed, the
+next holding no morph). Two rows are read from the cartridge's action slots, since the
+port's escape is made and run within one step: a slot whose word becomes the escape's between two steps,
+its attack the escape job's offset (`$0A`) or a party slot's, is an escape the battle's job made or one a
+member set off; a battle that parts from the port reaches neither. After the table the sweep prints, for each
 aim, how many draws were aimed at it and how many missed; a row at zero with no misses beside it is one no
 draw was aimed at.
 
@@ -839,9 +849,9 @@ into the new action's slot (`lda $b8` at `$C2:4F00`, then `sta $3520,y`, `:12960
 battle's own actions are made with `$B8` as a step before left it (the Gau and Shadow events, the timer's
 Revert, damage over time, the party's escape, the pose reset). An escape at the copy marks its two reads:
 read carried, they are kept apart (`CartridgeStep::carriedTargetCopies`) and the slot they went into is
-noted (`slotsHoldingCarriedTargets`, until anything else writes its targets). At the step's comparison
-such a slot must be one whose targets the state leaves out; one whose targets are compared fails the
-check, naming the slot and its command. Any other carried read of `$B8` or `$B9` fails the carried-read
+noted (`cellsHoldingCarriedTargets`, until anything else writes them). At the step's comparison such a
+cell must be one the state leaves out; one that is compared fails the check, naming the slot and its
+command. Any other carried read of `$B8` or `$B9` fails the carried-read
 gate.
 
 A second rule holds one carried read of the attack's third flags byte, `$11A4`. Magic, cast by Terra while
@@ -903,10 +913,11 @@ operand the port has no counterpart for:
 - a monster animation's monsters for the sound effect, which reads a pan and a sound, and the monsters
   hidden by an entrance that revives some;
 - a message's numbers, except those its text shows (`numbersShown` in `script_shown.cpp`, as the port's
-  text reads its codes): a number code shows the whole number, a name code a name from its low byte;
-- a Jump's ready stance's targets. The cartridge's stance is aimed at the action pool's top slot's
-  targets, whatever action holds or last held it, and the port keeps no slot numbers (`docs/Bugs.md`).
-  Every other stance's targets are compared.
+  text reads its codes): a number code shows the whole number, a name code a name from its low byte.
+
+Every ready stance's targets are compared, a Jump's among them: the cartridge's Jump stance is aimed at
+the targets the action pool's top slot holds, whatever action holds or last held it, and the port keeps
+that slot (`BattleState::topActionSlot`, `docs/Bugs.md`).
 
 Tools, Blitz and Bushido show an index where the port keeps what it names: a tool's index among the tools'
 animations, from the animation's item, or 8 for the Chain Saw's kill; a blitz's among the blitzes', the
@@ -966,26 +977,37 @@ with the port to the battle's end.
 draw 92, a colosseum match, it reads the action pool's top slot at the frame wait of the step before the
 stance's and records its link, command, attack and targets, and reads the Jump's own slot and targets at the
 step after, from the jumper's first action. The stance carries the top slot's targets, they are not the
-Jump's own, and the battle agrees with the port to its end with the stance's targets left out.
+Jump's own, and the battle agrees with the port to its end with every stance's targets compared.
+
+`tests/oracle/test_stance_oracle.cpp` runs a battler's advance wait ending, `_gaugefull`, on a laid loop
+step on both sides (`stance()`, `portStance()`, `checkStance()`): the script a command at a time, the
+state after it and the two gates. Its nine cases build their lists through `battle/actions.h`, so the
+port's top slot is what the cartridge's adds would make of them: a Jump taking a free top slot, a Jump
+below a Fight holding it, a Jump after the holder is gone, Palidor's jump, a mimicked Jump, a script's
+dialog, effect and variable change holding the slot, and a command past the menu's thirty, which plays
+no stance. Each agrees on both sides and the cartridge's stance faces the targets the listing gives.
 
 `tests/oracle/test_battle_scripts_oracle.cpp` checks the script reader on queues laid by hand: each
 command the battle program writes reads as the port's command its handler shows, the params blocks go to
 the commands that play them (an animation and a bounce take one each, the pointer step passes one by, the
 ready stance reads the next and leaves it), and each numerals-at-once command takes the next buffer. It
 checks that an animation's fourth byte shows only where the attack wrote it and a message's numbers only
-where its text shows them, and that a Jump's ready stance shows no targets while a Fight's shows its own.
+where its text shows them, and that a Jump's ready stance shows its targets as a Fight's does.
 Those six run in every run of the tests. The seventh runs the sweep's first
 ten drawn battles whole and checks every script they play reads as the port's commands, none by its
 bytes, one for each call that plays a script; it records how many scripts and lines of each kind it read.
 
-Eight cases each take the first of the sweep's draws whose port battle reaches what they are about
+Ten cases each take the first of the sweep's draws whose port battle reaches what they are about
 (`theDraw()` names it by its number) and read, at the step it happens, what the listing holds there on the
 cartridge's cells and in the port's state, the battle agreeing whole: a monster's turn queued as its AI's
 turn (`$3AA0,x` bit 5, command `$1F`), a counterattack's flag at `$B1` bit 0, a Berserk member's actions
 among Fight, Capture, Rage, Jump and Magitek, a condemned count leaving 2 and Doom shown after it, the
 member who escaped at `$3A38` in a fled battle, the countdown's flag in battle switch byte `$3EBC` as a
-timed-out battle closes, Gau's join mask, enemy mask, `$3A46` bit 2 and event `$1B` as he turns up, and
-the next final-battle stage's formation and scroll.
+timed-out battle closes, Gau's join mask, enemy mask, `$3A46` bit 2 and event `$1B` as he turns up, the
+next final-battle stage's formation and scroll, a morph timer's Revert carrying the attack last made
+(draw 454: `$3A7B` 6, party slot 3's pose reset, and the Revert's animation with it), and the escape the
+battle's job makes storing the job's offset (draw 1: the first slot written with `$2A` holds `$0A`, at
+step 8).
 
 `AStateWithItsListOutOfOrderWrittenIntoAMachineReadsBackTheSame` takes the first step of the sweep's
 drawn battles whose cartridge list of actions is not the block from slot 127 down, writes the port's state
@@ -993,8 +1015,9 @@ there into a fresh machine (`writeBattleState()`), and checks that the machine's
 that its cells read back as the state written.
 
 `DrawnBattlesAreThePorts` checks 100 battles of the sweep's draws (`drawBattleScenario()` from
-`kSweepSeed`) with `checkBattle()`, expecting no difference in any, and every row of the reach table
-taken by at least one.
+`kSweepSeed`) with `checkBattle()`, expecting no difference in any; then draws for each row they left at
+zero that an aim reaches (`aimFor()`, `drawAimedBattleScenario()`), checks that battle too, and expects
+every row of the reach table taken by at least one.
 
 ### The whole state compared
 
@@ -1042,12 +1065,14 @@ The same pass lays the cells no routine's scenario writes, in four parts:
   actions and each battler's turn actions and counterattacks, each a chain of slots from its first. In
   a comparison each list takes the slots the cartridge's own list of it holds, and a list longer than
   the cartridge's takes the highest slots no list uses; written into a machine, the lists take the
-  slots from 127 down, the interrupting actions first, as a start hands them out. A command's slot holds
-  its command, attack, targets and cost; a pose reset, a battle message, a spell with no caster, a
-  monster's exit or entrance and Scan hold what the routine that made them stored, their targets left
-  out where that routine stored whatever `$B8` held — a Revert among a battler's counterattacks, the one
-  a morph running out makes, among them — and the high byte left out where the routine stored the low
-  byte alone. Those targets reach nothing once the action runs, so a read of them is passed by the
+  slots from 127 down, the interrupting actions first, as a start hands them out. Every slot holds what
+  the routine that made its action stored: its command and attack (`battle::storedWord()`), its targets
+  (`battle::storedTargets()`) and a command's cost. An AI's turn, a stage start's Jump and a morph timer's
+  Revert hold the attack being made as they were made, and the party's escape the member's offset or the
+  escape job's; the attack being made itself, `$3A7A-$3A7B`, is laid from `BattleState::commandBeingMade`
+  and `attackBeingMade`. The targets are left out where the routine stored whatever `$B8` held — a
+  Revert among a battler's counterattacks, the one a morph running out makes, among them — and the high
+  byte where the routine stored the low byte alone. Those targets reach nothing once the action runs, so a read of them is passed by the
   carried-read gate (`LaidState::carriedToNothing`): the reasoning, command by command, heads
   `oracle/battle/state_actions.cpp`.
 

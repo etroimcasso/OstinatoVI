@@ -116,6 +116,10 @@ inline constexpr std::uint32_t kAwayFromTheField = kWorkRam + 0x3F2C;
 inline constexpr std::uint32_t kTargetCount = kWorkRam + 0x3EC9;
 inline constexpr std::uint32_t kQuietMisses = kWorkRam + 0x341C;       // 0: misses show nothing
 inline constexpr std::uint32_t kHitInTheBack = kWorkRam + 0x3A54;
+// The command and attack of the action last made or aimed (BattleState::commandBeingMade,
+// attackBeingMade), which CalcCmdDelay and every action's maker write (:617-619, :12885-12886).
+inline constexpr std::uint32_t kCommandBeingMade = kWorkRam + 0x3A7A;
+inline constexpr std::uint32_t kAttackBeingMade = kWorkRam + 0x3A7B;
 inline constexpr std::uint32_t kQueuedCommand = kWorkRam + 0x3A7C;
 inline constexpr std::uint32_t kLastSpell = kWorkRam + 0x3410;
 inline constexpr std::uint32_t kLastItem = kWorkRam + 0x3411;

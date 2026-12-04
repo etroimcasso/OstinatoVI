@@ -648,7 +648,11 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
         battler.actionQueued = true;
         battler.gauge.setMeter(0);
         state.actionQueue.push(slot);
-        addAction(state, slot, CommandAction{.command = BattleCommandId::JUMP});
+        // The Jump is made knowing only its command: its attack is the one this start last made, a
+        // near-fatal member's relic spell in the settle above, or 0 (InitBattle :6175-6176).
+        addAction(state, slot,
+                  CommandAction{.command = BattleCommandId::JUMP,
+                                .attack = static_cast<AttackId>(state.attackBeingMade)});
     }
 
     layOutMonsters(state, sprites);

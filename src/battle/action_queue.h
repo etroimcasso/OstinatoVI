@@ -50,8 +50,11 @@ struct CommandAction {
 // nothing chosen gets one of these, and so does a battler whose counterattack script answers an
 // attack. `answering` is the battler a counterattack answers, empty when it answers its own death
 // with no one to blame; the counterattack's script starts out aimed at it. A turn's is always empty.
+// `attack` is the byte its place stores as the attack: whatever the battle last made
+// (BattleState::attackBeingMade), since its maker sets the command alone.
 struct AiTurn {
     BattlerSet answering;
+    std::uint8_t attack = 0;
 };
 
 // What a damage-over-time action takes or gives.
@@ -82,8 +85,18 @@ struct StatusTimersExpired {
     bool sleep = false;
 };
 
-// The characters who have got away leave the battle.
-struct PartyEscape {};
+// The characters who have got away leave the battle. `member` is the party member whose gauge
+// filled, or who got away on a try, and so set the escape off; no one when the battle's own escape
+// job made it.
+struct PartyEscape {
+    std::optional<BattlerSlot> member;
+};
+
+// The attack byte an escape the job makes stores: the escape job's place in the battle program's
+// table of its six battle-wide jobs, two bytes a job, left in the index register as the escape is
+// made (DecCounters :14886-14891, CreateImmediateAction :12886). An escape a member set off stores
+// twice the member's index.
+inline constexpr std::uint8_t kEscapeJobOffset = 0x0A;
 
 // A character goes back to standing normally.
 struct ResetBattlePose {

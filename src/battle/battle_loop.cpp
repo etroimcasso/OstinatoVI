@@ -209,7 +209,8 @@ void checkCounterattacks(BattleState& state) {
             return;
         }
         if (battler.hasCounterScript && battler.counterActions.empty()) {
-            addCounterAction(state, slot, AiTurn{.answering = answerTo});
+            // Made knowing only its command: its attack is the one last made (CheckRetal :12561-12562).
+            addCounterAction(state, slot, AiTurn{.answering = answerTo, .attack = state.attackBeingMade});
             return;
         }
         if (slot.isMonster() || !state.lastAttackPhysical) {
@@ -606,7 +607,8 @@ void prepareTurn(BattleState& state, ActionExecutor& executor, BattlerSlot slot)
     battler.triggers.retort = false;
     if (slot.isMonster()) {
         if (battler.actions.empty()) {
-            addAction(state, slot, AiTurn{});
+            // Made knowing only its command: its attack is the one last made (QueueAction :504-505).
+            addAction(state, slot, AiTurn{.attack = state.attackBeingMade});
             return;
         }
     } else {

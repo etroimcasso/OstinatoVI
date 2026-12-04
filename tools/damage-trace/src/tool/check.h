@@ -36,19 +36,25 @@ struct DrawResult {
 };
 
 using SweepDraw = DrawResult (*)(trace::DamageOracle&, std::mt19937&);
+// A draw aimed at one row of the sweep's reach table, or nothing when no aim reaches that row.
+using SweepAim = std::optional<DrawResult> (*)(trace::DamageOracle&, std::mt19937&, std::string_view row);
 using ReachRows = std::span<const std::string_view> (*)();
 
 // The most draws a brief check (--brief) runs of a sweep that names no fewer.
 inline constexpr int kBriefDraws = 20;
 
-// A sweep with `reach` prints, after its draws, how many reached each of its rows, and names a row no
-// draw reached; then, for each row its draws were aimed at, how many were and how many missed. A brief check draws at most `briefDraws` of it: a sweep whose draws take seconds each
+// A sweep with `reach` prints, after its draws and any aimed at the rows they left at zero, how many
+// reached each of its rows, and names a row no draw reached; then, for each row its draws were aimed at,
+// how many were and how many missed. A brief check draws at most `briefDraws` of it: a sweep whose draws take seconds each
 // names fewer.
 struct Sweep {
     std::string_view name;
     SweepDraw draw;
     ReachRows reach = nullptr;
     int briefDraws = kBriefDraws;
+    // After the draws, each row of `reach` they left at zero is drawn for with `aim` and the draw checked
+    // and counted as the others are; a brief check aims at none.
+    SweepAim aim = nullptr;
 };
 
 // Every routine the oracle runs, by the name --only takes, in the order --check runs them.

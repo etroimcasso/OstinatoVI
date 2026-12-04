@@ -35,6 +35,7 @@
 #include "assets/cartridge.h"
 #include "assets/rom_reader.h"
 #include "battle/action_queue.h"
+#include "battle/attack.h"
 #include "battle/battle_end.h"
 #include "battle/battle_requests.h"
 #include "battle/battle_script.h"
@@ -944,6 +945,8 @@ constexpr int kFledDraw = 17;
 constexpr int kCountdownDraw = 2;
 constexpr int kGauDraw = 3;
 constexpr int kFinalStageDraw = 24;
+constexpr int kMorphTimerRevertDraw = 454;
+constexpr int kEscapeJobDraw = 1;
 
 // A battle the port and the cartridge run alike to its end.
 trace::BattleCheck checkedWhole(DamageOracle& oracle, const trace::BattleScenario& scenario) {
@@ -1133,6 +1136,85 @@ TEST_F(BattleWholeOracleTest, AFledBattleMarksTheMemberWhoEscaped) {
         const auto* ended = std::get_if<battle::BattleEnded>(&check.port.result->outcome);
         ASSERT_NE(ended, nullptr);
         EXPECT_EQ(ended->reason, battle::BattleEndReason::RanOutOfTime);
+    });
+}
+
+// A morph's meter running out makes a Revert knowing only its command (DecMorphCounter :2827-2828), so its
+// slot stores the attack byte the battle last made (CreateAction :12958-12959): in the sweep's draw 454 a
+// Muddled member chose Morph, and the step whose meter runs out finds party slot 3's pose reset the last
+// action made (CancelAction :1599-1600, CreateImmediateAction :12886, X = 6). The Revert's script asks for
+// its animation with that byte ("animation 4 6"), and the battle agrees with the port to its end with every
+// slot's attack byte and $3A7A-$3A7B compared.
+TEST_F(BattleWholeOracleTest, AMorphTimersRevertCarriesTheAttackLastMade) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const trace::BattleCheck check =
+            checkedWhole(oracle, theDraw(kMorphTimerRevertDraw, content(), oracle.cartridge()));
+        std::optional<std::size_t> step;
+        for (std::size_t at = 0; at + 1 < check.port.steps.size() && !step; ++at) {
+            const battle::BattleState& state = check.port.steps[at];
+            if (state.morphedBattler && state.morphCounter < state.morphCounterSpeed &&
+                !check.port.steps[at + 1].morphedBattler) {
+                step = at;
+            }
+        }
+        ASSERT_TRUE(step.has_value()) << "no morph's meter runs out in draw " << kMorphTimerRevertDraw;
+        RecordProperty("step", static_cast<int>(*step));
+        EXPECT_EQ(check.port.steps[*step].attackBeingMade, 6);
+        EXPECT_EQ(cellAt(check.cartridge.steps[*step], cells::kAttackBeingMade), 6);
+        // The Revert the step after's run shows.
+        const auto from = check.port.requests.begin() + static_cast<std::ptrdiff_t>(check.port.stepRequests[*step]);
+        const auto to = *step + 1 < check.port.stepRequests.size()
+                            ? check.port.requests.begin() + static_cast<std::ptrdiff_t>(check.port.stepRequests[*step + 1])
+                            : check.port.requests.end();
+        bool shown = false;
+        for (auto request = from; request != to; ++request) {
+            const auto* script = std::get_if<battle::RunBattleScript>(&*request);
+            for (const battle::BattleScriptCommand& command : script ? script->commands : std::vector<battle::BattleScriptCommand>{}) {
+                const auto* animation = std::get_if<battle::AttackAnimation>(&command);
+                const auto* what = animation ? std::get_if<BattleCommandId>(&animation->what) : nullptr;
+                if (what != nullptr && *what == BattleCommandId::REVERT) {
+                    shown = true;
+                    EXPECT_EQ(static_cast<std::uint8_t>(animation->attack), 6);
+                }
+            }
+        }
+        EXPECT_TRUE(shown) << "the port shows no Revert after the meter runs out";
+    });
+}
+
+// The battle's own escape job makes the party's escape with its table offset in X (DecCounters :14886-14891,
+// GlobalCounter_05 :15067-15076), and CreateImmediateAction stores it as the escape's attack byte (:12886):
+// in the sweep's draw 1 the first slot written with the escape's command holds attack $0A, at step 8 on the
+// cartridge, and the battle agrees with the port to its end with every slot's attack byte compared.
+TEST_F(BattleWholeOracleTest, AnEscapeTheJobMakesStoresTheJobsOffset) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const trace::BattleCheck check = checkedWhole(oracle, theDraw(kEscapeJobDraw, content(), oracle.cartridge()));
+        std::optional<std::size_t> step;
+        std::uint8_t slot = 0;
+        for (std::size_t at = 1; at < check.cartridge.steps.size() && !step; ++at) {
+            for (std::uint32_t s = 0; s < cells::kActionSlots && !step; ++s) {
+                const auto here = static_cast<std::uint8_t>(s);
+                if (commandIn(check.cartridge.steps[at], here) == static_cast<std::uint8_t>(battle::kPartyEscapeCommand) &&
+                    (commandIn(check.cartridge.steps[at - 1], here) != commandIn(check.cartridge.steps[at], here) ||
+                     attackIn(check.cartridge.steps[at - 1], here) != attackIn(check.cartridge.steps[at], here))) {
+                    step = at;
+                    slot = here;
+                }
+            }
+        }
+        ASSERT_TRUE(step.has_value()) << "no escape is made in draw " << kEscapeJobDraw;
+        RecordProperty("step", static_cast<int>(*step));
+        RecordProperty("slot", int{slot});
+        EXPECT_EQ(*step, 8u);
+        EXPECT_EQ(attackIn(check.cartridge.steps[*step], slot), battle::kEscapeJobOffset);
+        ASSERT_LT(*step, check.port.steps.size());
+        EXPECT_EQ(check.port.steps[*step].attackBeingMade, cellAt(check.cartridge.steps[*step], cells::kAttackBeingMade));
     });
 }
 
@@ -1457,7 +1539,8 @@ TEST_F(BattleWholeOracleTest, ASpellWithNoCastersCarriedHighByteIsTheOneByteLeft
 }
 
 // Drawn battles with no player (trace::drawBattleScenario()), each the port's to its end, and between them
-// every row of the reach table taken: each part a member plays, and each way a battle ends.
+// every row of the reach table taken: each part a member plays, and each way a battle ends. A row the draws
+// leave at zero is drawn for (trace::aimFor()), and the battle the aim reaches it with checked and counted.
 TEST_F(BattleWholeOracleTest, DrawnBattlesAreThePorts) {
     OSTINATO_SKIP_WHEN_BRIEF();
     std::map<std::string_view, int> reached;
@@ -1474,6 +1557,29 @@ TEST_F(BattleWholeOracleTest, DrawnBattlesAreThePorts) {
             if (check.differences.empty()) {
                 for (const std::string_view row : trace::battleReached(scenario, check)) {
                     ++reached[row];
+                }
+            }
+        }
+        for (const std::string_view row : trace::battleReachRows()) {
+            if (reached[row] > 0) {
+                continue;
+            }
+            const std::optional<trace::BattleAim> aim = trace::aimFor(row);
+            if (!aim) {
+                continue;
+            }
+            const trace::AimedBattle drawn =
+                trace::drawAimedBattleScenario(rng, content().text, content().monsterSprites,
+                                               *content().noDanceBackground, oracle.cartridge(), *aim);
+            if (!drawn.reached) {
+                ADD_FAILURE() << "no battle of " << trace::kAimTries << " aimed at " << row << " reached it";
+                continue;
+            }
+            const trace::BattleCheck check = oracle.checkBattle(drawn.scenario);
+            EXPECT_EQ(check.differences, "") << "aimed at " << row << ": " << trace::describe(drawn.scenario);
+            if (check.differences.empty()) {
+                for (const std::string_view taken : trace::battleReached(drawn.scenario, check)) {
+                    ++reached[taken];
                 }
             }
         }

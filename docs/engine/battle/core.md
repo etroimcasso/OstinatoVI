@@ -213,7 +213,10 @@ until the next attack sets a level ([`docs/Bugs.md`](../../Bugs.md)).
 
 An `Action` is one of: `CommandAction` (a battle command with its attack, targets and MP cost),
 `AiTurn` (a battler's AI script has its turn, or answers an attack; `answering` is the battler a
-counterattack answers, no one for a turn), `DamageOverTime`, `SpellWithoutCaster`, `StatusTimersExpired`, `PartyEscape`,
+counterattack answers, no one for a turn; `attack` is the byte its place stores, the attack being made
+when it was added), `DamageOverTime`, `SpellWithoutCaster`, `StatusTimersExpired`, `PartyEscape` (the
+characters who got away leave; `member` is the one whose gauge filled or who got away on a try, no one
+when the battle's escape job made it),
 `ResetBattlePose`, `SeizeDrain`, `BattleEventAction`, `BattleMessageAction` (the battle's opening
 message), `NoAction` (handed to the executor when a battler's turn comes with nothing chosen), and the
 ones a monster's AI asks for: `FormationChange`, `MonsterDialogAction`, `MonsterVisibilityAction`,
@@ -257,6 +260,25 @@ state.topActionSlot.targets;  // monster 0
 removeAction(state, slot);
 state.topActionSlot.holder;   // none; the targets stay
 storedTargets(MonsterDialogAction{.dialog = 0x149, .nextStepByte = 0xFB}, false);  // {0x01, 0xFB}
+```
+
+They keep `state.commandBeingMade` and `state.attackBeingMade` too: the command and attack of the
+action last made or aimed. `addAdvanceWait()` writes both from the command it is handed, a command past
+the menu's included, and `addAction()`, `addCounterAction()` and `addImmediateAction()` write what
+`storedWord()` gives for the action added; `addActionAtFront()` writes nothing. Four actions are made
+knowing only their command and take `state.attackBeingMade` as their attack where they are made: a
+monster's `AiTurn` when its turn comes with nothing chosen, a counterattack script's `AiTurn`, the Jump of
+a fighter still in the air as a final-battle stage starts, and the Revert a morph running out makes
+([`docs/Bugs.md`](../../Bugs.md)). A battle starts with both at 0, and so does each later stage of the
+final battle: that stage's Jump takes what the stage's own start made before it, a near-fatal member's
+relic spell or nothing.
+
+```cpp
+addImmediateAction(state, ResetBattlePose{.character = BattlerSlot::character(3)});
+state.attackBeingMade;                                         // 6: twice party slot 3's index
+storedWord(AiTurn{.attack = state.attackBeingMade});           // {kAiTurnCommand, 6}
+storedWord(PartyEscape{.member = BattlerSlot::character(1)});  // {kPartyEscapeCommand, 2}
+storedWord(PartyEscape{});                                     // {kPartyEscapeCommand, kEscapeJobOffset}
 ```
 
 A command's MP cost is set when it is added (`commandMpCost()`): Magic, X-Magic, Lore and Summon cost

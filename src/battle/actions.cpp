@@ -10,6 +10,7 @@
 #include <variant>
 #include <vector>
 
+#include "battle/attack.h"
 #include "data/ai_script_bytes.h"
 #include "data/ai_scripts.h"
 #include "data/attack_properties.h"
@@ -82,6 +83,29 @@ constexpr std::uint8_t kSleepRanOutBit = 0x08;
 constexpr std::size_t kStepTargetsLow = 2;
 constexpr std::size_t kStepTargetsHigh = 3;
 
+// Damage over time's attack byte: the status bit that set it off (rigenetimer :15000-15015) — Poison
+// in the first status byte, Regen in the third, Sap in the second or Phantasm's own bit.
+constexpr std::uint8_t kPoisonBit = 0x04;
+constexpr std::uint8_t kRegenBit = 0x02;
+constexpr std::uint8_t kSapBit = 0x40;
+
+// Where a script step's first operand sits, which its action stores as the attack.
+constexpr std::size_t kStepFirstOperand = 1;
+
+// A battler as the shipped game's tables index it: two bytes a battler.
+std::uint8_t twiceTheIndex(BattlerSlot slot) {
+    return static_cast<std::uint8_t>(slot.index() * 2);
+}
+
+std::uint8_t damageOverTimeBit(DamageOverTimeKind kind) {
+    switch (kind) {
+    case DamageOverTimeKind::Poison: return kPoisonBit;
+    case DamageOverTimeKind::Regen: return kRegenBit;
+    case DamageOverTimeKind::Sap: return kSapBit;
+    }
+    return 0;
+}
+
 StoredTargets both(BattlerSet targets) {
     return StoredTargets{.characters = targets.characters.bits, .monsters = targets.monsters.bits};
 }
@@ -135,6 +159,14 @@ void frontTakenOff(BattleState& state, ActionList list, std::optional<BattlerSlo
     }
 }
 
+// An action was made: the battle's word being made holds its command and attack, as the routine
+// that made it wrote them before storing them in its place.
+void noteMade(BattleState& state, const Action& action) {
+    const StoredWord word = storedWord(action);
+    state.commandBeingMade = word.command;
+    state.attackBeingMade = word.attack;
+}
+
 }  // namespace
 
 StoredTargets storedTargets(const Action& action, bool counterattack) {
@@ -177,6 +209,56 @@ StoredTargets storedTargets(const Action& action, bool counterattack) {
         action);
 }
 
+StoredWord storedWord(const Action& action) {
+    return std::visit(
+        [](const auto& a) -> StoredWord {
+            using T = std::decay_t<decltype(a)>;
+            if constexpr (std::is_same_v<T, CommandAction>) {
+                return {.command = a.command, .attack = static_cast<std::uint8_t>(a.attack)};
+            } else if constexpr (std::is_same_v<T, AiTurn>) {
+                return {.command = kAiTurnCommand, .attack = a.attack};
+            } else if constexpr (std::is_same_v<T, ResetBattlePose>) {
+                return {.command = kPoseResetCommand, .attack = twiceTheIndex(a.character)};
+            } else if constexpr (std::is_same_v<T, BattleMessageAction>) {
+                return {.command = kBattleMessageCommand, .attack = a.message};
+            } else if constexpr (std::is_same_v<T, SpellWithoutCaster>) {
+                return {.command = kSpellWithoutCasterCommand, .attack = twiceTheIndex(a.target)};
+            } else if constexpr (std::is_same_v<T, MonsterVisibilityAction>) {
+                return {.command = kMonsterVisibilityCommand, .attack = static_cast<std::uint8_t>(a.type)};
+            } else if constexpr (std::is_same_v<T, ScanAction>) {
+                return {.command = kScanCommand, .attack = twiceTheIndex(a.target)};
+            } else if constexpr (std::is_same_v<T, DamageOverTime>) {
+                return {.command = kDamageOverTimeCommand, .attack = damageOverTimeBit(a.kind)};
+            } else if constexpr (std::is_same_v<T, SeizeDrain>) {
+                return {.command = kSeizeDrainCommand, .attack = 0};
+            } else if constexpr (std::is_same_v<T, StatusTimersExpired>) {
+                return {.command = kStatusTimersCommand, .attack = twiceTheIndex(a.battler)};
+            } else if constexpr (std::is_same_v<T, PartyEscape>) {
+                return {.command = kPartyEscapeCommand,
+                        .attack = a.member ? twiceTheIndex(*a.member) : kEscapeJobOffset};
+            } else if constexpr (std::is_same_v<T, BattleEventAction>) {
+                return {.command = kBattleEventCommand, .attack = a.event};
+            } else if constexpr (std::is_same_v<T, MonsterAnimationAction>) {
+                return {.command = kMonsterAnimationCommand, .attack = static_cast<std::uint8_t>(a.animation)};
+            } else if constexpr (std::is_same_v<T, FormationChange>) {
+                return {.command = kFormationChangeCommand, .attack = stepBytesOf(a)[kStepFirstOperand]};
+            } else if constexpr (std::is_same_v<T, MonsterDialogAction>) {
+                return {.command = kMonsterDialogCommand,
+                        .attack = aiStepBytes(AiStep::dialog(a.dialog))[kStepFirstOperand]};
+            } else if constexpr (std::is_same_v<T, BattleVariableAction>) {
+                return {.command = kBattleVariableCommand, .attack = stepBytesOf(a)[kStepFirstOperand]};
+            } else if constexpr (std::is_same_v<T, BattleSwitchAction>) {
+                return {.command = kBattleSwitchCommand, .attack = stepBytesOf(a)[kStepFirstOperand]};
+            } else if constexpr (std::is_same_v<T, AiEffectAction>) {
+                return {.command = kAiEffectCommand, .attack = stepBytesOf(a)[kStepFirstOperand]};
+            } else {
+                static_assert(std::is_same_v<T, NoAction>, "every kind of action stores a word");
+                return {};
+            }
+        },
+        action);
+}
+
 std::uint8_t commandMpCost(const BattleState& state, BattlerSlot slot, const CommandAction& command) {
     if (!costsMp(command.command)) {
         return 0;
@@ -196,6 +278,7 @@ std::uint8_t commandMpCost(const BattleState& state, BattlerSlot slot, const Com
 
 void addAction(BattleState& state, BattlerSlot slot, Action action) {
     priceAction(state, slot, action);
+    noteMade(state, action);
     auto& actions = state.at(slot).actions;
     actions.push_back(std::move(action));
     takeTopSlotIfFree(state, ActionPlace{.list = ActionList::Turn, .battler = slot, .position = actions.size() - 1});
@@ -212,6 +295,7 @@ void addActionAtFront(BattleState& state, BattlerSlot slot, Action action) {
 
 void addCounterAction(BattleState& state, BattlerSlot slot, Action action) {
     priceAction(state, slot, action);
+    noteMade(state, action);
     Battler& battler = state.at(slot);
     if (battler.counterActions.empty()) {
         state.counterQueue.push(slot);
@@ -232,6 +316,7 @@ void addActionOrCounter(BattleState& state, BattlerSlot slot, Action action) {
 
 void addImmediateAction(BattleState& state, Action action) {
     state.mimicking = false;
+    noteMade(state, action);
     state.immediateActions.push_back(std::move(action));
     takeTopSlotIfFree(state, ActionPlace{.list = ActionList::Immediate, .position = state.immediateActions.size() - 1});
 }
@@ -244,7 +329,10 @@ Action takeImmediateAction(BattleState& state) {
 }
 
 void addAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot slot, CommandAction& command) {
-    // A command past the menu's takes no wait and no aim (CalcCmdDelay :621-622).
+    // The command and attack are written before anything else, then a command past the menu's takes
+    // no wait and no aim (CalcCmdDelay :617-622).
+    state.commandBeingMade = command.command;
+    state.attackBeingMade = static_cast<std::uint8_t>(command.attack);
     if (static_cast<std::size_t>(command.command) >= kCommandAdvanceWait.size()) {
         return;
     }
@@ -328,18 +416,18 @@ void openMenuOrJoinLine(BattleState& state, BattlerSlot slot) {
     state.requests.push_back(OpenBattleMenu{.character = slot, .controllingMonster = controlling});
 }
 
-void startPartyEscape(BattleState& state) {
+void startPartyEscape(BattleState& state, std::optional<BattlerSlot> member) {
     if (!state.partyRunning || state.partyJustEscaped.empty() || state.colosseum) {
         return;
     }
-    queuePartyEscape(state);
+    queuePartyEscape(state, member);
 }
 
-void queuePartyEscape(BattleState& state) {
+void queuePartyEscape(BattleState& state, std::optional<BattlerSlot> member) {
     if (std::exchange(state.runActionQueued, true)) {
         return;
     }
-    addImmediateAction(state, PartyEscape{});
+    addImmediateAction(state, PartyEscape{.member = member});
 }
 
 void condemnedCountRunsOut(BattleState& state, BattlerSlot slot) {

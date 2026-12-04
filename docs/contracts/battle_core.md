@@ -203,7 +203,13 @@ progress reaches the difficulty.
 
 The **escape** (`PartyEscape`, an action that interrupts the line) starts only while the party is
 running, at least one character has just got away and the battle is not in the colosseum, and only
-once until the loop's next pass (`:15083-15094`, `:111-112`).
+once until the loop's next pass (`:15083-15094`, `:111-112`). Three routes make it, and its slot stores
+as its attack the index register each leaves (`CreateImmediateAction` `:12885-12886`): a party member
+whose gauge fills while the party is running (`actioncounter` `:2757-2766`) and a member who gets away
+on a try (`CheckRunAway` `:15120-15132`) store twice that member's index, the one whose gauge filled
+even when another member is the one who got away; the battle's escape job (`GlobalCounter_05`
+`:15067-15076`) stores its own place in the table of battle-wide jobs, `$0A` (`DecCounters`
+`:14886-14891`). `PartyEscape::member` names the member, or no one when the job made it.
 
 **Run difficulty** (`refreshRunDifficulty()`, from `UpdateMonsterGfxBuf` `:15179-15250`), worked out
 whenever the monster list changes: 2 for each monster present, not fallen, in play and not dead,
@@ -236,7 +242,9 @@ the next action added, of any kind, uses that up (`:12975-12977`).
 command table (16 for most; 32 for Magic, Lore, X-Magic, Health and Shock; 0 for Morph and
 Revert; 224 for Jump) adds to the
 battler's current wait, which stops at 254; a wait not yet set counts as 255. The command is then
-aimed (`executor.aim`). A command of `$1E` or above takes neither (`:621-622`).
+aimed (`executor.aim`). A command of `$1E` or above takes neither (`:621-622`). The command and attack
+are written as the attack being made first, whatever the command (`:617-619`; below, "The top action
+slot").
 
 **Removing everything** (`removeAllActions()`): the battler's actions go (its counterattacks stay), it
 leaves the advance-wait line, a full gauge is set one step from full with the menu, stopped and
@@ -347,28 +355,55 @@ targets are written when its action is made (`CreateAction` `:12960-12961`), by 
 The port keeps slot 127 alone (`BattleState::topActionSlot`): which action holds it, by its list and
 place, and the targets it holds, kept in `actions.cpp` by every add and removal.
 
-What a slot's targets hold is what its maker stored (`storedTargets()`):
+What a slot holds is what its maker stored: its command and attack (`storedWord()`) and its targets
+(`storedTargets()`):
 
-| Action | Party's byte | Monsters' byte |
-|---|---|---|
-| A command | its targets | its targets |
-| A Revert among the counterattacks (a morph running out, `:2827-2829`) | — | — |
-| An AI's turn or counterattack | the battler it answers | the battler it answers |
-| A spell with no caster | the spell | — |
-| Status timers running out | which ran out | — |
-| Seize's drain | the battler held | the battler held |
-| Showing or hiding monsters | the mode | the monsters |
-| A monster animation | the pan, or the monsters | the sound, or 0 |
-| A formation change, a switch | the step's third byte | its fourth |
-| A dialog | the dialog's high byte | the next step's first byte |
-| A variable change, an effect | the step's third byte | the next step's first byte |
-| Damage over time, the party's escape, a pose reset, a story event, a battle message, Scan | — | — |
+| Action | Command, attack | Party's byte | Monsters' byte |
+|---|---|---|---|
+| A command | its command and attack | its targets | its targets |
+| A Revert among the counterattacks (a morph running out, `:2827-2829`) | Revert, the attack being made | — | — |
+| A stage start's Jump (`:6175-6176`) | Jump, the attack being made | its targets | its targets |
+| An AI's turn or counterattack | `$1F`, the attack being made | the battler it answers | the battler it answers |
+| A spell with no caster | `$26`, twice the target's index | the spell | — |
+| Status timers running out | `$29`, twice the battler's index | which ran out | — |
+| Seize's drain | `$2D`, 0 | the battler held | the battler held |
+| Showing or hiding monsters | `$24`, how they are shown | the mode | the monsters |
+| A monster animation | `$2B`, the animation | the pan, or the monsters | the sound, or 0 |
+| A formation change, a switch | `$20`, `$2F`; the step's second byte | the step's third byte | its fourth |
+| A dialog | `$21`, the step's second byte | the dialog's high byte | the next step's first byte |
+| A variable change, an effect | `$2E`, `$30`; the step's second byte | the step's third byte | the next step's first byte |
+| Damage over time | `$22`, the status bit that set it off | — | — |
+| The party's escape | `$2A`; the member's offset, or the job's own, `$0A` | — | — |
+| A pose reset | `$2C`, twice the character's index | — | — |
+| A story event | `$23`, the event | — | — |
+| A battle message | `$25`, the message | — | — |
+| Scan | `$27`, twice the target's index | — | — |
 
 A dash is a byte the maker stored as the battle last aimed with (`$B8-$B9` as the step left them),
 which the port does not hold and writes nothing for. A script's actions store the step's bytes because
 `GetNextAICmd` (`:4255-4265`) reads every step four bytes wide whatever its size, and dialog (`$F3`),
 a variable (`$F8`) and an effect (`$FB`) are three bytes long (`AICmdSizeTbl` `:4999-5000`): their
 actions carry the next step's first byte (`nextStepByte`).
+
+**The attack being made** (`$3A7A-$3A7B`; `BattleState::commandBeingMade` and `attackBeingMade`) is the
+command and attack of the action last made or aimed, which `CreateAction` copies into the new action's
+slot (`:12958-12959`). `CalcCmdDelay` writes both before anything else (`:617-619`), and every maker
+writes both before it adds its action: the AI's commands (`:4510-4514`, `:4528-4531`, `:4542-4545`),
+Retort, the Interceptor and a Black Belt (`:12579-12613`), a party member's chosen command
+(`FixPlayerCmd` `:12672-12674`), an interrupting action (`:12885-12886`), damage over time and Seize's drain (`:15015-15026`). The port's
+`addAction()`, `addCounterAction()` and `addImmediateAction()` write what `storedWord()` gives for the
+action added; Palidor's jump and Mimic's rewrite in place write neither (`:9217-9231`, `:305`, `:312`).
+Four makers write the command alone, so their action stores the attack the battle last made: a monster
+with nothing chosen (`QueueAction` `:504-505`), a counterattack script's turn (`CheckRetal`
+`:12561-12562`), a fighter still in the air as a final-battle stage starts (`InitBattle` `:6175-6176`)
+and a morph running out (`DecMorphCounter` `:2827-2828`). The battle's start and every later stage of
+the final battle write both 0 (`InitBattle` `:6056-6060`, run at each by `RestartBattle` `:63-64`), so a
+stage start's Jump stores what that stage's start made before it: the spell a near-fatal member's relic
+casts (`AfterAction2` `:6132`, `NearFatalEffect` `:1619-1653`; `$26`, twice the member's index), or 0,
+since the final battle's formations allow no battle type but the front and no preemptive strike
+(`$2F48`, `$2F4B` bit 2), and so no opening message. The byte reaches the action's slot, the attack byte of its script command and, through `$3A7B`, the next
+command-only maker's action, and nothing on screen: a Revert's animation plays the same whatever the
+byte (`CmdAnim_04` `btlgfx/btlgfx_main.asm:27862-27865`) ([`docs/Bugs.md`](../Bugs.md)).
 
 ### Counterattacks
 
