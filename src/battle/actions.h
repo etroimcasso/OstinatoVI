@@ -11,10 +11,17 @@
 // A command's MP cost is worked out when it is added. A battle command chosen for a battler's
 // turn also gets its advance wait: addAutomaticAction() does both.
 //
+// Every action added or taken off goes through these functions, which also keep
+// BattleState::topActionSlot: the first action added while no waiting action holds the top place
+// takes it, and writes the targets storedTargets() knows for it there. Adding an action writes
+// BattleState::commandBeingMade and attackBeingMade with what storedWord() gives for it, as
+// addAdvanceWait() does with the command it is handed; addActionAtFront() writes neither.
+//
 // The rules are specified in docs/contracts/battle_core.md.
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include "battle/action_executor.h"
 #include "battle/action_queue.h"
@@ -22,8 +29,51 @@
 
 namespace ostinato::battle {
 
+// The two bytes an action's place in the shipped game's table holds as its targets, as the routine
+// that made the action stored them: both, the party's byte alone, or neither when the maker stored
+// whatever the battle last aimed with. `counterattack`: the action is among a battler's
+// counterattacks.
+struct StoredTargets {
+    std::optional<std::uint8_t> characters;
+    std::optional<std::uint8_t> monsters;
+};
+
+// What each kind of action stores: a command its targets, and a Revert among the counterattacks
+// neither (the one a morph running out makes); an AI's turn the battler it answers; a spell no one
+// cast its spell as the party's byte; status timers running out which ran out as the party's byte;
+// Seize's drain the battler held; showing or hiding monsters the mode and the monsters; a monster
+// animation the pan and the sound, or the monsters and 0; a formation change and a switch the third
+// and fourth bytes of the script step that queued them; a dialog its number's high byte and the
+// first byte of the step after it; a variable change and an effect the step's third byte and the
+// first byte of the step after it (battle/action_queue.h, nextStepByte). Damage over time, the
+// party's escape, a pose reset, a story event, a battle message and Scan store neither.
+StoredTargets storedTargets(const Action& action, bool counterattack);
+
+// The command and attack an action's place in the shipped game's table holds, as the routine that
+// made the action stored them.
+struct StoredWord {
+    BattleCommandId command = BattleCommandId::FIGHT;
+    std::uint8_t attack = 0;
+};
+
+// What each kind of action stores: a command its command and attack; an AI's turn its `attack`,
+// whatever the battle last made; a pose reset twice the character's index; a battle message the
+// message; a spell no one cast, Scan and status timers running out twice the index of the battler
+// they are about; showing or hiding monsters how they are shown; damage over time the status bit
+// that set it off; Seize's drain 0; the party's escape twice the index of the member who set it off,
+// or kEscapeJobOffset when the battle's job made it; a story event the event; and the rest of a
+// script's own actions the first byte after the step's command.
+//
+//     storedWord(PartyEscape{.member = BattlerSlot::character(3)});  // {kPartyEscapeCommand, 6}
+//     storedWord(PartyEscape{});                                     // {kPartyEscapeCommand, 0x0A}
+StoredWord storedWord(const Action& action);
+
 // Add `action` to the end of the battler's list.
 void addAction(BattleState& state, BattlerSlot slot, Action action);
+
+// Add `action` to the front of the battler's list, ahead of what it had chosen: Palidor's jump. It
+// is added as it is, with no MP worked out and Mimic's mark left alone.
+void addActionAtFront(BattleState& state, BattlerSlot slot, Action action);
 
 // Add `action` to the battler's counterattack list. A battler with no counterattack waiting also
 // joins the counterattack line.
@@ -36,18 +86,31 @@ void addActionOrCounter(BattleState& state, BattlerSlot slot, Action action);
 // Add `action` to the line of actions that run before anything else, in the order they were added.
 void addImmediateAction(BattleState& state, Action action);
 
+// Take the first action off the line of actions that run before anything else.
+Action takeImmediateAction(BattleState& state);
+
 // Lengthen the battler's advance wait by the command's wait and have the command aimed. The wait
 // adds to whatever is already set — one for each pending command — and stops at 254; a wait not
-// yet set counts as 255.
+// yet set counts as 255. A command past the menu's thirty takes neither. The command and its attack
+// become the attack being made first, whatever the command.
 void addAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot slot, CommandAction& command);
 
 // Give a battle command chosen for the battler its advance wait and aim, and add it to the
 // battler's list.
 void addAutomaticAction(BattleState& state, ActionExecutor& executor, BattlerSlot slot, CommandAction command);
 
+// The battler's turn comes with actions already chosen: each command in its list takes its advance
+// wait and is aimed again, its new targets stored in its place.
+void retimeChosenActions(BattleState& state, ActionExecutor& executor, BattlerSlot slot);
+
+// The battler's first chosen action was rewritten where it waits (Mimic copying what it repeats):
+// its targets are stored in its place again.
+void storeFirstActionsTargets(BattleState& state, BattlerSlot slot);
+
 // The MP `command` costs `slot`: a Magic, X-Magic, Lore or Summon spell costs a party member what
 // its spell list says and a monster the spell's base cost; everything else costs nothing, and so
-// does any action Mimic adds.
+// does any action Mimic adds. An esper's summon costs a party member its own esper's cost, and 255
+// when it has no esper.
 std::uint8_t commandMpCost(const BattleState& state, BattlerSlot slot, const CommandAction& command);
 
 // Take the first action off the battler's list, or off its counterattack list.
@@ -67,11 +130,12 @@ void joinAdvanceWaitLine(BattleState& state, BattlerSlot slot);
 void openMenuOrJoinLine(BattleState& state, BattlerSlot slot);
 
 // While the party is running and a character has just got away, start the party's escape — once.
-// Not in the colosseum.
-void startPartyEscape(BattleState& state);
+// Not in the colosseum. `member` is the party member whose gauge filled or who got away on a try;
+// the battle's escape job passes no one (PartyEscape::member).
+void startPartyEscape(BattleState& state, std::optional<BattlerSlot> member);
 
 // The party's escape, without the checks: it shows "can't run away" when the party cannot run.
-void queuePartyEscape(BattleState& state);
+void queuePartyEscape(BattleState& state, std::optional<BattlerSlot> member);
 
 // Doom strikes the battler.
 void condemnedCountRunsOut(BattleState& state, BattlerSlot slot);

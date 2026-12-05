@@ -184,6 +184,7 @@ struct AttackInFlight {
     SpecialEffect effect;            // the special effect it carries
     std::uint8_t attackerStat = 0;   // the attacker's vigor for a physical attack, magic power for a spell
     std::uint8_t attackerLevel = 0;
+    bool recordLoaded = false;       // a record was loaded for it: an attack's (loadAttackRecord()) or an item's (itemAttack())
     int damage = 0;                  // the damage worked out before it is split or multiplied
 
     AimingRules rules;
@@ -235,6 +236,23 @@ inline constexpr BattleCommandId kSeizeDrainCommand = static_cast<BattleCommandI
 inline constexpr BattleCommandId kBattleVariableCommand = static_cast<BattleCommandId>(0x2E);
 inline constexpr BattleCommandId kBattleSwitchCommand = static_cast<BattleCommandId>(0x2F);
 inline constexpr BattleCommandId kAiEffectCommand = static_cast<BattleCommandId>(0x30);
+
+// The commands the rest of the battle's own actions are queued as, each run by its own body in the
+// battle program's command table (CmdTbl, $C2:19C7): an AI's turn or a counterattack script's turn,
+// which the table runs no body for (QueueAction :504-505, CheckRetal :12561-12562); a formation change
+// (Cmd_20); a monster's dialog (Cmd_21); a story event (Cmd_23); monsters shown or hidden (Cmd_24); a
+// battle message (Cmd_25); Scan (Cmd_27); the party's escape (Cmd_2a); a monster animation (Cmd_2b);
+// and a pose reset (Cmd_2c).
+inline constexpr BattleCommandId kAiTurnCommand = static_cast<BattleCommandId>(0x1F);
+inline constexpr BattleCommandId kFormationChangeCommand = static_cast<BattleCommandId>(0x20);
+inline constexpr BattleCommandId kMonsterDialogCommand = static_cast<BattleCommandId>(0x21);
+inline constexpr BattleCommandId kBattleEventCommand = static_cast<BattleCommandId>(0x23);
+inline constexpr BattleCommandId kMonsterVisibilityCommand = static_cast<BattleCommandId>(0x24);
+inline constexpr BattleCommandId kBattleMessageCommand = static_cast<BattleCommandId>(0x25);
+inline constexpr BattleCommandId kScanCommand = static_cast<BattleCommandId>(0x27);
+inline constexpr BattleCommandId kPartyEscapeCommand = static_cast<BattleCommandId>(0x2A);
+inline constexpr BattleCommandId kMonsterAnimationCommand = static_cast<BattleCommandId>(0x2B);
+inline constexpr BattleCommandId kPoseResetCommand = static_cast<BattleCommandId>(0x2C);
 
 // The parts of an attack that other parts of the battle work out. Every member does nothing by
 // default. They are called in the order an attack is worked out:

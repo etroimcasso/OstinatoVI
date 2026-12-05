@@ -119,11 +119,11 @@ TEST(WrapUp, EquipmentTheItemMenuChangedTakesEffect) {
     terra.record = 0;
     terra.actor = CharacterPropId::TERRA;
     terra.present = true;
-    terra.equipmentChanged = true;
+    state.equipmentChangeFlags[0] = 1;
     state.inventory.weaponHands[0] = itemOf(ItemId::MITHRILBLADE, 1);
     state = wrappedUp(state);
     EXPECT_EQ(state.party.characters[0].weapon, ItemId::MITHRILBLADE);
-    EXPECT_FALSE(state.at(BattlerSlot::character(0)).equipmentChanged);
+    EXPECT_EQ(state.equipmentChangeFlags[0], 0);
 }
 
 
@@ -308,11 +308,13 @@ MonsterId monsterWithTwoDrops() {
 }
 
 TEST(Win, ItStepsBackCelebratesAndWrapsUpBeforeAnythingElse) {
-    // WinBattle :15285-15296; BtlGfx_08 G:243-274.
+    // WinBattle :15285-15296; BtlGfx_08 G:243-274: the menus' closing frame (_c10105 G:229-237), then
+    // the fanfare and the event.
     Win win({CharacterPropId::LOCKE});
     std::vector<std::string> all = win.play();
-    const std::vector<std::string> opening{"step back", "close 0", "close 1", "close 2", "close 3", "fanfare", "event 1",
-                                           "close 3",   "close 2", "close 1", "close 0", "wait 32"};
+    const std::vector<std::string> opening{"step back", "close 0", "close 1", "close 2", "close 3",
+                                           "wait 1",    "fanfare", "event 1", "close 3", "close 2",
+                                           "close 1",   "close 0", "wait 32"};
     ASSERT_GE(all.size(), opening.size());
     EXPECT_EQ(std::vector<std::string>(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(opening.size())), opening);
 }
@@ -321,7 +323,7 @@ TEST(Win, NoFanfareWhenTheFieldsMusicPlaysOnAndNoEventWhenItIsOff) {
     Win music({CharacterPropId::LOCKE});
     music.state.keepFieldMusic = true;
     const std::vector<std::string> withMusic = music.play();
-    EXPECT_EQ(withMusic[5], "event 1");
+    EXPECT_EQ(withMusic[6], "event 1");
     for (const bool off : {true, false}) {
         Win quiet({CharacterPropId::LOCKE});
         if (off) {
@@ -329,8 +331,10 @@ TEST(Win, NoFanfareWhenTheFieldsMusicPlaysOnAndNoEventWhenItIsOff) {
         } else {
             quiet.state.noVictoryFanfare = true;  // Shadow has just left
         }
+        // The menus' closing frame passes with the fanfare off too (BtlGfx_08 G:246, G:248-250).
         const std::vector<std::string> all = quiet.play();
-        EXPECT_EQ(all[5], "close 3") << off;
+        EXPECT_EQ(all[5], "wait 1") << off;
+        EXPECT_EQ(all[6], "close 3") << off;
     }
 }
 

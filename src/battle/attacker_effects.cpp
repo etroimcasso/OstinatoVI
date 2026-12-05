@@ -10,6 +10,7 @@
 #include "battle/automatic_actions.h"
 #include "battle/battle_script.h"
 #include "battle/damage.h"
+#include "battle/party_setup.h"
 #include "ostinato/attack_effects.h"
 #include "ostinato/attack_flags.h"
 #include "ostinato/attack_id.h"
@@ -156,7 +157,7 @@ void diceRoll(BattleState& state, AttackInFlight& attack, BattlerSlot, BattleScr
     attack.secondary = static_cast<std::uint8_t>((second - 1) << kFaceShift | (first - 1));
     int product = first * second;
     if (attack.record.hitRate >= kThreeDiceHitRate) {
-        const int third = state.frameCount % kDieFaces + 1;
+        const int third = state.playClockFrames % kDieFaces + 1;
         thirdShown = static_cast<std::uint8_t>(third - 1);
         product *= third;
     }
@@ -204,13 +205,14 @@ void ogreNixBreaks(BattleState& state, AttackInFlight& attack, BattlerSlot attac
     Battler& battler = state.at(attacker);
     if (!state.counterattackRunning && !battler.inBattleMenu &&
         state.rng.below(static_cast<std::uint8_t>(battler.hp % kOgreNixDigit + 1)) == 0) {
-        battler.equipmentChanged = true;
+        brokenWeaponAsksForEquipmentRefresh(state, attacker);
         // The hand swinging: the weapon hand on an odd count of attacks still to come.
         const bool shieldHand = (attack.scratch.attacksLeft & 1) == 0;
         (shieldHand ? battler.shieldHand : battler.weaponHand).battlePower = 0;
         const auto position = static_cast<std::size_t>(attacker.position());
         BattleItem& held = shieldHand ? state.inventory.shieldHands[position] : state.inventory.weaponHands[position];
         if (held.item == ItemId::OGRE_NIX) {
+            held.brokenFrom = held.item;
             held.item = ItemId::EMPTY;
             held.usableInBattle = false;
             held.throwable = false;
@@ -289,9 +291,11 @@ void spiraler(BattleState& state, AttackInFlight& attack, BattlerSlot attacker, 
     battler.mp = 0;
 }
 
-// Warp, and a Warp Stone, end the battle as running out of time does — unless the party cannot run.
+// Warp, and a Warp Stone, end the battle as running out of time does — unless a monster there cannot
+// be run from. A pincer, or a party member fighting the party, keeps the party from running and not
+// from warping.
 void warp(BattleState& state, AttackInFlight& attack, BattlerSlot, BattleScriptBuilder&) {
-    if (state.cannotRun) {
+    if (state.escapeBlockedByMonster) {
         attack.scratch.message = kMessageCantEscape;
         hitsNoOne(attack);
         return;
@@ -544,9 +548,10 @@ void magicite(BattleState& state, AttackInFlight& attack, BattlerSlot, BattleScr
     ++attack.scratch.attacksLeft;
 }
 
-// A Smoke Bomb does nothing where the party cannot run.
+// A Smoke Bomb does nothing where a monster cannot be run from; a pincer, or a party member fighting
+// the party, leaves it to work.
 void smokeBomb(BattleState& state, AttackInFlight& attack, BattlerSlot, BattleScriptBuilder&) {
-    if (!state.cannotRun) {
+    if (!state.escapeBlockedByMonster) {
         return;
     }
     hitsNoOne(attack);

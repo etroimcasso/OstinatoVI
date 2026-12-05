@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstddef>
+#include <cstdint>
 #include <utility>
 
 #include "battle/action_executor.h"
@@ -323,6 +325,30 @@ void seat(BattleState& state, BattlerSlot slot, const Placement& placement) {
     }
 }
 
+// A party member's equipment refresh leaves the member's stamina in the byte that holds the last
+// attack's physical flag (UpdateEquip :2334-2339 into $11A2, read by CheckRetal :12567-12569).
+void refreshTheLastAttackPhysical(BattleState& state, const DerivedStats& stats) {
+    constexpr int kPhysicalBit = 0x01;
+    state.lastAttackPhysical = (stats.stamina & kPhysicalBit) != 0;
+}
+
+// LEGACY VERBATIM (docs/Bugs.md): a party member's equipment refresh leaves the shield hand's hit rate
+// in the byte that holds the last attack's level — a second weapon's, the empty hand's 200, or 0 with
+// anything else there (UpdateEquip :2301-2304, CalcEquipEffect :2640-2641 into $11af). The next condemned
+// count is worked out from it (StartCondemn :1513-1516), and so is an action that sets no level of its
+// own, until an attack sets one.
+void refreshTheLastAttackLevel(BattleState& state, const DerivedStats& stats) {
+    state.lastAttackLevel = stats.shieldHand.hitRate;
+}
+
+// LEGACY VERBATIM (docs/Bugs.md): the same refresh leaves the weapon hand's hit rate in the byte that holds
+// the last attack's attacker stat — a weapon's, the empty hand's 200, or 0 with a shield there (CalcEquipEffect
+// :2640-2641 into $11ae). An attack whose setup writes no stat of its own is made with it (Possess, Cmd_1c
+// :3847-3854), until an attack sets one.
+void refreshTheLastAttackStat(BattleState& state, const DerivedStats& stats) {
+    state.lastAttackStat = stats.weaponHand.hitRate;
+}
+
 }  // namespace
 
 std::uint8_t hitCheckFactor(int rating) {
@@ -410,7 +436,12 @@ void applyDerivedStats(BattleState& state, BattlerSlot slot, const DerivedStats&
     battler.magicBlockFactor = hitCheckFactor(stats.magicBlock);
     battler.equipmentStatuses = stats.equipmentStatuses;
     battler.runFactor = stats.runFactor;
+    // The equipment writes the party member's whole nature: human always, undead with a Relic Ring,
+    // and none of a monster's — which takes back whatever a Rage gave.
+    battler.diesAtZeroMp = false;
+    battler.nameHidden = false;
     battler.human = true;
+    battler.impCritical = false;
     battler.undead = stats.relicEffects5.has(RelicEffect5::MAKE_UNDEAD);
 
     battler.relicEffects1 = stats.relicEffects1;
@@ -481,15 +512,18 @@ void refreshStatusImmunity(BattleState& state, BattlerSlot slot) {
 
 // --- the party -----------------------------------------------------------------------------------
 
+std::optional<CharAiId> setupInForce(const BattleState& state, const PartyLineup& lineup) {
+    if (std::holds_alternative<CurrentParty>(lineup.fighters) && state.gauMayAppear) {
+        return CharAiId::GAU_VELDT;
+    }
+    return lineup.scriptedSetup;
+}
+
 BattlerSet placeParty(BattleState& state, const PartyLineup& lineup) {
     Placements placed{};
     BattlerSet fromSetup;
-    std::optional<CharAiId> setup = lineup.scriptedSetup;
     if (std::holds_alternative<CurrentParty>(lineup.fighters)) {
         placed = currentParty(state);
-        if (state.gauMayAppear) {
-            setup = CharAiId::GAU_VELDT;
-        }
     } else if (const auto* colosseum = std::get_if<ColosseumFighter>(&lineup.fighters)) {
         // The colosseum fighter, like a scripted setup's cast, enters at full strength.
         placed[0] = Placement{.actor = colosseum->fighter};
@@ -498,7 +532,7 @@ BattlerSet placeParty(BattleState& state, const PartyLineup& lineup) {
     } else {
         placed = finalBattleParty(state, std::get<FinalBattleStage>(lineup.fighters));
     }
-    if (setup) {
+    if (const std::optional<CharAiId> setup = setupInForce(state, lineup)) {
         stageScriptedSetup(placed, fromSetup, *setup);
     }
 
@@ -620,6 +654,12 @@ void buildCommandList(BattleState& state, BattlerSlot slot) {
 
 void loadParty(BattleState& state, BattlerSet joinedFromSetup, game::PlayTime savedPlayTime) {
     buildSpellLists(state, savedPlayTime);
+    // The spell lists are built over $FF in the bytes that hold the last attack's physical flag, its
+    // attack stat and its level (InitSpellList :14055-14059); each member's refresh below writes all
+    // three again. A start that refreshes no one keeps the flag and the stat at the fill. The level
+    // needs no write: the battle's start sets it to 20 before anything reads it (:6130-6131).
+    state.lastAttackPhysical = true;
+    state.lastAttackStat = 0xFF;
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         Battler& battler = state.at(slot);
@@ -633,6 +673,9 @@ void loadParty(BattleState& state, BattlerSet joinedFromSetup, game::PlayTime sa
         }
         const DerivedStats stats = deriveEquipment(state.party.characters[*battler.record]);
         applyDerivedStats(state, slot, stats);
+        refreshTheLastAttackPhysical(state, stats);
+        refreshTheLastAttackLevel(state, stats);
+        refreshTheLastAttackStat(state, stats);
         loadPartyMember(state, slot, stats, joinedFromSetup.has(slot));
         loadSpellList(state, slot);
         buildCommandList(state, slot);
@@ -643,17 +686,54 @@ void applyEquipmentChanges(BattleState& state, ActionExecutor& executor) {
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         Battler& battler = state.at(slot);
-        if (!std::exchange(battler.equipmentChanged, false) || !battler.record) {
+        if (std::exchange(state.equipmentChangeFlags[static_cast<std::size_t>(position)], 0) == 0) {
+            continue;
+        }
+        if (!battler.actor) {
+            // The original's refresh does not ask whether anyone is in the slot: it tests the flag alone
+            // (UpdateCharProp :5597-5631). An empty slot's flag at a final-battle stage after the first is the
+            // fill's $FF, and the refresh works its sums out from the field program's stack, which the port
+            // does not do (docs/Bugs.md). It still marks the slot's menu to be drawn again (UpdateCmdList
+            // :13568-13569).
+            state.menusToRefresh.add(slot);
+            continue;
+        }
+        if (!battler.record) {
             continue;
         }
         game::CharacterRecord& record = state.party.characters[*battler.record];
         record.weapon = state.inventory.weaponHands[position].item;
         record.shield = state.inventory.shieldHands[position].item;
         record.status = replaceStatuses(record.status, battler.status, kFirstStatusByte);
-        applyDerivedStats(state, slot, deriveEquipment(record));
+        const DerivedStats stats = deriveEquipment(record);
+        applyDerivedStats(state, slot, stats);
+        refreshTheLastAttackPhysical(state, stats);
+        refreshTheLastAttackLevel(state, stats);
+        refreshTheLastAttackStat(state, stats);
         executor.refreshCommandList(state, slot);
         refreshStatusImmunity(state, slot);
     }
+}
+
+void statusChangeAsksForEquipmentRefresh(BattleState& state, BattlerSlot slot) {
+    // RemoveStatus_18 (:11423-11432) runs inside UpdateStatus, whose accumulator is sixteen bits wide
+    // (:11034-11035), so its `inc $2f30,x` adds one to the slot's flag and the byte above it together.
+    const auto position = static_cast<std::size_t>(slot.position());
+    std::uint8_t& flag = state.equipmentChangeFlags[position];
+    if (++flag != 0) {
+        return;
+    }
+    if (position + 1 < state.equipmentChangeFlags.size()) {
+        ++state.equipmentChangeFlags[position + 1];
+    } else {
+        ++state.menuWindowDesign;
+    }
+}
+
+void brokenWeaponAsksForEquipmentRefresh(BattleState& state, BattlerSlot slot) {
+    // AttackerEffect_0e (:10177-10197) runs with an eight-bit accumulator: its `inc $2f30,x` adds one to
+    // the slot's flag alone.
+    ++state.equipmentChangeFlags[static_cast<std::size_t>(slot.position())];
 }
 
 }  // namespace ostinato::battle

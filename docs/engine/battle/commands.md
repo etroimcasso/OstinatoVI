@@ -25,7 +25,7 @@ The rules, and the line of the original each is read from, are in
 | `src/battle/battle_script.h` | `BattleScriptCommand` and its alternatives, `AttackAnimationParams`, `SpecialAnimation`, `MonsterAnimation`, `BlockShown`, `BattleScriptBuilder`, the battle messages the commands show |
 | `src/battle/battle_inventory.h` | `putAwayItemsObtained()` ([below](#items-obtained)) |
 | `src/battle/targeting.h` | aiming ([targeting.md](targeting.md)) |
-| `tools/damage-trace/damage_oracle.h` | `DamageOracle::attack()`, `selfAttack()` and `unwrittenReads()`, the cartridge's attack frame over a `DamageScenario`; `portAttack()`, `portSelfAttack()`, `attackResult()` and `differences()`; `drawAttackScenario()`, `drawSelfAttackScenario()` ([below](#checking-an-attack-against-the-cartridge)) |
+| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::attack()`, `selfAttack()` and `unwrittenReads()`, the cartridge's attack frame over a `DamageScenario`; `portAttack()`, `portSelfAttack()`, `attackResult()` and `differences()`; `drawAttackScenario()`, `drawSelfAttackScenario()` ([below](#checking-an-attack-against-the-cartridge)) |
 
 ## Running commands
 
@@ -41,9 +41,13 @@ place them; they must outlive the executor.
 `execute()` runs every command a party member or a monster can choose, and every action the battle
 takes on its own ([below](#the-battles-own-actions)). Mimic, which the battle core replaces with the
 command it mimics before running it, shows nothing. After an action it reports to the battle core
-whether the attack was physical and who it ended up hitting (`state.scratch.physical`,
-`state.scratch.finalTargets`). `aim()` aims a command chosen with no targets: Fight chosen by a
-berserk party member, say, gets one monster. `chooseAutomaticAction()` and `runAi()` choose for the
+the targets its attacks were last aimed at (`state.scratch.finalTargets`, empty for a command that made no
+attack, such as a spell an Imp could not cast), which Mimic remembers, and an action that made an attack sets whether
+that attack was physical (`state.lastAttackPhysical`); an action that makes no attack leaves the flag
+as it was. `aim()` aims a command as it is queued: a command chosen with no targets gets them (Fight
+chosen by a berserk party member, say, gets one monster), and every command it aims loads its record,
+so the physical flag becomes the queued command's whether or not it had targets. An item used as itself
+loads no record and leaves the flag. `chooseAutomaticAction()` and `runAi()` choose for the
 battlers no one chooses for ([below](#automatic-actions)), and `chooseDanceStep()`,
 `chooseRageAttack()` and `chooseRandomEsper()` settle the menu choices that come down to chance.
 `refreshCommandList()` decides which of a party member's commands can be chosen
@@ -114,11 +118,20 @@ Rage Ring while another party member is alive. Each relic selects a different ro
 `kRandomBitRates`, so wearing one changes the odds of the others too.
 
 - **Tackle**: the power of both his hands, his level and vigor, ignoring defense; may be critical.
+
+His tackle and his throw start from the plain hit his command makes, aimed with `kUmaroAttackRecord`
+(Fire) in `src/battle/commands.cpp`. Under a Fight that is the Battle attack's record. Under a Rage,
+which uses a spell, it is Fire's: the hit is magic and fire-elemental, still with his power, level
+and vigor behind it and still ignoring defense, and the target is recorded as last hit by Fire. The
+original game does the same ([Bugs.md](../../Bugs.md)).
 - **Storm**: the Storm attack cast as a spell, aimed at random.
 - **Throw**: an ally is thrown — the highest-placed one asleep or confused, else one at random, never
   one in hiding; with no one to throw he tackles. The thrown ally's power joins his, one more for Mog
   and any ally after him, at most 255. Throwing Mog is a critical hit. The ally wakes and comes to its
-  senses.
+  senses. The throw is the thrown ally's attack: `runAttack()` is called with the ally as the attacker,
+  so the animation shows the ally making it, the ally is the one battler it never reaches (Umaro may be),
+  and everything the attack reads of its attacker is the ally's. The level and vigor behind it stay
+  Umaro's.
 
 ### Item, Throw and Tools
 
@@ -136,7 +149,7 @@ itemAttack(state, attack, user, ItemId::DIRK, ItemUse::ThrownOrWorked);
 |---|---|
 | a consumable | not physical; its record's healing (restore HP, restore MP, remove status, fractional damage, harm the undead), statuses and use effect. One that works on the dead raises them |
 | a thrown weapon | a physical blow at the item's battle power, with the thrower's vigor and level |
-| a tool | as a thrown weapon, but dodgeable, at the tool's hit rate, taking defense into account, plus its own effect: Noiseblaster confuses, Chain Saw kills one time in four, Drill ignores defense, Debilitator and Air Anchor carry their effect, Auto Crossbow is unsplit |
+| a tool | as a thrown weapon, but dodgeable, at the tool's hit rate, taking defense into account, plus its own effect: Noiseblaster confuses, Chain Saw kills when its roll's low two bits are clear (one time in four with the RNG table's own entries; the roll reads `BattleState::chainSawRollEntries`, [core.md](core.md#random-numbers)), Drill ignores defense, Debilitator and Air Anchor carry their effect, Auto Crossbow is unsplit |
 
 Every item attack ignores Reflect; all but a tool also ignore defense and cannot be dodged. Unless
 it raises the dead or turns its target to stone or a zombie, it reaches only the living, and is not
@@ -150,11 +163,32 @@ after the action.
 
 ### Dance
 
-A dancer dances the dance it chose, or the last one chosen (`state.lastDance`). A dance that matches
+A dancer dances the dance it chose, or the last one chosen (`state.lastDance`, Wind Song until the menu
+chooses one, none once a record carries a dance of none, which the battle menu does not write). A dance that matches
 the battlefield (`backgroundDance()`) is danced. Otherwise a coin decides: heads, the battlefield
 changes to the dance's (`danceBackground()`, shown as the animation's `newBackground`) and it is
 danced; tails, the dancer stumbles — no more dancing, the "stumbled" message, and only the stumble
 shown.
+
+A dancer with no dance and no last dance dances none, which matches no battlefield. Heads, the
+battlefield changes to `state.noDanceBackground` and the step is cast; tails, the dancer stumbles.
+`BattleStart::noDanceBackground` sets it for the battle. The battle menu never makes this case: it takes
+a member who has never danced mimicking a Dance while the last dance is none.
+
+The byte is the cartridge's own. The dance table is indexed by the record's dance byte, so a dance of
+none, `AttackId::NONE`, reads 255 places past the table's start. The ingest reads those 256 places
+(`RomAsset::DANCE_BG`) and hands the byte over as `assets::IngestedContent::noDanceBackground`; a battle
+started from the cartridge copies it into `BattleStart::noDanceBackground`:
+
+```cpp
+const assets::IngestedContent content = assets::ingestCartridge();
+battle::BattleStart start{.formation = FormationRef::of(FormationId::LOBO),
+                          .noDanceBackground = *content.noDanceBackground};
+```
+
+`noDanceBackground` is empty on a cartridge where the table has no known place, the Japanese one, and the
+battle preview refuses such a cartridge. A `BattleStart` built by hand keeps `FIELD_WOB`, which is the
+byte FF3 1.1 (U) holds there.
 
 ### Sketch, Rage and Control
 
@@ -167,7 +201,10 @@ These three make a second command inside the first, into the same script.
 - **Rage** rages as the monster chosen, or as the last party member to rage did (`state.lastRager`).
   `setRage()` takes on the monster: its special attack and animation, its attack's look in both hands,
   and what `loadMonsterTraits()` gives — elements, immunities and statuses, the statuses put on when
-  the action's statuses take effect. Then the attack chosen for it is made.
+  the action's statuses take effect, and the monster's whole nature (`diesAtZeroMp`, `nameHidden`,
+  `human`, `impCritical`, `undead`) in place of the party member's, so a Relic Ring's undead is gone
+  until the next equipment refresh (`applyDerivedStats()`) writes the member's own again. Then the
+  attack chosen for it is made.
 - **Control** tries to take hold of the target. A party member already controlling a monster (its
   Chant status) goes back to standing and has the monster make the attack picked for it.
 
@@ -330,6 +367,18 @@ loadWeaponAttack(state, attack, actor, false);    // the weapon hand: $77
 loadWeaponAttack(state, attack, actor, true);     // the shield hand: $BB
 ```
 
+A Fight whose attack is `AttackId::SPECIAL`, made by a battler that is not an Imp, is the attacker's
+special attack (`Battler::specialAttack`): its monster's, its rage's, a caught sketch's, or
+`kNoMonsterSpecialAttack` — no damage, cannot be dodged, Reflect lifted — for a battler none of those
+has given one, such as a party member a scripted battle's AI has make the Special attack:
+
+```cpp
+executor.execute(state, kefka, Action{CommandAction{.command = BattleCommandId::FIGHT,
+                                                    .attack = AttackId::SPECIAL,
+                                                    .targets = BattlerSet::of(target)}});
+// the target's HP unchanged, Reflect off it; the script's MonsterSpecialAttackNameShown holds no monster
+```
+
 On the way an attack can:
 
 - **fizzle** — a spell with an MP cost cast by a Muted caster, or by an Imp casting anything but Imp,
@@ -404,7 +453,7 @@ with `BattleHooks`. `attackResult()` reads the port's run back as the cartridge'
 `runSelfAttack()`:
 
 ```cpp
-#include "damage_oracle.h"
+#include "oracle/damage_oracle.h"
 
 trace::runOnLoop([&] {
     trace::DamageOracle oracle{image};
@@ -493,7 +542,7 @@ The commands:
 
 | Command | Shows |
 |---|---|
-| `AttackNameShown`, `BushidoNameShown`, `ItemNameShown`, `EsperNameShown`, `CommandNameShown`, `MonsterSpecialAttackNameShown` | the name in the window at the top of the screen |
+| `AttackNameShown`, `BushidoNameShown`, `ItemNameShown`, `EsperNameShown`, `CommandNameShown`, `MonsterSpecialAttackNameShown` | the name in the window at the top of the screen; a special attack's `monster` is empty for an attacker with no monster and no rage, and shows no name |
 | `AttackAnimation` | the command's animation (`what` a `BattleCommandId`) or a special one (`SpecialAnimation`), with its params; a Fight swing says its hand and its weapon's animation; Item, Throw and Tools show `item`; a Dance that changes the battlefield, `newBackground` |
 | `BattleMessage` | a battle message, with the numbers it shows |
 | `PoseReset` | a party member going back to standing |

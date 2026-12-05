@@ -441,5 +441,33 @@ TEST(MonsterAction, OnlyAColosseumCharmedBerserkOrConfusedMonsterPicksItsOwn) {
     }
 }
 
+TEST(AimAtChoice, BattlersAwayFromTheFieldAreInReachAsTheLastCommandLeftThem) {
+    // CalcCmdDelay :640-644 aims through ChooseTarget, whose reach mask drops the battlers away from the
+    // field only while $341B is negative, as every command leaves it and an attack aimed at its own
+    // attacker does not (_c25917 :14643-14646, ExecCmd :3106-3109, ExecSelfAttack :8004).
+    battle::AttackHooks hooks;
+    battle::CommandExecutor executor(hooks, blankMonsterNames(), noMonsterSprites());
+    for (const bool unreachable : {false, true}) {
+        BattleState state = makeAimableBattle();
+        battle::BattlerSet monsters;
+        for (int position = 0; position < battle::kMonsterSlots; ++position) {
+            if (state.at(BattlerSlot::monster(position)).present) {
+                monsters.add(BattlerSlot::monster(position));
+            }
+        }
+        ASSERT_FALSE(monsters.empty());
+        state.awayFromTheField = monsters;
+        state.awayFromTheFieldUnreachable = unreachable;
+        CommandAction fight{.command = BattleCommandId::FIGHT};
+        executor.aim(state, kTerra, fight);
+        if (unreachable) {
+            EXPECT_TRUE(fight.targets.empty());
+        } else {
+            EXPECT_EQ(fight.targets.count(), 1);
+            EXPECT_EQ(fight.targets.without(monsters), battle::BattlerSet{});
+        }
+    }
+}
+
 }  // namespace
 }  // namespace ostinato::test

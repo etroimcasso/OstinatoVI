@@ -103,6 +103,7 @@ content.smallFont, content.smallFontColors;  // the small font's glyphs and pale
 content.statusArt;                     // the status art, compressed: the damage numerals among it
 content.titleProgram;                  // the title and cutscene program, compressed
 content.monsterDeathColors;            // the colors a dying monster fades out in
+content.noDanceBackground;             // the battlefield a dance of none changes to
 content.routines;                      // the cartridge's decompressor, on a machine of its own
 ```
 
@@ -111,8 +112,12 @@ content.routines;                      // the cartridge's decompressor, on a mac
 [../data-layer/monster-sprites.md](../data-layer/monster-sprites.md), and the battle's art and
 the routine that unpacks it in [battle-art.md](battle-art.md). `titleProgram`, decoded, holds what a
 console just switched on leaves in the battle's list of items obtained
-([../battle/rewards.md](../battle/rewards.md#items-obtained)). `IngestedContent` is move-only:
-the routine machine stays where it is.
+([../battle/rewards.md](../battle/rewards.md#items-obtained)). `noDanceBackground` is one byte of
+the dance table's region, the one a dance of none reads, which a battle takes as
+`BattleStart::noDanceBackground` ([../battle/commands.md](../battle/commands.md#dance)).
+`monsterDeathColors`, `noDanceBackground` and `routines` are empty on a cartridge where their family
+has no known place, the Japanese one. `IngestedContent` is move-only: the routine machine stays where
+it is.
 
 Reading a cartridge needs no emulator. Final Fantasy VI is a HiROM cartridge, which maps
 its banks straight onto the image, so an address becomes an offset by arithmetic —
@@ -120,7 +125,16 @@ its banks straight onto the image, so an address becomes an offset by arithmetic
 is the only place in the port that does arithmetic on a cartridge address. `read` takes a
 region; `readToEnd` takes an address and gives everything from it to the end of the image,
 for the one read that begins inside a family and runs on past it (a battle background's map
-graphics block).
+graphics block). `readWithIndexHighByte(table, n)` gives as many bytes as `table` holds from
+256 × `n` past its start: what a table read by a byte position reaches when the position is read
+sixteen bits wide with `n` as its high byte. The battle's Chain Saw reads the RNG table that way
+([../battle/core.md](../battle/core.md#random-numbers)):
+
+```cpp
+const auto table = romRegion(RomAsset::RNG_TBL, Language::EN);
+const std::uint8_t dialogX = 4;   // where the field's dialog left its text
+std::span<const std::uint8_t> entries = cartridge.readWithIndexHighByte(*table, dialogX);
+```
 
 The one thing a plain read cannot reach is a compressed family: the battle backgrounds'
 tilemaps and graphics are unpacked by the cartridge's own routine, placed on a machine the
@@ -150,23 +164,27 @@ const std::optional<retropp::MemoryRegion> place = romRegion(RomAsset::DLG1, Lan
 const RomAsset asset = textClassAsset(TextClass::ITEM_NAME);
 ```
 
-- `RomAsset` (`include/ostinato/rom_asset.h`) names all 164 families — the script, the
+- `RomAsset` (`include/ostinato/rom_asset.h`) names all 165 families — the script, the
   graphics, the sound samples, the numeric tables, and one routine.
 - `romRegion` returns `nullopt` when a language does not ship a family. The US cartridges
   name item types and the Japanese one gives characters titles; neither has the other's
   table.
-- `romRegions()` is the whole 321-row table, for iteration.
+- `romRegions()` is the whole 322-row table, for iteration.
 
-Most families come from the rip lists upstream's extraction tooling walks. Eight it leaves in
+Most families come from the rip lists upstream's extraction tooling walks. Nine it leaves in
 the assembly — the world animation frames, the dialog font's width table, the choice arrow, the
 monster graphics properties, the battle backgrounds' two pointer tables, the dying monster's
-palette and the decompressor — are placed by `tools/asm_parser/parse_rom_regions.py` from the
-assembly. Each is proved against the cartridge, pinned exactly between two ripped neighbors, or —
-the monster graphics properties — ends exactly where the ripped monster palettes begin with every
+palette, the decompressor and the dance table — are placed by `tools/asm_parser/parse_rom_regions.py`
+from the assembly. Each is proved against the cartridge, pinned exactly between two ripped neighbors,
+or — the monster graphics properties — ends exactly where the ripped monster palettes begin with every
 record's stencil number and flags compared with the cartridge; the decompressor is assembled from
-its source and found exactly once. The world animation frames, the arrow, the palette and the
-decompressor have no Japanese row: the Japanese build moves them by an amount only assembling it
-would settle.
+its source and found exactly once; the dance table's ten bytes are found exactly once in their bank,
+and the one long load in the battle program that names their address is found exactly once. The dance
+table's region is the 256 bytes the battle's load reaches from the table with an eight-bit index,
+not the table's ten. The world animation frames, the arrow, the palette and the decompressor have no
+Japanese row: the Japanese build moves them by an amount only assembling it would settle. The dance
+table has none either: its place is found in the English cartridge, and in the Japanese build a ripped
+family borders it on one side only.
 
 Addresses are the cartridge's own. A family wider than the bank it starts in reads
 straight through — the dialog bank does exactly this — because a read is one extent

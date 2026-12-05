@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "battle/actions.h"
+#include "battle/battle_layout.h"
 #include "battle/battle_start.h"
 #include "battle/item_attack.h"
 #include "battle/party_setup.h"
@@ -186,11 +187,18 @@ std::optional<AttackId> desperationAttackFor(BattleState& state, const AttackInF
     return desperationAttack(static_cast<CharacterId>(static_cast<std::uint8_t>(actorId)));
 }
 
-// Umaro's own attacks start from the plain hit with the power of both his hands, his level, and his
-// vigor behind it.
+// The attack Umaro's own attacks are aimed with. The original aims them with attack 0, which the roll
+// that picked the attack leaves behind (RandBitWithRate :13525-13545, RandA :12390-12404, InitTarget
+// :6479). Under a command that uses no spell the plain hit's record is loaded whatever this is; under
+// a Rage, the one command he can be given that uses a spell, his tackle and his throw are made with
+// Fire's record, and Fire is recorded as the last spell.
+constexpr AttackId kUmaroAttackRecord = AttackId::FIRE;
+
+// Umaro's own attacks start from the plain hit as his command makes it, with the power of both his
+// hands, his level, and his vigor behind it.
 void loadUmaroAttack(const BattleState& state, AttackInFlight& attack, BattlerSlot umaro) {
     const Battler& battler = state.at(umaro);
-    plainCommandAttack(attack, attack.queuedCommand);
+    plainCommandAttack(attack, attack.queuedCommand, kUmaroAttackRecord);
     attack.record.power = static_cast<std::uint8_t>(
         std::min(kStatMax, battler.weaponHand.battlePower + battler.shieldHand.battlePower));
     attack.attackerLevel = battler.level;
@@ -208,7 +216,8 @@ void umaroTackle(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
 
 // Umaro throws an ally at the targets. The highest-placed ally asleep or confused is thrown if
 // there is one; otherwise one of the others at random, never one in hiding. With no one to throw,
-// he tackles.
+// he tackles. The throw is the thrown ally's attack: it is the attacker the attack runs with, and
+// the one battler the throw never reaches, though it carries Umaro's level and vigor.
 void umaroThrow(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                 BattlerSlot umaro) {
     loadUmaroAttack(state, attack, umaro);
@@ -247,7 +256,7 @@ void umaroThrow(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& scr
     // Being thrown wakes the ally and brings it to its senses.
     if (ally.status.has(StatusId::SLEEP)) ally.statusesToClear.set(StatusId::SLEEP);
     if (ally.status.has(StatusId::CONFUSE)) ally.statusesToClear.set(StatusId::CONFUSE);
-    runAttack(state, hooks, script, attack, umaro);
+    runAttack(state, hooks, script, attack, *thrown);
 }
 
 // Umaro picks one of his attacks by the rows of weights: a Fight or a tackle always, his Storm with
@@ -368,7 +377,7 @@ void morphCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& s
         script.add(PoseReset{.battler = actor});
         return;
     }
-    plainCommandAttack(attack, attack.queuedCommand);
+    plainCommandAttack(attack, attack.queuedCommand, attack.attack);
     attack.record.statuses.set(StatusId::MORPH);
     if (revert) {
         attack.record.flags2.set(AttackFlag2::REMOVE_STATUS);
@@ -382,7 +391,7 @@ void selfCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
     Battler& battler = state.at(actor);
     switch (attack.command) {
     case BattleCommandId::ROW:
-        battler.backRow = !battler.backRow;
+        changeRow(state, actor);
         break;
     case BattleCommandId::RUNIC:
         battler.triggers.runic = true;
@@ -393,7 +402,7 @@ void selfCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
     default:
         break;
     }
-    plainCommandAttack(attack, attack.queuedCommand);
+    plainCommandAttack(attack, attack.queuedCommand, attack.attack);
     runSelfAttack(state, hooks, script, attack, actor);
 }
 
@@ -401,6 +410,10 @@ void selfCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
 // battlefield is danced; otherwise, on a coin, the battlefield changes to the dance's and it is
 // danced, or the dancer stumbles — no more dancing, the "stumbled" message, and only its own
 // stumble shown.
+//
+// A dancer with no dance and none chosen last dances none, which matches no battlefield: on heads
+// the battlefield changes to state.noDanceBackground and the step is cast. Only a member who has
+// never danced, mimicking a Dance while the last dance is none, dances none.
 void danceCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                   BattlerSlot actor) {
     Battler& battler = state.at(actor);
@@ -409,18 +422,13 @@ void danceCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& s
     if (!battler.dance) {
         battler.dance = state.lastDance;
     }
-    // Every Dance has a dance: the player's choice, or the one chosen for a dancer acting on its
-    // own.
-    if (!battler.dance) {
-        return;
-    }
-    const DanceId dance = *battler.dance;
-    if (backgroundDance(state.background) == dance) {
+    const std::optional<DanceId> dance = battler.dance;
+    if (dance && backgroundDance(state.background) == *dance) {
         magicCommand(state, hooks, script, attack, actor);
         return;
     }
     if (state.rng.coin()) {
-        const BattleBackgroundId background = danceBackground(dance);
+        const BattleBackgroundId background = dance ? danceBackground(*dance) : state.noDanceBackground;
         attack.newBackground = background;
         state.background = background;
         magicCommand(state, hooks, script, attack, actor);
@@ -429,7 +437,7 @@ void danceCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& s
     battler.status.clear(StatusId::DANCE);
     attack.scratch.message = kMessageStumbled;
     attack.command = asCommand(SpecialAnimation::DanceStumble);
-    plainCommandAttack(attack, attack.command);
+    plainCommandAttack(attack, attack.command, attack.attack);
     runSelfAttack(state, hooks, script, attack, actor);
 }
 
@@ -437,7 +445,7 @@ void danceCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& s
 
 // Steal, Sketch, Control, Leap and GP Rain: the plain hit carrying the command's effect.
 void effectCommand(AttackInFlight& attack, CommandEffect effect) {
-    plainCommandAttack(attack, attack.queuedCommand);
+    plainCommandAttack(attack, attack.queuedCommand, attack.attack);
     attack.effect = SpecialEffect::of(effect);
 }
 
@@ -643,8 +651,8 @@ void loadWeaponAttack(const BattleState& state, AttackInFlight& attack, BattlerS
     }
 }
 
-void plainCommandAttack(AttackInFlight& attack, BattleCommandId command) {
-    initTargeting(attack, command, attack.attack);
+void plainCommandAttack(AttackInFlight& attack, BattleCommandId command, AttackId recordOf) {
+    initTargeting(attack, command, recordOf);
     attack.record.flags2.set(AttackFlag2::UNDODGEABLE);
     attack.effect = {};
     attack.attackerLevel = 0;

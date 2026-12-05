@@ -1,8 +1,9 @@
 // The special effects on the attacker (docs/contracts/battle_effects.md, "The effects on the
 // attacker"): every effect the original's table names, each worked out by hand from the original and
-// also run on the cartridge's own routine (tools/damage-trace/damage_oracle.h); the port must match
-// both. Then the effects every attack, weapon, item and command in the game carries, and the three
-// no one carries.
+// also run on the cartridge's own routine (tools/damage-trace/src/oracle/damage_oracle.h); the port
+// must match both, and a brief run of the tests (tests/with_cartridge.h) checks the port alone. Then
+// the effects every attack, weapon, item and command in the game carries, and the three no one
+// carries.
 
 #include <gtest/gtest.h>
 
@@ -21,8 +22,10 @@
 #include "assets/cartridge.h"
 #include "battle/attack.h"
 #include "battle/attacker_effects.h"
+#include "battle/battle_inventory.h"
 #include "battle/battle_script.h"
-#include "damage_oracle.h"
+#include "battle/items_obtained.h"
+#include "oracle/damage_oracle.h"
 #include "data/attack_properties.h"
 #include "data/item_properties.h"
 #include "data/rng_table.h"
@@ -38,6 +41,7 @@
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
 #include "vanilla_rom.h"
+#include "with_cartridge.h"
 
 namespace ostinato::test {
 namespace {
@@ -62,16 +66,17 @@ protected:
     }
     static std::span<const std::uint8_t> image() { return assets::stripCopierHeader(*image_); }
 
-    // The port's effect over `scenario`, checked against the cartridge's own answer.
+    // The port's effect over `scenario`, checked against the cartridge's own answer where the run
+    // asks it.
     static trace::AttackerEffectRun checked(const DamageScenario& scenario) {
         trace::AttackerEffectRun run = trace::runAttackerEffect(scenario);
-        AttackerEffectResult guest;
-        trace::runOnLoop([&] {
-            DamageOracle oracle{image()};
-            oracle.start();
-            guest = oracle.attackerEffect(scenario);
+        withCartridge(image(), [&](const Cartridge& cartridge) {
+            if (!cartridge) {
+                return;
+            }
+            EXPECT_EQ(trace::differences(trace::attackerEffectResult(run), cartridge.oracle().attackerEffect(scenario)),
+                      "");
         });
-        EXPECT_EQ(trace::differences(trace::attackerEffectResult(run), guest), "");
         return run;
     }
 
@@ -239,7 +244,7 @@ TEST_F(AttackerEffectTest, TheDiceRollTwoDiceFromOneDraw) {
 TEST_F(AttackerEffectTest, TheFixedDiceThirdDieReadsTheFrameCount) {
     DamageScenario s = scenarioWith(SpecialEffect::of(WeaponSpecialEffect::DICE));
     s.attack.record.hitRate = 3;
-    s.state.frameCount = 200;
+    s.state.playClockFrames = 200;
     s.state.rng = battle::BattleRng{70};
     const std::uint8_t draw = drawAfter(70);
     const int first = (draw & 0x0F) % 6 + 1;
@@ -252,13 +257,13 @@ TEST_F(AttackerEffectTest, TheFixedDiceThirdDieReadsTheFrameCount) {
 }
 
 TEST_F(AttackerEffectTest, ThreeMatchingDiceMultiplyByTheirFace) {
-    // A draw whose two dice both show 2, and a frame count whose die shows 2 too.
+    // A draw whose two dice both show 2, and play clock frames whose die shows 2 too.
     DamageScenario s = scenarioWith(SpecialEffect::of(WeaponSpecialEffect::DICE));
     s.attack.record.hitRate = 3;
     s.state.rng = battle::BattleRng{positionWhere([](std::uint8_t r) {
         return (r & 0x0F) % 6 + 1 == 2 && (r % 96) / 16 + 1 == 2;
     })};
-    s.state.frameCount = 1;
+    s.state.playClockFrames = 1;
     const auto run = checked(s);
     EXPECT_EQ(run.after.attack.secondary, 0x11);
     EXPECT_EQ(run.after.attack.damage, 2 * 2 * 2 * 60 * 2);
@@ -271,7 +276,7 @@ TEST_F(AttackerEffectTest, TheDiceDamageStopsAtTheDamageWord) {
     s.state.rng = battle::BattleRng{positionWhere([](std::uint8_t r) {
         return (r & 0x0F) % 6 + 1 == 6 && (r % 96) / 16 + 1 == 6;
     })};
-    s.state.frameCount = 5;
+    s.state.playClockFrames = 5;
     const auto run = checked(s);
     EXPECT_EQ(run.after.attack.damage, 65535);
 }
@@ -334,7 +339,10 @@ TEST_F(AttackerEffectTest, OgreNixBreaksOneTimeInTheLastDigitOfTheHpPlusOne) {
     EXPECT_EQ(after.inventory.shieldHands[1].item, ItemId::OGRE_NIX);
     EXPECT_EQ(after.at(kHero).weaponHand.battlePower, 0);
     EXPECT_EQ(after.at(kHero).shieldHand.battlePower, 117);
-    EXPECT_TRUE(after.at(kHero).equipmentChanged);
+    // AttackerEffect_0e's increment runs eight bits wide (:10177-10199): the wielder's flag alone.
+    std::array<std::uint8_t, battle::kPartySlots> flags{};
+    flags[static_cast<std::size_t>(kHero.position())] = 1;
+    EXPECT_EQ(after.equipmentChangeFlags, flags);
     EXPECT_EQ(run.after.attack.scratch.message, battle::kMessageOgreNixBroken);
 }
 
@@ -345,6 +353,36 @@ TEST_F(AttackerEffectTest, OgreNixBreaksInTheShieldHandOnAnEvenCount) {
     EXPECT_EQ(run.after.state.at(kHero).shieldHand.battlePower, 0);
 }
 
+// The hand the break empties keeps the record InitInventory loaded for the Ogre Nix with its item and
+// flags written $FF and its quantity 0 (AttackerEffect_0e :10210-10218): its targeting and its hand
+// check stay the Ogre Nix's. The other hand's record is not touched.
+void expectTheBreakRewritesOnlyItsHand(bool shieldHand) {
+    DamageScenario s = ogreNixSwing(shieldHand);
+    const battle::BattleItem nix = battle::battleItem(s.state, ItemId::OGRE_NIX, 1);
+    s.state.inventory.weaponHands[1] = nix;
+    s.state.inventory.shieldHands[1] = nix;
+    const battle::ItemRecord loaded = battle::recordOf(nix);
+    ASSERT_EQ(loaded[2], getItemProperties(ItemId::OGRE_NIX).targeting.bits);
+
+    const auto run = trace::runAttackerEffect(s);
+    const battle::BattleInventory& after = run.after.state.inventory;
+    const battle::BattleItem& broken = shieldHand ? after.shieldHands[1] : after.weaponHands[1];
+    const battle::BattleItem& other = shieldHand ? after.weaponHands[1] : after.shieldHands[1];
+    EXPECT_EQ(broken.item, ItemId::EMPTY);
+    EXPECT_EQ(broken.brokenFrom, ItemId::OGRE_NIX);
+    EXPECT_EQ(battle::recordOf(broken), (battle::ItemRecord{0xFF, 0xFF, loaded[2], 0x00, loaded[4]}));
+    EXPECT_EQ(battle::recordOf(other), loaded);
+    EXPECT_FALSE(other.brokenFrom);
+}
+
+TEST_F(AttackerEffectTest, AWeaponHandTheOgreNixBreaksKeepsItsTargetingAndHandCheck) {
+    expectTheBreakRewritesOnlyItsHand(false);
+}
+
+TEST_F(AttackerEffectTest, AShieldHandTheOgreNixBreaksKeepsItsTargetingAndHandCheck) {
+    expectTheBreakRewritesOnlyItsHand(true);
+}
+
 TEST_F(AttackerEffectTest, OgreNixDrawsAgainstTheHpsLastDigit) {
     DamageScenario s = ogreNixSwing(false);
     s.state.at(kHero).hp = 1509;
@@ -352,7 +390,7 @@ TEST_F(AttackerEffectTest, OgreNixDrawsAgainstTheHpsLastDigit) {
     s.state.rng = battle::BattleRng{positionWhere([](std::uint8_t r) { return r >= 26; })};
     const auto kept = checked(s);
     EXPECT_EQ(kept.after.state.inventory.weaponHands[1].item, ItemId::OGRE_NIX);
-    EXPECT_FALSE(kept.after.state.at(kHero).equipmentChanged);
+    EXPECT_EQ(kept.after.state.equipmentChangeFlags[static_cast<std::size_t>(kHero.position())], 0);
 
     s.state.rng = battle::BattleRng{positionWhere([](std::uint8_t r) { return r < 26; })};
     const auto broken = checked(s);
@@ -498,13 +536,26 @@ TEST_F(AttackerEffectTest, WarpEndsTheBattleAsTimeRunningOut) {
     EXPECT_EQ(run.after.attack.params.targetsHit, BattlerSet::of(kMonster));
 }
 
-TEST_F(AttackerEffectTest, WarpWhereThePartyCannotRunHitsNoOne) {
+TEST_F(AttackerEffectTest, WarpWhereAMonsterCannotBeRunFromHitsNoOne) {
+    // :10465-10467 test $B1 bit 2, which a monster that cannot be run from sets with bit 1
+    // (:15205-15210).
     DamageScenario s = scenarioWith(SpecialEffect::of(ItemUseEffect::WARP_STONE));
     s.state.cannotRun = true;
+    s.state.escapeBlockedByMonster = true;
     const auto run = checked(s);
     EXPECT_FALSE(run.after.state.endOfBattleEvent);
     EXPECT_TRUE(run.after.attack.params.targetsHit.empty());
     EXPECT_EQ(run.after.attack.scratch.message, battle::kMessageCantEscape);
+}
+
+TEST_F(AttackerEffectTest, WarpWorksWhereOnlyAPincerKeepsThePartyFromRunning) {
+    // A pincer with monsters on both sides, or a party member fighting the party, sets $B1 bit 1 alone
+    // (:15184-15191, :15246-15249): the party cannot run, and Warp still ends the battle.
+    DamageScenario s = scenarioWith(SpecialEffect::of(ItemUseEffect::WARP_STONE));
+    s.state.cannotRun = true;
+    s.state.escapeBlockedByMonster = false;
+    const auto run = checked(s);
+    EXPECT_EQ(run.after.state.endOfBattleEvent, battle::EndOfBattleEvent::RanOutOfTime);
 }
 
 TEST_F(AttackerEffectTest, ExploderIsShownOnItsUserAndThenItsTargets) {
@@ -812,14 +863,19 @@ TEST_F(AttackerEffectTest, MagiciteSummonsAnEspersButNotOdinOrRaiden) {
     EXPECT_EQ(run.after.attack.scratch.attacksLeft, 1);
 }
 
-TEST_F(AttackerEffectTest, ASmokeBombWhereThePartyCannotRunDoesNothing) {
+TEST_F(AttackerEffectTest, ASmokeBombWhereAMonsterCannotBeRunFromDoesNothing) {
+    // :10560-10562 test $B1 bit 2, a monster that cannot be run from (:15205-15210); bit 1 alone, a
+    // pincer's or an enemy party member's (:15184-15191, :15246-15249), leaves the bomb to work.
     DamageScenario s = scenarioWith(SpecialEffect::of(ItemUseEffect::SMOKE_BOMB));
     s.state.cannotRun = true;
+    s.state.escapeBlockedByMonster = true;
     const auto run = checked(s);
     EXPECT_TRUE(run.after.attack.params.targetsHit.empty());
     EXPECT_TRUE(run.after.attack.effect.isNone());
     EXPECT_EQ(run.after.attack.scratch.message, battle::kMessageCantRunAway);
 
+    s.state.escapeBlockedByMonster = false;
+    EXPECT_EQ(checked(s).after.attack.effect, SpecialEffect::of(ItemUseEffect::SMOKE_BOMB));
     s.state.cannotRun = false;
     EXPECT_EQ(checked(s).after.attack.effect, SpecialEffect::of(ItemUseEffect::SMOKE_BOMB));
 }

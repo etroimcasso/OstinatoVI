@@ -76,14 +76,34 @@ struct BattleStart {
     BattleConfig config;
     GameVersion version = GameVersion::US_1_1;
 
-    // The frames part of the play clock (0-59) when the battle starts: it decides where the
-    // battle's random numbers begin.
+    // The play clock's frames (1-60) when the battle starts: it decides where the battle's random
+    // numbers begin, and BattleState::playClockFrames counts on from it.
     std::uint8_t playTimeFrames = 0;
 
-    // The last three places of the items the party comes away with, which no battle's start empties:
-    // what the last battle handed back (BattleResult::itemsObtainedTail), or on a console just
-    // switched on itemsObtainedTailAtPowerOn() (battle/items_obtained.h). Empty by default.
-    ItemsObtainedTail itemsObtainedTail{};
+    // The 256 entries the Chain Saw's kill rolls from. Its roll reads the RNG table at the battle's
+    // position plus 256 × a byte that sits above the position, which no battle writes and the field's
+    // dialog leaves its text's x position in: with that byte at 0 these are the table's own entries,
+    // and with any other N they are the cartridge's 256 bytes starting 256 × N past the table's start
+    // (assets::HiRomImage::readWithIndexHighByte()). The table's own by default.
+    RngEntries chainSawRollEntries = kRngTableEntries;
+
+    // The presentation's frame count, a byte stepped every frame, when the battle starts:
+    // BattleState::frameCount counts on from it, and battle time's first update waits on it.
+    std::uint8_t frameCount = 0;
+
+    // The last three places of the items the party comes away with, which no battle's start empties,
+    // as five-byte records: what the last battle handed back (BattleResult::itemsObtainedTail), on a
+    // console just switched on itemsObtainedTailAtPowerOn() (battle/items_obtained.h), or whatever
+    // bytes another program has left there. Empty by default.
+    ItemsObtainedTail itemsObtainedTail = kEmptyItemsObtainedTail;
+
+    // The background a dance of none switches the battle to on heads: the byte the cartridge holds
+    // 255 places past its table of each dance's background, where a dance of none, read as a place in
+    // that table, lands. The battle menu never chooses a dance of none; a member who has never danced
+    // mimicking a Dance while the last dance is none dances one. A battle started from the cartridge
+    // takes it from assets::IngestedContent::noDanceBackground. FIELD_WOB by default, the byte FF3 1.1
+    // (U) holds there.
+    BattleBackgroundId noDanceBackground{};
 };
 
 // What the game keeps from a battle.
@@ -106,9 +126,10 @@ struct BattleResult {
     // Gau leapt: he has left the party and is no longer one of the characters the party can field.
     bool gauLeftParty = false;
 
-    // The last three places of the items the party comes away with, as the battle leaves them: the
-    // next battle starts with them (BattleStart::itemsObtainedTail).
-    ItemsObtainedTail itemsObtainedTail{};
+    // The last three places of the items the party comes away with, as the battle leaves them, every
+    // bit of a place the battle did not touch as it came in: the next battle starts with them
+    // (BattleStart::itemsObtainedTail).
+    ItemsObtainedTail itemsObtainedTail = kEmptyItemsObtainedTail;
 };
 
 // The battle the field asks for, ready for its first frame.
@@ -140,8 +161,9 @@ void loadMonster(BattleState& state, ActionExecutor& executor, BattlerSlot slot,
                  const TextCorpus& text, MonsterHp hp = MonsterHp::FromRecord);
 
 // What a monster brings to whoever takes it on — a monster loaded into its slot, or a party member
-// raging as it: its special attack and metamorph, its elements and immunities added to the
-// battler's, the statuses its record keeps on it, and its True Knight cover. Returns the statuses
+// raging as it: its special attack, its metamorph and its nature (dying at zero MP, its name hidden,
+// human, the Imp critical, undead), its elements and immunities added to the battler's, the statuses
+// its record keeps on it, and its True Knight cover. Returns the statuses
 // the monster starts with (Float for a flier, Reraise and Float of its fourth status byte); the
 // caller decides when they are put on.
 StatusSet loadMonsterTraits(Battler& battler, MonsterId id);
@@ -170,7 +192,9 @@ void changeFormation(BattleState& state, ActionExecutor& executor, FormationId f
 
 // The final battle's next stage, after `finished` won its stage and `handedBack` is what it
 // handed back. The fighters still standing, and the statuses they carry, go on; a fallen
-// fighter's place goes to the next character in line.
+// fighter's place goes to the next character in line. The stage's random numbers start from
+// `finished`'s play clock frames, and its frame count counts on from `finished`'s, the frames the
+// stage's end took included; `start` gives the rest.
 BattleState startNextFinalBattleStage(const BattleState& finished, const BattleResult& handedBack,
                                       const BattleStart& start, const TextCorpus& text,
                                       const MonsterSprites& sprites, ActionExecutor& executor);

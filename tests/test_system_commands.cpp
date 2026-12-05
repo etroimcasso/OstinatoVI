@@ -17,6 +17,7 @@
 #include "battle/battle_inventory.h"
 #include "battle/battle_start.h"
 #include "battle/command_executor.h"
+#include "battle/party_setup.h"
 #include "battle/system_commands.h"
 #include "battle_test_support.h"
 #include "data/formations.h"
@@ -628,7 +629,8 @@ TEST(SystemActions, AnActionWithNoBattlerStillRuns) {
 // --- the level a condemned count reads ----------------------------------------------------------
 
 TEST(LastAttackLevel, EachAttackLeavesItsLevelForTheNextCondemnedCount) {
-    // StartCondemn :1512-1525 reads $11af, which only an attack's setup writes.
+    // StartCondemn :1512-1525 reads $11af, which an attack's setup writes, and an equipment refresh
+    // (LastAttackLevel.ACountStartedAfterAnEquipmentRefreshIsWorkedOutFromTheRefreshsLevel).
     BattleState state = makeAimableBattle();
     state.at(kTerra).level = 37;
     state.at(kTerra).weaponHand = battle::Hand{.battlePower = 10, .hitRate = 255};
@@ -660,8 +662,10 @@ TEST(LastAttackLevel, AnActionWithoutAnAttackLevelLeavesTheLastOne) {
 }
 
 TEST(LastAttackLevel, ACountStartedAfterAnActionIsWorkedOutFromItsAttacksLevel) {
-    // AfterAction2 :1324-1377 runs StartCondemn for a battler the action left a count to start.
-    for (const auto& [level, count] : {std::pair{1, 79}, std::pair{99, 20}}) {
+    // AfterAction2 :1324-1377 runs StartCondemn for a battler the action left a count to start: at
+    // level 1 the roll is 1 and the count 81 - 1, the subtraction's carry added with the 20
+    // (:1518-1523); at level 99 the roll passes 60 and the count is 20.
+    for (const auto& [level, count] : {std::pair{1, 80}, std::pair{99, 20}}) {
         BattleState state = makeAimableBattle();
         state.at(kTerra).level = static_cast<std::uint8_t>(level);
         state.at(kTerra).weaponHand = battle::Hand{.battlePower = 10, .hitRate = 255};
@@ -674,6 +678,60 @@ TEST(LastAttackLevel, ACountStartedAfterAnActionIsWorkedOutFromItsAttacksLevel) 
         battle::settleAfterAction(state, executor);
         EXPECT_EQ(state.at(kMonster).condemnedNumber, count) << level;
     }
+}
+
+TEST(LastAttackLevel, ACountStartedAfterAnEquipmentRefreshIsWorkedOutFromTheRefreshsLevel) {
+    // The loop's equipment step (UpdateCharProp :5595-5631) runs UpdateEquip, which clears $11af
+    // (:2301-2304) and leaves it 0 with a shield in the shield hand (CalcEquipEffect :2546-2573 writes no
+    // hit rate there). An action that sets no level of its own leaves it, and StartCondemn works the count
+    // out from it (:1512-1525): at level 0 the roll is 0 and the count 81, where the 99 the last attack
+    // left would have given 20.
+    BattleState state = makeAimableBattle();
+    state.party.characters[0] = startingRecord(CharacterPropId::TERRA);
+    state.at(kTerra).actor = CharacterPropId::TERRA;
+    state.at(kTerra).record = 0;
+    state.inventory.shieldHands[0] = battle::battleItem(state, ItemId::BUCKLER, 1);
+    state.lastAttackLevel = 99;
+    battle::AttackHooks hooks;
+    battle::CommandExecutor executor(hooks, blankMonsterNames(), noMonsterSprites());
+    state.equipmentChangeFlags[static_cast<std::size_t>(kTerra.position())] = 1;
+    battle::applyEquipmentChanges(state, executor);
+    executor.execute(state, kMonster, battle::MonsterDialogAction{.dialog = 3});
+    state.at(kMonster).pendingUpdates.startCondemned = true;
+    battle::settleAfterAction(state, executor);
+    EXPECT_EQ(state.at(kMonster).condemnedNumber, 81);
+}
+
+// --- the attacker's stat an attack with none of its own is made with -------------------------------
+
+TEST(LastAttackStat, EachAttackLeavesItsStatAndPossessIsMadeWithTheLastOne) {
+    // Every setup that writes the level writes the attacker's stat at $11ae beside it: the plain hit
+    // clears both (_c2298d :6907-6908). Possess loads no attack of its own (Cmd_1c :3847-3854), so its
+    // attack is made with the $11ae the last setup or equipment refresh left.
+    BattleState state = makeAimableBattle();
+    state.lastAttackStat = 61;
+    AttackLog log;
+    battle::CommandExecutor executor(log, blankMonsterNames(), noMonsterSprites());
+    executor.execute(state, kTerra,
+                     battle::CommandAction{.command = BattleCommandId::POSSESS, .targets = BattlerSet::of(kMonster)});
+    ASSERT_EQ(log.made.size(), 1u);
+    EXPECT_EQ(log.made.back().attackerStat, 61);
+    EXPECT_EQ(state.lastAttackStat, 61);
+    executor.execute(state, kTerra,
+                     battle::CommandAction{.command = BattleCommandId::STEAL, .targets = BattlerSet::of(kMonster)});
+    EXPECT_EQ(state.lastAttackStat, 0);
+    executor.execute(state, kTerra,
+                     battle::CommandAction{.command = BattleCommandId::POSSESS, .targets = BattlerSet::of(kMonster)});
+    EXPECT_EQ(log.made.back().attackerStat, 0);
+}
+
+TEST(LastAttackStat, AnActionWithoutAnAttackLeavesTheLastOne) {
+    BattleState state = makeAimableBattle();
+    state.lastAttackStat = 44;
+    battle::AttackHooks hooks;
+    battle::CommandExecutor executor(hooks, blankMonsterNames(), noMonsterSprites());
+    executor.execute(state, kMonster, battle::MonsterDialogAction{.dialog = 3});
+    EXPECT_EQ(state.lastAttackStat, 44);
 }
 
 // --- items obtained -------------------------------------------------------------------------------

@@ -142,6 +142,32 @@ TEST(PlayerIntake, ABlitzThePartyHasNotLearnedBecomesAPlainAttack) {
     EXPECT_EQ(unknown.back().attack, AttackId::BATTLE);
 }
 
+TEST(PlayerIntake, ABlitzCountPastTheEightIsCheckedAgainstTheKnownBlitzesAroundNinePlaces) {
+    // :12754-12760 with _c21e57 :5119-5126: a byte below $80 rotates one bit through the eight and the
+    // carry, so byte 12 tests the fourth blitz (12 mod 9 = 3) and byte 17 lands on the carry and tests none.
+    battle::NullExecutor executor;
+    BattleState fourthKnown = makeBattle();
+    fourthKnown.party.blitzesKnown = AbilityLearnedSet{0x08};
+    EXPECT_EQ(static_cast<int>(takeIn(fourthKnown, executor, {.character = kHero, .command = BattleCommandId::BLITZ,
+                                                              .attack = AttackId{12}})
+                                   .back()
+                                   .attack),
+              0x5D + 12);
+    BattleState fourthNotKnown = makeBattle();
+    fourthNotKnown.party.blitzesKnown = AbilityLearnedSet{0xF7};
+    EXPECT_EQ(takeIn(fourthNotKnown, executor, {.character = kHero, .command = BattleCommandId::BLITZ,
+                                                .attack = AttackId{12}})
+                  .back()
+                  .attack,
+              AttackId::BATTLE);
+    BattleState allKnown = makeBattle();
+    allKnown.party.blitzesKnown = AbilityLearnedSet{0xFF};
+    EXPECT_EQ(takeIn(allKnown, executor, {.character = kHero, .command = BattleCommandId::BLITZ, .attack = AttackId{17}})
+                  .back()
+                  .attack,
+              AttackId::BATTLE);
+}
+
 TEST(PlayerIntake, ItemsAndThrowsTakeTheItemInHand) {
     // :12705-12711.
     for (BattleCommandId command : {BattleCommandId::ITEM, BattleCommandId::THROW}) {
@@ -194,6 +220,19 @@ TEST(PlayerIntake, DanceAndRageRememberTheChoiceAndLetTheChooserPickTheAttack) {
 
     takeIn(state, executor, {.character = kFriend, .command = BattleCommandId::RAGE, .attack = AttackId::NONE});
     EXPECT_FALSE(state.at(kFriend).rage.has_value());
+}
+
+TEST(PlayerIntake, TheLastDanceIsWindSongUntilOneIsChosenAndNoneOnceADanceAtRandomIs) {
+    // $3A6F: the start's zero, Wind Song (Cmd_13 :3713-3716 reads it as a dance), then the Dance record's own
+    // byte, $FF for a dance at random (:12732-12737).
+    BattleState state = makeBattle();
+    Choosers executor;
+    EXPECT_EQ(state.lastDance, DanceId::WIND_SONG);
+    takeIn(state, executor, {.character = kHero, .command = BattleCommandId::DANCE, .attack = AttackId::NONE});
+    EXPECT_FALSE(state.lastDance.has_value());
+    takeIn(state, executor, {.character = kHero, .command = BattleCommandId::DANCE,
+                             .attack = static_cast<AttackId>(DanceId::EARTH_BLUES)});
+    EXPECT_EQ(state.lastDance, DanceId::EARTH_BLUES);
 }
 
 TEST(PlayerIntake, TheCommandsThatAimAgainDropTheirTargets) {

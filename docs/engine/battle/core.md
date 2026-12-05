@@ -22,7 +22,7 @@ changing the code.
 | `src/battle/action_executor.h` | `ActionExecutor`, `NullExecutor` |
 | `src/battle/battle_requests.h` | `BattleRequest` |
 | `src/battle/battle_script.h` | `BattleScriptCommand`, `BattleScriptBuilder` ([commands.md](commands.md)) |
-| `src/battle/battle_rng.h` | `BattleRng`, `pickWeighted()` |
+| `src/battle/battle_rng.h` | `BattleRng`, `RngEntries`, `kRngTableEntries`, `pickWeighted()` |
 | `src/battle/player_intake.h` | `PlayerAction`, `takePlayerActions()` |
 | `src/battle/battle_clock.cpp` | battle time |
 | `src/battle/battle_loop.cpp` | the battle loop |
@@ -53,11 +53,17 @@ while (!battle.result()) {
 party = battle.result()->party;
 ```
 
-`tick()` runs battle time every frame and one loop step on a frame the presentation is idle. When the
-battle has an outcome it plays out the end through the executor, hands the party back
-(`result()`, a `BattleResult`) and requests `CloseBattleScene`. A won stage of the final battle
-requests `ScrollFinalBattleBackground` and carries straight on into the next stage instead. After the
-result is set, `tick()` does nothing.
+`tick()` runs battle time every frame and one loop step on a frame the presentation is idle. Once the
+battle has an outcome the loop takes no more steps: on that frame and on every idle frame after it,
+`tick()` plays the end on through the executor (`ActionExecutor::continueBattleEnd()`) to the next
+script it asks for, so the end's scripts — the step back, the celebration's wait as its menus close and
+its frames before battle event 1, the wrap-up's 32-frame wait, every message of a win — take their frames
+with battle time running
+([rewards.md](rewards.md), The battle's end; the celebration's frames, [presentation.md](presentation.md)). When the end has nothing left to play, `tick()` hands the party back (`result()`, a
+`BattleResult`) and requests `CloseBattleScene`; `result()` is empty until then, so the loop above runs
+through the end's frames. A won stage of the final battle requests `ScrollFinalBattleBackground` and
+carries straight on into the next stage instead, its play clock and frame count going on from where the
+end left them. After the result is set, `tick()` does nothing.
 
 A host can also drive the two clocks itself. Battle time runs on every displayed frame; the loop
 steps only while no battle script is playing, because each script it starts is something the
@@ -65,14 +71,19 @@ original waited on.
 
 ```cpp
 #include "battle/battle_core.h"
+#include "battle/battle_end.h"
 
 using namespace ostinato::battle;
 
 void runBattleFrame(BattleState& state, ActionExecutor& executor, Presentation& presentation) {
     tickBattleTime(state, presentation.timeRuns(), executor);
     if (!presentation.playingScript()) {
+        // Once the battle has an outcome, stepBattle() hands it back without stepping, and the end plays
+        // on a part at a time.
         if (const auto outcome = stepBattle(state, executor)) {
-            presentation.endBattle(*outcome);
+            if (continueBattleEnd(state, executor, *outcome)) {
+                presentation.endBattle(*outcome);
+            }
         }
     }
     for (const BattleRequest& request : state.requests) {
@@ -91,6 +102,14 @@ the player saw it.
 
 Within a frame, call `tickBattleTime()` first and `stepBattle()` second. The two clocks share the
 random numbers, and that order keeps their draws in the original's sequence.
+
+Battle time advances at most once every two frames. `tickBattleTime()` steps `state.frameCount` on
+every call, time running or not, and runs a time update only when the count is two or more past
+`state.lastTimeUpdateFrame`. Both are bytes and the difference is a byte's, so a count exactly 256
+past the last update reads as just updated and waits two more frames. In wait mode an open sub-menu
+(`state.timeStoppedByMenu`) holds time and moves `lastTimeUpdateFrame` up to the count on every frame
+it holds. A battle starts with the count at `BattleStart::frameCount` and the last update at 0
+([start.md](start.md)).
 
 ## Battle slots and sets
 
@@ -118,14 +137,15 @@ The fields of `Battler` group as follows.
 | The clocks | `gauge`, `atbRate`, `advanceWait`, `advanceWaitCounter`, `statusTimer`, `statusTimerStep`, `stopTimer`, `reflectTimer`, `freezeTimer`, `sleepTimer`, `condemnedNumber`, `damageOverTimePhase`, `morphGauge`, `turnTimer`, `runProgress`, `runFactor` |
 | Who it is | `actor`, `record`, `graphics`, `level`, `hp`, `maxHp`, `mp`, `maxMp`, `speed`, `vigor`, `stamina`, `magicPower`, `defense`, `magicDefense`, `evadeFactor`, `magicBlockFactor`, `status`, `equipmentStatuses`, `inflictableStatuses`, `instantDeathProtected`, `backRow`, `human`, `undead`, `triggers`, `actsAsEnemy`, `aiTakesTurns`, `hasCounterScript`, `aiScript` |
 | A monster's record | `monster`, `monsterFlags` (first strike, harder to run from, can't run, the immunities), `diesAtZeroMp`, `impCritical`, `nameHidden`, `nameGroup`, `rareSteal`, `commonSteal`, `experience`, `gold`, `metamorph`, `specialAttack`, `specialAttackAnimation` |
-| A party member's equipment | `weaponHand`, `shieldHand`, `relics`, the four element sets, `physicalBlockGraphics`, `magicBlockGraphics`, `relicEffects1`-`5`, `mayHoldTwoWeapons`, `equipsAs`, `equipmentChanged`, `commands`, `spells`, `spellCount` |
+| A party member's equipment | `weaponHand`, `shieldHand`, `relics`, the four element sets, `physicalBlockGraphics`, `magicBlockGraphics`, `relicEffects1`-`5`, `mayHoldTwoWeapons`, `equipsAs`, `commands`, `spells`, `spellCount` |
 | What its command took up | `itemInHand`, `dance`, `rage` |
 | Links | `controlledBy`, `charmedBy`, `seizing`, `seizedBy`, `lastAttacker`, `retaliationPending`, `bodyguard` (who takes its hits for a Love Token) |
 | What the action being run does to it | `statusesToSet`, `statusesToClear`, `statusForCounter` (the statuses it is to have, for its answer to an attack), `lastHit` (who last hit it, with which command, spell, item and elements) |
 | What it has waiting | `actions`, `counterActions` |
 
 `BattleState` holds the ten battlers and the battle as a whole: the lines (`advanceWaitQueue`,
-`actionQueue`, `counterQueue`, `immediateActions`), who is mid-turn (`actingBattler`,
+`actionQueue`, `counterQueue`, `immediateActions`), the top action slot (`topActionSlot`), who is
+mid-turn (`actingBattler`,
 `counteringBattler`), Quick (`quickTarget`, `quickTurnsLeft`), the clocks, the sets of who is
 alive, joining, leaving, standing and fallen, the battle's flags, the story facts its end depends on,
 the action's report (`scratch`), Mimic's memory (`mimic`), the player's finished commands waiting
@@ -169,7 +189,8 @@ When a battler's gauge fills, its action does not run at once: the battler joins
 line, its turn is set up, and its advance wait runs — half its ATB rate per update into
 `advanceWaitCounter` — until the counter's high byte reaches `advanceWait`. Then it joins the action
 line. Each command adds its own wait from the command table when its turn is set up
-(`addAdvanceWait()`); a wait stops at 254, and one not yet set counts as 255.
+(`addAdvanceWait()`); a wait stops at 254, and one not yet set counts as 255. A command past the menu's
+thirty takes no wait and no aim.
 
 ## The status timers
 
@@ -180,15 +201,22 @@ count, the escape try, the Reflect, Freeze and Sleep timers, and the poison and 
 step. The remaining six of the 16 turns are the battle's: Roulette's Doom, the battle counter and the
 battlers' own timers, and the party's escape.
 
-A condemned count that starts is 20 + max(0, 60 − (L + a random 0 … L − 1)), where L is
-`state.lastAttackLevel`: the level the last attack was made at, 20 as the battle starts.
-`CommandExecutor` keeps it up to date; an action that makes no attack of its own level leaves it.
+A condemned count that starts is 81 − R while R is at most 60, and 20 above it, where R is L plus a
+random 0 … L − 1 and L is `state.lastAttackLevel`: the level the last attack was made at, 20 as the
+battle starts. The one more than 20 + (60 − R) is the original's ([`docs/Bugs.md`](../../Bugs.md)).
+`CommandExecutor` keeps it up to date; an action that makes no attack of its own level leaves it. A
+party member's equipment refresh writes it too: after an equipment change it is the hit rate of what
+the last member refreshed holds in the shield hand — a second weapon's, the empty hand's 200, or 0 —
+until the next attack sets a level ([`docs/Bugs.md`](../../Bugs.md)).
 
 ## Actions and the lines
 
 An `Action` is one of: `CommandAction` (a battle command with its attack, targets and MP cost),
 `AiTurn` (a battler's AI script has its turn, or answers an attack; `answering` is the battler a
-counterattack answers, no one for a turn), `DamageOverTime`, `SpellWithoutCaster`, `StatusTimersExpired`, `PartyEscape`,
+counterattack answers, no one for a turn; `attack` is the byte its place stores, the attack being made
+when it was added), `DamageOverTime`, `SpellWithoutCaster`, `StatusTimersExpired`, `PartyEscape` (the
+characters who got away leave; `member` is the one whose gauge filled or who got away on a try, no one
+when the battle's escape job made it),
 `ResetBattlePose`, `SeizeDrain`, `BattleEventAction`, `BattleMessageAction` (the battle's opening
 message), `NoAction` (handed to the executor when a battler's turn comes with nothing chosen), and the
 ones a monster's AI asks for: `FormationChange`, `MonsterDialogAction`, `MonsterVisibilityAction`,
@@ -214,10 +242,48 @@ removeAllActions(state, slot);
 | `addActionOrCounter()` | on the counterattack list while a counterattack is running, otherwise the battler's list |
 | `addImmediateAction()` | in the line that runs before everything else |
 | `addAutomaticAction()` | at the end of the battler's list, with its advance wait added and aimed |
+| `addActionAtFront()` | at the front of the battler's list, as it is (Palidor's jump) |
+
+Take actions off with `removeAction()`, `removeCounterAction()`, `takeImmediateAction()` and
+`removeAllActions()`, and re-aim a turn's chosen commands with `retimeChosenActions()`: never change
+the lists directly. These functions keep `state.topActionSlot`, the top place of the original's one
+table of waiting actions. The first action added while no waiting action holds it takes it and writes
+the targets `storedTargets()` gives for it there; taking that action off frees the place and leaves its
+targets. A Jump's ready stance faces those targets, whatever its own are
+([`docs/Bugs.md`](../../Bugs.md)).
+
+```cpp
+addAction(state, slot, CommandAction{.command = BattleCommandId::FIGHT,
+                                     .targets = BattlerSet::of(BattlerSlot::monster(0))});
+state.topActionSlot.holder;   // {ActionList::Turn, slot, 0}, when no action held the place
+state.topActionSlot.targets;  // monster 0
+removeAction(state, slot);
+state.topActionSlot.holder;   // none; the targets stay
+storedTargets(MonsterDialogAction{.dialog = 0x149, .nextStepByte = 0xFB}, false);  // {0x01, 0xFB}
+```
+
+They keep `state.commandBeingMade` and `state.attackBeingMade` too: the command and attack of the
+action last made or aimed. `addAdvanceWait()` writes both from the command it is handed, a command past
+the menu's included, and `addAction()`, `addCounterAction()` and `addImmediateAction()` write what
+`storedWord()` gives for the action added; `addActionAtFront()` writes nothing. Four actions are made
+knowing only their command and take `state.attackBeingMade` as their attack where they are made: a
+monster's `AiTurn` when its turn comes with nothing chosen, a counterattack script's `AiTurn`, the Jump of
+a fighter still in the air as a final-battle stage starts, and the Revert a morph running out makes
+([`docs/Bugs.md`](../../Bugs.md)). A battle starts with both at 0, and so does each later stage of the
+final battle: that stage's Jump takes what the stage's own start made before it, a near-fatal member's
+relic spell or nothing.
+
+```cpp
+addImmediateAction(state, ResetBattlePose{.character = BattlerSlot::character(3)});
+state.attackBeingMade;                                         // 6: twice party slot 3's index
+storedWord(AiTurn{.attack = state.attackBeingMade});           // {kAiTurnCommand, 6}
+storedWord(PartyEscape{.member = BattlerSlot::character(1)});  // {kPartyEscapeCommand, 2}
+storedWord(PartyEscape{});                                     // {kPartyEscapeCommand, kEscapeJobOffset}
+```
 
 A command's MP cost is set when it is added (`commandMpCost()`): Magic, X-Magic, Lore and Summon cost
-a party member the cost in its spell list — a summon what its esper's entry costs, a spell not in the
-list nothing — and a monster the spell's base cost from the attack table. Setting `state.mimicking`
+a party member the cost in its spell list — a summon what its esper's entry costs, 255 with no esper
+equipped, a spell not in the list nothing — and a monster the spell's base cost from the attack table. Setting `state.mimicking`
 makes the next action added free.
 
 `BattlerQueue` is a line of battlers: `push`, `pop`, `erase` (everywhere), `contains`, `size`,
@@ -245,6 +311,12 @@ state.chosenActions.push_back(PlayerAction{.character = BattlerSlot::character(0
 rage by `MonsterId`, a slot reel outcome 0-7, and for Summon, Lore, Magitek, Blitz and Bushido the
 attack's place in its own list. `AttackId::NONE` asks for the equipped esper, a random dance or a
 random rage.
+
+A Blitz the party has not learned becomes the plain attack. A Blitz number from 8 to 127 is checked
+as the place it lands on counting around nine places, the eight blitzes and one that is never learned:
+12 is made as the fourth blitz when the party knows it, and 17 is always the plain attack. The battle
+menu writes only 0-7 or `AttackId::NONE` for a Blitz; the check the original makes on the larger
+numbers is in [`docs/Bugs.md`](../../Bugs.md).
 
 ## The battle loop
 
@@ -276,12 +348,17 @@ nothing.
 | `applyStatusChanges(state)` | the battle's start and a formation change: the statuses waiting to be set go on |
 | `initAi(state, slot)` | a monster is loaded, or a scripted battle seats a party member with a script: get its AI ready from `aiScript` and set `hasCounterScript` |
 | `chooseDanceStep`, `chooseRageAttack`, `chooseRandomEsper` | a menu choice comes in: the dance step, the rage's attack, a slot reel's esper; each returns what it is given by default |
-| `playBattleEnd(state, outcome)` | `BattleSim`, once the battle has an outcome, before the party is handed back; `CommandExecutor` plays out the win, the loss or the special ending ([rewards.md](rewards.md#the-battles-end)) |
+| `continueBattleEnd(state, outcome)` | `BattleSim`, on every idle tick from the one the battle has an outcome; it returns true once the end has nothing left to play, and the party is handed back then. `CommandExecutor` plays the win, the loss or the special ending on to its next script ([rewards.md](rewards.md#the-battles-end)); the default returns true at once |
 
-Before `execute` runs, the battle resets `state.scratch`; the command reports there whether its hit
-was physical, who it ended up hitting, whether Interceptor guarded someone, which characters a Black
-Belt may answer for, and whether counters are disabled. The counterattack checks read it straight
-after.
+Before `execute` runs, the battle resets `state.scratch`; the command reports there who it ended up
+hitting, whether Interceptor guarded someone, which characters a Black Belt may answer for, and whether
+counters are disabled. Whether the hit was physical is `state.lastAttackPhysical`, which only a loaded
+record sets — an action that makes an attack, and a command being aimed as it is queued (`aim`) — so
+after an action that makes none it still holds the last record's. The start
+sets it, and a party member's equipment refresh writes it too, at the battle's start and after an
+equipment change: it becomes whether that member's stamina is odd, and `state.lastAttackLevel` becomes
+their shield hand's hit rate (and `state.lastAttackStat` their weapon hand's). The counterattack checks
+read the flag and the level straight after.
 
 ```cpp
 struct Swing : ActionExecutor {
@@ -297,7 +374,7 @@ struct Swing : ActionExecutor {
                     hit.retaliationPending = true;
                 }
             }
-            state.scratch.physical = true;
+            state.lastAttackPhysical = true;
         }
         return {};
     }
@@ -334,10 +411,19 @@ stage's monsters coming in); the actions write the rest — names, animations, m
 `stepBattle()` returns a `BattleOutcome` once the battle is over, and keeps returning it:
 `BattleWon`, `BattleLost` (with the message shown, if any) or `BattleEnded` (with a
 `BattleEndReason`: the story's time ran out, Gau leapt, ended at once, rages learned, the final
-battle's next stage with its formation, a story countdown, Zone Eater). Gau joining on the Veldt and
+battle's next stage with its formation, a story countdown, Zone Eater). A story countdown ends the
+battle at the first check after `state.eventTimerExpired` is set: the host sets it on the frame the
+countdown runs out, and a battle entered with the countdown's switch (`game::kTimerExpiredSwitch`) set
+starts with it. Gau joining on the Veldt and
 Shadow walking off happen in place of a win (Gau, to a party of fewer than two standing, only once
 he has joined the party before — `state.gauObtained`); they start a battle event and the battle goes on until
-the next check finds it won.
+the next check finds it won. Shadow's record leaves `state.party` as he walks off — its membership
+cleared and its esper none — so the party the battle hands back holds him out of it.
+
+Once there is an outcome the loop takes no more steps, and the end plays a part at a time
+(`continueBattleEnd()` in `src/battle/battle_end.h`, [rewards.md](rewards.md#the-battles-end)), battle time
+running through the frames of its scripts: the gauges fill, the timers run and Morph's meter runs down
+until the party is handed back.
 
 ## Random numbers
 
@@ -345,6 +431,18 @@ the next check finds it won.
 `pickFrom(set)` (one member, the party's counted first; an empty set draws nothing). The loop moves
 the position on by one entry per step without drawing, so tests set `state.rng = BattleRng(position)`
 to fix what a battle will draw.
+
+`nextFrom(entries)` steps the same position and reads a `RngEntries` (256 bytes, by position) instead
+of the table. The Chain Saw's kill rolls this way, from `state.chainSawRollEntries`: the original reads
+its number 256 × N bytes past the table's start, where N is a byte the field's dialog leaves above the
+position, so the entries are the table's own (`kRngTableEntries`) only while N is 0. The battle takes
+them from `BattleStart::chainSawRollEntries` ([start.md](start.md)), and nothing in a battle changes
+them. The original's behavior is in [`docs/Bugs.md`](../../Bugs.md).
+
+```cpp
+state.chainSawRollEntries.fill(0x04);   // every roll's low two bits clear: every Chain Saw kills
+std::uint8_t roll = state.rng.nextFrom(state.chainSawRollEntries);
+```
 
 `pickWeighted(rng, weights, offered)` picks one of four choices by a row of `kRandomBitRates`: each
 offered choice reaches its weight + 1 further along a running byte total, and one draw below that

@@ -29,6 +29,7 @@
 #include "battle/spell_lists.h"
 #include "data/ai_scripts.h"
 #include "data/item_properties.h"
+#include "data/monster_sprites.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
@@ -51,16 +52,63 @@
 #include "ostinato/monster_special_attack.h"
 #include "ostinato/status_set.h"
 #include "ostinato/targeting.h"
+#include "ostinato/wallpaper_id.h"
 
 namespace ostinato::battle {
 
 // The part of the battlefield a battler stands in, left to right. A monster and a party member
-// never stand in the same part, so whether a target is to an attacker's right is whether its part
-// is further right (battle/battle_layout.h).
+// never stand in the same part. The monsters on each side of a pincer attack are told apart by it
+// (battle/battle_layout.h).
 enum class FieldSide : std::uint8_t {
     Left,
     Center,
     Right,
+};
+
+// The middle of a battler's sprite, in pixels from the top-left of the screen, where the battle's
+// layout stands it (battle/battle_layout.h). An attacker turns to face its target by comparing these.
+struct BattlerCenter {
+    int x = 0;
+    int y = 0;
+
+    friend constexpr bool operator==(const BattlerCenter&, const BattlerCenter&) = default;
+};
+
+// The line a party member stands on: an angle from a point above the middle of the screen (256 is
+// straight down) and a depth, its y in pixels (battle/battle_layout.h, partyMemberX).
+struct PartyPlace {
+    int angle = 0;
+    int y = 0;
+
+    friend constexpr bool operator==(const PartyPlace&, const PartyPlace&) = default;
+};
+
+// Which list an action waits in: a battler's own actions, its counterattacks, or the line of
+// interrupting actions that run before anything else.
+enum class ActionList : std::uint8_t {
+    Turn,
+    Counterattack,
+    Immediate,
+};
+
+// Where one action waits: its list, the battler whose list it is (none for the interrupting
+// actions), and how far from the front.
+struct ActionPlace {
+    ActionList list = ActionList::Turn;
+    std::optional<BattlerSlot> battler;
+    std::size_t position = 0;
+
+    friend constexpr bool operator==(const ActionPlace&, const ActionPlace&) = default;
+};
+
+// The top of the shipped game's one table of waiting actions. Every action the battle adds takes
+// the highest free place in that table, so an action takes the top place exactly when no waiting
+// action holds it, and keeps it until it is taken off its list. The targets the top place last held
+// stay there after its action is gone, and a Jump's ready stance faces them, whatever the Jump's own
+// targets are (battle/battle_loop.cpp, startAdvanceWait). Kept by battle/actions.h alone.
+struct TopActionSlot {
+    std::optional<ActionPlace> holder;  // the action holding the place, none while it is free
+    BattlerSet targets;                 // the targets the place holds
 };
 
 // The ATB gauge: how close a battler is to its next turn.
@@ -192,6 +240,17 @@ struct AiResume {
 // Every status, for a battler that can be given any of them.
 inline constexpr StatusSet kAllStatuses{{0xFF, 0xFF, 0xFF, 0xFF}};
 
+// The special attack of a battler no monster's record has given one: it deals no damage, cannot be
+// dodged and lifts Reflect (the battle's start leaves every bit of the byte set, InitBattle
+// :6061-6067; CalcAttackEffect :8185-8235 reads it). A monster's load, a Rage and a caught Sketch
+// replace it. A party member makes it when a scripted battle's AI gives it the Special attack.
+inline constexpr MonsterSpecialAttack kNoMonsterSpecialAttack =
+    MonsterSpecialAttack::removeReflect(13).withCantDodge().withNoDamage();
+
+// A party slot's equipment-change flag as a final-battle stage after the first starts it: the byte the
+// battle's start leaves in every cell it fills (InitBattle :6061-6067), which only the opening clears.
+inline constexpr std::uint8_t kEquipmentChangeFlagFilled = 0xFF;
+
 // The last time a battler was hit with something: who did it, and with what.
 template <typename T>
 struct Hit {
@@ -294,6 +353,17 @@ struct Battler {
     BattlerTriggers triggers;
     bool actsAsEnemy = false;             // a party member fighting against the party
     FieldSide side = FieldSide::Center;   // where it stands on the field (battle/battle_layout.h)
+    // The middle of its sprite where it stands. The cartridge works it out again on every frame from
+    // the battler's place and the offsets an animation adds; an attacker turning to face a target
+    // reads it with those offsets at zero, so the port keeps it once, where the layout stands the
+    // battler. A monster slot with no monster stands where its formation puts it, with no width.
+    BattlerCenter center;
+    // A monster slot: the size in tiles of the sprite last loaded into it. Zero until a monster is
+    // loaded; a formation change that leaves the slot empty keeps it, and the slot stands that much
+    // further across and down (battle/battle_layout.h).
+    MonsterSpriteSize spriteSize;
+    // A party member: the line it stands on. Changing row moves it along by its back-row angle.
+    PartyPlace partyPlace;
     bool aiTakesTurns = false;            // its actions come from an AI script
     bool hasCounterScript = false;        // its AI answers attacks
     // The AI script it follows: a monster's own (by MonsterId), or the one a scripted battle gives
@@ -311,6 +381,8 @@ struct Battler {
     // --- a monster's record -------------------------------------------------------------------
     std::optional<MonsterId> monster;     // which monster it is
     MonsterBattleFlags monsterFlags;      // first strike, harder to run from, can't run, the immunities
+    // With `human` and `undead`, the monster's nature: a party member raging as a monster takes all
+    // five from it until its equipment is next refreshed (loadMonsterTraits(), applyDerivedStats()).
     bool diesAtZeroMp = false;
     bool impCritical = false;
     bool nameHidden = false;              // left out of the list of monsters' names
@@ -322,7 +394,9 @@ struct Battler {
     std::uint16_t experience = 0;
     std::uint16_t gold = 0;
     MetamorphInfo metamorph{};
-    MonsterSpecialAttack specialAttack{};
+    // The attack it makes with the Special attack: its monster's, its rage's or a caught sketch's,
+    // and kNoMonsterSpecialAttack until one of them gives it one.
+    MonsterSpecialAttack specialAttack = kNoMonsterSpecialAttack;
     MonsterAttackAnimation specialAttackAnimation{};
 
     // --- a party member's equipment -----------------------------------------------------------
@@ -349,10 +423,6 @@ struct Battler {
 
     // The equippable-by bits an item must share for this party member to hold it.
     EquipPermissions equipsAs;
-
-    // What it holds is to be worked out again on the battle's next step: the battle's Item menu
-    // swapped it, or Imp went on or came off, or Rage came off.
-    bool equipmentChanged = false;
 
     std::array<MenuCommand, 4> commands{};
     SpellList spells;
@@ -418,6 +488,7 @@ struct BattleConfig {
     std::uint8_t speedSetting = 2;  // 0 (fastest) to 5, as the config menu shows it 1-6
     bool gaugeShown = true;
     std::uint8_t magicOrder = 0;    // the spell-order setting, 0 to 5, as the menu shows it 1-6
+    WallpaperId wallpaper = WallpaperId::WALLPAPER_0;  // the windows' wallpaper the player chose
 
     // How much the speed setting slows the monsters: 255 at the fastest, 24 less for each step.
     constexpr std::uint8_t monsterSpeedFactor() const {
@@ -439,10 +510,12 @@ enum class EndOfBattleEvent : std::uint8_t {
 // command.
 struct ActionScratch {
     bool countersEnabled = true;                    // something in the action can disable them
-    bool physical = false;                          // the attack was a physical hit
     std::optional<BattlerSlot> interceptorGuarding; // the character Interceptor stepped in for
     BattlerSet blackBeltEligible;                   // characters a Black Belt may counter for
-    BattlerSet finalTargets;                        // who the action ended up hitting
+    // The targets the action's attacks were last aimed at, as the attack frame remembers them
+    // (AttackInFlight::scratch.currentTargets): none for a command that made no attack, such as a spell
+    // an Imp could not cast. Mimic remembers them with the command.
+    BattlerSet finalTargets;
 };
 
 // What the battle remembers for Mimic.
@@ -497,6 +570,45 @@ struct ScriptWait {
 };
 
 // The whole of a battle in progress.
+// The parts a battle's end plays in, in order (continueBattleEnd() in battle/battle_end.h). Each part
+// runs to the battle scripts it asks for and stops there; the next runs once they have played, so the
+// frames they take — battle time running — pass between the two.
+//   StepBack     a win, and a final stage's end: the acting battler steps back
+//   Celebration  a win: the menus close, the fanfare, battle event 1
+//   CloseMenus   the Morph supply kept, the Morph meters emptied, the menus closed and disabled, the wait
+//   PutAway      the hands put away, the merge, the equipment; then a loss's message, the colosseum's
+//                prize, or a win's experience
+//   Rewards      a win: each member's rewards, the magic points, the levels and spells, the lores, the
+//                dance, the curse
+//   Drops        a win: the drops and the gold
+//   Over         nothing is left to play
+enum class BattleEndPart : std::uint8_t { StepBack, Celebration, CloseMenus, PutAway, Rewards, Drops, Over };
+
+// Which of the two messages a win tells only once it has told: "mastered a new technique" and
+// "devised a new blitz". A second technique or blitz learned in the same win is learned untold.
+struct AbilityMessagesShown {
+    bool swdtech = false;
+    bool blitz = false;
+};
+
+// What a win has worked out in its earlier parts that its later parts use.
+struct WinSoFar {
+    std::uint32_t share = 0;        // the experience each ally gets
+    std::uint32_t gold = 0;         // the gold, doubled by the first Cat Hood
+    std::uint8_t magicPoints = 0;   // the battle's magic points
+    bool partyHasMagicite = false;  // the party has found magicite: magic points are earned
+    bool catHoodCounted = false;    // a Cat Hood has doubled the gold
+    bool magicPointsEarned = false; // someone learned with the magic points, or Terra's supply grew
+    bool curseDispelled = false;    // a Cursed Shield's curse was lifted
+    AbilityMessagesShown abilityMessages;
+};
+
+// A battle's end as far as it has played: the part that runs next, and what the win has worked out.
+struct BattleEnding {
+    BattleEndPart next = BattleEndPart::StepBack;
+    WinSoFar win;
+};
+
 struct BattleState {
     std::array<Battler, kBattlerSlots> battlers{};
 
@@ -510,12 +622,23 @@ struct BattleState {
     GameVersion version = GameVersion::US_1_1;
     BattleConfig config;
     BattleRng rng;
+    // The entries the Chain Saw's kill rolls from (BattleRng::nextFrom()), from
+    // BattleStart::chainSawRollEntries: the RNG table's own while the byte the field leaves above
+    // the position is 0, the cartridge's bytes past the table otherwise.
+    RngEntries chainSawRollEntries = kRngTableEntries;
 
     // --- the lines --------------------------------------------------------------------------
     BattlerQueue advanceWaitQueue;  // waiting out the pause before acting
     BattlerQueue actionQueue;       // ready to act
     BattlerQueue counterQueue;      // a counterattack to make
     std::deque<Action> immediateActions;  // jump the line: run before anything else
+    TopActionSlot topActionSlot;          // which waiting action holds the top place, and its targets
+    // The command and attack of the action last made or aimed (actions.h, storedWord()). Four kinds of
+    // action are made knowing only their command: an AI's turn, a counterattack script's turn, a
+    // stage start's Jump and a morph running out's Revert. Each takes `attackBeingMade` as its attack.
+    // A battle starts with both at 0, and so does every later stage of the final battle.
+    BattleCommandId commandBeingMade = BattleCommandId::FIGHT;
+    std::uint8_t attackBeingMade = 0;
 
     std::optional<BattlerSlot> actingBattler;     // mid-turn with more actions to take
     std::optional<BattlerSlot> counteringBattler; // mid-counterattack with more to make
@@ -526,10 +649,15 @@ struct BattleState {
     std::optional<std::uint8_t> quickTurnsLeft;
 
     // --- the clocks --------------------------------------------------------------------------
-    int framesSinceTimeUpdate = 0;  // frames since the ATB last advanced
-    // Frames shown since the battle started, counting on past 255 from 0. The Fixed Dice read their
-    // third die from it.
+    // The frame count, a byte stepped every frame from BattleStart::frameCount, and its value when battle
+    // time last advanced or was held by a sub-menu, which a battle starts at 0. Time advances only when
+    // the count is two or more past it, counted in a byte: a count 256 past it waits as one just reached.
     std::uint8_t frameCount = 0;
+    std::uint8_t lastTimeUpdateFrame = 0;
+    // The play clock's frames: 1 to 60, stepped every frame, a 60 going to 0 before the step; a value
+    // above 60 counts on to 255 and round. It starts at BattleStart::playTimeFrames. The Fixed Dice read
+    // their third die from it.
+    std::uint8_t playClockFrames = 0;
     bool timeStoppedByMenu = false; // a command's sub-menu is open (stops time in wait mode)
     std::uint16_t turnCounter = 0;  // time updates so far
     std::uint16_t battleCounter = 0;  // once every 16 time updates
@@ -556,7 +684,11 @@ struct BattleState {
     BattlerSet diedAwaitingCounter;  // died this action and may answer it from their AI
     BattlerSet attackedThisStep;   // were attacked by another battler during this loop step
     BattlerSet counterAiRanThisStep;
-    std::array<BattleSlotMask, 2> pincerSides{};  // the monsters on each side of a pincer attack
+    // The monster slots on each side of the field: in a front attack all six on the first, in a back or
+    // side attack all six on the second, in a pincer attack each slot by where it stands. Empty slots
+    // count too. In a pincer attack, a party attacker's monster targets reach a side when they name
+    // any slot on it (battle/targeting.h).
+    std::array<BattleSlotMask, 2> pincerSides{};
     std::optional<BattlerSlot> heldByZinger;      // the monster Zinger has taken off the field
     std::optional<BattlerSlot> swallowedByZinger; // the party member that monster swallowed
     BattlerSet flippedByControl;   // controlled monsters and muddled battlers, drawn facing the other way
@@ -576,6 +708,19 @@ struct BattleState {
     // update. Its high byte is the meter shown.
     std::uint16_t morphCounter = 0;
     std::uint16_t morphCounterSpeed = 0;
+
+    // Each party slot's equipment-change flag, by slot: while it is not zero, the battle's next step
+    // works out what that party member holds again and zeroes it (applyEquipmentChanges()). The
+    // battle's Item menu sets it to 1; Imp going on or coming off, and Rage coming off, add one to it as
+    // a sixteen-bit number with the next slot's flag above it (statusChangeAsksForEquipmentRefresh());
+    // an Ogre Nix breaking adds one to it alone (brokenWeaponAsksForEquipmentRefresh()). The opening
+    // zeroes all four; a final-battle stage after the first starts them at kEquipmentChangeFlagFilled.
+    std::array<std::uint8_t, kPartySlots> equipmentChangeFlags{};
+    // The battle's copy of the windows' wallpaper, the byte above the fourth slot's flag: each stage's
+    // start lays it from `config.wallpaper`, after the start's statuses are put on. A status change in
+    // the fourth slot whose flag stands at $FF carries one into it.
+    std::uint8_t menuWindowDesign = 0;
+
     std::optional<BattlerSlot> rouletteTarget;    // Roulette's choice, struck by Doom on its beat
     std::optional<BattlerSlot> doomGaze;          // Doom Gaze, whose HP outlasts the battle
     // Party members taken from the party by Possess or blown away by Bababreath: they leave it
@@ -588,6 +733,9 @@ struct BattleState {
     bool preemptive = false;
     bool actorStillActing = false;  // the current battler has more of its turn to take
     bool counterattackRunning = false;
+    // The party cannot run (a pincer with monsters on both sides, a party member fighting the party,
+    // or a monster that cannot be run from); a monster that cannot be run from also stops Warp and the
+    // Smoke Bomb.
     bool cannotRun = false;
     bool escapeBlockedByMonster = false;
     bool backAttack = false;
@@ -618,8 +766,21 @@ struct BattleState {
     std::optional<std::uint8_t> finalBattleScroll;
     std::optional<EndOfBattleEvent> endOfBattleEvent;
     // The level the last attack was made at (AttackInFlight::attackerLevel), kept until an action
-    // makes another; a condemned count that starts is worked out from it. 20 as the battle starts.
+    // makes another; a condemned count that starts is worked out from it. 20 as the battle starts. A
+    // party member's equipment refresh writes it too: after an equipment change it is the hit rate of
+    // what the last member refreshed holds in the shield hand, a second weapon's, the empty hand's 200,
+    // or 0 (docs/Bugs.md).
     std::uint8_t lastAttackLevel = 20;
+    // The attacker's stat the last attack was made with (AttackInFlight::attackerStat), kept as the level
+    // is: an attack whose setup sets no stat of its own — Possess's — is made with it.
+    std::uint8_t lastAttackStat = 0;
+    // Whether the last record loaded was a physical hit's, which the counterattack check tests (Retort,
+    // Interceptor and a Black Belt answer a physical hit only). An action that makes an attack sets it, and
+    // so does a command being aimed as it is queued (ActionExecutor::aim()); an action that makes no attack
+    // keeps it. The original holds it in a byte an equipment refresh also writes: the start sets it, then
+    // each party member's refresh, there and after an equipment change, leaves it as whether that member's
+    // stamina is odd.
+    bool lastAttackPhysical = false;
 
     // The battle switches, as the battle started with them; monster AI changes them as it goes,
     // and the battle hands them back when it ends.
@@ -633,7 +794,9 @@ struct BattleState {
     bool gauObtained = false;       // Gau has joined the party at least once
     bool shadowStays = false;       // Shadow will not walk off after this battle
     bool shadowAvailable = false;
-    bool eventTimerExpired = false; // a story countdown ran out during the battle
+    // A story countdown ran out: the field's switch game::kTimerExpiredSwitch, which the battle starts with
+    // and its end check reads; the host sets it on the frame a countdown runs out.
+    bool eventTimerExpired = false;
 
     // Facts about the story that shape the party's commands.
     bool magicOnly = false;         // only magic works here (Fanatics' Tower)
@@ -654,7 +817,13 @@ struct BattleState {
     int loresKnown = 0;
     std::array<std::optional<DanceId>, 8> dancesKnown{};  // by DanceId; empty where not known
     std::vector<MonsterId> ragesKnown;                    // in MonsterId order
-    std::optional<DanceId> lastDance;                     // the dance last chosen from the menu
+    // The dance last chosen from the menu, which a dancer with none of its own dances: Wind Song until the
+    // menu chooses one, and none once a record carries a dance of none, which the battle menu does not
+    // write.
+    std::optional<DanceId> lastDance = DanceId::WIND_SONG;
+    // The background a dance of none switches the battlefield to on heads, from
+    // BattleStart::noDanceBackground.
+    BattleBackgroundId noDanceBackground{};
 
     // What the battle's actions have used up or learned so far.
     BattlerSet desperationUsed;                           // party members who have used theirs
@@ -685,6 +854,9 @@ struct BattleState {
     bool noVictoryFanfare = false;
 
     std::optional<BattleOutcome> outcome;
+    // How far the battle's end has played, from the first call of continueBattleEnd()
+    // (battle/battle_end.h) on; empty before the battle has an outcome.
+    std::optional<BattleEnding> ending;
 
     ActionScratch scratch;
     MimicMemory mimic;

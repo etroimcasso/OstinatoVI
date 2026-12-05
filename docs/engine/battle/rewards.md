@@ -9,9 +9,10 @@ some Morph supply; and the monsters' rages are learned when Gau has leapt.
 Each rule is a free function in `src/battle/rewards.h`, over the party (`game::Party`) and, where the
 rule reads the battle, the `battle::BattleState` it was won in. A rule changes what it changes and
 returns what the player is told about — a level reached, a technique learned, a dance mastered — and
-shows nothing itself. The battle's end (`playBattleEnd()` in `src/battle/battle_end.h`) calls them in the
-order the game does and tells of each as it goes; `CommandExecutor` runs it when the battle has an
-outcome, before the party is handed back.
+shows nothing itself. The battle's end (`continueBattleEnd()` in `src/battle/battle_end.h`) calls them in
+the order the game does and tells of each as it goes, a part at a time with battle time running between
+the parts; `BattleSim` runs it through `CommandExecutor` from the tick the battle has an outcome until
+the party is handed back.
 
 Every rule with a routine of its own in the cartridge is checked against that routine, run on the
 engine's SNES machine over the same party.
@@ -25,10 +26,11 @@ The rules, and the line of the original each is read from, are in
 |---|---|
 | `src/battle/rewards.h` | `spoilsOf()`, `experienceShare()`, `addExperience()`, `earnedNextLevel()`, `learnAbilitiesAtLevel()`, `learnFromEquipment()`, `learnLores()`, `learnDance()`, `gainMorphSupply()`, `learnRages()`; `BattleSpoils`, `AbilitiesLearned`, `EquipmentLearning` |
 | `src/battle/rewards.cpp` | the three-byte mask, the fallen statuses, the level scale, the Morph supply's limit and the rage bound as named constants; the console's divide |
-| `src/battle/battle_end.h` | `playBattleEnd()`, what each ending runs: the win whole, the loss, the special endings; `wrapUpBattle()`, the close every ending but two runs; `reachEarnedLevels()` and `learnLevelAbilities()`, a member's levels and what they teach with the win's messages for them, and `AbilityMessagesShown`; `kWrapUpWaitFrames`, `kRareDropBelow` |
-| `src/battle/command_executor.h` | `CommandExecutor::playBattleEnd()`, which calls `playBattleEnd()` |
+| `src/battle/battle_end.h` | `continueBattleEnd()`, what each ending runs, played on a part at a time: the win, the loss, the special endings; `playBattleEnd()`, the whole end at once; `wrapUpBattle()`, the close every ending but two runs; `reachEarnedLevels()` and `learnLevelAbilities()`, a member's levels and what they teach with the win's messages for them; `kWrapUpWaitFrames`, `kRareDropBelow` |
+| `src/battle/battle_state.h` | `BattleEndPart`, the parts an end plays in; `BattleEnding` and `BattleState::ending`, how far the end has played; `WinSoFar`, what a win has worked out for its later parts; `AbilityMessagesShown` |
+| `src/battle/command_executor.h` | `CommandExecutor::continueBattleEnd()`, which calls `continueBattleEnd()` |
 | `src/battle/battle_requests.h` | `VictoryFanfare`, the fanfare a win asks for |
-| `src/battle/items_obtained.h` | `ItemsObtained`, `obtainItem()`, `mergeItemsObtained()`, `itemsObtainedAtBattleStart()`, `itemsObtainedTail()`, `itemsObtainedTailAtPowerOn()`; `battleItemFromRecord()` and `recordOf()`, an item's five-byte form on the cartridge; `kMostOfOneItem` |
+| `src/battle/items_obtained.h` | `ItemsObtained`, `obtainItem()`, `mergeItemsObtained()`, `itemsObtainedAtBattleStart()`, `itemsObtainedTail()`, `itemsObtainedTailAtPowerOn()`; `ItemRecord`, an item's five-byte form on the cartridge, with `itemIn()`, `quantityIn()`, `kEmptyItemRecord`, `kEmptyItemsObtainedTail`, `itemRecordFor()`, `battleItemFromRecord()` and `recordOf()`; `kMostOfOneItem` |
 | `src/battle/battle_start.h` | `BattleStart::itemsObtainedTail` and `BattleResult::itemsObtainedTail`, the list's last three places carried from one battle to the next; `BattleResult::gauLeftParty`; `writeBack()`, what the game keeps |
 | `src/battle/battle_script.h` | the win's message numbers, `kMessageGotItem` to `kMessageMasteredATechnique`; `Wait`, a script command that holds the script for a number of frames; `kVictoryEvent`, the battle event a win plays |
 | `src/assets/cartridge.h` | `IngestedContent::titleProgram`, the compressed title and cutscene program the power-on tail is read out of |
@@ -39,7 +41,7 @@ The rules, and the line of the original each is read from, are in
 | `src/data/item_properties.h` | `getItemProperties()`: each item's spell and learn rate |
 | `src/data/battle_tables.h` | `backgroundDance()`: the dance each battle background teaches |
 | `include/ostinato/game_limits.h` | `kMaxExperience` (15,000,000), `kMaxGil` (9,999,999) |
-| `tools/damage-trace/damage_oracle.h` | `DamageOracle::addExperience()`, `learnFromEquipment()`, `levelUps()`, `learnAbilities()`, `learnRages()` over a `RewardScenario`; `wrapUp()`, `win()`, `loss()` and `writeBack()` over an `EndingScenario`; `addItemObtained()` and `mergeItemsObtained()` over an `ItemsObtainedScenario`; `itemsObtainedTailAtPowerOn()`; the port's side of each and `differences()`; the draws; `graphicsCommand()` and `GraphicsCall`, the graphics program's calls as the oracle answers them; `DamageTrace`, `parseTrace()`, `parseEndings()`, `replay()` and `replayEnding()`, the cartridge's own battle ends traced and replayed |
+| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::addExperience()`, `learnFromEquipment()`, `levelUps()`, `learnAbilities()`, `learnRages()` over a `RewardScenario`; `wrapUp()`, `win()`, `loss()` and `writeBack()` over an `EndingScenario`; `addItemObtained()` and `mergeItemsObtained()` over an `ItemsObtainedScenario`; `itemsObtainedTailAtPowerOn()`; the port's side of each and `differences()`; the draws; `graphicsCommand()` and `GraphicsCall`, the graphics program's calls as the oracle answers them; `DamageTrace`, `parseTrace()`, `parseEndings()`, `replay()` and `replayEnding()`, the cartridge's own battle ends traced and replayed |
 | `tests/fixtures/damage-trace/rewards-win.log`, `rewards-loss.log` | the first fight in Narshe won and lost on the cartridge, traced |
 
 ## Experience and gold
@@ -140,13 +142,36 @@ the party slots, fallen or not, and returns the dance only when the party did no
 
 ## The battle's end
 
-`playBattleEnd()` plays out the battle's outcome:
+The end plays in parts, and battle time runs through it as it runs through a fight: each part runs to the
+battle scripts it asks for and stops, and the next runs once they have played, their frames passing
+first. `continueBattleEnd()` plays the end on from where it stands (`BattleState::ending`, set on the first
+call) to the next script a part asks for, and returns true on the call that finds nothing left:
 
 ```cpp
 #include "battle/battle_end.h"
+#include "battle/battle_start.h"
 
+// On every tick the presentation is idle, once the battle has its outcome:
+if (battle::continueBattleEnd(state, executor, battle::BattleWon{})) {
+    const battle::BattleResult handedBack = battle::writeBack(state);
+}
+
+// Or the whole end at once, with no frame between its parts:
 battle::playBattleEnd(state, executor, battle::BattleWon{});
 ```
+
+`BattleSim` does the first for a whole battle ([core.md](core.md)).
+
+| Part (`BattleEndPart`) | Runs | Stops on |
+|---|---|---|
+| `StepBack` | a win, a final stage's end: a `StepBack` | its script |
+| `Celebration` | a win: the celebration (below) | the menus' closing frame; then battle event 1's script, when the fanfare plays |
+| `CloseMenus` | the wrap-up's first half (below) | the wait |
+| `PutAway` | the wrap-up's second half; then a loss's message, the colosseum's prize, or a win's experience told | the message, if any |
+| `Rewards` | a win: each member's rewards, the magic points, the levels and spells, the lores, the dance, the curse | its messages, if any |
+| `Drops` | a win: the drops, then the gold | its messages, if any |
+
+A part that asks for no script goes straight on to the next in the same call.
 
 | Outcome | Runs |
 |---|---|
@@ -160,9 +185,13 @@ battle::playBattleEnd(state, executor, battle::BattleWon{});
 The win, in order:
 
 1. a `StepBack`;
-2. the celebration: a `CloseBattleMenu` for each party slot, then — unless the formation turns the fanfare
-   off or Shadow has just left — a `VictoryFanfare` (not when the field's music plays on) and battle
-   event 1 (`BattleEventPlays` of `kVictoryEvent`);
+2. the celebration: a `CloseBattleMenu` for each party slot and a `Wait` script of
+   `kCelebrationMenuCloseFrames` (1), the menus closing with battle time running, whether or not the
+   fanfare plays; then — unless the formation turns the fanfare off or Shadow has just left — a
+   `VictoryFanfare` (not when the field's music plays on) and battle event 1 (`BattleEventPlays` of
+   `kVictoryEvent`), whose script the presentation holds for two frames with battle time running as the
+   fanfare starts, before the event ([presentation.md](presentation.md)). A morph's meter that runs out
+   in any of these frames leaves the Morph supply at nothing;
 3. the wrap-up (below);
 4. in the colosseum, the prize — obtained, merged and told of — and nothing more;
 5. the experience each ally gets, told of; then for each living party member, last slot first, the first
@@ -181,8 +210,9 @@ item, a spell, a lore or a party slot as itself, an amount whole.
 
 ## The wrap-up
 
-`wrapUpBattle()` closes a battle once it has an outcome, before the party is handed back. A win, a loss
-and every special ending but two run it; a Leap and a battle that ends by teaching its rages do not.
+The wrap-up closes a battle once it has an outcome, before the party is handed back. A win, a loss and
+every special ending but two run it; a Leap and a battle that ends by teaching its rages do not. It is the
+`CloseMenus` and `PutAway` parts of the end; `wrapUpBattle()` runs both in a row, with no frame between:
 
 ```cpp
 #include "battle/battle_end.h"
@@ -190,11 +220,12 @@ and every special ending but two run it; a Leap and a battle that ends by teachi
 battle::wrapUpBattle(state, executor);
 ```
 
-In order it keeps the Morph supply as the meter stands, closes the party's battle menus from slot 3 to
-slot 0 (a `CloseBattleMenu` request each), sets `BattleState::menusDisabled`, waits 32 frames (a
-`RunBattleScript` holding one `Wait`), puts away every party member's hand (`putAwayItemsObtained()`
-with all four marked: an item chosen for Item or Throw and never used comes back), merges the items
-obtained into the inventory, and applies equipment changed in the Item menu.
+The first half keeps the Morph supply as the meter stands, closes the party's battle menus from slot 3 to
+slot 0 (a `CloseBattleMenu` request each), sets `BattleState::menusDisabled`, and asks for a 32-frame wait
+(a `RunBattleScript` holding one `Wait`). Once the wait has played, battle time running through it, the
+second half puts away every party member's hand (`putAwayItemsObtained()` with all four marked: an item
+chosen for Item or Throw and never used comes back), merges the items obtained into the inventory, and
+applies equipment changed in the Item menu.
 
 ## Items obtained
 
@@ -227,8 +258,32 @@ start.itemsObtainedTail = result.itemsObtainedTail;   // the next battle
 
 A later stage of the final battle keeps the whole list and both counts.
 
-`battleItemFromRecord()` and `recordOf()` turn a `BattleItem` into the five bytes the cartridge keeps an
-inventory slot and a place of the list in, and back.
+Each place is an `ItemRecord`, the five bytes the cartridge keeps it in: `itemIn()` and `quantityIn()` read
+its item and how many, and `kEmptyItemRecord` is an empty place. Other programs write over the last three
+places between battles, so the tail can hold bytes no item's record holds, and a battle that does not touch
+a place hands it back exactly as it came:
+
+```cpp
+const battle::ItemRecord leftThere{static_cast<std::uint8_t>(ItemId::POTION), 0x07, 0x00, 5, 0xF0};
+start.itemsObtainedTail = {leftThere, battle::kEmptyItemRecord, battle::kEmptyItemRecord};
+// ... a battle that obtains fewer than thirteen items ...
+result.itemsObtainedTail[0] == leftThere;   // every bit
+```
+
+`obtainItem()` writes an item's record as the battle works it out, `itemRecordFor(state, item, quantity)`:
+`battleItem()`'s, with the fifth byte `0xFF` for an item of a type no hand check is made for (armor, a hat, a
+relic, a tool). Each record for an item also sets `state.inventory.lastRecordTargeting`, and the record
+for `ItemId::EMPTY` — a colosseum win with no prize — carries it: the empty item, flags `0x80`, that
+targeting (`0xFF` before the battle has made a record for an item), the quantity, and `0xFF`:
+
+```cpp
+state.inventory.lastRecordTargeting = Targeting{0x29};
+battle::obtainItem(state, ItemId::EMPTY, 1);   // {0xFF, 0x80, 0x29, 1, 0xFF}; the merge stops on it
+```
+
+`battleItemFromRecord()` and `recordOf()` turn a record into the `BattleItem` an inventory
+slot holds, and back. A merge reads a place into a slot that way, so a slot filled from a place no record made keeps only
+what a `BattleItem` holds: the flags' low three bits and the fifth byte's high four do not reach it.
 
 ## Checking against the cartridge
 
@@ -237,7 +292,7 @@ its cells, the battle switches, the record whose turn it is, the magic points an
 `differences()` names every cell where the port's answer and the cartridge's part:
 
 ```cpp
-#include "damage_oracle.h"
+#include "oracle/damage_oracle.h"
 
 trace::runOnLoop([&] {
     trace::DamageOracle oracle{image};
@@ -329,6 +384,12 @@ her Antdot, and a guard dropping a Tonic; `rewards-loss.log` is the same fight l
 - **The last three places outlast the battle.** Pass `BattleResult::itemsObtainedTail` into the next
   `BattleStart`; a `BattleStart` left as it is starts them empty.
 - **The wrap-up puts away every hand**, not only the ones marked as holding an item.
+- **Battle time runs through the end.** The gauges, the timers and Morph's meter move in the frames of
+  the step back, the wrap-up's wait and every message. A meter that runs out there leaves the Morph supply
+  at nothing, even after the wrap-up saved it (`docs/Bugs.md`); a win's magic points added before it runs
+  out are lost with it.
+- **The party is handed back only once the end's last script has played.** `BattleSim::result()` stays
+  empty through the end.
 - **A Leap ends the battle with no wrap-up**, and so does a battle that ends by teaching its rages: the
   Morph supply is not saved, a hand still holding an item keeps it, and items not yet merged are lost.
 - **The colosseum gives its prize and nothing else** — no experience, gold, learning or drops.
@@ -353,18 +414,21 @@ her Antdot, and a guard dropping a Tonic; `rewards-loss.log` is the same fight l
 | The Morph supply's limit | `kMostMorphSupply` in `src/battle/rewards.cpp` |
 | Which monsters have rages | `kMonstersWithRages` in `src/battle/rewards.cpp` |
 | The win's message numbers | `src/battle/battle_script.h` |
-| What an ending runs | `playBattleEnd()` in `src/battle/battle_end.cpp` |
-| The win's order | `winBattle()` in `src/battle/battle_end.cpp` |
+| What an ending runs, and which part follows which | `firstPart()` and `partAfter()` in `src/battle/battle_end.cpp` |
+| What each part does | `playPart()` in `src/battle/battle_end.cpp` |
+| Where a part stops | `continueBattleEnd()` in `src/battle/battle_end.cpp`: a part stops when it has asked for a battle script |
+| What a win carries from one part to the next | `WinSoFar` in `src/battle/battle_state.h` |
+| The win's totals and its rewards | `totalTheWin()`, `rewardTheParty()` and `dropsAndGold()` in `src/battle/battle_end.cpp` |
 | The celebration | `celebrate()` in `src/battle/battle_end.cpp` |
 | The drops | `dropItems()` and `kRareDropBelow` in `src/battle/battle_end.h`/`.cpp` |
-| The wrap-up's steps and its wait | `wrapUpBattle()` and `kWrapUpWaitFrames` in `src/battle/battle_end.h`/`.cpp` |
+| The wrap-up's steps and its wait | `closeTheMenus()`, `putEverythingAway()` and `kWrapUpWaitFrames` in `src/battle/battle_end.h`/`.cpp` |
 | How the list fills and merges | `obtainItem()` and `mergeItemsObtained()` in `src/battle/items_obtained.cpp`; `kMostOfOneItem` in `items_obtained.h` |
 | Which places a battle's start empties | `itemsObtainedAtBattleStart()` and `kItemsObtainedTailPlaces` in `src/battle/items_obtained.h`/`.cpp` |
 | Where the power-on tail is read from | `kItemsObtainedTailInTitleProgram` in `src/battle/items_obtained.cpp` |
 | How long a `Wait` holds the script | `playCommandFrame()` in `src/battle/presentation.cpp` |
-| The ending's cells the oracle writes and reads | `writeEndingScenario()`, `readEndingResult()`, `writeItemsObtained()` and `writeInventory()` in `tools/damage-trace/damage_oracle.cpp` |
-| The party's cells the oracle writes and reads | `partyImage()`, `writeParty()` and `readParty()` in `tools/damage-trace/damage_oracle.cpp` |
-| How the oracle answers the graphics program | `answerGraphics()` in `tools/damage-trace/damage_oracle.cpp` |
-| What text reads which message variable | `kMessageVariableReads` in `tools/damage-trace/damage_oracle.cpp` |
-| The routines the trace follows, and the cells an ending's snapshot holds | `kTracedRoutines`, `kSnapshotRoutines` and `kEndingRanges` in `tools/damage-trace/damage_oracle.h` |
-| How a traced ending is rebuilt | `readEndingScenario()` and `replayEnding()` in `tools/damage-trace/damage_oracle.cpp` |
+| The ending's cells the oracle writes and reads | `writeEndingScenario()`, `readEndingResult()`, `writeItemsObtained()` and `writeInventory()` in `tools/damage-trace/src/oracle/ending/ending.cpp` |
+| The party's cells the oracle writes and reads | `partyImage()` in `tools/damage-trace/src/scenarios/ending/rewards.cpp`; `writeParty()` and `readParty()` in `tools/damage-trace/src/oracle/ending/rewards.cpp` |
+| How the oracle answers the graphics program | `answerGraphics()` in `tools/damage-trace/src/oracle/machine.cpp` |
+| What text reads which message variable | `kMessageVariableReads` in `tools/damage-trace/src/scenarios/ending/rewards.cpp` |
+| The routines the trace follows, and the cells an ending's snapshot holds | `kTracedRoutines`, `kSnapshotRoutines` and `kEndingRanges` in `tools/damage-trace/src/trace/trace_log.h` |
+| How a traced ending is rebuilt | `readEndingScenario()` and `replayEnding()` in `tools/damage-trace/src/oracle/ending/ending.cpp` |

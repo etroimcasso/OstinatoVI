@@ -3,11 +3,14 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <variant>
 
 #include "battle/action_queue.h"
 #include "battle/actions.h"
 #include "battle_test_support.h"
+#include "battle/attack.h"
+#include "data/ai_script_bytes.h"
 #include "data/attack_properties.h"
 #include "data/battle_commands.h"
 
@@ -112,7 +115,8 @@ TEST(MpCost, PartyMembersPayWhatTheirSpellListSays) {
 
 TEST(MpCost, ASummonCostsWhatTheEquippedEsperDoes) {
     // :12993-13002 with InitSpellList :14052-14054: an esper's spell-list place is the list's first
-    // entry, the equipped esper's, whichever esper the attack names.
+    // entry, the equipped esper's, whichever esper the attack names. With no esper equipped the start
+    // leaves that entry as its fill (ValidateSpellList :14217-14220), whose cost byte is 255.
     BattleState state = makeBattle();
     state.at(kHero).spells.esper = EsperId::SHIVA;
     state.at(kHero).spells.summon = battle::SpellListEntry{.spell = AttackId::SHIVA, .mpCost = 17};
@@ -125,7 +129,7 @@ TEST(MpCost, ASummonCostsWhatTheEquippedEsperDoes) {
     state.at(kHero).spells.esper.reset();
     EXPECT_EQ(battle::commandMpCost(state, kHero, CommandAction{.command = BattleCommandId::SUMMON,
                                                                  .attack = AttackId::SHIVA}),
-              0);
+              255);
 }
 
 TEST(MpCost, AnActionMimicAddsIsFreeAndTheMarkIsUsedOnce) {
@@ -165,6 +169,167 @@ TEST(AdvanceWaitLength, EachCommandAddsItsWaitUpTo254) {
     battle::addAdvanceWait(state, executor, kHero, item);
     EXPECT_EQ(state.at(kHero).advanceWait, 254);
     EXPECT_EQ(executor.aimed.size(), 4u);
+}
+
+TEST(AdvanceWaitLength, ACommandPastTheMenusTakesNoWaitAndNoAim) {
+    // CalcCmdDelay :621-622: a command of $1E or more returns before the wait and the aim.
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    state.at(kHero).advanceWait = 40;
+    CommandAction past{.command = static_cast<BattleCommandId>(0x20)};
+    battle::addAdvanceWait(state, executor, kHero, past);
+    EXPECT_EQ(state.at(kHero).advanceWait, 40);
+    EXPECT_TRUE(executor.aimed.empty());
+}
+
+TEST(AttackBeingMade, TheAimWritesTheCommandAndAttackEvenForACommandPastTheMenus) {
+    // CalcCmdDelay :617-619 stores both bytes before its return at :621-622.
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    CommandAction past{.command = static_cast<BattleCommandId>(0x20), .attack = static_cast<AttackId>(0x41)};
+    battle::addAdvanceWait(state, executor, kHero, past);
+    EXPECT_EQ(state.commandBeingMade, static_cast<BattleCommandId>(0x20));
+    EXPECT_EQ(state.attackBeingMade, 0x41);
+}
+
+TEST(AttackBeingMade, EveryAddedActionWritesItsStoredWord) {
+    // CreateAction's and CreateImmediateAction's makers write $3A7A-$3A7B before the store (:12885-12886).
+    BattleState state = makeBattle();
+    battle::addAction(state, kHero, CommandAction{.command = BattleCommandId::MAGIC, .attack = AttackId::ICE});
+    EXPECT_EQ(state.commandBeingMade, BattleCommandId::MAGIC);
+    EXPECT_EQ(state.attackBeingMade, static_cast<std::uint8_t>(AttackId::ICE));
+    battle::addCounterAction(state, kMonster, battle::DamageOverTime{.kind = battle::DamageOverTimeKind::Regen});
+    EXPECT_EQ(state.commandBeingMade, battle::kDamageOverTimeCommand);
+    EXPECT_EQ(state.attackBeingMade, 0x02);
+    battle::addImmediateAction(state, battle::ScanAction{.target = BattlerSlot::monster(2)});
+    EXPECT_EQ(state.commandBeingMade, battle::kScanCommand);
+    EXPECT_EQ(state.attackBeingMade, 12);  // monster slot 2 is battler 6
+}
+
+TEST(AttackBeingMade, PalidorsJumpAtTheFrontWritesNothing) {
+    // TargetEffect_13 :9217-9231 writes the place's word itself, never $3A7A.
+    BattleState state = makeBattle();
+    state.attackBeingMade = 0x33;
+    battle::addActionAtFront(state, kHero, CommandAction{.command = BattleCommandId::JUMP});
+    EXPECT_EQ(state.commandBeingMade, BattleCommandId::FIGHT);
+    EXPECT_EQ(state.attackBeingMade, 0x33);
+}
+
+// --- what each action's place stores ----------------------------------------------------------------
+
+TEST(StoredWord, ACommandStoresItsCommandAndAttack) {
+    const battle::StoredWord word =
+        battle::storedWord(CommandAction{.command = BattleCommandId::MAGIC, .attack = AttackId::ICE});
+    EXPECT_EQ(word.command, BattleCommandId::MAGIC);
+    EXPECT_EQ(word.attack, static_cast<std::uint8_t>(AttackId::ICE));
+}
+
+TEST(StoredWord, AnAiTurnStoresTheAttackItWasMadeWith) {
+    // QueueAction :504-505, CheckRetal :12561-12562.
+    const battle::StoredWord word = battle::storedWord(battle::AiTurn{.attack = 0x2C});
+    EXPECT_EQ(word.command, static_cast<BattleCommandId>(0x1F));
+    EXPECT_EQ(word.attack, 0x2C);
+}
+
+TEST(StoredWord, APoseResetStoresTwiceTheCharactersIndex) {
+    // CancelAction :1595-1600: X, the character's offset.
+    const battle::StoredWord word = battle::storedWord(battle::ResetBattlePose{.character = BattlerSlot::character(3)});
+    EXPECT_EQ(word.command, static_cast<BattleCommandId>(0x2C));
+    EXPECT_EQ(word.attack, 6);
+}
+
+TEST(StoredWord, ABattleMessageStoresTheMessage) {
+    // InitBattle :6158-6161.
+    const battle::StoredWord word = battle::storedWord(battle::BattleMessageAction{.message = 0x1B});
+    EXPECT_EQ(word.command, static_cast<BattleCommandId>(0x25));
+    EXPECT_EQ(word.attack, 0x1B);
+}
+
+TEST(StoredWord, ASpellNoOneCastStoresTwiceItsTargetsIndex) {
+    // ReraiseEffect :1222-1225, NearFatalEffect :1630-1653, Doom :15060-15062.
+    const battle::StoredWord word =
+        battle::storedWord(battle::SpellWithoutCaster{.spell = AttackId::DOOM, .target = BattlerSlot::monster(1)});
+    EXPECT_EQ(word.command, static_cast<BattleCommandId>(0x26));
+    EXPECT_EQ(word.attack, 10);
+}
+
+TEST(StoredWord, ShowingOrHidingMonstersStoresHowTheyAreShown) {
+    // :1255-1266, :9936-9937.
+    const battle::StoredWord word = battle::storedWord(
+        battle::MonsterVisibilityAction{.type = static_cast<MonsterEntranceType>(3)});
+    EXPECT_EQ(word.command, static_cast<BattleCommandId>(0x24));
+    EXPECT_EQ(word.attack, 3);
+}
+
+TEST(StoredWord, ScanStoresTwiceItsTargetsIndex) {
+    // :9716-9718.
+    const battle::StoredWord word = battle::storedWord(battle::ScanAction{.target = BattlerSlot::monster(0)});
+    EXPECT_EQ(word.command, static_cast<BattleCommandId>(0x27));
+    EXPECT_EQ(word.attack, 8);
+}
+
+TEST(StoredWord, DamageOverTimeStoresTheStatusBitThatSetItOff) {
+    // rigenetimer :15000-15015.
+    EXPECT_EQ(battle::storedWord(battle::DamageOverTime{.kind = battle::DamageOverTimeKind::Poison}).attack, 0x04);
+    EXPECT_EQ(battle::storedWord(battle::DamageOverTime{.kind = battle::DamageOverTimeKind::Regen}).attack, 0x02);
+    const battle::StoredWord sap = battle::storedWord(battle::DamageOverTime{.kind = battle::DamageOverTimeKind::Sap});
+    EXPECT_EQ(sap.command, static_cast<BattleCommandId>(0x22));
+    EXPECT_EQ(sap.attack, 0x40);
+}
+
+TEST(StoredWord, SeizesDrainStoresZero) {
+    // :15025-15026: the word $002D.
+    const battle::StoredWord word = battle::storedWord(battle::SeizeDrain{.seized = kHero});
+    EXPECT_EQ(word.command, static_cast<BattleCommandId>(0x2D));
+    EXPECT_EQ(word.attack, 0);
+}
+
+TEST(StoredWord, StatusTimersRunningOutStoreTwiceTheBattlersIndex) {
+    // :14962.
+    const battle::StoredWord word = battle::storedWord(battle::StatusTimersExpired{.battler = BattlerSlot::monster(5)});
+    EXPECT_EQ(word.command, static_cast<BattleCommandId>(0x29));
+    EXPECT_EQ(word.attack, 18);
+}
+
+TEST(StoredWord, AnEscapeAMemberSetOffStoresTwiceTheMembersIndex) {
+    // actioncounter :2757-2766, CheckRunAway :15120-15132: X, the member's offset.
+    const battle::StoredWord word = battle::storedWord(battle::PartyEscape{.member = BattlerSlot::character(3)});
+    EXPECT_EQ(word.command, static_cast<BattleCommandId>(0x2A));
+    EXPECT_EQ(word.attack, 6);
+}
+
+TEST(StoredWord, AnEscapeTheJobMakesStoresTheJobsOffset) {
+    // DecCounters :14886-14891 leaves the job's table offset in X; CreateImmediateAction :12886 stores it.
+    const battle::StoredWord word = battle::storedWord(battle::PartyEscape{});
+    EXPECT_EQ(word.command, static_cast<BattleCommandId>(0x2A));
+    EXPECT_EQ(word.attack, 0x0A);
+}
+
+TEST(StoredWord, AStoryEventStoresTheEvent) {
+    // AICmd_f7 :4528-4531, _48c4 :12003-12006.
+    const battle::StoredWord word = battle::storedWord(battle::BattleEventAction{.event = 11});
+    EXPECT_EQ(word.command, static_cast<BattleCommandId>(0x23));
+    EXPECT_EQ(word.attack, 11);
+}
+
+TEST(StoredWord, AMonsterAnimationStoresTheAnimation) {
+    // AICmd_fa :4542-4545.
+    const battle::StoredWord word =
+        battle::storedWord(battle::MonsterAnimationAction{.animation = MonsterAnimation::MoveForwardSlowly});
+    EXPECT_EQ(word.command, static_cast<BattleCommandId>(0x2B));
+    EXPECT_EQ(word.attack, 2);
+}
+
+TEST(StoredWord, AScriptsOwnActionsStoreTheFirstByteAfterTheStepsCommand) {
+    // AICmd_f2/f8/f9/fb :4510-4514: the step's first operand above the command.
+    const battle::StoredWord dialog = battle::storedWord(battle::MonsterDialogAction{.dialog = 0x0123});
+    EXPECT_EQ(dialog.command, static_cast<BattleCommandId>(0x21));
+    EXPECT_EQ(dialog.attack, aiStepBytes(AiStep::dialog(0x0123))[1]);
+    const battle::StoredWord variable = battle::storedWord(battle::BattleVariableAction{
+        .variable = AiVariable::battle(3), .change = AiVariableChange::Add, .amount = 5});
+    EXPECT_EQ(variable.command, static_cast<BattleCommandId>(0x2E));
+    EXPECT_EQ(variable.attack,
+              aiStepBytes(AiStep::addToVariable({.variable = AiVariable::battle(3), .amount = 5}))[1]);
 }
 
 TEST(RemoveAllActions, DropsTheChoicesButNotTheCounters) {

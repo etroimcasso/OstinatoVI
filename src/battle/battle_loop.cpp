@@ -85,11 +85,13 @@ void replaceMimic(BattleState& state, BattlerSlot slot, CommandAction& entry) {
         entry.command = BattleCommandId::JUMP;
         entry.attack = AttackId{};
         entry.targets = state.mimic.jumpTargets;
+        storeFirstActionsTargets(state, slot);
         return;
     }
     entry.command = state.mimic.last.command;
     entry.attack = state.mimic.last.attack;
     entry.targets = state.mimic.last.targets;
+    storeFirstActionsTargets(state, slot);
     if (state.mimic.secondSpell) {
         state.mimicking = true;
         addAction(state, slot, *state.mimic.secondSpell);
@@ -207,10 +209,11 @@ void checkCounterattacks(BattleState& state) {
             return;
         }
         if (battler.hasCounterScript && battler.counterActions.empty()) {
-            addCounterAction(state, slot, AiTurn{.answering = answerTo});
+            // Made knowing only its command: its attack is the one last made (CheckRetal :12561-12562).
+            addCounterAction(state, slot, AiTurn{.answering = answerTo, .attack = state.attackBeingMade});
             return;
         }
-        if (slot.isMonster() || !state.scratch.physical) {
+        if (slot.isMonster() || !state.lastAttackPhysical) {
             return;
         }
         if (battler.triggers.retort) {
@@ -340,7 +343,9 @@ void carryOff(BattleState& state, BattlerSlot slot) {
 void startCondemnedCount(BattleState& state, BattlerSlot slot) {
     const int level = state.lastAttackLevel;
     const int rolled = level + state.rng.below(state.lastAttackLevel);
-    state.at(slot).condemnedNumber = static_cast<std::uint8_t>(20 + std::max(0, 60 - rolled));
+    // LEGACY VERBATIM (docs/Bugs.md): the 20 is added with the subtraction's carry, so a roll of 60 or
+    // less gives one more than 20 + (60 - the roll).
+    state.at(slot).condemnedNumber = static_cast<std::uint8_t>(rolled <= 60 ? 81 - rolled : 20);
 }
 
 // A party member whose menu may open opens it if nothing stops it.
@@ -540,7 +545,7 @@ void takeTurn(BattleState& state, ActionExecutor& executor, BattlerSlot slot) {
             battler.requeuePending = true;
             return;
         }
-        battler.actions.pop_front();
+        removeAction(state, slot);
         break;
     }
     battler.atbStopped = false;
@@ -585,8 +590,7 @@ void counterattack(BattleState& state, ActionExecutor& executor, BattlerSlot slo
 
 // The first action of the line that runs before anything else.
 void runImmediate(BattleState& state, ActionExecutor& executor) {
-    Action action = std::move(state.immediateActions.front());
-    state.immediateActions.pop_front();
+    Action action = takeImmediateAction(state);
     state.counterattackRunning = true;
     runCommand(state, executor, std::nullopt, action, ScriptResume::FinishImmediate);
 }
@@ -603,7 +607,8 @@ void prepareTurn(BattleState& state, ActionExecutor& executor, BattlerSlot slot)
     battler.triggers.retort = false;
     if (slot.isMonster()) {
         if (battler.actions.empty()) {
-            addAction(state, slot, AiTurn{});
+            // Made knowing only its command: its attack is the one last made (QueueAction :504-505).
+            addAction(state, slot, AiTurn{.attack = state.attackBeingMade});
             return;
         }
     } else {
@@ -617,15 +622,11 @@ void prepareTurn(BattleState& state, ActionExecutor& executor, BattlerSlot slot)
             return;
         }
     }
-    for (Action& action : battler.actions) {
-        if (auto* command = std::get_if<CommandAction>(&action)) {
-            addAdvanceWait(state, executor, slot, *command);
-        }
-    }
+    retimeChosenActions(state, executor, slot);
 }
 
-// The battler at the front of the advance-wait line starts its advance wait, and a character steps
-// forward for its command.
+}  // namespace
+
 void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot slot) {
     Battler& battler = state.at(slot);
     battler.requeuePending = true;
@@ -642,6 +643,11 @@ void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot 
     if (command == nullptr) {
         return;
     }
+    // A command past the menu's thirty — the Roulette target's, and the battle's own — plays no stance and
+    // is no Jump (:5747-5749).
+    if (static_cast<std::size_t>(command->command) >= kCommandAdvanceWait.size()) {
+        return;
+    }
     if (command->command == BattleCommandId::JUMP) {
         if (!battler.mayActAfterJump) {
             return;
@@ -655,10 +661,14 @@ void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot 
     } else if (slot.isMonster()) {
         return;
     }
-    waitForScript(state,
-                  {ReadyStance{.actor = slot, .command = command->command, .targets = command->targets}},
+    // LEGACY VERBATIM (docs/Bugs.md): a Jump's stance faces whatever the top place of the waiting
+    // actions holds (_gaugefull :5773-5779), which is the Jump's own targets only when the Jump holds it.
+    const BattlerSet faced = command->command == BattleCommandId::JUMP ? state.topActionSlot.targets : command->targets;
+    waitForScript(state, {ReadyStance{.actor = slot, .command = command->command, .targets = faced}},
                   ScriptWait{.resume = ScriptResume::NextStep});
 }
+
+namespace {
 
 // Gau has turned up on the Veldt: every living party member on the ground drops what it had chosen.
 void dropChoicesForGau(BattleState& state) {
@@ -754,6 +764,12 @@ EndCheck checkBattleEnd(BattleState& state) {
             !state.shadowStays && state.shadowAvailable) {
             state.shadowAvailable = false;
             state.shadowLeftParty = true;
+            // His record leaves the party and gives up its esper there and then (RemoveChar :11879-11885
+            // clears the whole party byte; :11993-11996), before the battle event plays.
+            if (const std::optional<std::size_t> record = state.at(*shadow).record) {
+                state.party.membership[*record] = game::PartyMembership{};
+                state.party.characters[*record].esper.reset();
+            }
             state.at(*shadow).present = false;
             state.noVictoryFanfare = true;
             addImmediateAction(state, BattleEventAction{.event = kShadowLeavesEvent});

@@ -9,6 +9,7 @@
 
 #include "battle/actions.h"
 #include "battle/attacker_effects.h"
+#include "battle/battle_layout.h"
 #include "battle/links.h"
 #include "data/formations.h"
 #include "data/metamorph.h"
@@ -290,7 +291,7 @@ bool metamorph(BattleState& state, AttackInFlight& attack, BattlerSlot attacker,
 bool palidor(BattleState& state, AttackInFlight&, BattlerSlot, BattlerSlot target, BattleScriptBuilder&) {
     Battler& battler = state.at(target);
     battler.pendingUpdates.leaveTheField = true;
-    battler.actions.push_front(CommandAction{.command = BattleCommandId::JUMP});
+    addActionAtFront(state, target, CommandAction{.command = BattleCommandId::JUMP});
     return false;
 }
 
@@ -413,8 +414,7 @@ bool mindBlast(BattleState& state, AttackInFlight& attack, BattlerSlot, BattlerS
 }
 
 bool rPolarity(BattleState& state, AttackInFlight&, BattlerSlot, BattlerSlot target, BattleScriptBuilder&) {
-    Battler& battler = state.at(target);
-    battler.backRow = !battler.backRow;
+    changeRow(state, target);
     return false;
 }
 

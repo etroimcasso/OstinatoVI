@@ -29,10 +29,11 @@ bool isMenuCommand(BattleCommandId command) {
 
 std::vector<BattleScriptCommand> CommandExecutor::execute(BattleState& state, std::optional<BattlerSlot> actor,
                                                           const Action& action) {
-    // The attack starts at the last attack's level: an action whose attack sets none keeps it, and
-    // so does an action that makes no attack.
+    // The attack starts at the last attack's level and attacker stat: an action whose attack sets none
+    // keeps them, and so does an action that makes no attack.
     AttackInFlight attack;
     attack.attackerLevel = state.lastAttackLevel;
+    attack.attackerStat = state.lastAttackStat;
     BattleScriptBuilder script;
     if (const auto* command = std::get_if<CommandAction>(&action)) {
         if (!actor) {
@@ -40,6 +41,7 @@ std::vector<BattleScriptCommand> CommandExecutor::execute(BattleState& state, st
         }
         attack = startAttack(*command);
         attack.attackerLevel = state.lastAttackLevel;
+        attack.attackerStat = state.lastAttackStat;
         runCommand(state, hooks_, script, attack, *actor);
     } else if (const auto* dot = std::get_if<DamageOverTime>(&action)) {
         attack.queuedCommand = kDamageOverTimeCommand;
@@ -94,9 +96,12 @@ std::vector<BattleScriptCommand> CommandExecutor::execute(BattleState& state, st
             runAiEffect(state, hooks_, script, attack, *actor, *effect);
         }
     }
-    state.scratch.physical = attack.record.traits.has(AttackTrait::PHYSICAL);
-    state.scratch.finalTargets = attack.targets;
+    if (attack.recordLoaded) {
+        state.lastAttackPhysical = attack.record.traits.has(AttackTrait::PHYSICAL);
+    }
+    state.scratch.finalTargets = attack.scratch.currentTargets;
     state.lastAttackLevel = attack.attackerLevel;
+    state.lastAttackStat = attack.attackerStat;
     state.awayFromTheFieldUnreachable = attack.scratch.awayFromTheFieldUnreachable;
     return script.take();
 }
@@ -106,7 +111,16 @@ void CommandExecutor::aim(BattleState& state, BattlerSlot actor, CommandAction& 
         return;
     }
     AttackInFlight attack = startAttack(command);
+    // The aim reaches the battlers away from the field as the last command left them reachable: every
+    // command makes them unreachable as it starts, and an attack aimed at its own attacker makes them
+    // reachable.
+    attack.scratch.awayFromTheFieldUnreachable = state.awayFromTheFieldUnreachable;
     initTargeting(attack, command.command, command.attack);
+    // Aiming a command loads its record, so the last attack's physical flag is the queued command's
+    // from here, whether or not it already has targets.
+    if (attack.recordLoaded) {
+        state.lastAttackPhysical = attack.record.traits.has(AttackTrait::PHYSICAL);
+    }
     attack.rules.keepTargetsThatAreGone = false;
     if (!command.targets.empty()) {
         return;
@@ -179,8 +193,8 @@ AttackId CommandExecutor::chooseRandomEsper(BattleState& state, BattlerSlot, Att
     return battle::chooseRandomEsper(state);
 }
 
-void CommandExecutor::playBattleEnd(BattleState& state, const BattleOutcome& outcome) {
-    battle::playBattleEnd(state, *this, outcome);
+bool CommandExecutor::continueBattleEnd(BattleState& state, const BattleOutcome& outcome) {
+    return battle::continueBattleEnd(state, *this, outcome);
 }
 
 }  // namespace ostinato::battle

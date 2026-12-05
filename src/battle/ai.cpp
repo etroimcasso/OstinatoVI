@@ -12,6 +12,7 @@
 #include "battle/ai_targets.h"
 #include "battle/attack.h"
 #include "battle/commands.h"
+#include "data/ai_script_bytes.h"
 #include "data/ai_scripts.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_command_id.h"
@@ -94,6 +95,7 @@ public:
                 resume_.blocksSkipped = kNoResume;
                 return;
             } else {
+                next_ = place;
                 std::visit([this](const auto& kind) { act(kind); }, step->kind);
             }
             if (blockFails) {
@@ -121,6 +123,10 @@ private:
     }
 
     void queue(Action action) { addActionOrCounter(state_, actor_, std::move(action)); }
+
+    // The first byte of the step after the one acting. Every part ends with its end step, so a step
+    // that acts always has one after it.
+    std::uint8_t nextStepByte() const { return aiStepBytes(*next_).front(); }
 
     void queueCommand(BattleCommandId command, AttackId attack) {
         CommandAction action{.command = command, .attack = attack, .targets = run_.targets};
@@ -165,7 +171,9 @@ private:
                               .exit = step.exit});
     }
 
-    void act(const ai::Dialog& step) { queue(MonsterDialogAction{.dialog = step.dialog}); }
+    void act(const ai::Dialog& step) {
+        queue(MonsterDialogAction{.dialog = step.dialog, .nextStepByte = nextStepByte()});
+    }
 
     void act(const ai::ShowOrHideMonsters& step) {
         queue(MonsterVisibilityAction{.mode = step.mode, .monsters = monstersNamed(step.monsters, actor_), .type = step.type});
@@ -174,7 +182,10 @@ private:
     void act(const ai::BattleEvent& step) { queue(BattleEventAction{.event = step.event}); }
 
     void act(const ai::ChangeVariable& step) {
-        queue(BattleVariableAction{.variable = step.variable, .change = step.change, .amount = step.amount});
+        queue(BattleVariableAction{.variable = step.variable,
+                                   .change = step.change,
+                                   .amount = step.amount,
+                                   .nextStepByte = nextStepByte()});
     }
 
     void act(const ai::ChangeSwitch& step) { queue(BattleSwitchAction{.which = step.which, .change = step.change}); }
@@ -187,7 +198,10 @@ private:
     }
 
     void act(const ai::Effect& step) {
-        queue(AiEffectAction{.effect = step.effect, .target = step.target, .status = step.status});
+        queue(AiEffectAction{.effect = step.effect,
+                             .target = step.target,
+                             .status = step.status,
+                             .nextStepByte = nextStepByte()});
     }
 
     // Conditions, waits and the ends are handled before a step acts.
@@ -203,6 +217,7 @@ private:
     bool restrictedFromTheStart_;
     AiRun run_;
     std::uint8_t skipped_ = 0;
+    const AiStep* next_ = nullptr;  // the step after the one acting
 };
 
 }  // namespace

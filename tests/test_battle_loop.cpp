@@ -13,6 +13,7 @@
 #include "data/battle_tables.h"
 #include "data/rng_table.h"
 #include "ostinato/battle_command_flags.h"
+#include "ostinato/esper_id.h"
 
 namespace ostinato::test {
 namespace {
@@ -337,6 +338,31 @@ TEST(AdvanceWaitStart, ACharacterStepsForwardForItsCommand) {
     EXPECT_EQ(stance->targets, BattlerSet::of(kMonster));
 }
 
+TEST(AdvanceWaitStart, ACommandPastTheMenusThirtyPlaysNoStance) {
+    // _c22188 :5747-5749: a command from $1E up returns before the stance, the Roulette target's among them.
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    battle::addAction(state, kHero, CommandAction{.command = battle::kRouletteCommand, .targets = BattlerSet::of(kMonster)});
+    state.advanceWaitQueue.push(kHero);
+    battle::stepBattle(state, executor);
+    EXPECT_EQ(lastScriptCommand<battle::ReadyStance>(state), nullptr);
+}
+
+TEST(AdvanceWaitStart, AJumpsStanceFacesTheTopActionSlotsTargets) {
+    // _c22188 :5773-5779: UpdateCharGfxBuf leaves Y at $FE, so the stance reads slot 127's targets. A Fight
+    // added first holds the top slot; the Jump added after it waits below.
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    battle::addAction(state, kFriend, CommandAction{.command = BattleCommandId::FIGHT, .targets = BattlerSet::of(kHero)});
+    battle::addAction(state, kHero, CommandAction{.command = BattleCommandId::JUMP, .targets = BattlerSet::of(kMonster)});
+    state.advanceWaitQueue.push(kHero);
+    battle::stepBattle(state, executor);
+    const auto* stance = lastScriptCommand<battle::ReadyStance>(state);
+    ASSERT_NE(stance, nullptr);
+    EXPECT_EQ(stance->command, BattleCommandId::JUMP);
+    EXPECT_EQ(stance->targets, BattlerSet::of(kHero));
+}
+
 TEST(AdvanceWaitStart, AMonsterWithNothingChosenGetsAnAiTurn) {
     BattleState state = makeBattle();
     RecordingExecutor executor;
@@ -346,6 +372,19 @@ TEST(AdvanceWaitStart, AMonsterWithNothingChosenGetsAnAiTurn) {
     EXPECT_TRUE(std::holds_alternative<battle::AiTurn>(state.at(kMonster).actions[0]));
     EXPECT_EQ(state.at(kMonster).advanceWait, 0);  // an AI turn adds no wait
     EXPECT_TRUE(state.requests.empty());
+}
+
+TEST(AdvanceWaitStart, AMonstersAiTurnCarriesTheAttackLastMade) {
+    // QueueAction :504-505 writes the command $1F alone: the turn's place stores the attack byte the
+    // battle last made.
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    state.attackBeingMade = 0x2C;
+    state.advanceWaitQueue.push(kMonster);
+    battle::stepBattle(state, executor);
+    ASSERT_EQ(state.at(kMonster).actions.size(), 1u);
+    EXPECT_EQ(std::get<battle::AiTurn>(state.at(kMonster).actions[0]).attack, 0x2C);
+    EXPECT_EQ(state.commandBeingMade, battle::kAiTurnCommand);
 }
 
 TEST(AdvanceWaitStart, AHeldBattlerWaitsToBeRequeued) {
@@ -374,7 +413,7 @@ void heroHits(BattleState& state, RecordingExecutor& executor, BattlerSlot targe
     executor.onExecute = [=](BattleState& s, std::optional<BattlerSlot> actor, const battle::Action&) {
         s.at(target).lastAttacker = actor;
         s.at(target).retaliationPending = true;
-        s.scratch.physical = physical;
+        s.lastAttackPhysical = physical;
     };
     readyToAct(state, kHero, CommandAction{.command = BattleCommandId::FIGHT, .targets = BattlerSet::of(target)});
     battle::stepBattle(state, executor);
@@ -392,6 +431,24 @@ TEST(Counterattack, AMonsterWithACounterScriptAnswers) {
     EXPECT_EQ(turn->answering, BattlerSet::of(kHero));
     EXPECT_TRUE(state.counterQueue.contains(kMonster));
     EXPECT_TRUE(state.attackedThisStep.has(kMonster));
+}
+
+TEST(Counterattack, ACounterScriptsTurnCarriesTheAttackLastMade) {
+    // CheckRetal :12561-12562 writes the command $1F alone: the turn's place stores the attack byte of
+    // the command it answers, the hero's Fight here (0).
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    state.at(kMonster).hasCounterScript = true;
+    executor.onExecute = [](BattleState& s, std::optional<BattlerSlot> actor, const battle::Action&) {
+        s.at(kMonster).lastAttacker = actor;
+        s.at(kMonster).retaliationPending = true;
+        s.lastAttackPhysical = true;
+        s.attackBeingMade = 0x51;
+    };
+    readyToAct(state, kHero, CommandAction{.command = BattleCommandId::FIGHT, .targets = BattlerSet::of(kMonster)});
+    battle::stepBattle(state, executor);
+    ASSERT_EQ(state.at(kMonster).counterActions.size(), 1u);
+    EXPECT_EQ(std::get<battle::AiTurn>(state.at(kMonster).counterActions[0]).attack, 0x51);
 }
 
 TEST(Counterattack, AMonsterAnsweringItsDeathWithNoOneToBlameAnswersNoOne) {
@@ -431,7 +488,7 @@ TEST(Counterattack, RetortAnswersAPhysicalHit) {
     executor.onExecute = [](BattleState& s, std::optional<BattlerSlot>, const battle::Action&) {
         s.at(kFriend).lastAttacker = kMonster;
         s.at(kFriend).retaliationPending = true;
-        s.scratch.physical = true;
+        s.lastAttackPhysical = true;
     };
     readyToAct(state, kMonster, CommandAction{});
     battle::stepBattle(state, executor);
@@ -452,7 +509,7 @@ TEST(Counterattack, ABlackBeltAnswersAMonsterThreeTimesInFour) {
         executor.onExecute = [](BattleState& s, std::optional<BattlerSlot>, const battle::Action&) {
             s.at(kFriend).lastAttacker = kMonster;
             s.at(kFriend).retaliationPending = true;
-            s.scratch.physical = true;
+            s.lastAttackPhysical = true;
             s.scratch.blackBeltEligible.add(kFriend);
         };
         readyToAct(state, kMonster, CommandAction{});
@@ -576,7 +633,8 @@ TEST(AfterAction, ABattlerKilledInTheAirLivesUntilItLands) {
 }
 
 TEST(AfterAction, TheCondemnedCountStartsFromTheAttackersLevel) {
-    // StartCondemn, :1512-1525: 20 + max(0, 60 - (L + random(0..L-1))).
+    // StartCondemn, :1512-1525: 60 - (L + random(0..L-1)), or 0 below it, then + 20 with the
+    // subtraction's carry (:1518-1523): 81 - the roll while the roll is at most 60, 20 above it.
     for (std::uint8_t level : {std::uint8_t{20}, std::uint8_t{99}}) {
         BattleState state = makeBattle();
         RecordingExecutor executor;
@@ -589,7 +647,7 @@ TEST(AfterAction, TheCondemnedCountStartsFromTheAttackersLevel) {
         const std::uint8_t position = state.rng.position();
         battle::stepBattle(state, executor);
         const int rolled = level + ((rngByte(static_cast<std::uint8_t>(position + 1)) * level) >> 8);
-        EXPECT_EQ(state.at(kFriend).condemnedNumber, 20 + std::max(0, 60 - rolled)) << int(level);
+        EXPECT_EQ(state.at(kFriend).condemnedNumber, rolled <= 60 ? 81 - rolled : 20) << int(level);
     }
 }
 
@@ -878,6 +936,30 @@ TEST(BattleEnd, ShadowMayWalkOff) {
         EXPECT_FALSE(state.at(kFriend).present);
         EXPECT_EQ(std::get<battle::BattleEventAction>(state.immediateActions.at(0)).event, battle::kShadowLeavesEvent);
     }
+}
+
+TEST(BattleEnd, ShadowWalkingOffTakesHisRecordOutOfThePartyAsHeLeaves) {
+    // ShadowLeaves :11990-11997: RemoveChar clears his record's whole party byte (:11879-11885) and his
+    // record's esper becomes none, inside the battle, before his event plays. Another record is left.
+    BattleState state = makeBattle();
+    state.enemyCount = 0;
+    state.at(kFriend).actor = CharacterPropId::SHADOW;
+    state.at(kFriend).record = 3;
+    state.party.characters[3].actor = CharacterPropId::SHADOW;
+    state.party.characters[3].esper = EsperId::RAMUH;
+    state.party.membership[3] = {.party = 1, .slot = 1, .backRow = true};
+    state.party.characters[5].esper = EsperId::SIREN;
+    state.party.membership[5] = {.party = 1, .slot = 0};
+    state.shadowAvailable = true;
+    state.rng = battle::BattleRng(positionDrawing(8, 16));
+    ASSERT_FALSE(stepOnce(state).has_value());
+    ASSERT_TRUE(state.shadowLeftParty);
+    EXPECT_EQ(state.party.membership[3].party, 0);
+    EXPECT_EQ(state.party.membership[3].slot, 0);
+    EXPECT_FALSE(state.party.membership[3].backRow);
+    EXPECT_FALSE(state.party.characters[3].esper.has_value());
+    EXPECT_EQ(state.party.membership[5].party, 1);
+    EXPECT_EQ(state.party.characters[5].esper, EsperId::SIREN);
 }
 
 TEST(BattleEnd, ShadowStaysAfterAnythingButAFrontAttack) {

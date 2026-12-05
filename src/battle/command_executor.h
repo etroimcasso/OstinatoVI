@@ -8,16 +8,19 @@
 // execute() runs a battle command — startAttack(), then its body (runCommand() in
 // battle/commands.h) — or one of the actions the battle takes on its own
 // (battle/system_commands.h), and returns the battle script it wrote. aim() sets up a command's
-// attack and chooses its targets when it was chosen without any. chooseAutomaticAction() and the
+// attack, which loads its record and so sets the last record's physical flag, and chooses its
+// targets when it was chosen without any. chooseAutomaticAction() and the
 // three menu choosers are battle/automatic_actions.h. runAi() reads a battler's AI script on its
 // turn, except that a berserk, confused, charmed or colosseum monster picks its own attack instead;
 // runCounterAi() reads the script's counterattack part and initAi() readies the script
 // (battle/ai.h). refreshCommandList() decides which of a party member's commands can be chosen
-// (battle/command_menu.h). playBattleEnd() plays out the battle's outcome: the win and its rewards,
-// the loss, or a special ending (battle/battle_end.h).
+// (battle/command_menu.h). continueBattleEnd() plays the battle's outcome on, a part at a time: the
+// win and its rewards, the loss, or a special ending (battle/battle_end.h).
 //
 // The level an action's attack is made at stays as BattleState::lastAttackLevel until an action makes
-// another attack with a level of its own; a condemned count that starts reads it.
+// another attack with a level of its own, or an equipment refresh writes it (applyEquipmentChanges());
+// a condemned count that starts reads it. The attacker stat stays as BattleState::lastAttackStat the
+// same way, and an attack whose setup chooses none, Possess's, is made with it.
 //
 // The text and the monster sprites are what a formation change needs to load and place the new
 // monsters; they must outlive the executor.
@@ -81,8 +84,8 @@ public:
     AttackId chooseRageAttack(BattleState& state, BattlerSlot rager, AttackId chosen) override;
     AttackId chooseRandomEsper(BattleState& state, BattlerSlot caster, AttackId chosen) override;
 
-    // The battle's end (playBattleEnd() in battle/battle_end.h).
-    void playBattleEnd(BattleState& state, const BattleOutcome& outcome) override;
+    // The battle's end, played on to its next script (continueBattleEnd() in battle/battle_end.h).
+    bool continueBattleEnd(BattleState& state, const BattleOutcome& outcome) override;
 
 private:
     AttackHooks& hooks_;

@@ -5,13 +5,17 @@
 // at most once every two frames. The battle loop takes turns: one step per frame, in which it
 // runs the most urgent thing waiting — an action that interrupted the line, a counterattack, a
 // battler finishing its advance wait, a battler's turn — and checks whether the battle is over.
-// While a battle script plays, the loop waits for it and time keeps running.
+// While a battle script plays, the loop waits for it and time keeps running. Once the battle has an
+// outcome the loop takes no more steps, and its end plays part by part (battle/battle_end.h), time
+// running through the end's scripts as through a fight's.
 //
 // A host drives both from its frame tick:
 //
 //     tickBattleTime(state, presentation.timeRuns(), executor);
 //     if (presentation.idle()) {
-//         if (auto outcome = stepBattle(state, executor)) { ... }  // the battle is over
+//         if (auto outcome = stepBattle(state, executor)) {               // the battle is over
+//             if (continueBattleEnd(state, executor, *outcome)) { ... }  // and its end has played
+//         }
 //     }
 //     presentation.consume(state.requests);
 //     state.requests.clear();
@@ -31,13 +35,22 @@ namespace ostinato::battle {
 
 // Advance battle time by one displayed frame. `timeRunning` is false while the presentation has
 // stopped time (a battle event, the entry animation). Time also stops while a command's sub-menu
-// is open in wait mode (BattleState::timeStoppedByMenu).
+// is open in wait mode (BattleState::timeStoppedByMenu). The play clock's frames
+// (BattleState::playClockFrames) and the frame count (BattleState::frameCount) step on every frame,
+// time running or not; a time update runs only when the count is two or more past
+// BattleState::lastTimeUpdateFrame.
 void tickBattleTime(BattleState& state, bool timeRunning, ActionExecutor& executor);
 
 // Run the battle loop for one frame: from where it is waiting until it next waits — for the next
 // frame or for a battle script to finish. Call it only when no battle script is playing. Returns
 // the outcome once the battle is over, and keeps returning it.
 std::optional<BattleOutcome> stepBattle(BattleState& state, ActionExecutor& executor);
+
+// The battler taken from the front of the advance-wait line starts its advance wait: unless a status
+// holds it, its turn is set up (an AI's turn, an automatic choice, or what it chose given its wait and
+// aimed again), and a party member's first command, or anyone's Jump, plays its ready stance. A Jump's
+// stance faces the top action slot's targets (BattleState::topActionSlot). Called by stepBattle().
+void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot slot);
 
 // Work out the battler's ATB rate and status-timer step from its speed and Haste or Slow.
 void recalcAtbRate(BattleState& state, BattlerSlot slot);

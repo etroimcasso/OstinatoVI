@@ -32,6 +32,7 @@ namespace {
 
 using battle::BattlerSlot;
 using battle::BattleType;
+using battle::partyMemberX;
 
 // --- the party's x --------------------------------------------------------------------------------
 

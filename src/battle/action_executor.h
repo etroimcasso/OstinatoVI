@@ -42,8 +42,9 @@ public:
         return {};
     }
 
-    // Aim a command that has no targets yet, or whose targets have to be chosen again: when it is
-    // chosen and whenever it is re-timed.
+    // Aim a command as it is queued and whenever it is re-timed: set up its attack, which loads its
+    // record (the last record's physical flag, BattleState::lastAttackPhysical), and choose its targets
+    // when it has none yet or they have to be chosen again.
     virtual void aim(BattleState&, BattlerSlot /*actor*/, CommandAction&) {}
 
     // Choose what a party member does when it acts on its own — berserk, confused, dancing,
@@ -94,9 +95,11 @@ public:
     virtual AttackId chooseRageAttack(BattleState&, BattlerSlot /*rager*/, AttackId chosen) { return chosen; }
     virtual AttackId chooseRandomEsper(BattleState&, BattlerSlot /*caster*/, AttackId chosen) { return chosen; }
 
-    // Play out the battle's end once it has an outcome: the victory and its rewards, the defeat,
-    // or a final-battle stage's close. It runs before the battle hands the party back.
-    virtual void playBattleEnd(BattleState&, const BattleOutcome&) {}
+    // Play the battle's end on, once it has an outcome — the victory and its rewards, the defeat, or a
+    // final-battle stage's close — to the next battle script it asks for. BattleSim calls it on every
+    // tick the presentation is idle, from the tick the outcome is found, and hands the party back once it
+    // returns true: when the end has nothing left to play. Returns true by default.
+    virtual bool continueBattleEnd(BattleState&, const BattleOutcome&) { return true; }
 };
 
 // An executor that does nothing.

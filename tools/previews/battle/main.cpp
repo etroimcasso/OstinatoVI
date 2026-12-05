@@ -181,7 +181,8 @@ battle::ItemsObtainedTail powerOnItemsObtainedTail(const assets::IngestedContent
 }
 
 // One battle being fought, frame by frame: the battle, its presentation, the hooks and the scripted
-// player.
+// player. The content holds the battlefield a dance of none changes to; main() refuses a cartridge
+// without one.
 struct Fight {
     battle::BattleHooks hooks;
     battle::CommandExecutor executor;
@@ -196,7 +197,8 @@ struct Fight {
         : executor(hooks, content.text, content.monsterSprites),
           sim(battle::BattleStart{.formation = FormationRef::of(formation),
                                   .background = background,
-                                  .itemsObtainedTail = powerOnItemsObtainedTail(content)},
+                                  .itemsObtainedTail = powerOnItemsObtainedTail(content),
+                                  .noDanceBackground = *content.noDanceBackground},
               partyOf(actors, content.text), {}, content.text, content.monsterSprites, executor),
           player(messageHoldFrames(messageSpeed)) {}
 
@@ -728,6 +730,10 @@ int main(int argc, char** argv) {
     }
     if (content->routines == nullptr) {
         std::cerr << "This cartridge's decompressor has no known place, so its backgrounds cannot be decoded.\n";
+        return 1;
+    }
+    if (!content->noDanceBackground) {
+        std::cerr << "This cartridge's dance table has no known place, so a battle cannot be started on it.\n";
         return 1;
     }
 

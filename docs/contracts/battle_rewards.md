@@ -11,12 +11,13 @@ at `+$1E` and the six pieces of equipment at `+$1F` to `+$24`. `$f0`-`$ff` are t
 cells and `$2f35`-`$2f40` the four message variables, three bytes each. Lines marked `G:` are into
 `src/btlgfx/btlgfx_main.asm`, the graphics program, which keeps the list of items obtained. This
 document is the test authority for `tests/test_rewards.cpp`, `tests/test_rewards_oracle.cpp`,
-`tests/test_items_obtained.cpp`, `tests/test_battle_end.cpp` and `tests/test_battle_end_oracle.cpp`.
+`tests/test_items_obtained.cpp`, `tests/test_battle_end.cpp`, `tests/test_battle_end_oracle.cpp` and the
+two oracle files' namesakes under `tests/oracle/`.
 
 The rules are functions over the party (`game::Party`, `src/game/character_record.h`) and the battle
 (`battle::BattleState`) in `src/battle/rewards.h`. Every rule with a routine of its own is also checked
 against the cartridge itself: the routine is run on the cartridge, hosted on the engine's SNES machine,
-over the same party the port is given (`tools/damage-trace/damage_oracle.h`).
+over the same party the port is given (`tools/damage-trace/src/oracle/damage_oracle.h`).
 
 ## Sources
 
@@ -34,9 +35,10 @@ over the same party the port is given (`tools/damage-trace/damage_oracle.h`).
 | The rages | `LearnRage :12185-12198` | `learnRages()` |
 | A spell learned a little further | `IncLearnMagic :15687-15705` | `addSpellProgress()` (`docs/contracts/battle_espers.md` § B) |
 | A level-up | `DoLevelUp :15761-15816` | `levelUp()` (`docs/contracts/battle_espers.md` § C) |
-| What each ending runs | `CheckBattleEnd :11891-11964`, `BattleEndTbl :12050-12056` | `playBattleEnd()` (`src/battle/battle_end.h`), `CommandExecutor::playBattleEnd()` |
-| The win, in its order | `WinBattle :15282-15563` | `playBattleEnd()` with `BattleWon` |
-| The loss | `LoseBattle :15588-15593` | `playBattleEnd()` with `BattleLost` |
+| What each ending runs | `CheckBattleEnd :11891-11964`, `BattleEndTbl :12050-12056` | `continueBattleEnd()` and `playBattleEnd()` (`src/battle/battle_end.h`), `CommandExecutor::continueBattleEnd()` |
+| Time through the end | `BtlGfx_01 G:392-409`, `WaitFrame G:425-439`, `UpdateBattleTime :2668-2722` | `BattleSim::tick()` (`src/battle/battle_sim.h`), `BattleEndPart` (`src/battle/battle_state.h`) |
+| The win, in its order | `WinBattle :15282-15563` | `continueBattleEnd()` with `BattleWon` |
+| The loss | `LoseBattle :15588-15593` | `continueBattleEnd()` with `BattleLost` |
 | What the game keeps | `UpdateSRAM :12092-12179`, `RemoveChar :11879-11885` | `writeBack()` (`src/battle/battle_start.h`) |
 | The wrap-up | `_c24903 :12062-12086` | `wrapUpBattle()` (`src/battle/battle_end.h`) |
 | An item joining the list | `BtlGfx_05 G:357-373`, `LoadItemProp :13981-14037` | `obtainItem()` (`src/battle/items_obtained.h`) |
@@ -49,10 +51,10 @@ over the same party the port is given (`tools/damage-trace/damage_oracle.h`).
 
 ## A. What each ending runs
 
-The battle hands its outcome to `ActionExecutor::playBattleEnd()` and then writes the party back
-(`BattleSim::finish()`, `src/battle/battle_sim.cpp`). In the cartridge each ending runs its body, then
-`UpdateSRAM` (`:11961`), then `TerminateBattle :150` — except the final battle's next stage
-(`:12204-12239`).
+The battle hands its outcome to `ActionExecutor::continueBattleEnd()` on every tick the presentation is
+idle, from the tick it finds it, and writes the party back once the end has played (`BattleSim::finish()`,
+`src/battle/battle_sim.cpp`). In the cartridge each ending runs its body, then `UpdateSRAM` (`:11961`),
+then `TerminateBattle :150` — except the final battle's next stage (`:12204-12239`).
 
 | Outcome | Cartridge path | Runs, in order |
 |---|---|---|
@@ -66,6 +68,55 @@ The battle hands its outcome to `ActionExecutor::playBattleEnd()` and then write
 
 A lost battle gives nothing beyond what the wrap-up puts away. A win never runs `LearnRage`: the rages
 are learned only by the two endings that name them.
+
+### Time through the end
+
+A frame the graphics program spends inside a battle's end runs the battle's clock as any other does:
+`BtlGfx_01` and `WaitFrame` (`G:392-439`) call `UpdateBattleTime` unless `w7ee9ef` is set (`G:404-406`,
+`G:434-436`). The wrap-up's 32 frame waits are 32 such frames, and so are the frames of the step back's
+script, of each message and of the celebration's own before its event (`G:246`, `G:257-258`). Time is
+stopped by the opening (`G:2561`, cleared `G:2601`), by a battle event (`G:38208`, `G:38216`, cleared
+`G:38237`), and by the final battle's scroll (`G:135`, cleared `G:22104`) — never by an ending, so the
+clock runs through every wrap-up. On each such frame `UpdateBattleTime` (`:2668-2722`) takes in the
+player's records (`:2671`), and every second frame the turn count, `DecCounters`, the Morph counter and
+the gauges step (`:2675-2715`).
+
+The celebration's menus close before the fanfare-off bit is tested (`G:246`, `G:248-250`), so a won
+battle takes their closing frame with time running whether or not the fanfare plays: the `Celebration`
+part asks for a `Wait` script of `kCelebrationMenuCloseFrames` (1) after the four `CloseBattleMenu`s.
+With the fanfare on, the presentation then holds battle event 1's script for the fanfare's two frames
+with time running, and the event's own frames stop time (`kCelebrationFanfareFrames`,
+`battle_presentation.md` § Playing a script).
+
+So the end plays in parts (`BattleEndPart`), each running to the battle script it asks for; the next part
+runs on the tick that script has played, its frames — battle time running — between the two:
+
+| Part | Runs | Stops on |
+|---|---|---|
+| `StepBack` | a win, a final stage's end: the acting battler steps back (`:15285`, `:12205`) | its script |
+| `Celebration` | a win: every menu closes, the fanfare, battle event 1 (`:15286-15295`) | the menus' closing frame; then the event's script, when the fanfare plays |
+| `CloseMenus` | the Morph supply kept, the Morph meters emptied, the menus closed and disabled (`:12064-12075`) | the wait (`kWrapUpWaitFrames`) |
+| `PutAway` | the hands put away, the merge, the equipment (`:12081-12086`); then a loss's message (`:15593`), or the colosseum's prize (`:15300-15310`), or a win's totals and its experience told (`:15313-15363`) | the message, if any |
+| `Rewards` | a win: each member's rewards with Terra's supply (`:15365-15407`), the magic points told (`:15408-15417`), the levels and spells (`:15418-15436`), the lores, the dance, the curse (`:15437-15473`) | its messages, if any |
+| `Drops` | a win: the drops rolled, merged and told (`:15474-15530`), the gold told and added (`:15531-15559`) | its messages, if any |
+
+A part that asks for no script goes straight on to the next. A Leap's end and the end that teaches the
+rages have no part that stops (`:12023-12036`). Each part's first act reads what the frames before it may
+have changed — the Morph supply, the random numbers, a member's hand — and nothing between two messages
+of one part reads any of them, so the parts land the clock's work where the cartridge's frames do.
+
+What that reaches:
+
+- **The Morph supply.** A meter that runs out while the end plays saves the supply again by a meter of
+  nothing (`DecMorphCounter :2815-2829` into `SaveMorphCounter :1762-1771`), after the wrap-up's own save
+  (`:12064`): the supply is left at 0 (`docs/Bugs.md`). A win's magic points are added to it in `Rewards`
+  (`:15377-15388`), before or after the meter runs out as the frames fall.
+- **The random numbers.** The party's escape draws for each member while the party runs (`CheckRunAway
+  :15120-15143`); a win's drops roll after the frames of its messages (`:15485`). The celebration stops the
+  party's running for the rest of a win (`inc w7e629a`, `G:245`).
+- **A final stage's end.** The next stage's start runs `InitBattle` again (`RestartBattle :63-64`): its
+  random numbers start from the play clock's frames as the end's frames left them (`:6088-6090`), and the
+  frame counter counts on (`startNextFinalBattleStage()`).
 
 ## B. Messages and the step back — `ShowMsg :15602-15615`, `EndAction :374-380`
 
@@ -108,7 +159,8 @@ holding `StepBack`.
 3. No battle menu may open again (`lda #$80; tsb $b1`, `:12074-12075`) — `BattleState::menusDisabled`.
 4. 32 frames pass (graphics command `$01`, 32 times, `:12076-12080`) — one `Wait` script command of 32
    frames. The presentation holds the script for that many frames, the frame it starts counting as the
-   first.
+   first, and battle time runs on each (§ A, Time through the end): the hands are put away on the tick
+   the wait's last frame has played.
 5. **Every party member's hand is put away**, not only the ones marked as holding something: `lda #$0f;
    tsb $3a8c` (`:12081-12082`) marks all four, then `_c262c7 :16168-16187`, slots 3 to 0, takes each
    marked slot's mark off and, where its item in hand (`$32f4,x`) is not `$ff`, adds one of it to the list
@@ -133,6 +185,28 @@ per party slot, set where that party member cannot hold it (`:14021-14033`: `sec
 (`battleItemFromRecord()`, `recordOf()`); the flags' low three bits, which `LoadItemProp` never sets, and
 the fifth byte's high four are not held. An inventory slot (`$2686`, 256 records) has the same form.
 
+`LoadItemProp` writes the flags `$80` and the fifth byte `$ff` first, then the item, and returns for item
+`$ff` before it writes the targeting or makes the hand check (`:13987-13994`). So the record made for no
+item is `$ff`, `$80`, the targeting the last record made for an item left at `$2e74`, the quantity, and
+`$ff`. The battle makes its records in this order: as it starts, `InitInventory :13914-13941` makes each
+shield hand's, party slot 3 first, then each weapon hand's the same way, then the inventory's from slot 255
+down; after that, one for each item obtained (the colosseum's prize `:15305`, a drop `:15519`, a hand
+`:16178`). Before the first record for an item, `$2e74` holds the start's fill, `$ff` (`InitBattle
+:6063-6067`). `BattleInventory::lastRecordTargeting` carries that targeting, `loadBattleInventory()` and
+`obtainItem()` set it in the same order, and `itemRecordFor()` writes it into the record for
+`ItemId::EMPTY`, or `$ff` while there is none. As the battle starts it is the targeting of the item in the
+first inventory slot that holds one. A party slot with no one in it has the fill's `$ffff` as its record
+offset, so the start reads that slot's two hands out of bank `$7f` (`$7F:161E-$7F:1620`); the port's
+empty slot holds nothing in either hand. That reaches `$2e74` only when the inventory holds no item at all
+([Bugs.md](../Bugs.md), "An empty party slot's hands are read from the field's map").
+The list's places are the records themselves (`ItemRecord`, every byte), an item obtained written as
+`LoadItemProp` makes its record (`itemRecordFor()`: the fifth byte `$ff` for a type no hand check is made
+for, `:13989-13990`, `:14016-14020`, which `recordOf()` of a `BattleItem` cannot say): places 13-15 are other programs'
+between battles (8. below), so they can hold bytes no record holds, and a battle hands back what it does
+not touch as it was handed. A merge reads a place into an inventory slot as a `BattleItem`, so a slot
+filled from a place no record made keeps what a `BattleItem` holds; what the battle menus read of the
+rest is the menus' own.
+
 1. **Adding — `BtlGfx_05 G:357-373`.** The record is copied to place `added & 15` of a sixteen-place list
    (`w7e602d`, five bytes a place, `btlgfx_ram.inc:97`) and `added` (`w7e64da`) goes up by one, wrapping
    past 255. Neither count is brought back down within the battle: the list is a ring.
@@ -155,8 +229,8 @@ the fifth byte's high four are not held. An inventory slot (`$2686`, 256 records
      place's five bytes are copied into it — the quantity as it is, past 99 too. With no empty slot the
      merge ends there: the place keeps its item and `merged` does not move (`bcs @44a1`, `G:9469-9470`).
 
-   Then the place's item becomes `$ff`, `merged` goes up by one, and the next place is tried. A place whose
-   item is `$ff` is empty: nothing else in it is read.
+   Then the place's item becomes `$ff` — its other four bytes stay — `merged` goes up by one, and the next
+   place is tried. A place whose item is `$ff` is empty: nothing else in it is read.
 5. **Who merges**: the wrap-up (§ C.6), each drop and the colosseum's prize (`_c26279 :16085-16091`, which
    adds and merges at once), and a party member's battle menu opening (`_c144a2 G:9500-9512`, from
    `_c102ca G:548-568`).
@@ -189,16 +263,19 @@ the fifth byte's high four are not held. An inventory slot (`$2686`, 256 records
    Muddled, Seizure or Sleep. Only the picture changes; the statuses stay.
 3. The twelve message-variable bytes are zeroed (`:15290-15293`).
 4. The celebration (graphics command `$08`, `:15294-15295`; `BtlGfx_08 G:243-274`): every battle menu
-   closes (`_c10105 G:229-237`) — a `CloseBattleMenu` for slots 0 to 3 — then, unless the fanfare is off
-   (`$2f49 & $02`: the formation's flag, `FormationAux::fanfareDisabled()`, or Shadow having just left,
+   closes (`_c10105 G:229-237`) — a `CloseBattleMenu` for slots 0 to 3, then a `RunBattleScript`
+   holding `Wait` of `kCelebrationMenuCloseFrames`, the frame the menus take to close, on every win —
+   then, unless the fanfare is off (`$2f49 & $02`: the formation's flag, `FormationAux::fanfareDisabled()`, or Shadow having just left,
    `BattleState::noVictoryFanfare`), the fanfare (song `$2f`) starts — a `VictoryFanfare` request, not
    asked for when the field's music plays on (`$11e4 & $08`, `BattleState::keepFieldMusic`) — and battle
    event 1 plays (script `$0f $01`, `G:279-280`) — a `RunBattleScript` holding `BattleEventPlays` of
-   `kVictoryEvent`.
+   `kVictoryEvent`, which the presentation holds for the fanfare's two frames (`G:257-258`) before the
+   event (§ A).
 5. The wrap-up (§ C, `:15296`).
 6. **In the colosseum** (`$3a97` not 0, `:15297-15310`): the prize (`$0207`, `colosseumPrize`) joins the
    items obtained, one of it, and is merged (`_c26279 :16085-16091`); message 32 tells of it; and the win
-   is over — no experience, gold, learning or drops.
+   is over — no experience, gold, learning or drops. Nothing tests for a prize of `$ff`: with no prize the
+   record made for no item (§ D) joins the list, and the merge stops on it.
 
 ## F. Magic points, experience and gold
 
@@ -403,4 +480,4 @@ party byte cleared** — party, slot, row, enabled (bit 6) and visible (bit 7): 
 slot holding it, last slot first, until a slot runs out, after which the search looks for empty slots
 (`:12135-12150`: the emptied slot's `lda #$ff` replaces the wager the loop compares with); Doom Gaze's HP; the
 twenty battle variables; and the battle found on the Veldt. Shadow walking off (`ShadowLeaves
-:11990-12007`) clears his party byte the same way.
+:11990-12007`) clears his party byte the same way, at the end check that sends him off.

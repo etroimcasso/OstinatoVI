@@ -15,6 +15,9 @@ namespace {
 
 constexpr int kFramesPerTimeUpdate = 2;
 
+// The play clock's frames in one second: the count that goes to 0 before its next step.
+constexpr std::uint8_t kPlayClockFramesPerSecond = 60;
+
 // The status-timer steps: a battler's status timers take a step each time the timer passes 255.
 constexpr std::uint8_t kSlowTimerStep = 32;
 constexpr std::uint8_t kNormalTimerStep = 64;
@@ -56,7 +59,7 @@ void fillTheGauge(BattleState& state, BattlerSlot slot) {
         return;
     }
     if (slot.isCharacter()) {
-        startPartyEscape(state);
+        startPartyEscape(state, slot);
     }
     battler.advanceWaitCounter &= 0x00FF;
     battler.advanceWait.reset();
@@ -110,7 +113,7 @@ void tryToEscape(BattleState& state, BattlerSlot slot) {
     }
     if (state.runDifficulty == 0) {
         state.partyJustEscaped.add(slot);
-        startPartyEscape(state);
+        startPartyEscape(state, slot);
         return;
     }
     battler.runProgress += 1 + state.rng.below(battler.runFactor);
@@ -210,10 +213,12 @@ void runBattleTimers(BattleState& state, int job) {
             if (!state.partyRunning) {
                 break;
             }
+            // The job makes the escape with no member: its slot stores the job's own offset
+            // (DecCounters :14886-14891).
             if (state.cannotRun) {
-                queuePartyEscape(state);
+                queuePartyEscape(state, std::nullopt);
             } else if ((state.counterPhase & kEscapeRetryPhases) == 0) {
-                startPartyEscape(state);
+                startPartyEscape(state, std::nullopt);
             }
             break;
         default:
@@ -258,20 +263,24 @@ void updateBattleTime(BattleState& state, ActionExecutor& executor) {
 }  // namespace
 
 void tickBattleTime(BattleState& state, bool timeRunning, ActionExecutor& executor) {
+    if (state.playClockFrames == kPlayClockFramesPerSecond) {
+        state.playClockFrames = 0;
+    }
+    ++state.playClockFrames;
     ++state.frameCount;
-    ++state.framesSinceTimeUpdate;
     if (!timeRunning) {
         return;
     }
     takePlayerActions(state, executor);
     if (state.config.waitMode && state.timeStoppedByMenu) {
-        state.framesSinceTimeUpdate = 0;
+        state.lastTimeUpdateFrame = state.frameCount;
         return;
     }
-    if (state.framesSinceTimeUpdate < kFramesPerTimeUpdate) {
+    const auto framesSince = static_cast<std::uint8_t>(state.frameCount - state.lastTimeUpdateFrame);
+    if (framesSince < kFramesPerTimeUpdate) {
         return;
     }
-    state.framesSinceTimeUpdate = 0;
+    state.lastTimeUpdateFrame = state.frameCount;
     updateBattleTime(state, executor);
 }
 

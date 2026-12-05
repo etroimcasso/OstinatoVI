@@ -210,6 +210,43 @@ anything into a hand in battle; giving them the bit `EquipPermissions::canEquip(
 uses for their actor would match the field menus. Either changes which items a
 guest can hold.
 
+---
+
+## A seated character with no record is loaded from memory past the battle's own
+
+**What happens.** A scripted battle can seat a character the party has no record
+for. The battle still counts them as present, but it finds no record holding
+them, and everything it would have loaded from the record — HP, MP, statuses,
+level, stats, equipment, hands, commands and esper — it reads from memory past
+the battle's own, whatever another program left there.
+
+**Where the original does it.** `InitParty` (`battle/battle_main.asm:7848-7917`)
+marks each seated slot present (`:7853`), then walks the sixteen records for the
+slot's character (`GetCharID`, `:7868-7870`) and stores the record offset only on
+a match (`:7910`). With no match the offset keeps the `$FFFF` the start filled in
+(`:6063-6067`). `LoadCharProp` (`:6602-6661`), `UpdateEquipBattle`
+(`:6745-6828`), `InitInventory` (`:13919-13929`), `InitCmdList`
+(`:13701-13708`) and `ValidateSpellList` (`:14217-14218`) then read through it:
+`$7E:1600` plus `$FFFF` and up is `$7F:15FF` and up.
+
+**Where the port keeps it.** It does not: there is no memory past the battle's
+own in the port for the reads to find. `seat()` in `src/battle/party_setup.cpp`
+finds no record for the character and leaves `Battler::record` empty, and
+`loadParty()` passes the slot by, so the character is present with nothing
+loaded. In play the case does not arise: a record gets its character only from
+the event command that gives a character its properties
+(`field/event.asm:1079`), so a setup's character has a record whenever the story
+has created them before the battle. `tests/oracle/test_battle_start_oracle.cpp`
+(`BattleStartOracleTest.ASeatedCharacterWithNoRecordIsLeftOutOfTheComparison`)
+starts such a battle on the cartridge and holds every cell not loaded through the
+record to the port's.
+
+**If you want to change it.** Giving such a character a record's worth of values
+means choosing them, since the original has none to give; refusing to seat a
+character with no record changes who stands in the battle.
+
+---
+
 ## Monsters with the same English name are listed on separate lines
 
 **What happens.** The battle's list of monsters' names counts monsters that
@@ -365,6 +402,118 @@ exactly its hands' battle power.
 
 ---
 
+## A condemned count starts one higher than its formula
+
+**What happens.** A condemned count starts at 20 plus 60 less a roll of the
+level plus a random part below it, or at 20 when the roll passes 60. Whenever the
+roll is 60 or less the count is one higher: a level 1 roll of 1 starts at 80, not
+79, and every count a battle's start gives (at level 20) is one higher too.
+
+**Where the original does it.** `StartCondemn`
+(`battle/battle_main.asm:1512-1525`) subtracts the roll from 60 with `sbc` after
+`sec`, branches past the clear to 0 on the carry the subtraction left, and then adds
+20 with `adc`, so that carry — set whenever nothing was borrowed — is added in.
+
+**Where the port keeps it.** `startCondemnedCount()` in `src/battle/battle_loop.cpp`
+gives 81 less the roll while the roll is 60 or less. `tests/test_battle_loop.cpp`
+(`AfterAction.TheCondemnedCountStartsFromTheAttackersLevel`) and
+`tests/test_system_commands.cpp`
+(`LastAttackLevel.ACountStartedAfterAnActionIsWorkedOutFromItsAttacksLevel`) pin it.
+
+**If you want to change it.** Dropping the one makes every count that starts at 20
+or more start at 20 plus 60 less the roll.
+
+---
+
+## An equipment change sets the level the next condemned count starts from
+
+**What happens.** A condemned count is worked out from the level of the last
+attack made, and an action that sets no level of its own keeps that one.
+Changing a party member's equipment during a battle rewrites it: until the next
+attack sets a level, it is the hit rate of what the member holds in the shield
+hand — a second weapon's, 200 for an empty hand, 0 for a shield or anything
+else. A count started then is worked out from that number and not from anyone's
+level, so 0 starts it at 81 and anything over 60 at 20. When two members change
+equipment at once, the one in the lower slot decides it. The battle's start
+refreshes every member the same way and then sets the level to 20, before
+anything reads it.
+
+**Where the original does it.** `UpdateEquip` clears `$11a0-$11de`
+(`battle/battle_main.asm:2301-2304`), and `CalcEquipEffect` stores the hit rate
+of an item of the weapon type at `$11ae,y`, Y being 1 for the shield hand
+(`:2611-2641`); a shield's branch writes no hit rate (`:2546-2573`). `$11af` is
+the byte an attack's setup leaves the attacker's level in, and `StartCondemn`
+reads it (`:1512-1525`). `UpdateCharProp` runs the refresh for each member whose
+equipment changed, slot 3 first (`:5595-5631`); `InitChars` refreshes each
+member at the start (`:6204-6221`) before the 20 is written (`:6130-6131`).
+
+**Where the port keeps it.** `refreshTheLastAttackLevel()` in
+`src/battle/party_setup.cpp` sets `BattleState::lastAttackLevel` to the shield
+hand's `Hand::hitRate`, from `loadParty()` and `applyEquipmentChanges()`.
+`tests/test_party_setup.cpp`
+(`EquipmentChanges.TheRefreshLeavesASecondWeaponsHitRateAsTheLastAttacksLevel`,
+`EquipmentChanges.TheRefreshLeavesNoLevelWithAShieldInTheShieldHand`,
+`EquipmentChanges.TheRefreshLeavesTheBareHandsHitRateWithNothingInTheShieldHand`,
+`EquipmentChanges.OfTwoMembersRefreshedTheLowerSlotLeavesTheLevel`),
+`tests/test_system_commands.cpp`
+(`LastAttackLevel.ACountStartedAfterAnEquipmentRefreshIsWorkedOutFromTheRefreshsLevel`)
+and `tests/test_battle_start.cpp`
+(`StartBattle.APartyHoldingASecondWeaponStillStartsItsCountsFromTwenty`) pin it;
+the cartridge checks compare the level with `$11af` at every loop step of a whole
+battle.
+
+**If you want to change it.** Leaving `lastAttackLevel` alone in the equipment
+refresh keeps the last attack's level through an equipment change.
+
+---
+
+## An equipment change sets the attacker stat Possess is made with
+
+**What happens.** Beside the level, the battle keeps the attacker's stat the
+last attack was made with, and an attack whose setup chooses none is made with
+that one. Possess is such an attack. Changing a party member's equipment during
+a battle rewrites the stat: until the next attack sets one, it is the hit rate
+of what the member holds in the weapon hand — a weapon's, 200 for an empty
+hand, 0 for a shield there. A Possess made then is made with that number. As
+with the level, the member in the lowest slot refreshed decides it, and the
+battle's start leaves the first slot's, or 255 when it refreshes no one. At a
+later stage of the final battle, a refresh that ends on an empty party slot
+leaves that slot's sums instead (the entry below), and a Possess made as the
+stage's first action is made with them.
+
+**Where the original does it.** `UpdateEquip` clears `$11a0-$11de`
+(`battle/battle_main.asm:2301-2304`), and `CalcEquipEffect` stores the hit rate
+of an item of the weapon type at `$11ae,y`, Y being 0 for the weapon hand
+(`:2611-2641`); a shield's branch writes no hit rate (`:2546-2573`). `$11ae` is
+the byte every attack setup that writes the level writes the stat into
+(`_c2298d :6907-6908`, `_c2299f :6919-6920` and the others), and the two damage
+formulas read it (`:7198`, `:7248`). Possess loads no attack of its own
+(`Cmd_1c :3847-3854`). At the start `InitSpellList` lays `$FF` over
+`$11a0-$11d5` (`:14055-14059`) before any member is refreshed, and the start's
+20 goes to `$11af` alone (`:6130-6131`).
+
+**Where the port keeps it.** `refreshTheLastAttackStat()` in
+`src/battle/party_setup.cpp` sets `BattleState::lastAttackStat` to the weapon
+hand's `Hand::hitRate`, from `loadParty()` and `applyEquipmentChanges()`;
+`loadParty()` sets it to 255 before it refreshes anyone; and
+`CommandExecutor::execute()` starts every action's attack from it and keeps the
+attack's stat after it, as it does the level. `tests/test_party_setup.cpp`
+(`EquipmentChanges.TheRefreshLeavesTheWeaponHandsHitRateAsTheLastAttacksStat`,
+`EquipmentChanges.TheRefreshLeavesNoStatWithAShieldInTheWeaponHand`,
+`EquipmentChanges.TheStartLeavesTheFirstSlotsWeaponHandsHitRateAsTheLastAttacksStat`,
+`EquipmentChanges.AStartThatRefreshesNoMemberLeavesTheLastAttacksStatAtTheFill`)
+and `tests/test_system_commands.cpp`
+(`LastAttackStat.EachAttackLeavesItsStatAndPossessIsMadeWithTheLastOne`,
+`LastAttackStat.AnActionWithoutAnAttackLeavesTheLastOne`) pin it; the cartridge
+checks compare the stat with `$11ae` at every loop step of a whole battle and
+after every refresh, except while an empty slot's refresh has left it (the entry
+below).
+
+**If you want to change it.** Leaving `lastAttackStat` alone in the equipment
+refresh keeps the last attack's stat through an equipment change.
+
+---
+
 ## A strong enough spell does almost nothing at level 99
 
 **What happens.** A spell's base damage is four times its power plus the power
@@ -500,7 +649,7 @@ reaches `_c2362f` (`:8641-8652`) through `_c2384a` and `_c23852` with the carry
 `DoAttackerEffect` (`:10118-10129`) passes the carry through.
 
 **Where the port keeps it.** `facingStepLeavesTheMarkReady()` in
-`src/battle/attacker_effects.cpp`, read by `spiraler()`. `tests/test_attack_oracle.cpp`
+`src/battle/attacker_effects.cpp`, read by `spiraler()`. `tests/oracle/test_attack_oracle.cpp`
 compares the whole attack with the cartridge's frame.
 
 **If you want to change it.** Passing `false` to `hideAndDie()` leaves the mark
@@ -629,6 +778,60 @@ both against the cartridge's own routine.
 **If you want to change it.** Taking the statuses for a counterattack from the
 battler's statuses once the pass is over makes whether it answers follow what
 the player sees.
+
+---
+
+## A party member answers an action that made no attack as if it were the attack before
+
+**What happens.** After every action the battle decides who answers it, and a
+party member's Retort, Interceptor and Black Belt answer only a physical hit.
+Whether the hit was physical is read from the last record loaded, not from the
+action just run. An action that makes no attack (a pose reset, a battle message,
+Scan, a story event) leaves the flag as the attack before it set it, so a party
+member it reaches is judged on that attack. Queuing a command loads its record
+too: a battler that queues one with no player choosing — a Muddled or Berserk
+party member, a monster, an AI's attack — sets the flag to that command's,
+and each action already waiting for the battler is aimed again in turn, the last
+one's left. The flag shares its byte with the
+start's spell lists and an equipment sum, so at the battle's start, and after an
+equipment change, it says whether the refreshed party member's stamina is odd
+until the next attack, and a start that refreshes no member leaves it set. The
+same refresh rewrites the level the next condemned count starts from (*An
+equipment change sets the level the next condemned count starts from*).
+
+**Where the original does it.** `CheckRetal` reads bit 0 of `$11a2`
+(`battle/battle_main.asm:12565-12569`). The attack's record lands there when an
+action loads one (`InitTarget`, `:6452-6480`), and when a command below `$1E` is
+queued: `CalcCmdDelay` runs `InitTarget` for it before it looks at the targets
+(`:621-622`, `:637`, `:640-642`), for an automatic command (`:546-568`), a
+monster's own choice (`:1053-1054`), an AI's attack (`:4441-4442`) and each
+action already waiting (`:517-533`). An item used as itself loads none
+(`InitTarget_01`, `:6525-6527`). `ExecCmd` resets the action's other
+cells (`:3103-3109`) but not this one. `InitSpellList` fills `$11a0-$11d5` with
+`$ff` (`:14055-14059`) before the party is refreshed; `UpdateEquip` clears `$11a0-$11de` and
+leaves the member's stamina in `$11a2` (`:2302-2304`, `:2334-2339`), for each party
+member at the start, slot 3 first (`InitChars`, `:6204-6221`), and after an
+equipment change (`UpdateCharProp`, `:5621-5624`).
+
+**Where the port keeps it.** `BattleState::lastAttackPhysical`, set in
+`CommandExecutor::execute()` and `CommandExecutor::aim()` only when a record was
+loaded (`AttackInFlight::recordLoaded`, set by `loadAttackRecord()` and
+`itemAttack()`), and by the equipment refresh and `loadParty()` in
+`src/battle/party_setup.cpp`. `tests/test_attack_frame.cpp`
+(`CommandExecutor.AnActionThatMakesNoAttackKeepsTheLastAttacksPhysicalFlag`,
+`CommandExecutor.AQueuedFightLoadsTheBattleRecordsPhysicalFlag`,
+`CommandExecutor.AQueuedSpellLoadsTheSpellsRecord`,
+`CommandExecutor.TheLastOfTwoPendingActionsLeavesItsRecord`,
+`CommandExecutor.AQueuedItemUsedAsItselfLoadsNoRecord`) and
+`tests/test_battle_start.cpp`
+(`StartBattle.TheLastAttacksPhysicalFlagStartsAsWhetherTheLowestMembersStaminaIsOdd`)
+and `tests/test_party_setup.cpp` (`EquipmentChanges.TheRefreshLeavesTheMembersStaminaAsTheLastAttacksPhysicalFlag`,
+`EquipmentChanges.AStartThatRefreshesNoMemberLeavesTheLastAttacksPhysicalFlagSet`) pin it; the cartridge checks compare the flag with `$11a2` at every loop step of
+a whole battle and at every start.
+
+**If you want to change it.** Setting `lastAttackPhysical` to false for an action
+that makes no attack, and leaving it alone at the start and in the equipment
+refresh, judges each action on its own hit.
 
 ---
 
@@ -833,7 +1036,7 @@ place.
 
 **Where the port keeps it.** `mergeItemsObtained()` in `src/battle/items_obtained.cpp`.
 `tests/test_items_obtained.cpp` (`ItemsObtained.AFullInventoryStopsTheMergeAndEverythingBehindItWaits`) and
-`tests/test_battle_end_oracle.cpp` (`BattleEndOracleTest.TheListByHand`) pin it, against the cartridge as
+`tests/oracle/test_battle_end_oracle.cpp` (`BattleEndOracleTest.TheListByHand`) pin it, against the cartridge as
 well.
 
 **If you want to change it.** Passing over a place that does not fit, instead of returning, lets the
@@ -890,7 +1093,505 @@ with the accumulator, and empties a slot that runs out with `lda #$ff`, which re
 accumulator.
 
 **Where the port keeps it.** `writeBack()` in `src/battle/battle_start.cpp`. `tests/test_battle_end.cpp`
-(`WriteBack.AWagerHeldInTwoSlotsIsTakenFromTheLastUntilItRunsOut`) and `tests/test_battle_end_oracle.cpp`
+(`WriteBack.AWagerHeldInTwoSlotsIsTakenFromTheLastUntilItRunsOut`) and `tests/oracle/test_battle_end_oracle.cpp`
 (`BattleEndOracleTest.WriteBackSweep`) pin it, against the cartridge as well.
 
 **If you want to change it.** Keeping the wager as the item looked for takes one from every slot holding it.
+
+---
+
+## A Rage takes the monster's nature over the party member's own
+
+**What happens.** A party member who rages takes on the monster's whole nature: whether it dies at
+0 MP, whether its name is hidden, whether it is human, the Imp critical, and whether it is undead.
+That replaces what the member's equipment gave — human always, undead with a Relic Ring — so a Relic
+Ring wearer raging as a living monster is no longer undead, and one raging as a monster that is not
+human is no longer human, until the equipment is next refreshed.
+
+**Where the original does it.** `LoadRageProp` stores the monster's metamorph byte with the
+accumulator sixteen bits wide (`battle/battle_main.asm:7518`, the `plp` at `:7548`), so
+`lda f:MonsterProp+17,x` / `sta $3c94,y` (`:7546-7547`) lays the record's bytes 17 and 18 into
+`$3c94-$3c95`; byte 18 is the nature. `SetRage` runs it for the member raging (`:1013`), over what
+`UpdateEquipBattle` left in `$3c95` (`:6779-6782`), and the next refresh writes the whole byte again.
+Its readers: `:1828`, `:3027`, `:5838`, `:6980`, `:8305`, `:9115`, `:9161`, `:9914`, `:11107`.
+
+**Where the port keeps it.** `loadMonsterTraits()` in `src/battle/battle_start.cpp` loads the nature
+with the rest of what a Rage takes (`loadMonsterNature()`), and `applyDerivedStats()` in
+`src/battle/party_setup.cpp` writes all five again. `tests/test_commands.cpp`
+(`Commands.ARageTakesTheMonstersWholeNature`,
+`Commands.ARelicRingsUndeadIsLostToALivingMonstersRageUntilTheNextRefresh`) pins it.
+
+**If you want to change it.** Leaving `human` and `undead` out of what `loadMonsterTraits()` takes for a
+party member keeps the equipment's through a Rage.
+
+---
+
+## A party member's Special attack deals no damage, cannot be dodged and lifts Reflect
+
+**What happens.** A party member that makes the Special attack with no monster and no rage behind it
+deals no damage, hits whatever the target's evasion, takes Reflect off a target that has it, and is
+named for no monster. The one character that does it in the shipped game is Kefka at the Sealed Gate:
+the scripted battle there (`CharAiId::SEALED_GATE_1`) seats him as an enemy
+character running the script of the monster Kefka (Esper Gate), whose turns choose Special among their
+attacks. No other scripted battle's cast runs a script that names Special.
+
+**Where the original does it.** The battle's start fills `$2000-$341f` with `$ff`
+(`battle/battle_main.asm:6061-6067`), the special attack at `$322d,x` and the monster it is named for
+at `$33a8-$33a9,x` among them. A monster's record (`LoadRageProp :7506-7507`), a Rage (`SetRage :1013`)
+and a caught Sketch (`Cmd_0d :3312-3313`) write the special attack; a party member seated by a scripted
+battle has none of them. `_c2299f` names the attack `$ef` as a special attack for any battler that is
+not an Imp (`:6927-6934`), and `CalcAttackEffect` reads `$ff` as no damage, cannot be dodged and Reflect
+removed (`:8195-8224`). `ShowAttackName_06` names it for `$ffff` (`:8742-8748`).
+
+**Where the port keeps it.** `kNoMonsterSpecialAttack` in `src/battle/battle_state.h` is every battler's
+`specialAttack` until one of those writes it, and the attack frame's name command holds no monster
+(`MonsterSpecialAttackNameShown::monster`, `src/battle/attack.cpp`). `tests/test_attack_frame.cpp`
+(`AttackFrame.ASpecialWithNoMonsterDealsNoDamageAndCannotBeDodged`,
+`AttackFrame.ASpecialWithNoMonsterLiftsReflect`, `AttackFrame.ASpecialWithNoMonsterIsNamedForNone`) pins
+it, and the whole battles against the cartridge compare `$322d,x` and `$33a8-$33a9,x` at every step.
+
+**If you want to change it.** Giving `Battler::specialAttack` another starting value in
+`src/battle/battle_state.h` changes what such a party member's Special does.
+
+---
+
+## Umaro's tackle and throw under a Rage are made with Fire
+
+**What happens.** When Umaro rages, his rage's Battle or Special attack sends him to his own attacks,
+and a tackle or a throw he makes then is made with the spell Fire's record: a magic hit,
+fire-elemental, still undodgeable and ignoring defense, with the power of his hands, his level and his
+vigor behind it. The target is recorded as last hit by Fire, which an enemy's counterattack script can
+read. A tackle or throw under a Fight is the plain hit, as it should be. Umaro's own commands hold no
+Rage, so the shipped game reaches this only where a battle gives him one.
+
+**Where the original does it.** `InitUmaroAttack` (`battle/battle_main.asm:3829-3841`) aims his attack
+with `_c2298a` (`:6892-6909`), which hands the command as chosen to `InitTarget` with the attack in B
+(`:6479`). The roll that picked the tackle or the throw left B at 0 (`RandBitWithRate :13525-13545`
+shifts the offered bits out of it; `RandA :12390-12404` gives it back unchanged). A command that uses no
+spell loads the Battle attack whatever B holds (`InitTarget_00 :6548-6550`); Rage is one that uses a
+spell (`:6538-6539`), so `InitTarget_02` (`:6540-6542`) loads attack 0, Fire, and writes it into
+`$3410` as the last spell, which `_c235e3` (`:8585-8594`) records on the target.
+
+**Where the port keeps it.** `kUmaroAttackRecord` in `src/battle/commands.cpp` is the attack Umaro's
+attacks are aimed with, passed to `plainCommandAttack()`. `tests/test_commands.cpp`
+(`Commands.UmarosTackleUnderARageIsMadeWithFiresRecord`,
+`Commands.UmarosThrowUnderARageIsMadeWithFiresRecord`,
+`Commands.UmarosTackleUnderAFightKeepsTheBattleRecord`) pins it, and the whole battles against the
+cartridge compare the record and the target's last hit at every step.
+
+**If you want to change it.** Passing `attack.attack` instead of `kUmaroAttackRecord` in
+`loadUmaroAttack()` makes a raging Umaro's tackle and throw the rage's own Battle or Special attack.
+
+---
+
+## A morph that runs out while a battle's end plays leaves the Morph supply at nothing
+
+**What happens.** A battle that ends with a party member in Morph keeps the Morph supply as the meter
+stands — but the meter keeps running down through the frames the end plays, and if it runs out in them
+the supply is saved again by a meter of nothing: it drops to 0. In a win the magic points Terra earns are
+added to the supply partway through, so a meter running out after them loses those too. The longer the
+end — the wrap-up's wait, then every message of a win — the more of the supply is at risk.
+
+**Where the original does it.** The wrap-up saves the supply first (`_c24903`,
+`battle/battle_main.asm:12064`, `SaveMorphCounter :1762-1771`), then waits 32 frames with battle time
+running (`:12076-12080`; `BtlGfx_01`, `btlgfx/btlgfx_main.asm:392-409`, calls `UpdateBattleTime`).
+`DecMorphCounter` (`:2815-2829`) runs on every second frame of those and, when the meter runs out,
+empties it and calls `SaveMorphCounter` again, which multiplies the supply by the emptied meter.
+Nothing stops the morph before the end begins.
+
+**Where the port keeps it.** `BattleSim::tick()` in `src/battle/battle_sim.cpp` plays the end a part at a
+time through `continueBattleEnd()` (`src/battle/battle_end.h`), with `tickBattleTime()` running on every
+frame between the parts, so `runDownMorph()` (`src/battle/morph.cpp`) saves the supply when the meter runs
+out there. `tests/test_battle_sim.cpp` (`BattleSim.AMorphRunningOutInTheWrapUpsWaitLeavesTheSupplyAtNothing`,
+`BattleSim.AMorphRunningOutAfterTheMagicPointsAreAddedLeavesTheSupplyAtNothing`) pins it, and
+`tests/oracle/test_battle_whole_oracle.cpp`
+(`BattleWholeOracleTest.AMorphRunningOutInTheWrapUpsWaitLeavesTheSupplyAtNothing`) pins it against the
+cartridge.
+
+**If you want to change it.** Ending the morph in the wrap-up's first half (`closeTheMenus()` in
+`src/battle/battle_end.cpp`), after the supply is saved, keeps the saved supply whatever the end's frames
+do.
+
+---
+
+## A party member put back in Imp at a later stage of the final battle keeps their equipment unrefreshed
+
+**What happens.** Each stage of the final battle after the first is meant to start by working out every
+seated party member's equipment again. A member still in Imp when the stage starts is not refreshed at
+the stage's first step, and neither is the member in the next party slot. Two members in Imp side by
+side in the third and fourth slots leave the third unrefreshed and the fourth refreshed. A member in Imp
+in the fourth slot also moves the windows' wallpaper byte on by one, which the stage's own start then
+lays again from the configuration, so nothing on screen changes.
+
+**Where the original does it.** `RestartBattle` runs `InitBattle` again (`battle/battle_main.asm:63-64`),
+whose fill leaves `$FF` in the four equipment-change flags at `$2F30-$2F33` (`:6061-6067`); only the
+opening's graphics init clears them (`btlgfx/btlgfx_main.asm:2488-2490`), and a later stage's
+(`_c10076`, `:155-174`) does not. The stage puts each member's statuses on again from their record
+(`LoadCharProp :6640-6641`, `UpdateStatus :6128`), and Imp's handler falls into Rage's coming-off
+(`SetStatus_05`, `RemoveStatus_18`, `:11413-11432`), whose `inc $2f30,x` runs with the sixteen-bit
+accumulator `UpdateStatus` set (`:11034-11035`): it adds one to the flag and the byte above it, so a
+flag at `$FF` goes to 0 and carries one into the next slot's `$FF`, which goes to 0 too. The first
+loop step's `UpdateCharProp` (`:5597-5631`) refreshes only the slots whose flag is not zero, from the
+fourth slot down. A carry out of the fourth slot lands in `$2F34`, which `_c10fe0`
+(`btlgfx/btlgfx_main.asm:2193-2195`) lays from the configuration before anything reads it.
+
+**Where the port keeps it.** `statusChangeAsksForEquipmentRefresh()` in `src/battle/party_setup.cpp` adds
+one to `BattleState::equipmentChangeFlags` as a sixteen-bit number, and `assembleBattle()` in
+`src/battle/battle_start.cpp` starts a later stage's flags at `kEquipmentChangeFlagFilled`.
+`tests/test_battle_start.cpp` (`StartFinalBattle.TheNextStageStartsEveryEquipmentFlagAtTheFill`,
+`StartFinalBattle.AnImpAtTheNextStageZeroesItsFlagAndTheNextSlots`,
+`StartFinalBattle.TwoImpsSideBySideAtTheNextStageLeaveTheHigherSlotsFlagAtOne`,
+`StartFinalBattle.TheFourthSlotsCarryGoesIntoTheWallpaperTheStageThenLaysAgain`) pins it, and the whole
+battles against the cartridge compare the four flags and the wallpaper byte at every step.
+
+**If you want to change it.** Filling a later stage's flags with `kEquipmentChangeFlagFilled` after the
+stage's statuses are put on, instead of before, in `assembleBattle()`, refreshes every seated member at
+the stage's first step.
+
+---
+
+## An empty party slot at a later stage of the final battle is refreshed from the field program's stack
+
+**What happens.** At each stage of the final battle after the first, a party slot nobody fills is given an
+equipment refresh as if someone were in it. The refresh builds that nobody's stats and equipment out of
+the thirty-seven bytes below the first character record. Those bytes are the top of the field program's
+stack, where the field's call into the battle and the battle's own calls keep their return addresses and
+saved flags. The shield and helmet are item 0. The armor is the item the field's saved processor flags
+number, and the relics are items 21 and 1. Magic power, stamina, speed and vigor are bytes of two return
+addresses and the battle's saved flags, and the first status byte is a return address's low byte. The
+actor is a byte a deeper call left, and the weapon is a byte of bank `$7F`.
+
+Almost all of it lands in cells nothing reads: the empty slot's own stats, immunities and command rows,
+and two bytes of bank `$7F`. The slot's menu is drawn again. When the empty slot is the last slot the
+refresh takes — the slots below it seated by nobody, or by members whose flags an Imp's carry zeroed —
+its sums also stand as the last attack's level, attacker stat and physical flag. The level is item 0's
+hit rate, 180; the stat is the hit rate of the item the bank-`$7F` weapon byte names; and the physical
+flag is the low bit of the stamina sum: `$61` plus the six items' stamina modifiers. All three stand until
+the next refresh or the next action writes them. Nothing reads them before then but a Possess made as the
+stage's first action, which is made with them: the level 180, the stat the hit rate of the item bank
+`$7F`'s byte names.
+
+**Where the original does it.** `UpdateCharProp` (`battle/battle_main.asm:5597-5631`) refreshes every slot
+whose equipment-change flag is not zero, the fourth first, and at a later stage an empty slot's flag is the
+start's `$FF` (`:6061-6067`). It reads the slot's record offset, the fill's `$FFFF` (`:5615`), so the hands
+and status it stores land in bank `$7F` (`:5616-5620`). `UpdateEquip` masks the slot's `$FF` and pulls the
+unmasked byte back (`:2295-2300`); one more, times a record's thirty-seven bytes (`:2305-2310`), is the
+record at `$15DB-$15FF`. It clears `$11A0-$11DE` (`:2301-2304`) and sums into it the actor at `$15DB`
+(`:2311`), the stats at `$15F5-$15F8` (`:2334-2339`), the status at `$15EF` (`:2340`), and the equipment at
+`$15FB-$15FF` and, with the index wrapped to `$FFFF`, `$7F:15FA` (`:2342-2348`). Absolute indexed
+addressing carries the index into the bank, so its two boost writes land at `$7F:15EB` and `$7F:15E7`
+(`:2349-2362`). The shield hand's hit rate is the last attack's level at `$11AF` and the weapon hand's the
+stat at `$11AE` (`CalcEquipEffect` `:2640-2641`), and the stamina sum sits at `$11A2`. `StartCondemn`
+reads the level (`:1513-1516`) and `CheckRetal` the flag's bit 0 (`:12567-12569`), each after an action,
+which writes the level first (`:6999`, `:7297`). Possess sets up no attack before `ExecAttack` (`Cmd_1c`
+`:3847-3854`), so the damage formulas read both as the refresh left them (`:7188`, `:7198`, `:7225`,
+`:7248`). `UpdateEquipBattle` (`:6733-6834`), `FixImmuneStatus` and `UpdateImmuneStatus`
+(`:6359-6433`) and `UpdateCmdList` (`:13560-13617`) then write the slot's cells, its command rows and the
+party's relic byte `$3A6D` from the sums, and mark its menu to be drawn again (`:13568-13569`).
+
+The stack is the field's. `Reset` sets the stack pointer to `$15FF` (`field/reset.asm:17-18`), and the
+field calls `ExecBattle` from its loop at that depth (`:124-128`), pushing the return `$0115`: relic 2 and
+relic 1. `ExecBattle` saves the flags, data bank 0 and direct page 0 (`field/battle.asm:77-79`): the armor,
+the helmet and the shield. It then calls `Battle_ext` (`:80`), pushing the return `$C0:C161`, which holds
+magic power `$C1` and stamina `$61`. `BattleMain` saves the flags, which hold the speed
+(`battle_main.asm:55-61`). The loop calls `UpdateCharProp` (`:74`), whose return's high byte is the vigor,
+0. `UpdateCharProp` saves its two index bytes and calls `UpdateEquip` (`:5601-5602`, `:5623`), pushing the
+return `$C2:20CE`, whose low byte `$CE` is the first status byte. The weapon place, `$7F:15FA`, holds 0 on
+a machine parked at the reset code.
+
+**Where the port keeps it.** `applyEquipmentChanges()` in `src/battle/party_setup.cpp` zeroes an empty
+slot's flag and marks its menu to be drawn again (`BattleState::menusToRefresh`), and runs none of the
+sums: the bytes are the processor's call frames, which the port has no counterpart for. Where the empty
+slot is refreshed last, `BattleState::lastAttackLevel`, `lastAttackStat` and `lastAttackPhysical` stay as
+the refresh before it left them, where the game holds 180, the bank-`$7F` item's hit rate and the stamina
+sum's low bit, until the next refresh or action writes them. A Possess made as the stage's first action is
+made with the port's values there. `tests/test_battle_start.cpp`
+(`StartFinalBattle.AnEmptySlotAtTheNextStageHasItsMenuDrawnAgainAtTheFirstStep`) pins the menu, and
+`tests/oracle/test_battle_whole_oracle.cpp`
+(`BattleWholeOracleTest.WhatAnEmptySlotsRefreshWritesReachesNothing`,
+`BattleWholeOracleTest.TheCommandRowsAnEmptySlotsRefreshWritesReachNothing`,
+`BattleWholeOracleTest.TheHandsAndRowsAnEmptySlotsRefreshReadsReachNothing`,
+`BattleWholeOracleTest.TheBoostsAnEmptySlotsRefreshWritesInBank7FReachNothing`,
+`BattleWholeOracleTest.TheBlockAnEmptySlotsRefreshLeavesReachesNothing`) shows against the cartridge that
+in the battles drawn what the sums write reaches nothing the battle reads, the block at `$11A0-$11DE`
+included. `tests/oracle/test_equipment_change_oracle.cpp`
+(`EquipmentChangeOracleTest.EachRefreshAndTheCommandAfterItRunAsTheListingSays`) runs the Possess case on
+both sides. Those tests run the battle program on the power-on stack page, where the thirty-seven bytes
+and the bank-`$7F` weapon byte are zero, so there the sums are item 0's in every place.
+
+**If you want to change it.** Passing over a slot with no one in it before its flag is read, in
+`applyEquipmentChanges()`, leaves an empty slot's flag set and draws its menu no more than any other
+step does.
+
+---
+
+## The Chain Saw takes its kill roll from past the random number table
+
+**What happens.** The Chain Saw is meant to kill outright one time in four: on a random number whose low
+two bits are clear. It takes that number from 256 × N bytes past the start of the random number table,
+where N is the byte the field's dialog keeps its text's x position in. That byte is 0 when the console is
+switched on. Each dialog, each new line and each new page set it to 4, and each letter adds its width. A
+map's title sets it to the title's centering. So a battle the field starts after any dialog has been shown rolls
+the Chain Saw from 256 other bytes of the cartridge: at 4, the battle graphics program's code from
+`$C1:0100`. The chance of a kill is whatever share of those bytes has its low two bits clear. A battle
+the world program starts — an encounter on the world map, a battle on a vehicle, one on the Magitek
+train ride — runs on the world program's own direct page, which that program clears each time it starts,
+so there the roll comes from the table. In the shipped game the byte holds 4 as the first fight in
+Narshe starts, and 4 again as the battle after it starts.
+
+**Where the original does it.** `Rand` (`battle/battle_main.asm:12378-12384`) steps the position at `$BE`
+with `inc $be` and loads it with `ldx $be`, and sets no register width. `CalcItemEffect` widens the index
+registers (`:7015`) and calls the tool's effect before it narrows them (`jsr (ToolsEffectTbl,x)` `:7089`,
+the `plp` at `:7091`). The Chain Saw's effect is `jsr Rand` (`ToolsEffect_03` `:7127`), so there
+`ldx $be` loads `$BE` and `$BF` together and `lda f:RNGTbl,x` reads `RNGTbl + $BF × 256 + $BE`. The
+position still steps as a byte. Nothing in the battle program writes `$BF`. The field writes it as its
+dialog's x position (`InitDlgText`, `field/text.asm:54-55`; `ShowMapTitle` `:135-158`; `DrawDlgText`
+`:955-958`; `NewLine` `:973-974`; `NewPage` `:1005-1006`), and `ExecBattle` calls the battle on the field's
+direct page (`field/battle.asm:69-80`). The world program clears its direct page from `$19` up
+(`InitHWRegs`, `world/init.asm:1403-1407`) and calls the battle on it from three places: an encounter
+(`world/move.asm:882-908`), a vehicle's battle (`world/world_start.asm:156-164`) and the Magitek train
+ride's (`:569-577`).
+
+**Where the port keeps it.** `addToolEffect()` in `src/battle/item_attack.cpp` rolls the Chain Saw with
+`BattleRng::nextFrom(state.chainSawRollEntries)` (`src/battle/battle_rng.h`), which steps the position as
+`next()` does and reads the entries it is given. `BattleStart::chainSawRollEntries` hands the battle its
+entries, and a later stage of the final battle keeps them. They are the cartridge's 256 bytes at the
+table's place plus 256 × the byte, read with `assets::HiRomImage::readWithIndexHighByte()`
+(`src/assets/rom_reader.h`); left as they are, they are the table's own (`kRngTableEntries`), as a battle
+the world program starts has them. `tests/test_item_attack.cpp`
+(`ItemAttack.TheChainSawRollsFromTheBattlesChainSawEntries`), `tests/test_battle_state.cpp`
+(`BattleRng.NextFromReadsTheEntriesItIsGivenAtTheNextPosition`), `tests/test_battle_start.cpp`
+(`StartBattle.TheChainSawRollsFromTheEntriesTheBattleStartsWith`,
+`StartFinalBattle.TheNextStageKeepsTheChainSawsEntries`) and `tests/test_cartridge.cpp`
+(`HiRomImage.TheRngTableReadWithAHighByteOfZeroIsTheTable`) pin it, and
+`tests/oracle/test_battle_whole_oracle.cpp`
+(`BattleWholeOracleTest.AChainSawsRollWithTheByteAboveThePositionAtOneReadsPastTheTable`) pins it against
+the cartridge.
+
+**If you want to change it.** Rolling with `state.rng.next()` in `addToolEffect()` takes the Chain Saw's
+number from the table in every battle, one kill in four.
+
+---
+
+## An empty party slot's hands are read from the field's map
+
+**What happens.** As a battle starts it makes a record for each party slot's two hands, a slot nobody
+fills included. For that slot it reads the shield and the weapon out of two bytes of the field's map: two
+tiles of the first layer of the map the party is on. Each byte names an item, and the slot's two hand
+records are made for those items, though nobody holds them. Nothing reads those records. A record made for
+an item also leaves that item's targeting as the last record's, and every record made for no item after it
+carries that targeting. The records made after the slot's weapon are the weapons of the slots below it and
+the inventory's, so the map's items reach another record only when none of those holds an item. Then every
+empty inventory record carries a map item's targeting, and so does the record the battle makes later for
+no item: a colosseum match won for a prize of nothing puts that record among the items obtained, where the
+next battle's start empties it. Each later
+stage of the final battle reads the same two bytes again, which the slot's refresh stores back as it
+found them.
+
+**Where the original does it.** `InitBattle` fills `$2000-$341F` with `$FF`
+(`battle/battle_main.asm:6063-6067`), and `InitParty` writes a slot's record offset at `$3010,x` only for a
+member it seats (`:7910`), so an empty slot keeps `$FFFF`. `InitInventory` runs with both registers
+sixteen bits wide (`:13913`). It reads each slot's shield with `lda $1620,y` (`:13919-13920`) and weapon
+with `lda $161f,y` (`:13928-13929`); with Y at `$FFFF`, absolute indexed addressing carries the index into
+the bank, so the bytes come from `$7F:161F` and `$7F:161E`. `LoadItemProp` keeps the low byte as the item
+(`:13985-13992`), returns for `$FF` (`:13993-13994`), and for any other item writes its targeting into
+`$2E74` (`:13999-14000`). The records go shields from slot 3 down, then weapons from slot 3 down, then the
+inventory from slot 255 down (`:13917-13941`). The field keeps its first map layer's tiles from `$7F:0000`
+(`field/map.asm:429-430`, `:479`; read at `$7f0000,x` in `field/player.asm:873` and `field/obj.asm:699`)
+and calls the battle program directly (`field/battle.asm:80`). The colosseum's prize is made a record
+whatever it is (`:15300-15306`). A later final-battle stage's start reloads the inventory (`:6125`), and
+the empty slot's refresh stores the weapon hand's item at `$7F:161E` and the shield hand's at `$7F:161F`
+(`UpdateCharProp` `:5610-5618`).
+
+**Where the port keeps it.** It does not. `loadBattleInventory()` in `src/battle/battle_inventory.cpp`
+gives an empty slot nothing in either hand and makes no record for it, so
+`BattleInventory::lastRecordTargeting` is what the records made for items leave. When nothing is held at
+all, it is none, and a record for no item carries `$FF`. The map's bytes are the field's, which a battle
+does not see. `tests/oracle/test_battle_whole_oracle.cpp`
+(`BattleWholeOracleTest.AColosseumWinForNoPrizeWithNothingHeldLeavesTheEmptySlotsTargetingOut`,
+`BattleWholeOracleTest.AnEmptySlotsHandRecordsReachNothing`) runs it against the cartridge. Those tests run
+on a machine parked at the reset code, where both bytes are 0, so there the slot's hands are item 0, the
+Dirk, and the targeting it leaves is `$41`.
+
+**If you want to change it.** Handing `loadBattleInventory()` the two bytes the field's map holds there, and
+making the empty slot's two hand records from them in the cartridge's order, carries their targeting as
+the shipped game does.
+
+## A Jump's ready stance aims at the action pool's top slot's targets
+
+**What happens.** As a battler's Jump comes up it takes a ready stance and leaps, and the stance is aimed
+at the targets of whatever action holds the battle's highest action slot, or last held it, not at the
+Jump's own. The jumper turns toward the first of those targets, and the leap's animation is aimed at them.
+The battle hands out its highest free action slot first, so when that slot is free as the Jump is chosen,
+the Jump takes it and the stance is aimed where the Jump is. When an action made earlier still holds it,
+the stance is aimed where that action is. It shows as the jumper's facing in a side or pincer attack, and
+as the landing's facing when no animation plays between the leap and the landing. The Jump itself lands
+on its own targets, but the facing the stance gave the jumper decides its damage there: in a side attack a
+party member's physical blow hits a monster in the back when the two face the same way, and in a pincer
+attack a monster's blow does the same to a party member, and a hit in the back adds one to the damage
+multiplier. So when the Jump's own first target and the top slot's stand on different sides of the
+jumper, the landing is a hit in the back in one case and not in the other.
+
+**Where the original does it.** `_gaugefull` (`battle/battle_main.asm:5731-5790`) takes Y as the actor's
+first action slot doubled (`:5743-5746`). For a party member's Jump it stores the landing's command and
+targets with Y still the slot (`$3F28`, `$3F2A`, `:5763-5766`), and for every Jump it calls
+`UpdateCharGfxBuf` (`:5773`). That routine narrows the index registers to eight bits (`:15259`) and counts
+Y down by two from 6 until it is `$FE` (`:15260-15274`); its `plp` (`:15275`) restores the width, not Y.
+Back at `:5779` the sixteen-bit `lda $3520,y` reads `$7E:361E-$7E:361F`, the targets of action slot 127,
+and `InitGfxParams` (`:14438-14443`) copies them into the stance's block as its targets and targets hit.
+Every other command reaches `:5779` with Y the slot (`:5753-5754`). `AddToQueue` (`:12815-12826`) hands out
+the first free slot from 127 down. In the graphics program, `GfxCmd_0c` (`btlgfx/btlgfx_main.asm:21841-21873`)
+runs `init_all_anim` (`:25493-25499`): `SetAnimTargets` (`:25505-25512`) takes the block's targets as the
+animation's, and `_c19aa2` (`:23256-23353`) turns the jumper toward them, a party member at
+`:23264-23318` and a monster at `:23321-23353`. The battle program reads that facing back:
+`UpdateFacingDir` (`btlgfx/btlgfx_main.asm:39958-39976`) writes the sprites' facings into `$2F50-$2F51`,
+and `UpdateFacingDirection` (`battle/battle_main.asm:3218-3271`), called before an attack's effect
+(`:8274`), marks the targets hit in the back from them for a physical attack, the monsters in a side
+attack (`$3A55`, `:3226-3246`) and the party in a pincer attack (`$3A54`, `:3250-3270`).
+
+**Where the port keeps it.** `BattleState::topActionSlot` (`src/battle/battle_state.h`) is the top
+place of the shipped game's table: which waiting action holds it, if any, and the targets it holds.
+Every action added and taken off goes through `src/battle/actions.cpp`, which keeps it as
+`AddToQueue` and its callers do: an action added while no waiting action holds the place takes it and
+writes its targets there, Palidor's jump at the front of its list among them; Mimic's copies and the
+re-aim of a turn's chosen actions write the holder's targets again; taking the holder off its list
+frees the place and leaves its targets. What an action writes is `storedTargets()`
+(`src/battle/actions.h`), the bytes its maker stored: a command its targets; a script's dialog, variable
+change and effect the step's own byte and the first byte of the step after it, which those three
+actions carry as `nextStepByte` (`src/battle/action_queue.h`), since the shipped game reads every script
+step four bytes wide (`GetNextAICmd :4255-4265`); a story event, a pose reset and the other actions made
+with the targets the battle last aimed with, nothing. `startAdvanceWait()` in
+`src/battle/battle_loop.cpp` hands a Jump's `ReadyStance` the top place's targets, and
+`turnToFaceTargets()` in `src/battle/battle_layout.cpp` turns the jumper toward the battler they name by
+comparing the two centers, an empty monster slot's where it stands. The script comparison in
+`tools/damage-trace` compares a Jump stance's targets on both sides, and the action list it lays holds
+each slot's stored targets. `tests/oracle/test_battle_whole_oracle.cpp`
+(`BattleWholeOracleTest.AJumpsReadyStanceAimsAtTheTopSlotsTargets`) reads a drawn colosseum match where
+an earlier Fight holds the top slot: the stance carries the Fight's targets and not the Jump's own, and
+the battle agrees with the port to its end. The port's hit in the back is `hitInTheBack()` in
+`src/battle/attack.cpp`, read from `BattleState::facingRight`.
+
+**If you want to change it.** Handing a Jump's `ReadyStance` the Jump's own targets in
+`startAdvanceWait()`, as every other command's stance is handed, aims the stance where the Jump lands;
+`BattleState::topActionSlot` then has no reader.
+
+---
+
+## A dance of none with no last dance changes the field to the byte past the dance table
+
+**What happens.** A Dance dances the dancer's own dance, or the last dance chosen when it has none of
+its own. When there is neither, the dance is none, and none matches no battlefield's dance. On the
+coin's heads the battlefield changes to the byte the cartridge holds 255 places past its table of each
+dance's battlefield, and the step attack is cast; on tails the dancer stumbles. On FF3 1.1 (U) that byte
+is `$00`, `FIELD_WOB`. Only Mimic copying a Dance for a member who has never danced reaches it, and only
+while the last dance is none, which follows only a Dance record carrying no dance. The battle menu never
+writes one, so the shipped game does not reach it.
+
+**Where the original does it.** `Cmd_13` (`battle/battle_main.asm:3707-3736`) takes `$3a6f` for a dancer
+whose `$32e1,y` is negative (`:3713-3716`), leaving A `$FF` when both are, and compares A with the
+field's dance in `BattleBGDance`, which holds dances 0 to 7 (`:3717-3719`). On a set carry from
+`RandCarry` (`:3720-3721`), `tax` and `lda f:DanceBG,x` (`:3722-3723`), with the index registers eight
+bits wide from `BattleMain`'s `shortai` (`:56-57`), read `$D1:FAAA`, 255 bytes past `DanceBG` at
+`$D1:F9AB` and inside the map initialization events; `:3724-3726` make it the animation's new background
+and the field, and `Cmd_02` casts the step. A clear carry is the stumble (`:3727-3736`). Mimic
+(`_c201d9`, `:298-327`) queues the copied command word for the mimicker, whose `$32e1,y` is `$FF` from
+the start's fill (`:6061-6067`) until it dances. `$3a6f` is zero from the start's clear (`:6056-6060`)
+and takes each Dance record's byte (`FixPlayerAttack`, `:12732-12738`). The battle menu's Dance input
+refuses an entry of none (`btlgfx/btlgfx_main.asm:20364-20373`).
+
+**Where the port keeps it.** `danceCommand()` in `src/battle/commands.cpp` dances none when
+`Battler::dance` and `BattleState::lastDance` are both empty: heads changes the battlefield to
+`BattleState::noDanceBackground` and casts the step; tails, the stumble. `ingestCartridge()` in
+`src/assets/cartridge.cpp` reads the byte from the region `RomAsset::DANCE_BG` at the dance byte of none
+as `IngestedContent::noDanceBackground`, and a battle takes it as `BattleStart::noDanceBackground`.
+`tests/test_commands.cpp`
+(`Commands.ADanceOfNoneChangesTheBattlefieldToTheBytePastTheTableOrStumbles`) pins the dance,
+`tests/test_cartridge.cpp` (`Cartridge.ReadingACartridgeYieldsItsContent`) the byte, and
+`tests/oracle/test_commands_oracle.cpp` (`CommandsOracleTest.EachBodyRunsAsTheListingSays`, its two rows
+for a dance of none) runs heads and tails against the cartridge.
+
+**If you want to change it.** Having `danceCommand()` stumble on a dance of none, or keep the battlefield
+as it stands on heads, keeps the battlefield from taking a byte outside the dance table.
+
+---
+
+## A Blitz past the eighth is checked against the blitzes known around nine places
+
+**What happens.** A Blitz record names its technique by a number, and the battle checks that the party has
+learned it before making the attack: a Blitz not learned becomes the plain attack. A number from 8 to 127
+is checked too, against the place it lands on counting around the eight blitzes and one place more, which
+no blitz fills. So 12 is taken as the fourth blitz and is made as attack `$5D` + 12 when the fourth is
+learned, and 17 lands on the extra place and is never learned. The battle menu writes 0 to 7 for a Blitz
+that was input and `$FF` for one that was not, so no record in the shipped game carries 8 to 127.
+
+**Where the original does it.** `FixPlayerAttack` (`battle/battle_main.asm:12749-12763`) skips the check
+for a number with bit 7 set (`bmi`, `:12754`) and otherwise calls `_c21e57` (`:5119-5126`) with the number
+in X. That routine clears A, sets the carry, and rotates A left X + 1 times (`rol`, `dex`, `bpl`), with A
+eight bits wide: the bit goes around the eight bits of A and the carry, nine places, so it lands on bit
+X mod 9, and on the carry, leaving A zero, when X mod 9 is 8. `bit $1d28` (`:12757`) tests it against the
+blitzes known, and a number whose bit is not set becomes `$FF` (`:12759-12760`), which the base `$5D` carries
+past 255 to the plain attack `$EE` (`:12764-12774`). The menu's Blitz input stores what `CheckBlitzCode`
+returns as the record's attack (`btlgfx/btlgfx_main.asm:17243-17247`): the blitz matched, 0 to 7, or `$FF`
+(`:17193-17204`).
+
+**Where the port keeps it.** `settleCommand()` in `src/battle/player_intake.cpp` checks a Blitz number below
+`$80` as the place it lands on counting around nine places, the ninth never learned.
+`tests/test_player_intake.cpp`
+(`PlayerIntake.ABlitzCountPastTheEightIsCheckedAgainstTheKnownBlitzesAroundNinePlaces`) pins it, and
+`tests/oracle/test_intake_oracle.cpp` (`IntakeOracleTest.EachRecordIsTakenInAsTheListingSays`, its three
+rows for a Blitz count past the eight) runs it against the cartridge.
+
+**If you want to change it.** Checking only the numbers 0 to 7 in `settleCommand()` and keeping a larger one
+as it is gives a number past the eight its own count from the base.
+
+---
+
+## A morph timer's Revert, an AI's turn and a stage start's Jump carry the attack byte of the action last made, and the party's escape carries the index register its maker left
+
+**What happens.** Every action waiting in the battle's table holds a command and an attack. Four kinds of
+action are made knowing only their command, and take as their attack whatever the battle last made: a
+monster's turn chosen by its script, a counterattack script's turn, a Jump for a fighter still in the air
+as a later stage of the final battle starts, and the Revert a morph makes when its meter runs out. A Revert
+made after a party member stepped back from a Fight carries that member's place, twice its index, as its
+attack. A later stage starts with nothing made, so its Jump carries the place of a near-fatal member whose
+relic cast a spell as the stage started, or 0. The party's escape holds the place of the member who set it off, or, when the battle's own escape
+job made it, the job's place in the battle's table of jobs, `$0A`, and the AI turns made after it carry
+that. Nothing shown depends on the byte: the Revert's animation plays the same whatever it holds, and the
+escape and an AI's turn never read it.
+
+**Where the original does it.** `CreateAction` (`battle/battle_main.asm:12944-12964`) copies `$3A7A-$3A7B`,
+the command and attack being made, into the new slot as a word (`:12958-12959`). `QueueAction`
+(`:504-505`), `CheckRetal` (`:12561-12562`), `InitBattle` (`:6175-6176`) and `DecMorphCounter`
+(`:2827-2828`) store the command byte alone, eight bits wide, so `$3A7B` holds the attack the last maker
+wrote. `CancelAction` (`:1595-1600`) makes a pose reset with X the character's offset, and
+`CreateImmediateAction` (`:12885-12886`) stores A as the command and X as the attack. `actioncounter`
+(`:2757-2766`) and `CheckRunAway` (`:15120-15132`) reach `CreateRunAwayAction` (`:15083-15094`) with X the
+member's offset; `DecCounters` (`:14886-14891`) dispatches the battle-wide jobs through
+`jmp (GlobalCounterTbl,x)` with X twice the job's number, and `GlobalCounter_05` (`:15067-15076`) falls
+into `CreateRunAwayAction` with X still `$0A`. `Cmd_04` (`:4031-4033`) sends the Revert to
+`ExecSelfAttack`, which puts the byte into its script command, and `CmdAnim_04`
+(`btlgfx/btlgfx_main.asm:27862-27865`) plays animation 1 for every Revert. `RestartBattle` (`:63-64`) runs
+`InitBattle` at every later stage, whose clear zeroes `$3A7A-$3A7B` (`:6056-6060`); its `AfterAction2`
+(`:6132`) has a near-fatal member's relic cast its spells with no caster (`NearFatalEffect` `:1619-1653`),
+which writes `$26` and twice the member's index, before the Jump is made (`:6175-6177`).
+
+**Where the port keeps it.** `BattleState::commandBeingMade` and `attackBeingMade`
+(`src/battle/battle_state.h`) are the two bytes, 0 at the start of a battle and of each later stage of the
+final battle. `addAdvanceWait()`, `addAction()`, `addCounterAction()` and
+`addImmediateAction()` in `src/battle/actions.cpp` write them, the last three with what `storedWord()`
+(`src/battle/actions.h`) gives for the action added. `prepareTurn()` and `checkCounterattacks()` in
+`src/battle/battle_loop.cpp` give an `AiTurn` the attack being made, as `runDownMorph()` in
+`src/battle/morph.cpp` gives the Revert and `assembleBattle()` in `src/battle/battle_start.cpp` the stage
+start's Jump, after the stage's settle has made any relic spell. `PartyEscape::member`
+(`src/battle/action_queue.h`) names the member who set the escape off, and `storedWord()` gives
+`kEscapeJobOffset` when there is none. `tests/test_action_queue.cpp` (`AttackBeingMade`, `StoredWord`),
+`tests/test_morph.cpp` (`MorphRunDown.ARevertMadeByTheMeterRunningOutCarriesTheAttackLastMade`),
+`tests/test_battle_start.cpp` (`StartFinalBattle.TheNextStageStartsWithNothingMadeAndAJumpInTheAirTakesZero`,
+`StartFinalBattle.ANearFatalRelicsSpellAtAStagesStartIsTheAttackAJumpInTheAirTakes`) and
+`tests/test_battle_clock.cpp` (`Escape`) pin it, and `tests/oracle/test_battle_whole_oracle.cpp`
+(`BattleWholeOracleTest.AMorphTimersRevertCarriesTheAttackLastMade`,
+`BattleWholeOracleTest.AnEscapeTheJobMakesStoresTheJobsOffset`) runs two drawn battles against the
+cartridge with every slot's attack byte compared.
+
+**If you want to change it.** Giving the four actions an attack of their own where they are made, and
+`storedWord()` a fixed byte for the escape, leaves `attackBeingMade` with no reader but the slot.

@@ -97,6 +97,14 @@ The ROM tables are wider than the named key spaces — 10 rows for 8 dances and 
 for 56 backgrounds. The extra rows are unreachable padding, so they are not
 modeled here; the tests still check their raw bytes.
 
+A dance of none reads past the dance table. The battle indexes the table by the record's
+dance byte, so a dance of none, `$FF`, reads the byte 255 places past its start. That
+byte is not in `kDanceBackgrounds`: the ingest reads it out of the cartridge, from the
+region `RomAsset::DANCE_BG` (the 256 bytes from the table's start), as
+`assets::IngestedContent::noDanceBackground`
+([../assets/rom-ingestion.md](../assets/rom-ingestion.md#reading-families-out-of-it),
+[../battle/commands.md](../battle/commands.md#dance)).
+
 ## AI script
 
 ```cpp

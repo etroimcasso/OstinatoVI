@@ -56,7 +56,7 @@ two battlers together are outside this contract: the battle core calls them thro
 | Status immunity at the start | `InitStatus` `:6439-6445` | `refreshStatusImmunity()` |
 | The starting gauges | `InitGauge` `:6228-6299` | `fillStartingGauges()` |
 | The player's commands | `GetPlayerAction` `:12620-12653`, `FixPlayerCmd` `:12671-12680`, `FixPlayerAttack` `:12686-12795` | `takePlayerActions()` |
-| What the game keeps | `UpdateSRAM` `:12092-12179`, `RemoveChar` `:11879-11885`, `ShadowLeaves` `:11990-11997` | `writeBack()` |
+| What the game keeps | `UpdateSRAM` `:12092-12179`, `RemoveChar` `:11879-11885` | `writeBack()` |
 | The final battle's stages | `CheckFinalBattle` `:12245-12262`, `BattleEnd_06` `:12204-12239` | `startNextFinalBattleStage()` |
 | A battle from a frame tick | `BattleLoop` `:67-144`, `UpdateBattleTime` `:2668-2722`, `TerminateBattle` `:150-154` | `BattleSim` |
 
@@ -64,10 +64,11 @@ two battlers together are outside this contract: the battle core calls them thro
 
 A battle runs on two clocks.
 
-**Battle time** moves on every displayed frame, including the frames of an attack's animation: the
-graphics program calls `UpdateBattleTime` from both its own frame wait and the one it uses inside
-animations, unless it has stopped time itself (battle events other than Gau's and Wrexsoul's, the
-entry animation, the final battle's set pieces). `tickBattleTime(state, timeRunning, executor)` is
+**Battle time** moves on every displayed frame, including the frames of an attack's animation and of the
+battle's end: the graphics program calls `UpdateBattleTime` from both its own frame wait (`BtlGfx_01`
+`btlgfx:392-409`, whoever asks for it — the loop or the wrap-up) and the one it uses inside animations
+(`WaitFrame` `btlgfx:425-439`), unless it has stopped time itself (battle events other than Gau's and
+Wrexsoul's, the entry animation, the final battle's scroll between its stages). `tickBattleTime(state, timeRunning, executor)` is
 called once per displayed frame; `timeRunning` carries the presentation's stop. Before anything
 else on a frame time runs, it takes in the commands the player has finished choosing (below, "The
 player's commands").
@@ -87,15 +88,17 @@ pass, so the random numbers each clock draws come out in the same sequence.
 
 ### The two-frame update
 
-Battle time advances only when **at least two frames have passed** since its last update
-(`:2675-2681`), so the gauges move at half the frame rate. While time is stopped the frames still
-pass, so the first running frame afterwards updates at once. In wait mode, a command's sub-menu
-being open (`BattleState::timeStoppedByMenu`) holds time, and every frame it holds counts as an
-update (`:2672-2674`, `:2717-2718`), so two running frames are needed after it closes. In active
-mode the sub-menu does not stop time.
-
-The original counts frames in a byte, so a stop lasting exactly 256*k* or 256*k* + 1 frames would
-delay one update by a frame; the port counts in an `int` and does not reproduce that.
+Battle time advances only when **the frame count is two or more past its value at the last update**
+(`:2675-2681`), so the gauges move at half the frame rate. The frame count is the graphics program's
+(`$0E`, stepped by its interrupt every frame, `btlgfx:1615-1617`), `BattleState::frameCount`, starting
+at `BattleStart::frameCount`; its value at the last update is `$3A6C`, `BattleState::lastTimeUpdateFrame`,
+which the start's fill leaves 0 whatever the count holds (`InitBattle :6056-6060`). Both are bytes and
+the comparison is a byte's: a count 256*k* past the last update reads as equal and 256*k* + 1 past as one
+past, and neither updates. While time is stopped the frames still pass, so the first running frame
+afterwards updates at once. In wait mode, a command's sub-menu being open
+(`BattleState::timeStoppedByMenu`) holds time, and every frame it holds is stored as the last update's
+(`:2672-2674`, `:2717-2718`), so two running frames are needed after it closes. In active mode the
+sub-menu does not stop time.
 
 ### One update
 
@@ -200,13 +203,21 @@ progress reaches the difficulty.
 
 The **escape** (`PartyEscape`, an action that interrupts the line) starts only while the party is
 running, at least one character has just got away and the battle is not in the colosseum, and only
-once until the loop's next pass (`:15083-15094`, `:111-112`).
+once until the loop's next pass (`:15083-15094`, `:111-112`). Three routes make it, and its slot stores
+as its attack the index register each leaves (`CreateImmediateAction` `:12885-12886`): a party member
+whose gauge fills while the party is running (`actioncounter` `:2757-2766`) and a member who gets away
+on a try (`CheckRunAway` `:15120-15132`) store twice that member's index, the one whose gauge filled
+even when another member is the one who got away; the battle's escape job (`GlobalCounter_05`
+`:15067-15076`) stores its own place in the table of battle-wide jobs, `$0A` (`DecCounters`
+`:14886-14891`). `PartyEscape::member` names the member, or no one when the job made it.
 
 **Run difficulty** (`refreshRunDifficulty()`, from `UpdateMonsterGfxBuf` `:15179-15250`), worked out
 whenever the monster list changes: 2 for each monster present, not fallen, in play and not dead,
 petrified or a zombie, 6 for one that is harder to run from; 0 in a side attack or after a pre-emptive
-strike. The party cannot run when a monster prevents it, when a pincer attack has monsters standing
-on both sides, or when a party member is fighting for the other side.
+strike. The party cannot run (`cannotRun`, `$b1.1`) when a monster prevents it, when a pincer attack
+has monsters standing on both sides, or when a party member is fighting for the other side; only the
+first is a monster that cannot be run from (`escapeBlockedByMonster`, `$b1.2`, `:15205-15210`), which
+is what stops Warp and the Smoke Bomb.
 
 ## The lines and the lists
 
@@ -231,7 +242,9 @@ the next action added, of any kind, uses that up (`:12975-12977`).
 command table (16 for most; 32 for Magic, Lore, X-Magic, Health and Shock; 0 for Morph and
 Revert; 224 for Jump) adds to the
 battler's current wait, which stops at 254; a wait not yet set counts as 255. The command is then
-aimed (`executor.aim`).
+aimed (`executor.aim`). A command of `$1E` or above takes neither (`:621-622`). The command and attack
+are written as the attack being made first, whatever the command (`:617-619`; below, "The top action
+slot").
 
 **Removing everything** (`removeAllActions()`): the battler's actions go (its counterattacks stay), it
 leaves the advance-wait line, a full gauge is set one step from full with the menu, stopped and
@@ -305,8 +318,12 @@ counter's high byte are cleared, and it **steps back** (`StepBack`, a script the
 
 **Mimic remembers** a party member's command when the command table marks it as copyable
 (`SaveForMimic` `:333-368`): X-Magic is remembered as the second spell; anything else is remembered as
-the last command, with the targets it ended up hitting, and clears the second spell. A monster's
-command is never remembered.
+the last command, and clears the second spell. The targets remembered with it are `$3a30`, the targets
+the command's attacks were last aimed at: every command starts with none (`ExecCmd` `:3093`,
+`InitGfxScript` `:6346`) and each attack's aiming sets them unless its targets are drawn at random
+(`_c23865` `:9068-9081`, from `FightAttack` `:3454`, `CalcAttackEffect` `:8160` and Runic `:8493`). A command
+that makes no attack — a spell an Imp cannot cast, which fizzles before its aiming — is remembered with
+no targets. A monster's command is never remembered.
 
 ### Starting the advance wait
 
@@ -321,7 +338,72 @@ is aimed again.
 If its first action is a command: a **Jump** (by a battler that may act after jumping) is remembered
 for Mimic when a party member makes it, and the battler is marked away and hidden; a monster's other
 commands show nothing; every party member's command, and every Jump, plays the **ready stance**
-(`ReadyStance` — stepping forward, or the leap), a script the loop waits on.
+(`ReadyStance` — stepping forward, or the leap), a script the loop waits on. A stance is aimed at its
+command's targets, except a Jump's: `UpdateCharGfxBuf` (`:5773`, `:15259-15275`) leaves Y at `$FE`, so
+`:5779` reads the targets of action slot 127, the top place, whatever action holds or last held it
+([`docs/Bugs.md`](../Bugs.md)).
+
+### The top action slot
+
+Every action waits in one table of 128 slots: `AddToQueue` (`:12815-12826`) hands out the highest free
+slot, so an action takes slot 127 exactly when no waiting action holds it, through any of the four
+places that add one — a normal action (`CreateNormalAction` `:12932`), an interrupting action
+(`:12887`), a counterattack (`:12914`) and Palidor's jump (`TargetEffect_13` `:9217`). A slot is freed
+when its action is taken off (`:252`, `:480`, `:5720`, `:12434`), and its targets stay. The slot's
+targets are written when its action is made (`CreateAction` `:12960-12961`), by Palidor's zero
+(`:9229`), by Mimic's copies (`:307`, `:314`) and by a turn's chosen actions aimed again (`:526`).
+The port keeps slot 127 alone (`BattleState::topActionSlot`): which action holds it, by its list and
+place, and the targets it holds, kept in `actions.cpp` by every add and removal.
+
+What a slot holds is what its maker stored: its command and attack (`storedWord()`) and its targets
+(`storedTargets()`):
+
+| Action | Command, attack | Party's byte | Monsters' byte |
+|---|---|---|---|
+| A command | its command and attack | its targets | its targets |
+| A Revert among the counterattacks (a morph running out, `:2827-2829`) | Revert, the attack being made | — | — |
+| A stage start's Jump (`:6175-6176`) | Jump, the attack being made | its targets | its targets |
+| An AI's turn or counterattack | `$1F`, the attack being made | the battler it answers | the battler it answers |
+| A spell with no caster | `$26`, twice the target's index | the spell | — |
+| Status timers running out | `$29`, twice the battler's index | which ran out | — |
+| Seize's drain | `$2D`, 0 | the battler held | the battler held |
+| Showing or hiding monsters | `$24`, how they are shown | the mode | the monsters |
+| A monster animation | `$2B`, the animation | the pan, or the monsters | the sound, or 0 |
+| A formation change, a switch | `$20`, `$2F`; the step's second byte | the step's third byte | its fourth |
+| A dialog | `$21`, the step's second byte | the dialog's high byte | the next step's first byte |
+| A variable change, an effect | `$2E`, `$30`; the step's second byte | the step's third byte | the next step's first byte |
+| Damage over time | `$22`, the status bit that set it off | — | — |
+| The party's escape | `$2A`; the member's offset, or the job's own, `$0A` | — | — |
+| A pose reset | `$2C`, twice the character's index | — | — |
+| A story event | `$23`, the event | — | — |
+| A battle message | `$25`, the message | — | — |
+| Scan | `$27`, twice the target's index | — | — |
+
+A dash is a byte the maker stored as the battle last aimed with (`$B8-$B9` as the step left them),
+which the port does not hold and writes nothing for. A script's actions store the step's bytes because
+`GetNextAICmd` (`:4255-4265`) reads every step four bytes wide whatever its size, and dialog (`$F3`),
+a variable (`$F8`) and an effect (`$FB`) are three bytes long (`AICmdSizeTbl` `:4999-5000`): their
+actions carry the next step's first byte (`nextStepByte`).
+
+**The attack being made** (`$3A7A-$3A7B`; `BattleState::commandBeingMade` and `attackBeingMade`) is the
+command and attack of the action last made or aimed, which `CreateAction` copies into the new action's
+slot (`:12958-12959`). `CalcCmdDelay` writes both before anything else (`:617-619`), and every maker
+writes both before it adds its action: the AI's commands (`:4510-4514`, `:4528-4531`, `:4542-4545`),
+Retort, the Interceptor and a Black Belt (`:12579-12613`), a party member's chosen command
+(`FixPlayerCmd` `:12672-12674`), an interrupting action (`:12885-12886`), damage over time and Seize's drain (`:15015-15026`). The port's
+`addAction()`, `addCounterAction()` and `addImmediateAction()` write what `storedWord()` gives for the
+action added; Palidor's jump and Mimic's rewrite in place write neither (`:9217-9231`, `:305`, `:312`).
+Four makers write the command alone, so their action stores the attack the battle last made: a monster
+with nothing chosen (`QueueAction` `:504-505`), a counterattack script's turn (`CheckRetal`
+`:12561-12562`), a fighter still in the air as a final-battle stage starts (`InitBattle` `:6175-6176`)
+and a morph running out (`DecMorphCounter` `:2827-2828`). The battle's start and every later stage of
+the final battle write both 0 (`InitBattle` `:6056-6060`, run at each by `RestartBattle` `:63-64`), so a
+stage start's Jump stores what that stage's start made before it: the spell a near-fatal member's relic
+casts (`AfterAction2` `:6132`, `NearFatalEffect` `:1619-1653`; `$26`, twice the member's index), or 0,
+since the final battle's formations allow no battle type but the front and no preemptive strike
+(`$2F48`, `$2F4B` bit 2), and so no opening message. The byte reaches the action's slot, the attack byte of its script command and, through `$3A7B`, the next
+command-only maker's action, and nothing on screen: a Revert's animation plays the same whatever the
+byte (`CmdAnim_04` `btlgfx/btlgfx_main.asm:27862-27865`) ([`docs/Bugs.md`](../Bugs.md)).
 
 ### Counterattacks
 
@@ -341,7 +423,23 @@ battler, slot 9 first, while the command has not disabled counters:
    or with no one to answer.
 3. A battler with a counter AI script and no counterattack waiting adds an AI turn to its
    counterattack list.
-4. Otherwise only a party member hit by a **physical** attack can answer: **Retort** answers with
+4. Otherwise only a party member can answer, and only when the last attack was **physical**: bit 0 of
+   `$11a2` (`:12565-12569`), `BattleState::lastAttackPhysical`. The attack's record sets it whenever an
+   action loads one (`InitTarget` `:6452-6480`, the port's `initTargeting()`); an action that loads none
+   — the pose reset, a battle message, Scan, a story event — leaves it, so the check reads the attack
+   before. Queuing a command below `$1E` loads its record as well: `CalcCmdDelay` runs `InitTarget` for
+   it before it looks at the targets (`:621-622`, `:637`, `:640-642`) — an automatic command
+   (`:546-568`), a monster's own choice (`:1053-1054`), an AI's attack (`:4441-4442`) and, in turn, each
+   action already waiting for the battler, the last one's record left (`:517-533`); the port's
+   `CommandExecutor::aim()`. An item used as itself loads none (`InitTarget_01` `:6525-6527`). The
+   byte is also spell-list and equipment scratch: the start fills it with `$FF` as it
+   builds the spell lists (`InitSpellList` `:14055-14059`), then each party member's equipment refresh
+   (`UpdateEquip` `:2334-2339`), at the start for party slot 3 down to 0 (`InitChars` `:6204-6221`) and
+   after an equipment change (`UpdateCharProp` `:5621-5624`), leaves the member's stamina there. So the
+   flag starts set when no member is refreshed, and otherwise reads whether the last refreshed member's
+   stamina is odd until an attack loads its record. The same refresh leaves the last refreshed member's
+   shield-hand hit rate where the last attack's level is kept (`$11af`, step 9 below), and the
+   weapon-hand hit rate where its attack stat is kept (`$11ae`). **Retort** answers with
    Bushido's Retort; then, only against a monster: guarded by **Interceptor**, one random entry
    decides — odd: Interceptor answers, with Wild Fang if bit 1 is set and Takedown if not, both
    under the Magic command; and a **Black Belt** wearer the action allows, when the next entry is
@@ -352,8 +450,8 @@ battler, slot 9 first, while the command has not disabled counters:
 
 `ExecCmd` (`:3089-3129`), in this order:
 
-1. The action's report is reset: counters enabled, not physical, no Interceptor guard, no Black Belt
-   allowed, the targets it hit = its targets.
+1. The action's report is reset: counters enabled, no Interceptor guard, no Black Belt allowed, the
+   targets it hit = its targets. The last attack's physical flag is not reset (above).
 2. The command runs (`executor.execute`).
 3. **The fallen** (`AfterAction1`), for each present battler not just joining, slot 9 first: control
    links are checked; a dead or zombie battler's HP is 0; a dead, petrified or zombie battler is
@@ -379,10 +477,14 @@ battler, slot 9 first, while the command has not disabled counters:
    marks cleared and its gauge emptied, and its menu is canceled (below). Its pending updates run
    once each, in this order: carried off by Palidor (marked away, gauge stopped, out of the action
    line, may not act after jumping, an advance wait of 224); its castable spells; removing all its
-   actions (and marking it to go back in line); a condemned count starts — **20 + max(0, 60 − (L +
-   random(0 … L − 1)))** with L the level of the last attack made (`$11af`, which keeps its value
-   from one action to the next until an attack writes it; 20 for counts that start with the battle,
-   `:1512-1525`, `:6131`); the condemned count stops; a party member's battle commands; its ATB rate; its menu
+   actions (and marking it to go back in line); a condemned count starts — with R = L +
+   random(0 … L − 1), **81 − R while R is at most 60, and 20 above it**: 20 + (60 − R) with the
+   subtraction's carry added in (`docs/Bugs.md`) — with L the level of the last attack made (`$11af`,
+   `:1512-1525`, which keeps its value from one action to the next until an attack writes it; 20 for
+   counts that start with the battle, `:6131`). A party member's equipment refresh writes it too: after
+   an equipment change L is the hit rate of what the last refreshed member holds in the shield hand — a
+   second weapon's, the empty hand's 200, or 0 (`UpdateEquip :2301-2304`, `CalcEquipEffect :2611-2641`;
+   `docs/Bugs.md`); the condemned count stops; a party member's battle commands; its ATB rate; its menu
    after Morph. Then its menu may open (below); then whether it is held (below); a held battler loses
    Def; and the near-fatal relics may cast.
 10. **Battlers leaving** the field are no longer present or standing, are hidden, release their
@@ -422,8 +524,10 @@ end-of-battle event ends the battle as that event says. A story countdown having
   side, his battle event (27) interrupts the line, and the pass ends; the next pass drops the party's
   choices. Otherwise, if Shadow is in the party: with the next entry below **16**, a front attack,
   two or more allies, Shadow not dead, petrified or a zombie, not kept, and available, **Shadow
-  leaves**: he is no longer available, no longer present, there is no victory fanfare, his battle
-  event (11) interrupts the line, and the pass ends. Otherwise the battle is **won**.
+  leaves** (`ShadowLeaves :11990-12007`): he is no longer available (`$1ede` bit 3), his record leaves
+  the party there and then — its whole party byte cleared (`RemoveChar :11879-11885`) and its esper
+  none (`:11993-11996`) — he is no longer present, there is no victory fanfare (`$2f49` bit 1), his
+  battle event (11) interrupts the line, and the pass ends. Otherwise the battle is **won**.
 
 | End-of-battle event | Outcome |
 |---|---|
@@ -472,6 +576,17 @@ record, the sprite (unless the setup named one) and the bits an item's equippabl
 for them to hold it in battle: Terra to Umaro each have a bit of their own; for anyone else it is
 the fifth and sixth bytes of their name (`:7891-7908` — see `docs/Bugs.md`). With two records
 holding the same character, the lower record's values are the ones kept.
+
+A character seated with **no record holding them** is still present (`inc $3aa0,x`, `:7853`), but
+the record loop finds no match (`GetCharID`, `:7868-7870`), so the slot's record offset keeps the
+start's `$FFFF` (`:6063-6067`, `:7910`). Everything the start loads through that offset comes from
+past the battle's own memory, at `$7F:15FF` and up: the HP, MP, statuses and level (`LoadCharProp`
+`:6602-6661`), what the equipment gives (`UpdateEquipBattle` `:6745-6828`), the hands
+(`InitInventory` `:13919-13929`), the commands (`InitCmdList` `:13701-13708`) and the esper
+(`ValidateSpellList` `:14217-14218`). The port loads nothing for such a character: `seat()` finds no
+record and `loadParty()` passes the slot by (see `docs/Bugs.md`). A record gets its character only
+from the event command that gives a character its properties (`field/event.asm:1079`), so a setup's
+character has a record whenever the story has created them before the battle.
 
 ### Equipment into battle stats
 
@@ -585,7 +700,9 @@ is below the member's MP plus one, at most 255; an **Imp** can cast only Imp; an
 summoned this battle cannot be summoned again. It runs whenever an action leaves it pending.
 
 **What a party member's spell costs** (`GetMPCost` `:12970-13013`): its entry's cost; a summon costs
-the list's summon; a spell not in the list costs nothing.
+the list's summon; a spell not in the list costs nothing. Every esper's place in the list is its first
+entry, the equipped esper's (`InitSpellList :14052-14054`), and a member with no esper keeps that entry
+as the start's fill (`ValidateSpellList :14217-14220`): a summon costs it 255.
 
 ### Status immunity
 
@@ -612,10 +729,65 @@ counted with the spell lists.
 
 ### Equipment changed mid-battle
 
-When the battle's Item menu changes what a party member holds (`UpdateCharProp` `:5595-5631`), the
-next loop step writes the hands into their record, copies their first eight statuses into it, works
-out their stats again (above), asks for their battle commands to be refreshed, and works out their
-status immunity again.
+Each party slot has an equipment-change flag, one byte (`BattleState::equipmentChangeFlags`,
+`$2F30-$2F33`). At the start of every loop step `applyEquipmentChanges()` (`UpdateCharProp`
+`:5597-5631`) walks the slots from the fourth to the first. For each whose flag is not zero it zeroes
+the flag, writes the hands into the member's record, copies their first eight statuses into it,
+works out their stats again (above), asks for their battle commands to be refreshed, and works out
+their status immunity again.
+
+Three things ask for it:
+
+- The battle's Item menu sets the slot's flag to 1 (`btlgfx:20947`, `:21435`, `:21543`).
+- Imp going on or coming off, and Rage coming off, add one to the flag (`RemoveStatus_18`
+  `:11423-11432`, which `SetStatus_05` and `RemoveStatus_05` fall into, `:11413-11417`). The status
+  handlers run inside `UpdateStatus`, whose accumulator is sixteen bits wide (`:11034-11035`), so the
+  flag and the byte above it are added to as one number (`statusChangeAsksForEquipmentRefresh()`): a
+  flag at `$FF` goes to 0 and carries one into the next slot's flag, or, from the fourth slot, into the
+  windows' wallpaper at `$2F34` (`BattleState::menuWindowDesign`).
+- An Ogre Nix breaking adds one to the wielder's flag alone: its handler runs with an eight-bit
+  accumulator (`AttackerEffect_0e` `:10177-10199`; `brokenWeaponAsksForEquipmentRefresh()`).
+
+In a fight the flags are 0 or small and nothing carries. The opening zeroes all four
+(`btlgfx:2488-2490`); a final-battle stage after the first does not, so each starts at the `$FF`
+`InitBattle`'s fill leaves (`:6061-6067`, `kEquipmentChangeFlagFilled`). The stage's statuses are put
+on again from the records (`LoadCharProp` `:6640-6641`, `UpdateStatus` `:6128`), and a member in Imp
+takes `SetStatus_05` over that `$FF`: its flag goes to 0 and carries into the next slot's, which goes
+to 0 too. At the stage's first step neither member is refreshed, and every other seated member is.
+`UpdateStatus` walks the battlers from the last (`:11036`), so two members in Imp in slots 2 and 3
+leave `$FF $FF $00 $01`: slot 3 is refreshed and slot 2 is not ([`docs/Bugs.md`](../Bugs.md)). A carry
+out of the fourth slot reaches nothing: the stage's graphics init lays the configuration's wallpaper
+over `$2F34` (`_c10fe0` `btlgfx:2193-2195`, run from `_c10076` `btlgfx:155-157`) before either of its
+readers runs (`GetWindowGfxPtr` `btlgfx:8843-8848`, `LoadMenuGfx` `btlgfx:8901-8906`), and the port's
+start lays `menuWindowDesign` from `BattleConfig::wallpaper` after its statuses are put on.
+
+An empty slot at such a stage keeps its `$FF` too, and the refresh does not ask whether anyone is in the
+slot. It reads the slot's record offset, the fill's `$FFFF` (`:5615`), so its three stores of the hands
+and the first status byte land in bank `$7F`; `UpdateEquip` masks the slot's `$FF` and then pulls the
+unmasked byte back (`:2295-2300`), so it sums the thirty-seven bytes below the first character record,
+`$15DB-$15FF` (`:2305-2348`). They are the top of the field program's stack (`field/reset.asm:17-18`): the
+field's call into the battle and the battle's own calls keep their return addresses and saved flags there
+(`field/reset.asm:124-128`, `field/battle.asm:77-80`; `BattleMain` `:55-61`, `BattleLoop` `:74`,
+`UpdateCharProp` `:5623`). The shield and helmet
+are item 0, the armor the item the field's saved flags number, and the relics items 21 and 1. The stats
+are bytes of two return addresses and the battle's saved flags, the first status byte a return
+address's low byte, and the actor a byte a deeper call left. With the index wrapped to `$FFFF` the weapon
+is read from `$7F:15FA`, and the two boost bytes are written at `$7F:15EB` and `$7F:15E7`, since absolute
+indexed addressing carries the index into the bank (`:2343-2362`). `UpdateEquipBattle`,
+`FixImmuneStatus`, `UpdateImmuneStatus` and `UpdateCmdList` then write the empty slot's stat, equipment
+and immunity cells, its command rows and the party's relic byte from those sums (`:6733-6834`,
+`:6359-6433`, `:13560-13617`). The port runs none of the sums, since the bytes are the processor's call
+frames and nothing the port holds stands for them: `applyEquipmentChanges()` zeroes the slot's flag and
+marks its menu to be drawn again, which the cartridge does whatever the bytes hold (`tsb $3a58`,
+`:13568-13569`). What the sums write for the slot reaches nothing the battle reads
+(`tests/oracle/test_battle_whole_oracle.cpp`). Where the empty slot is the last the refresh takes, its
+sums also stand in `$11A0-$11DE`: the last attack's level at `$11AF` is item 0's hit rate, 180, its stat
+at `$11AE` the hit rate of the item the byte at `$7F:15FA` names, and its physical bit at `$11A2` the low
+bit of the stamina sum. The port keeps `lastAttackLevel`, `lastAttackStat` and `lastAttackPhysical` as the
+refresh before left them until the next refresh or action writes them. Nothing reads them before then but a
+Possess made as the stage's first action, which sets up no attack (`Cmd_1c :3847-3854`) and is made with
+the level and the stat: 180 and the `$7F:15FA` item's hit rate in the game, the refresh before's in the port
+([`docs/Bugs.md`](../Bugs.md)).
 
 ## A battle's start
 
@@ -623,9 +795,15 @@ status immunity again.
 allows), the party, the battle switches and the game's text, in the original's order (`InitBattle`
 `:6053-6195`), so its random numbers are drawn in the same sequence:
 
-1. Mimic's memory starts as Mimic (`InitRAM` `:6329-6331`); the final battle is recognized when the
-   formation asked for is its first stage (`:6078-6082`).
-2. The random numbers start at **four times the frames part of the play clock** (`:6088-6090`).
+1. Mimic's memory starts as a **Fight with attack 0 at no one** — the start zeroes `$3EE4-$3F43`
+   (`InitRAM` `:6319-6323`) — with Mimic's own command, which names nothing, in the places for
+   X-Magic's second spell and for a Jump (`:6329-6331`); a party member in Magitek armor then leaves
+   Fire Beam (below, "HP, MP and statuses"). The final battle is recognized when the formation asked
+   for is its first stage (`:6078-6082`).
+2. The random numbers start at **four times the play clock's frames** (`:6088-6090`), the cell the
+   graphics program's interrupt steps from 1 to 60 (below, "What the graphics program hands the
+   battle program"); `BattleState::playClockFrames` starts at it. The Chain Saw's entries are the
+   start's (`BattleStart::chainSawRollEntries`, below, "Random numbers").
 3. The formation (below).
 4. The party is placed (above, "Placing the party"): a final-battle stage, a colosseum match when
    the formation is one of the last two, or the current party; the formation's scripted setup, if
@@ -638,7 +816,13 @@ allows), the party, the battle switches and the game's text, in the original's o
    ATB rate are left pending — its menu after Morph too, for a morphed battler (`:6097-6106`).
    Every battler starts **waiting to answer, with no last attacker**: `:6061-6067` fill
    `$2000-$341f` with `$ff`, so each last-attacker mark (`$32e0,x`) has its top bit set and names no
-   battler (`Battler::retaliationPending`, `lastAttacker` empty).
+   battler (`Battler::retaliationPending`, `lastAttacker` empty). The same fill is every battler's
+   **special attack** until a monster's record, a Rage or a caught Sketch writes it (`$322d,x`;
+   `LoadRageProp :7506-7507`, `Cmd_0d :3312-3313`): no damage, cannot be dodged, Reflect lifted
+   (`CalcAttackEffect :8195-8224`; `kNoMonsterSpecialAttack`). The monster it is named for
+   (`$33a8-$33a9,x`) is `$ffff` until a monster's load or a Rage writes it (`ShowAttackName_06
+   :8742-8748`; `MonsterSpecialAttackNameShown::monster` empty). A party member makes that attack when a
+   scripted battle's AI has it use the Special attack: the Sealed Gate's Kefka (`docs/Bugs.md`).
 7. The party is loaded (above), then the battle inventory and the known skills.
 8. The monsters (below).
 9. The statuses waiting to be set are put on (`executor.applyStatusChanges`); the after-command
@@ -649,10 +833,21 @@ allows), the party, the battle switches and the game's text, in the original's o
 11. A fighter still away from the field from the final battle's last stage comes down as the stage
     opens: its gauge full and stopped, in the action line with a Jump (`:6166-6179`).
 12. The opening: `OpenBattleScene`, and the random numbers move on one entry — the loop's own once-a-
-    pass advance, which comes before its first wait (`:67-68`). A final-battle stage after the first
-    instead plays `FormationChanges` from the stage's byte of `kFinalBattleScroll` — bit 7 scrolls the
-    background on, the low bits are the departing monsters' exit (`GfxCmd_12 btlgfx:22118-22167`) — with
-    the stage's monsters still fighting, and the loop waits for it (`:6180-6193`).
+    pass advance, which comes before its first wait (`:67-68`). What the opening lays for the battle
+    program is the start's too: **no party member's equipment is to be worked out again**, whatever a
+    status put on at the start asked for (`btlgfx:2488-2490` clear `$2F30-$2F33`; a later final-battle
+    stage keeps the fill's `$FF`, above). A final-battle stage
+    after the first instead plays `FormationChanges` from the stage's byte of `kFinalBattleScroll` — bit 7
+    scrolls the background on, the low bits are the departing monsters' exit (`GfxCmd_12
+    btlgfx:22118-22167`) — with the stage's monsters still fighting, and the loop waits for it
+    (`:6180-6193`). Both lay two sets for the battle program, from the same routine (`_c10fe0`, which the
+    opening's `InitBattleGfx` runs at `btlgfx:2252` and the next stage's `_c10076` at `btlgfx:155-157`):
+    the windows' wallpaper (`menuWindowDesign`) is the configuration's (`btlgfx:2193-2195`); the
+    **monsters standing** become the formation's monsters present (`btlgfx:2011-2013`, `:2203-2205`)
+    — until then every monster stands, which is what the run check above reads — and the monsters the
+    scripted setup in force leaves out of its reach byte are **out of the AI's reach** (`aiUntargetable`;
+    `btlgfx:2197-2201`, `:41253-41267`). The setup in force is Gau's return (`setupInForce()`), when Gau
+    may appear, or the formation's own.
 
 ### The formation
 
@@ -717,8 +912,9 @@ four times in five.
 
 `applyBattleType()` (`InitBattleType` `:7584-7666`): anything but a front attack keeps Gau from
 appearing. In a front or side attack, unless the battle menus are shut or the formation forbids
-it, one draw below **32 (front) or 44 (side)** — twice that with a **Gale Hairpin** — is a
-**preemptive strike** (`:7621-7641`). A pincer attack puts every party slot in the front row; a back
+it, one draw below **32 (front) or 56 (side)** — twice that with a **Gale Hairpin** — is a
+**preemptive strike** (`:7621-7641`): the chance is the battle type doubled for the effect's jump
+table (`:7590-7592`), times four, with 32 set. A pincer attack puts every party slot in the front row; a back
 attack swaps every party slot's row; both are back attacks for the battle (`:7646-7666`).
 
 ### The starting gauges
@@ -767,8 +963,16 @@ Settling a command (`FixPlayerAttack` `:12686-12785`, `FixPlayerCmd` `:12671-126
 - **Dance** remembers the dance for the dancer and as the last dance chosen, and the dancer's step
   is chosen (`executor.chooseDanceStep`); **Rage** remembers the monster and its attack is chosen
   (`executor.chooseRageAttack`). A dance or rage of none is chosen at random when it is used
-  (`:12732-12748`).
-- **Blitz**: a blitz the party has not learned becomes none (`:12749-12763`).
+  (`:12732-12748`). The last dance is the record's own byte (`$3a6f`): a record carrying a dance of none
+  (`$ff`) leaves none — a byte the battle menu does not write, since a list entry below zero is refused
+  (`UpdateMenuState_21` `btlgfx_main.asm:20364-20373`; the rage menu the same, `:20264-20275`) — and
+  until the menu chooses one it is the start's zero, Wind Song (`state.lastDance`).
+- **Blitz**: a blitz the party has not learned becomes none (`:12749-12763`). A number below `$80` is
+  checked as the bit `_c21e57` (`:5119-5126`) leaves for it, one bit rotated through the eight bits of A
+  and the carry: number n tests blitz n mod 9, and a number whose n mod 9 is 8 tests none and becomes
+  none. A number from `$80` up is not checked. The battle menu writes 0-7 or `$ff`
+  (`CheckBlitzCode` `btlgfx_main.asm:17193-17204`, stored at `:17243-17247`), so a number from 8 to 127
+  reaches the check only from a record the menu does not write (`docs/Bugs.md`).
 - **Summon, Lore, Magitek, Blitz and Bushido** count their attack from a base
   (`kCommandAttackBases`): the attack's place in its own list plus the base, and one that runs past
   the last attack becomes the plain attack, `BATTLE` (`:12764-12774`).
@@ -792,7 +996,8 @@ Settling a command (`FixPlayerAttack` `:12686-12785`, `FixPlayerCmd` `:12671-126
 - The battle switches go back, with how the battle ended: **64** for a loss (`:15590`), **68** for
   running out of time, **69** for a story countdown reaching zero, **71** for Zone Eater
   (`:11900-11914`, `:11975`).
-- Shadow walking off takes him out of the party and unequips his esper (`:11990-11997`).
+- Shadow walking off has taken his record out of the party and unequipped his esper as he left
+  (`:11990-11997`, above); the party handed back holds that.
 - **The Veldt**: unless the formation is kept off it, and if a monster slot holds a monster
   numbered below 256, the formation the battle began with joins those Gau can find on the Veldt —
   if it is one of the first 512 (`:12163-12178`).
@@ -813,18 +1018,59 @@ without `InitRAM`):
   Mimic's memory, who is away from the field, who has summoned, the morphed battler, the formation
   the battle began with and the characters still waiting their turn.
 - Then the stage starts like any battle, with the standing fighters in their slots and the next
-  characters in line in the empty ones.
+  characters in line in the empty ones. `InitBattle` seeds its random numbers from the play clock's
+  frames as the stage's end left them (`:6088-6090`), and the frame counter counts on: the next stage
+  starts from the stage's own `playClockFrames` and `frameCount`, the frames its end took included.
+  That seed is the position's own byte, written one byte wide (`shortai :6080`, `sta $be :6090`);
+  nothing in `InitBattle` writes the byte above it that the Chain Saw's roll also reads
+  (`:6053-6195`), so the stage keeps the stage before's `chainSawRollEntries`.
 
 ## A battle from a frame tick
 
 `BattleSim` runs one battle from the host's frame. `tick(BattleInput)` adds the player's finished
 commands to the battle, runs `tickBattleTime()` with the presentation's `timeRunning`, and — only
 when the presentation is idle, no script still playing — one `stepBattle()`. Once the battle has an
-outcome, `executor.playBattleEnd` plays out its end, `writeBack()` hands the party back, and
-`CloseBattleScene` is requested (`TerminateBattle` `:150-154`); the result stays and nothing more
+outcome the loop takes no more steps (`stepBattle()` hands the outcome back), and on that tick and every
+idle tick after it `executor.continueBattleEnd` plays the end on to the next script it asks for
+(`docs/contracts/battle_rewards.md` § A, Time through the end): battle time runs through the end's
+scripts as through a fight's. When the end has nothing left to play, `writeBack()` hands the party back
+and `CloseBattleScene` is requested (`TerminateBattle` `:150-154`); the result stays and nothing more
 runs. A won final-battle stage instead requests `ScrollFinalBattleBackground` (`:12235-12236`) and
 the next stage starts in its place. Requests come out of `takeRequests()` in the order they were
 made.
+
+## What the graphics program hands the battle program
+
+The battle program asks the graphics program for a frame, a script or a menu (`ExecBtlGfx`
+`:16369-16387` → `ExecBtlGfx_ext` `btlgfx:76-82`), and the graphics program, with its interrupt
+(`BattleNMI` `btlgfx:1629-1790`), writes cells the battle program then reads. Measured over seven fights
+played on the cartridge, those cells are the first nine rows, and no others besides the stack. The last
+three are read from the listing: none of the seven fights is a side attack or a pincer, or throws the
+Fixed Dice.
+
+| Cells | Written by | Read by the battle program | The port |
+|---|---|---|---|
+| `$0E` the frame counter | the interrupt, each frame (`btlgfx:1615-1617`) | the clock (`:2677`, `:2717`) | the tick |
+| `$2BAE-$2BCD` the player's records | the graphics program and the interrupt (`UpdateMenuState` runs in it) | `GetPlayerAction` (`:12620-12653`) | `BattleState::chosenActions` |
+| `$2F41` a sub-menu is open | the graphics program and the interrupt | the clock (`:2672`) | `BattleState::timeStoppedByMenu` |
+| `$2F45` the run buttons are held | the interrupt (`btlgfx:1603`, `:1614`) | the clock (`:2699`) and `CheckRunAway` | `BattleState::partyRunning` |
+| `$2F30-$2F33` a party member's equipment changed | the start's fill, `$FF` (`:6061-6067`); the graphics program: cleared by the opening (`btlgfx:2488-2490`), set to 1 by the Item menu (`btlgfx:20947`, `:21435`, `:21543`); the battle program: one added by a status handler, sixteen bits wide (`:11423-11432`), and by the Ogre Nix's break, eight bits wide (`:10194-10197`); zeroed by the refresh (`:5600`) | `UpdateCharProp` (`:5597-5631`) | `BattleState::equipmentChangeFlags` |
+| `$2F34` the windows' wallpaper | the graphics program: the configuration's (`$1D4E` & 7) at the opening and at each final-battle stage (`_c10fe0` `btlgfx:2193-2195`); the battle program: a status handler's carry out of `$2F33` | the graphics program, loading the menu and top message windows (`btlgfx:8843-8848`, `:8901-8906`) | `BattleState::menuWindowDesign`, from `BattleConfig::wallpaper` |
+| the inventory (`$2686-$2B85`) | the graphics program, merging the items obtained (command `$0A`) and the Item menu | `UpdateSRAM` and the commands | `BattleState::inventory` |
+| `$1DD1` the field's timer flags, byte 8 of the field's battle switches (bit 5 is switch 69, `game::kTimerExpiredSwitch`) | the interrupt, each unpaused frame (`btlgfx:1622` → the field's timers), and the opening (`btlgfx:2219`) | `CheckBattleEnd` (`:11900`, bit 5: a story countdown ran out) | `BattleState::eventTimerExpired`, which the start takes from the switch: `InitBattle` clears bits 7, 4 and 0 of its own copy only (`:6095-6096`), so a battle entered with it set ends at its first end check |
+| `$2F2F` the monsters standing | the opening and a final-battle stage's start: the formation's monsters present (`btlgfx:2011-2013`, `:2203-2205`); a formation change (`btlgfx:22142`, `:22157`) | the loop (`:100-103`), the monsters' names (`:15185-15188`) | `BattleState::monstersStanding` |
+| `$2F46` the monsters that can be aimed at | the opening and a final-battle stage's start: every one, or the reach byte of the scripted setup in force — the formation's own, or Gau's return, which `InitParty` turns on when Gau may appear (`:7786-7792`) — (`btlgfx:2197-2201`, `:41253-41267`) | the aim (`:14635`) | `BattleState::aiUntargetable` (its complement) |
+| `$021E` the play clock's frames | the interrupt, each frame its body runs — not while one is in progress (`btlgfx:1642-1643`) nor while the battle is paused (`btlgfx:1717-1718`) — through `IncGameTime` (`btlgfx:1751`, `menu_common.asm:3488-3519`): a cell at 60 goes to 0 and the seconds step, then the cell steps by one, so it reads 1 to 60 in turn | the start's seed (`:6088`), the Fixed Dice's third die (`:10705-10710`) | `BattleState::playClockFrames`, stepped by `tickBattleTime()` on every frame |
+| `$2EAC`, `$2EAD` the monsters on each side of a pincer | the opening and a formation change (`InitMonsterPos` `btlgfx:2854-2857`, from `btlgfx:2310` and `:22149`) | `CheckTargetsBattleType` (`:14748-14753`) and the run check (`:15181-15189`), both only in a pincer (`$201F` = 2) | `BattleState::pincerSides`, from `layOutMonsters()` |
+| `$2F50-$2F51` the battlers facing right | every frame wait, from the graphics program's own sprites' facings, just before the clock is called (`UpdateFacingDir` `btlgfx:39958-39976`, from `BtlGfx_01` `btlgfx:403` and `WaitFrame` `btlgfx:433`); the start's fill leaves `$FF` (`:6063-6067`) | `UpdateFacingDirection` (`:3229-3236`, `:3253-3260`), finding who is hit in the back: a party member's blow in a side attack, a monster's in a pincer (`:3226-3228`, `:3250-3252`) | `BattleState::facingRight`, from `layOutParty()` and `layOutMonsters()`, and turned as each script's attackers face their targets (`turnToFaceTargets()`) |
+
+The opening, graphics command `$00`, is not one frame: from the call at the end of `InitBattle`
+(`:6193`) to its return it runs 159 pictures on the first fight in Narshe, the interrupt off for most of
+them (`$46` = `$FF`, `btlgfx:2249-2250`, tested at `btlgfx:1642-1643`). Its body runs 75 times: 37 with
+no clock call, then the graphics program's waits call the battle's clock (`UpdateBattleTime`, with
+`GetPlayerAction`) 36 times over the last 38, two of the waits taking two frames. So the gauges and the
+timer jobs move during the monsters' entrance, before the loop's first frame wait. The same counts came
+from all seven recorded fights, which start from one machine.
 
 ## The battle switches
 
@@ -841,6 +1087,14 @@ reads it (`Rand`); `below(n)` is the entry × *n* / 256, rounded down, and draws
 (`RandA`); `coin()` is the low bit (`RandCarry`); `pickFrom(set)` counts the set's members, draws
 `below(count)`, and takes that member counting the party's slots first (`RandBit`) — an empty set
 draws nothing. The position also moves on once per loop pass without drawing.
+
+`nextFrom(entries)` moves the position on one entry and reads `entries` there. It is `Rand` called with
+the index registers sixteen bits wide, which reads `RNGTbl + $bf × 256 + $be` (`:12378-12384`): the
+Chain Saw's draw alone (`ToolsEffect_03 :7127`, inside `CalcItemEffect`'s `longi` `:7015-7091`,
+`battle_commands.md`). `BattleStart::chainSawRollEntries` holds the 256 bytes the byte above the
+position picks — `kRngTableEntries`, the table's own, by default and while that byte is 0 — and the
+battle keeps them in `BattleState::chainSawRollEntries`, a later final-battle stage included, since no
+battle writes `$bf` (`docs/Bugs.md`).
 
 ## Version differences
 

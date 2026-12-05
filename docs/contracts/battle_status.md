@@ -7,7 +7,8 @@ fatal. All citations point into the pinned reference tree `original-src/` (every
 `1ea47b5`); line numbers are into `src/battle/battle_main.asm` unless another file is named, and
 `ram:` names a line of `notes/battle-ram.txt`. This document is the test authority for
 `tests/test_status_effect.cpp`, `tests/test_status_changes.cpp`, `tests/test_status_oracle.cpp`,
-`tests/test_near_fatal.cpp` and `tests/test_status_start.cpp`.
+`tests/test_near_fatal.cpp`, `tests/test_status_start.cpp` and the first three's files of the same
+names under `tests/oracle/`.
 
 The attack frame (`docs/contracts/battle_commands.md`) calls both at its `AttackHooks` status points;
 this contract starts at those calls. The battle's own hooks are `BattleHooks`
@@ -15,7 +16,7 @@ this contract starts at those calls. The battle's own hooks are `BattleHooks`
 
 The claims about `MagicStatusEffect` and `UpdateStatus` are also checked against the cartridge
 itself: the two routines are run on the cartridge, hosted on the engine's SNES machine, over the same
-inputs the port is given (`tools/damage-trace/damage_oracle.h`), and every call of either that the
+inputs the port is given (`tools/damage-trace/src/oracle/damage_oracle.h`), and every call of either that the
 trace tool records replays against the port.
 
 ## Sources
@@ -213,7 +214,7 @@ entry below does nothing either way. The helpers they share:
 |---|---|---|
 | Zombie | takes off Dead; died this action; statuses changed (`:11348-11352`) | back among the standing; statuses changed (`:11358-11360`) |
 | Invisible | shown as vanished (`$2f44`, a mirror of the status for the graphics; no field) | the same |
-| Imp | enabled magic and the command list to work out again; then for a party member, its equipment is worked out again (`equipmentChanged`) — Rage's coming-off, which follows (`:11413-11432`) | the same |
+| Imp | enabled magic and the command list to work out again; then for a party member, its equipment is worked out again — Rage's coming-off, which follows (`:11413-11432`): one is added to the slot's flag and the byte above it as one sixteen-bit number (`statusChangeAsksForEquipmentRefresh()`; `docs/contracts/battle_core.md` § Equipment changed mid-battle) | the same |
 | Petrify | died this action; takes off Blind, Poison, Invisible, Near fatal, Image, Silence, Berserk, Confuse, Sap and Sleep (`$fe15`); takes off Dance, Regen, Slow, Haste, Stop, Shell, Protect, Reflect, Rage, Frozen, Morph, Chant and Float (`$9bff` — Reraise, Hide and Interceptor stay); Phantasm's drain ends (`triggers.phantasm`); its menu may not open (`menuMayOpen`); all its actions dropped (`pendingUpdates.removeAllActions`) (`:11461-11476`) | back among the standing; its gauge empties after the action (`emptyGaugeAfterAction`); all its actions dropped (`:11438-11444`) |
 | Dead | takes off Petrify and Condemned; Dead is taken out of the clears, so a Dead to set wins over a Dead to clear; then everything Petrify's going on does (`:11450-11454`) | the same as Petrify's coming off |
 | Condemned | a condemned count starts (`pendingUpdates.startCondemned`) | the count stops (`.stopCondemned`) |

@@ -891,6 +891,47 @@ TEST(BattleInventory, ThePartysItemsAndEachMembersHandsAndTheToolsOwned) {
     EXPECT_EQ(state.inventory.weaponHands[1].item, ItemId::EMPTY);
 }
 
+Targeting targetingOf(ItemId item) { return getItemProperties(item).targeting; }
+
+TEST(BattleInventory, TheLastRecordMadeAsTheBattleStartsIsTheFirstInventorySlotHoldingAnItem) {
+    // InitInventory :13914-13941 makes the shield hands' records, the weapon hands', then the
+    // inventory's from slot 255 down; each record for an item writes its targeting (LoadItemProp
+    // :13999-14000) and a record for no item leaves it (:13992-13994).
+    ASSERT_NE(targetingOf(ItemId::POTION).bits, targetingOf(ItemId::MEGALIXIR).bits);
+    BattleState state = battleWithParty({CharacterPropId::EDGAR});
+    state.party.characters[0].weapon = ItemId::DIRK;
+    state.party.characters[0].shield = ItemId::BUCKLER;
+    state.party.inventory[0] = {.item = ItemId::EMPTY, .quantity = 0};
+    state.party.inventory[2] = {.item = ItemId::POTION, .quantity = 5};
+    state.party.inventory[7] = {.item = ItemId::MEGALIXIR, .quantity = 1};
+    battle::placeParty(state, {});
+    battle::loadBattleInventory(state);
+    ASSERT_TRUE(state.inventory.lastRecordTargeting.has_value());
+    EXPECT_EQ(state.inventory.lastRecordTargeting->bits, targetingOf(ItemId::POTION).bits);
+}
+
+TEST(BattleInventory, WithNothingInTheInventoryTheLastRecordMadeIsTheFirstSlotsWeaponHand) {
+    // The weapon hands are made after the shield hands, slot 3 down to slot 0 (:13926-13934); a member
+    // with no weapon makes a record for no item and leaves the targeting as the slot above left it.
+    ASSERT_NE(targetingOf(ItemId::DIRK).bits, targetingOf(ItemId::BUCKLER).bits);
+    BattleState state = battleWithParty({CharacterPropId::EDGAR, CharacterPropId::LOCKE});
+    state.party.inventory.fill({.item = ItemId::EMPTY, .quantity = 0});
+    state.party.characters[0].weapon = ItemId::EMPTY;
+    state.party.characters[0].shield = ItemId::BUCKLER;
+    state.party.characters[1].weapon = ItemId::DIRK;
+    state.party.characters[1].shield = ItemId::EMPTY;
+    battle::placeParty(state, {});
+    battle::loadBattleInventory(state);
+    ASSERT_TRUE(state.inventory.lastRecordTargeting.has_value());
+    EXPECT_EQ(state.inventory.lastRecordTargeting->bits, targetingOf(ItemId::DIRK).bits);
+
+    // Holding nothing at all, the battle has made no record for an item.
+    state.party.characters[0].shield = ItemId::EMPTY;
+    state.party.characters[1].weapon = ItemId::EMPTY;
+    battle::loadBattleInventory(state);
+    EXPECT_FALSE(state.inventory.lastRecordTargeting.has_value());
+}
+
 TEST(KnownSkills, CountsDancesAndRagesUpTo254) {
     // InitSkills :14473-14513.
     BattleState state;
@@ -926,16 +967,151 @@ TEST(EquipmentChanges, TheItemMenusSwapIsWrittenToTheRecordAndTheMemberReDerived
 
     state.inventory.weaponHands[0] = battle::battleItem(state, ItemId::DIRK, 1);
     state.at(kFirst).status.set(StatusId::POISON);
-    state.at(kFirst).equipmentChanged = true;
+    state.equipmentChangeFlags[0] = 1;
     RecordingExecutor executor;
     battle::applyEquipmentChanges(state, executor);
 
     EXPECT_EQ(state.party.characters[0].weapon, ItemId::DIRK);
     EXPECT_TRUE(state.party.characters[0].status.has(StatusId::POISON));
-    EXPECT_FALSE(state.at(kFirst).equipmentChanged);
+    EXPECT_EQ(state.equipmentChangeFlags[0], 0);
     EXPECT_EQ(state.at(kFirst).weaponHand.battlePower,
               getCharacterBaseStats(CharacterPropId::LOCKE).battlePower + item(ItemId::DIRK).power);
     EXPECT_NE(state.at(kFirst).weaponHand.battlePower, bare);
+}
+
+TEST(EquipmentChanges, TheRefreshLeavesTheMembersStaminaAsTheLastAttacksPhysicalFlag) {
+    // UpdateCharProp :5621-5624 runs UpdateEquip, which leaves the member's stamina in $11A2
+    // (:2334-2339); CheckRetal reads its bit 0 as the last attack's physical flag (:12567-12569).
+    for (int raised : {0, 1}) {
+        BattleState state = battleWithParty({CharacterPropId::LOCKE});
+        state.party.characters[0].stamina = static_cast<std::uint8_t>(state.party.characters[0].stamina + raised);
+        battle::placeParty(state, {});
+        battle::loadParty(state, {}, {});
+        battle::loadBattleInventory(state);
+        const bool odd = (state.at(kFirst).stamina & 1) != 0;
+        state.lastAttackPhysical = !odd;
+        state.equipmentChangeFlags[0] = 1;
+        RecordingExecutor executor;
+        battle::applyEquipmentChanges(state, executor);
+        EXPECT_EQ(state.lastAttackPhysical, odd) << "stamina raised by " << raised;
+    }
+}
+
+// The last attack's level and stat stand at this before the refreshes below, a value no hand holds.
+constexpr std::uint8_t kValueBeforeTheRefresh = 77;
+
+// A weapon whose hit rate is neither the empty hand's, nor 0, nor kValueBeforeTheRefresh.
+ItemId aWeaponWithItsOwnHitRate() {
+    return firstItem(ItemType::WEAPON, [](const ItemProperties& properties) {
+        return properties.hitRateOrDefense != 0 && properties.hitRateOrDefense != kValueBeforeTheRefresh &&
+               properties.hitRateOrDefense != item(ItemId::EMPTY).hitRateOrDefense;
+    });
+}
+
+// The last attack's level once the loop's equipment step has refreshed the members whose shield hands
+// are given: Locke in slot 0 and Terra in slot 1, each refresh's change pending.
+std::uint8_t levelAfterTheRefresh(std::initializer_list<ItemId> shieldHands) {
+    BattleState state = battleWithParty({CharacterPropId::LOCKE, CharacterPropId::TERRA});
+    std::size_t record = 0;
+    for (ItemId shield : shieldHands) {
+        state.party.characters[record++].shield = shield;
+    }
+    battle::placeParty(state, {});
+    battle::loadParty(state, {}, {});
+    battle::loadBattleInventory(state);
+    state.lastAttackLevel = kValueBeforeTheRefresh;
+    for (std::size_t position = 0; position < shieldHands.size(); ++position) {
+        state.equipmentChangeFlags[position] = 1;
+    }
+    RecordingExecutor executor;
+    battle::applyEquipmentChanges(state, executor);
+    return state.lastAttackLevel;
+}
+
+TEST(EquipmentChanges, TheRefreshLeavesASecondWeaponsHitRateAsTheLastAttacksLevel) {
+    // UpdateEquip clears $11a0-$11de (:2301-2304); CalcEquipEffect stores a weapon's hit rate at
+    // $11ae,y, Y 1 for the shield hand (:2611-2641), so $11af holds the shield hand's. StartCondemn
+    // reads $11af as the last attack's level (:1513-1516).
+    const ItemId weapon = aWeaponWithItsOwnHitRate();
+    EXPECT_EQ(levelAfterTheRefresh({weapon}), item(weapon).hitRateOrDefense);
+}
+
+TEST(EquipmentChanges, TheRefreshLeavesNoLevelWithAShieldInTheShieldHand) {
+    // A shield takes the other branch of CalcEquipEffect (:2546-2573), which writes no $11ae,y: the byte
+    // keeps the clear's 0.
+    ASSERT_EQ(item(ItemId::BUCKLER).typeAndUsage.type(), ItemType::SHIELD);
+    EXPECT_EQ(levelAfterTheRefresh({ItemId::BUCKLER}), 0);
+}
+
+TEST(EquipmentChanges, TheRefreshLeavesTheBareHandsHitRateWithNothingInTheShieldHand) {
+    // The empty item is typed a weapon and takes the weapon branch (:2624-2628), its hit rate 200.
+    EXPECT_EQ(levelAfterTheRefresh({ItemId::EMPTY}), item(ItemId::EMPTY).hitRateOrDefense);
+}
+
+TEST(EquipmentChanges, OfTwoMembersRefreshedTheLowerSlotLeavesTheLevel) {
+    // UpdateCharProp refreshes from slot 3 down (:5595-5631): slot 0's refresh is the last.
+    const ItemId weapon = aWeaponWithItsOwnHitRate();
+    EXPECT_EQ(levelAfterTheRefresh({weapon, ItemId::EMPTY}), item(weapon).hitRateOrDefense);
+    EXPECT_EQ(levelAfterTheRefresh({ItemId::EMPTY, weapon}), item(ItemId::EMPTY).hitRateOrDefense);
+}
+
+// The attacker's stat once the loop's equipment step has refreshed Locke in slot 0 holding `weaponHand` in
+// his weapon hand, the change pending.
+std::uint8_t statAfterTheRefresh(ItemId weaponHand) {
+    BattleState state = battleWithParty({CharacterPropId::LOCKE});
+    state.party.characters[0].weapon = weaponHand;
+    battle::placeParty(state, {});
+    battle::loadParty(state, {}, {});
+    battle::loadBattleInventory(state);
+    state.lastAttackStat = kValueBeforeTheRefresh;
+    state.equipmentChangeFlags[0] = 1;
+    RecordingExecutor executor;
+    battle::applyEquipmentChanges(state, executor);
+    return state.lastAttackStat;
+}
+
+TEST(EquipmentChanges, TheRefreshLeavesTheWeaponHandsHitRateAsTheLastAttacksStat) {
+    // CalcEquipEffect stores a weapon's hit rate at $11ae,y, Y 0 for the weapon hand (:2611-2641), after
+    // UpdateEquip's clear of $11a0-$11de (:2301-2304); the empty item takes the same branch (:2624-2628).
+    // An attack whose setup writes no stat of its own reads it (Cmd_1c :3847-3854).
+    const ItemId weapon = aWeaponWithItsOwnHitRate();
+    EXPECT_EQ(statAfterTheRefresh(weapon), item(weapon).hitRateOrDefense);
+    EXPECT_EQ(statAfterTheRefresh(ItemId::EMPTY), item(ItemId::EMPTY).hitRateOrDefense);
+}
+
+TEST(EquipmentChanges, TheRefreshLeavesNoStatWithAShieldInTheWeaponHand) {
+    // A shield takes the other branch of CalcEquipEffect (:2546-2573), which writes no $11ae,y.
+    EXPECT_EQ(statAfterTheRefresh(ItemId::BUCKLER), 0);
+}
+
+TEST(EquipmentChanges, TheStartLeavesTheFirstSlotsWeaponHandsHitRateAsTheLastAttacksStat) {
+    // InitChars refreshes each member from slot 3 down (:6204-6221); the start's 20 is written to $11af
+    // alone (:6130-6131).
+    const ItemId weapon = aWeaponWithItsOwnHitRate();
+    BattleState state = battleWithParty({CharacterPropId::LOCKE, CharacterPropId::TERRA});
+    state.party.characters[0].weapon = weapon;
+    state.party.characters[1].weapon = ItemId::EMPTY;
+    battle::placeParty(state, {});
+    battle::loadParty(state, {}, {});
+    EXPECT_EQ(state.lastAttackStat, item(weapon).hitRateOrDefense);
+}
+
+TEST(EquipmentChanges, AStartThatRefreshesNoMemberLeavesTheLastAttacksPhysicalFlagSet) {
+    // InitChars builds the spell lists over $FF in $11A0-$11D5 (InitSpellList :14055-14059) before it
+    // refreshes each member (:6204-6221): with no member seated, $11A2 keeps the fill.
+    BattleState state;
+    state.lastAttackPhysical = false;
+    battle::loadParty(state, {}, {});
+    EXPECT_TRUE(state.lastAttackPhysical);
+}
+
+TEST(EquipmentChanges, AStartThatRefreshesNoMemberLeavesTheLastAttacksStatAtTheFill) {
+    // The same fill covers $11AE, and no refresh writes it after (InitSpellList :14055-14059, InitChars
+    // :6204-6221). The start's 20 goes to $11AF alone (:6130-6131).
+    BattleState state;
+    state.lastAttackStat = kValueBeforeTheRefresh;
+    battle::loadParty(state, {}, {});
+    EXPECT_EQ(state.lastAttackStat, 0xFF);
 }
 
 TEST(EquipmentChanges, RunAtTheStartOfEveryLoopStep) {
@@ -947,7 +1123,7 @@ TEST(EquipmentChanges, RunAtTheStartOfEveryLoopStep) {
     battle::loadBattleInventory(state);
     state.at(kFirst).present = true;
     state.inventory.weaponHands[0] = battle::battleItem(state, ItemId::DIRK, 1);
-    state.at(kFirst).equipmentChanged = true;
+    state.equipmentChangeFlags[0] = 1;
     RecordingExecutor executor;
     battle::stepBattle(state, executor);
     EXPECT_EQ(state.party.characters[0].weapon, ItemId::DIRK);

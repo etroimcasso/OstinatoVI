@@ -15,12 +15,15 @@
 #include "battle/attack.h"
 #include "battle/command_executor.h"
 #include "battle/commands.h"
+#include "battle/party_setup.h"
 #include "battle_test_support.h"
 #include "data/attack_properties.h"
 #include "data/battle_tables.h"
 #include "data/monster_properties.h"
 #include "data/monster_special_anim.h"
 #include "game/battle_switches.h"
+#include "ostinato/item_effects.h"
+#include "ostinato/monster_flags.h"
 
 namespace ostinato::test {
 namespace {
@@ -310,6 +313,78 @@ BattleState throwingUmaro() {
     return state;
 }
 
+MonsterId aFlier();
+
+// Umaro raging as a flier and making his rage's `attack` (Battle or Special), which sends him to his
+// own attacks as a Fight does.
+const AttackInFlight& umaroUnderARage(BattleState& state, AttackLog& log, AttackId attack) {
+    state.at(kTerra).rage = aFlier();
+    run(state, log, kTerra,
+        CommandAction{.command = BattleCommandId::RAGE, .attack = attack, .targets = BattlerSet::of(kGuard)});
+    EXPECT_EQ(log.made.size(), 1u);
+    return log.made.front();
+}
+
+// Fire's record as an attack loads it.
+AttackInFlight fireRecord() {
+    AttackInFlight fire;
+    battle::loadAttackRecord(fire, AttackId::FIRE);
+    return fire;
+}
+
+// Under a Rage, a command that uses a spell, Umaro's tackle and throw are aimed with the attack the
+// roll left behind, 0: Fire (InitUmaroAttack :3829-3841, _c2298a :6892-6909, InitTarget_02
+// :6540-6542). The hit is a magic one, fire-elemental, with Umaro's own power, level and vigor, and
+// the target is recorded as last hit by Fire.
+TEST(Commands, UmarosTackleUnderARageIsMadeWithFiresRecord) {
+    const AttackInFlight fire = fireRecord();
+    for (const AttackId rageAttack : {AttackId::BATTLE, AttackId::SPECIAL}) {
+        BattleState state = umaroBattle();
+        rngWhere(state, {umaroRoll(159, 254)});
+        AttackLog log;
+        const AttackInFlight tackle = umaroUnderARage(state, log, rageAttack);
+        EXPECT_EQ(tackle.command, static_cast<BattleCommandId>(SpecialAnimation::UmaroTackle));
+        EXPECT_FALSE(tackle.record.traits.has(AttackTrait::PHYSICAL));
+        EXPECT_TRUE(tackle.record.element.has(Element::FIRE));
+        EXPECT_EQ(tackle.record.element.bits, fire.record.element.bits);
+        EXPECT_TRUE(tackle.record.flags2.has(AttackFlag2::UNDODGEABLE));
+        EXPECT_TRUE(tackle.record.traits.has(AttackTrait::IGNORE_DEFENSE));
+        EXPECT_EQ(tackle.record.power, 160);
+        EXPECT_EQ(tackle.attackerLevel, 30);
+        EXPECT_EQ(tackle.attackerStat, 90);
+        EXPECT_EQ(tackle.scratch.lastSpell, AttackId::FIRE);
+        const auto& hitBy = state.at(kGuard).lastHit.spell;
+        ASSERT_TRUE(hitBy);
+        EXPECT_EQ(hitBy->with, AttackId::FIRE);
+        EXPECT_EQ(hitBy->by, kTerra);
+    }
+}
+
+TEST(Commands, UmarosThrowUnderARageIsMadeWithFiresRecord) {
+    const AttackInFlight fire = fireRecord();
+    BattleState state = throwingUmaro();
+    AttackLog log;
+    const AttackInFlight thrown = umaroUnderARage(state, log, AttackId::BATTLE);
+    EXPECT_EQ(thrown.command, static_cast<BattleCommandId>(SpecialAnimation::UmaroThrow));
+    EXPECT_FALSE(thrown.record.traits.has(AttackTrait::PHYSICAL));
+    EXPECT_TRUE(thrown.record.element.has(Element::FIRE));
+    EXPECT_EQ(thrown.record.element.bits, fire.record.element.bits);
+    EXPECT_EQ(thrown.scratch.lastSpell, AttackId::FIRE);
+}
+
+// Under Fight, a command that uses no spell, the tackle is the Battle attack's whatever the roll left
+// (InitTarget_00 :6548-6550), and no spell is recorded.
+TEST(Commands, UmarosTackleUnderAFightKeepsTheBattleRecord) {
+    BattleState state = umaroBattle();
+    rngWhere(state, {umaroRoll(159, 254)});
+    AttackLog log;
+    run(state, log, kTerra, kFightTheGuard);
+    ASSERT_EQ(log.made.size(), 1u);
+    EXPECT_TRUE(log.made[0].record.traits.has(AttackTrait::PHYSICAL));
+    EXPECT_FALSE(log.made[0].scratch.lastSpell);
+    EXPECT_FALSE(state.at(kGuard).lastHit.spell);
+}
+
 TEST(Commands, UmaroThrowsTheSleepingAllyAndWakesIt) {
     BattleState state = throwingUmaro();
     const BattlerSlot edgar = BattlerSlot::character(2);
@@ -352,6 +427,22 @@ TEST(Commands, TheThrownPowerStopsAt255) {
     AttackLog log;
     run(state, log, kTerra, kFightTheGuard);
     EXPECT_EQ(log.made[0].record.power, 255);
+}
+
+// The throw is made by the ally thrown: the attack runs with it as the attacker (BitToTargetID
+// :13438-13452 leaves it in Y, ExecAttack :3575), so it is shown making the throw and is the one the
+// throw never reaches; Umaro may be.
+TEST(Commands, TheThrownAllyMakesTheThrowAndIsNeverItsTarget) {
+    BattleState state = throwingUmaro();
+    battle::AttackHooks hooks;
+    const CommandAction atTheParty{.command = BattleCommandId::FIGHT,
+                                   .targets = BattlerSet::of(kTerra) | BattlerSet::of(kLocke)};
+    const auto shown = animations(run(state, hooks, kTerra, atTheParty));
+    ASSERT_FALSE(shown.empty());
+    EXPECT_EQ(shown[0].what, Shown{SpecialAnimation::UmaroThrow});
+    EXPECT_EQ(shown[0].params.attacker, kLocke);
+    EXPECT_FALSE(shown[0].params.targets.has(kLocke));
+    EXPECT_TRUE(shown[0].params.targets.has(kTerra));
 }
 
 TEST(Commands, AHiddenAllyIsNotThrownAndWithNoOneLeftUmaroTackles) {
@@ -651,6 +742,47 @@ TEST(Commands, ADancerWithoutADanceDancesTheLastOneChosen) {
     EXPECT_TRUE(state.at(kTerra).status.has(StatusId::DANCE));
 }
 
+// Cmd_13 :3713-3736: a dancer with no dance of its own and none chosen last dances none, which no
+// battlefield's dance matches. On heads the battlefield becomes the byte past the dance table, the
+// state's noDanceBackground, and the step is cast; on tails the dancer stumbles.
+TEST(Commands, ADanceOfNoneChangesTheBattlefieldToTheBytePastTheTableOrStumbles) {
+    const auto noDance = [] {
+        BattleState state = commandBattle();
+        state.background = BattleBackgroundId::CAVES;
+        state.lastDance.reset();
+        state.noDanceBackground = BattleBackgroundId::SNOWFIELDS;
+        return state;
+    };
+    {
+        BattleState state = noDance();
+        rngWhere(state, {heads});
+        battle::AttackHooks hooks;
+        const auto script = run(state, hooks, kTerra, danceStep());
+        EXPECT_EQ(state.at(kTerra).dance, std::nullopt);
+        EXPECT_TRUE(state.at(kTerra).status.has(StatusId::DANCE));
+        EXPECT_EQ(state.background, BattleBackgroundId::SNOWFIELDS);
+        const auto shown = animations(script);
+        ASSERT_FALSE(shown.empty());
+        EXPECT_EQ(shown[0].what, Shown{BattleCommandId::DANCE});
+        EXPECT_EQ(shown[0].newBackground, BattleBackgroundId::SNOWFIELDS);
+        ASSERT_EQ(allOf<battle::AttackNameShown>(script).size(), 1u);
+        EXPECT_EQ(allOf<battle::AttackNameShown>(script)[0].attack, AttackId::WIND_SLASH);
+    }
+    {
+        BattleState state = noDance();
+        rngWhere(state, {tails});
+        battle::AttackHooks hooks;
+        const auto script = run(state, hooks, kTerra, danceStep());
+        EXPECT_FALSE(state.at(kTerra).status.has(StatusId::DANCE));
+        EXPECT_EQ(state.background, BattleBackgroundId::CAVES);
+        EXPECT_EQ(messages(script), (std::vector<std::uint8_t>{battle::kMessageStumbled}));
+        const auto shown = animations(script);
+        ASSERT_FALSE(shown.empty());
+        EXPECT_EQ(shown[0].what, Shown{SpecialAnimation::DanceStumble});
+        EXPECT_EQ(shown[0].params.targets, BattlerSet::of(kTerra));
+    }
+}
+
 // --- the commands that act on the user -------------------------------------------------------
 
 CommandAction plain(BattleCommandId command) {
@@ -846,6 +978,82 @@ TEST(Commands, RageTakesOnTheMonsterAndMakesItsAttack) {
     ASSERT_FALSE(shown.empty());
     EXPECT_EQ(shown[0].what, Shown{BattleCommandId::FIGHT});
     EXPECT_EQ(shown[0].secondary, static_cast<std::uint8_t>(getMonsterProperties(flier).attackGraphic) + 1);
+}
+
+// The first monster whose nature has `flag` set, and the first with it clear.
+MonsterId monsterWith(MonsterTraitFlag flag, bool set) {
+    for (const MonsterPropertiesEntry& entry : monsterProperties()) {
+        if (entry.record.traitFlags.has(flag) == set) {
+            return entry.id;
+        }
+    }
+    ADD_FAILURE() << "no monster's nature fits";
+    return MonsterId{};
+}
+
+// A Rage lays the monster's whole nature over the party member's — the metamorph byte's neighbor, stored
+// with it sixteen bits wide (LoadRageProp :7518, :7546-7548): dying at zero MP, its name hidden, human,
+// the Imp critical and undead, each as the monster has it.
+TEST(Commands, ARageTakesTheMonstersWholeNature) {
+    struct Nature {
+        MonsterTraitFlag flag;
+        bool Battler::*field;
+    };
+    const Nature natures[] = {{MonsterTraitFlag::DIES_AT_ZERO_MP, &Battler::diesAtZeroMp},
+                              {MonsterTraitFlag::DONT_DISPLAY_NAME, &Battler::nameHidden},
+                              {MonsterTraitFlag::HUMAN, &Battler::human},
+                              {MonsterTraitFlag::IMP_CRITICAL, &Battler::impCritical},
+                              {MonsterTraitFlag::UNDEAD, &Battler::undead}};
+    for (const Nature& nature : natures) {
+        for (const bool set : {true, false}) {
+            BattleState state = commandBattle();
+            Battler& gau = state.at(kTerra);
+            gau.actor = CharacterPropId::GAU;
+            gau.human = true;
+            const MonsterId monster = monsterWith(nature.flag, set);
+            gau.rage = monster;
+            battle::AttackHooks hooks;
+            run(state, hooks, kTerra,
+                CommandAction{.command = BattleCommandId::RAGE, .attack = AttackId::BATTLE,
+                              .targets = BattlerSet::of(kGuard)});
+            const MonsterTraitFlags& traits = getMonsterProperties(monster).traitFlags;
+            EXPECT_EQ(gau.*nature.field, set) << "monster " << static_cast<int>(monster);
+            EXPECT_EQ(gau.diesAtZeroMp, traits.has(MonsterTraitFlag::DIES_AT_ZERO_MP));
+            EXPECT_EQ(gau.nameHidden, traits.has(MonsterTraitFlag::DONT_DISPLAY_NAME));
+            EXPECT_EQ(gau.human, traits.has(MonsterTraitFlag::HUMAN));
+            EXPECT_EQ(gau.impCritical, traits.has(MonsterTraitFlag::IMP_CRITICAL));
+            EXPECT_EQ(gau.undead, traits.has(MonsterTraitFlag::UNDEAD));
+        }
+    }
+}
+
+// A Relic Ring's undead goes to a living monster's Rage, and comes back with the next equipment refresh,
+// which writes the party member's whole nature again: human, undead with the ring, and none of a
+// monster's (UpdateEquipBattle :6779-6782).
+TEST(Commands, ARelicRingsUndeadIsLostToALivingMonstersRageUntilTheNextRefresh) {
+    BattleState state = commandBattle();
+    Battler& gau = state.at(kTerra);
+    gau.actor = CharacterPropId::GAU;
+    gau.human = true;
+    gau.undead = true;
+    const MonsterId living = monsterWith(MonsterTraitFlag::UNDEAD, false);
+    gau.rage = living;
+    battle::AttackHooks hooks;
+    run(state, hooks, kTerra,
+        CommandAction{.command = BattleCommandId::RAGE, .attack = AttackId::BATTLE, .targets = BattlerSet::of(kGuard)});
+    EXPECT_FALSE(gau.undead);
+
+    battle::DerivedStats ring{};
+    ring.relicEffects5.set(RelicEffect5::MAKE_UNDEAD);
+    gau.diesAtZeroMp = true;
+    gau.nameHidden = true;
+    gau.impCritical = true;
+    battle::applyDerivedStats(state, kTerra, ring);
+    EXPECT_TRUE(gau.undead);
+    EXPECT_TRUE(gau.human);
+    EXPECT_FALSE(gau.diesAtZeroMp);
+    EXPECT_FALSE(gau.nameHidden);
+    EXPECT_FALSE(gau.impCritical);
 }
 
 TEST(Commands, ARageWithNoMonsterChosenTakesTheLastRagers) {

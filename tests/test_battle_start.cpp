@@ -16,11 +16,16 @@
 #include <variant>
 #include <vector>
 
+#include "battle/battle_hooks.h"
+#include "battle/attack.h"
 #include "battle/battle_start.h"
+#include "battle/command_executor.h"
 #include "battle/party_setup.h"
 #include "battle_test_support.h"
 #include "data/battle_tables.h"
+#include "data/char_ai.h"
 #include "data/formations.h"
+#include "data/item_properties.h"
 #include "data/monster_items.h"
 #include "data/monster_properties.h"
 #include "data/monster_special_anim.h"
@@ -405,13 +410,13 @@ TEST(StartBattleType, ABackGuardRulesOutPincerAndBackAttacks) {
 }
 
 TEST(StartBattleType, PreemptiveStrikesComeOneTimeInEightInAFrontAttack) {
-    // InitBattleType_00/03 :7621-7641: Rand below type × 4 + 32 — 32 front, 44 side — doubled by
-    // a Gale Hairpin.
+    // InitBattleType_00/03 :7621-7641: Rand below X × 4 | 32, X the battle type doubled for the jump
+    // table (:7590-7592) — 32 front, 56 side — doubled by a Gale Hairpin.
     const FormationAux& aux = getFormationAux(FormationId::LOBO);
     ASSERT_FALSE(aux.preemptiveDisabled());
     for (BattleType type : {BattleType::Front, BattleType::Side}) {
         for (bool galeHairpin : {false, true}) {
-            const int chance = (32 + 4 * static_cast<int>(type)) * (galeHairpin ? 2 : 1);
+            const int chance = (32 | 2 * static_cast<int>(type) * 4) * (galeHairpin ? 2 : 1);
             for (int position = 0; position < 256; ++position) {
                 BattleState state;
                 state.battleType = type;
@@ -612,6 +617,182 @@ TEST(StartBattle, TheRandomNumbersBeginAtFourTimesThePlayClocksFrames) {
     }
 }
 
+TEST(StartBattle, TheChainSawRollsFromTheEntriesTheBattleStartsWith) {
+    // The byte above the random numbers' position is the field's, and the Chain Saw's roll reads the table
+    // 256 × that byte past the position (Rand :12378-12384 from ToolsEffect_03 :7127): a start hands the
+    // battle the entries, the RNG table's own unless it says otherwise.
+    battle::NullExecutor executor;
+    battle::BattleStart start = startFor(findFormation(ordinary));
+    EXPECT_EQ(start.chainSawRollEntries, battle::kRngTableEntries);
+    EXPECT_EQ(battle::startBattle(start, threeMembers(), {}, noNames(), noSprites(), executor).chainSawRollEntries,
+              battle::kRngTableEntries);
+    start.chainSawRollEntries.fill(0x5A);
+    const BattleState state = battle::startBattle(start, threeMembers(), {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(state.chainSawRollEntries, start.chainSawRollEntries);
+}
+
+TEST(StartBattle, ThePlayClockCountsOnFromTheFramesTheBattleStartsAt) {
+    // :6088 reads the play clock's frames for the seed; the cell goes on being stepped by the
+    // graphics program's interrupt (IncGameTime, menu_common.asm:3488-3519).
+    battle::NullExecutor executor;
+    battle::BattleStart start = startFor(findFormation(ordinary));
+    start.playTimeFrames = 41;
+    const BattleState state = battle::startBattle(start, threeMembers(), {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(state.playClockFrames, 41);
+}
+
+TEST(StartBattle, TheFirstTimeUpdateWaitsOnTheFrameCountTheBattleStartsWith) {
+    // The start zeroes the last update's frame ($3A6C, InitBattle :6056-6060) whatever the frame
+    // counter ($0E, the graphics program's) holds: from 255 the count reads 0 and then 1 on the first
+    // two frames, neither two past 0, and the third updates (UpdateBattleTime :2675-2681).
+    battle::NullExecutor executor;
+    battle::BattleStart start = startFor(findFormation(ordinary));
+    start.frameCount = 255;
+    BattleState state = battle::startBattle(start, threeMembers(), {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(state.frameCount, 255);
+    EXPECT_EQ(state.lastTimeUpdateFrame, 0);
+    const std::uint16_t before = state.turnCounter;
+    battle::tickBattleTime(state, true, executor);
+    battle::tickBattleTime(state, true, executor);
+    EXPECT_EQ(state.turnCounter, before);
+    battle::tickBattleTime(state, true, executor);
+    EXPECT_EQ(state.turnCounter, before + 1);
+}
+
+TEST(StartBattle, TheLastAttacksPhysicalFlagStartsAsWhetherTheLowestMembersStaminaIsOdd) {
+    // InitChars refreshes the party from slot 3 down (:6204-6221); each refresh leaves the member's
+    // stamina in $11A2 (UpdateEquip :2334-2339), whose bit 0 CheckRetal reads as the last attack's
+    // physical flag (:12567-12569). The lowest seated member is refreshed last.
+    battle::NullExecutor executor;
+    const battle::BattleStart start = startFor(findFormation(ordinary));
+    std::optional<bool> before;
+    for (int raised : {0, 1}) {
+        game::Party party = threeMembers();
+        for (game::CharacterRecord& record : party.characters) {
+            if (record.actor == CharacterPropId::TERRA) {
+                record.stamina = static_cast<std::uint8_t>(record.stamina + raised);
+            }
+        }
+        const BattleState state = battle::startBattle(start, party, {}, noNames(), noSprites(), executor);
+        std::optional<BattlerSlot> lowest;
+        for (int position = 0; position < battle::kPartySlots && !lowest; ++position) {
+            if (state.at(BattlerSlot::character(position)).actor == CharacterPropId::TERRA) {
+                lowest = BattlerSlot::character(position);
+            }
+        }
+        ASSERT_TRUE(lowest);
+        ASSERT_EQ(lowest->position(), 0) << "Terra is seated first";
+        EXPECT_EQ(state.lastAttackPhysical, (state.at(*lowest).stamina & 1) != 0) << "stamina raised by " << raised;
+        if (before) {
+            EXPECT_NE(state.lastAttackPhysical, *before);
+        }
+        before = state.lastAttackPhysical;
+    }
+}
+
+TEST(StartBattle, APartyHoldingASecondWeaponStillStartsItsCountsFromTwenty) {
+    // Each member's refresh leaves the shield hand's hit rate in $11af (UpdateEquip :2301-2304,
+    // CalcEquipEffect :2640-2641), and the start writes 20 there after InitChars (:6107, :6130-6131),
+    // before anything reads it.
+    battle::NullExecutor executor;
+    const battle::BattleStart start = startFor(findFormation(ordinary));
+    game::Party party = threeMembers();
+    ItemId weapon = ItemId::EMPTY;
+    for (const ItemPropertiesEntry& entry : itemPropertiesEn()) {
+        if (entry.id != ItemId::EMPTY && entry.record.typeAndUsage.type() == ItemType::WEAPON &&
+            entry.record.hitRateOrDefense != 20) {
+            weapon = entry.id;
+            break;
+        }
+    }
+    ASSERT_NE(weapon, ItemId::EMPTY);
+    for (game::CharacterRecord& record : party.characters) {
+        record.shield = weapon;
+    }
+    const BattleState state = battle::startBattle(start, party, {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(state.lastAttackLevel, 20);
+}
+
+TEST(StartBattle, ACountdownAlreadyRunOutIsTheBattlesFromItsStart) {
+    // CheckBattleEnd reads the field's own switch byte at $1DD1 (:11900-11904), switch 69, which InitBattle
+    // leaves as it is (it clears bits 7, 4 and 0 of the battle's copy only, :6095-6096): a battle entered
+    // with it set ends at its first end check.
+    battle::NullExecutor executor;
+    const battle::BattleStart start = startFor(findFormation(ordinary));
+    game::BattleSwitches switches;
+    EXPECT_FALSE(battle::startBattle(start, threeMembers(), switches, noNames(), noSprites(), executor).eventTimerExpired);
+    switches.set(game::kTimerExpiredSwitch);
+    EXPECT_TRUE(battle::startBattle(start, threeMembers(), switches, noNames(), noSprites(), executor).eventTimerExpired);
+}
+
+TEST(StartBattle, MimicsMemoryStartsAsAFightAtNoOne) {
+    // InitRAM zeroes $3EE4-$3F43 (:6319-6323), so the last command and attack are 0, a Fight, at no
+    // one; only X-Magic's second and the Jump are set to Mimic's own command, which names none
+    // (:6329-6331). A party member in Magitek armor would leave Fire Beam (:6640-6647); none here is.
+    battle::NullExecutor executor;
+    const BattleState state =
+        battle::startBattle(startFor(findFormation(ordinary)), threeMembers(), {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(state.mimic.last.command, BattleCommandId::FIGHT);
+    EXPECT_EQ(state.mimic.last.attack, AttackId{});
+    EXPECT_TRUE(state.mimic.last.targets.empty());
+    EXPECT_FALSE(state.mimic.secondSpell.has_value());
+    EXPECT_FALSE(state.mimic.replayJump);
+}
+
+TEST(StartBattle, TheOpeningClearsTheEquipmentChangedFlags) {
+    // Imp going on as the battle starts asks for its wearer's equipment to be worked out again
+    // (:5595-5636 reads the flag at $2F30,x); the opening's graphics init clears $2F30-$2F33
+    // (btlgfx_main.asm:2488-2490), so the loop's first step finds none asked for. The statuses are
+    // put on by the command executor.
+    battle::BattleHooks hooks;
+    const TextCorpus& names = noNames();
+    const MonsterSprites& sprites = noSprites();
+    battle::CommandExecutor executor{hooks, names, sprites};
+    game::Party party = threeMembers();
+    party.characters[0].status.set(StatusId::IMP);
+    const BattleState state = battle::startBattle(startFor(findFormation(ordinary)), party, {}, names, sprites, executor);
+    ASSERT_TRUE(state.at(BattlerSlot::character(0)).status.has(StatusId::IMP));
+    EXPECT_EQ(state.equipmentChangeFlags, (std::array<std::uint8_t, battle::kPartySlots>{}));
+}
+
+TEST(StartBattle, TheOpeningStandsTheFormationsMonstersPresent) {
+    // The opening lays the formation's monsters present, its second byte's low six bits, as the
+    // monsters standing (btlgfx_main.asm:2011-2013, :2203-2205); a monster held back for later is not
+    // one of them.
+    const FormationId formation = findFormation([](FormationId id, const Formation& record, const FormationAux& aux) {
+        bool heldBack = false;
+        for (std::size_t slot = 0; slot < 6; ++slot) {
+            heldBack = heldBack || (!record.slotEmpty(slot) && !record.isPresent(slot));
+        }
+        return heldBack && ordinary(id, record, aux);
+    });
+    battle::NullExecutor executor;
+    const BattleState state = battle::startBattle(startFor(formation), threeMembers(), {}, noNames(), noSprites(), executor);
+    const Formation& record = getFormation(formation);
+    for (int position = 0; position < 6; ++position) {
+        EXPECT_EQ(state.monstersStanding.has(BattlerSlot::monster(position)), record.isPresent(static_cast<std::size_t>(position)))
+            << "monster slot " << position;
+    }
+}
+
+TEST(StartBattle, AScriptedSetupKeepsTheMonstersItLeavesOutOutOfReach) {
+    // The opening lays $FF into $2F46, then the scripted setup's own reach byte when the formation has
+    // one (btlgfx_main.asm:2197-2201, :41253-41267); the aim reads it as the monsters in reach
+    // (_c25917 :14635-14642). A setup whose byte is $FE leaves monster slot 0 out.
+    const FormationId scripted = findFormation([](FormationId, const Formation&, const FormationAux& aux) {
+        return aux.characterAiEnabled() &&
+               charAiSetup(static_cast<CharAiId>(aux.characterAiIndex())).validMonsterTargets.bits == 0xFE;
+    });
+    battle::NullExecutor executor;
+    const BattleState state = battle::startBattle(startFor(scripted), threeMembers(), {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(state.aiUntargetable.monsters.bits, 0x01);
+    EXPECT_TRUE(state.aiUntargetable.charactersOnly().empty());
+
+    const BattleState plain =
+        battle::startBattle(startFor(findFormation(ordinary)), threeMembers(), {}, noNames(), noSprites(), executor);
+    EXPECT_TRUE(plain.aiUntargetable.empty());
+}
+
 TEST(StartBattle, TheSwitchesTheBattleClearsAsItStarts) {
     // :6093-6096: 63, and 64, 68 and 71 (party defeated, ran out of time, Zone Eater); 69, the
     // timer, is left.
@@ -791,6 +972,143 @@ TEST(StartFinalBattle, TheNextStageKeepsTheStandingAndReplacesTheFallen) {
     for (const auto& battler : next.battlers) EXPECT_EQ(battler.gauge.meter(), 0xFF);
 }
 
+TEST(StartFinalBattle, TheNextStageKeepsTheChainSawsEntries) {
+    // RestartBattle runs InitBattle again (:63-64), which seeds the position's own byte, one byte wide
+    // (:6080, :6088-6090), and writes nothing to the byte above it that the Chain Saw's roll also reads
+    // (:6053-6195): the next stage rolls from the entries the stage before rolled from.
+    battle::NullExecutor executor;
+    battle::BattleStart start = finalBattle();
+    start.chainSawRollEntries.fill(0x11);
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    finished.chainSawRollEntries.fill(0x22);
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    const BattleState next =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+    EXPECT_EQ(next.chainSawRollEntries, finished.chainSawRollEntries);
+}
+
+TEST(StartFinalBattle, TheNextStageStandsTheFormationsMonstersPresent) {
+    // The next stage's graphics init lays the formation's monsters present as the monsters standing, as
+    // the opening's does (_c10076 btlgfx_main.asm:155-174 runs _c10fe0, :2202-2206); a monster the
+    // formation holds back is not one of them.
+    battle::NullExecutor executor;
+    const battle::BattleStart start = finalBattle();
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    const BattleState next =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+    const Formation& record = getFormation(kFinalBattleFormations[1]);
+    bool heldBack = false;
+    for (int position = 0; position < 6; ++position) {
+        const bool present = record.isPresent(static_cast<std::size_t>(position));
+        heldBack = heldBack || !present;
+        EXPECT_EQ(next.monstersStanding.has(BattlerSlot::monster(position)), present) << "monster slot " << position;
+    }
+    EXPECT_TRUE(heldBack);
+}
+
+// The next stage after a stage whose party slots in `imps` were left in Imp, its statuses put on by the
+// battle's own pass.
+BattleState nextStageWithImps(std::initializer_list<int> imps, WallpaperId wallpaper = WallpaperId::WALLPAPER_0) {
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor{hooks, noNames(), noSprites()};
+    battle::BattleStart start = finalBattle();
+    start.config.wallpaper = wallpaper;
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    for (const int position : imps) {
+        finished.at(BattlerSlot::character(position)).status.set(StatusId::IMP);
+    }
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    return battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                             executor);
+}
+
+// Which party slots the loop's equipment step refreshes: each slot's hand is given a weapon its record
+// does not hold, and a refreshed member's record takes it (UpdateCharProp :5609-5613).
+std::array<bool, battle::kPartySlots> refreshedAtTheFirstStep(BattleState state) {
+    for (std::size_t position = 0; position < battle::kPartySlots; ++position) {
+        state.inventory.weaponHands[position] = battle::battleItem(state, ItemId::DIRK, 1);
+        state.party.characters[*state.at(BattlerSlot::character(static_cast<int>(position))).record].weapon =
+            ItemId::EMPTY;
+    }
+    battle::NullExecutor executor;
+    battle::applyEquipmentChanges(state, executor);
+    std::array<bool, battle::kPartySlots> refreshed{};
+    for (std::size_t position = 0; position < battle::kPartySlots; ++position) {
+        const auto record = *state.at(BattlerSlot::character(static_cast<int>(position))).record;
+        refreshed[position] = state.party.characters[record].weapon == ItemId::DIRK;
+    }
+    return refreshed;
+}
+
+TEST(StartFinalBattle, TheNextStageStartsEveryEquipmentFlagAtTheFill) {
+    // RestartBattle runs InitBattle again (:63-64), whose fill leaves $FF in $2F30-$2F33 (:6061-6067);
+    // only the opening's graphics init clears them (btlgfx_main.asm:2488-2490). The loop's first step
+    // then refreshes every seated member (UpdateCharProp :5597-5631).
+    const BattleState next = nextStageWithImps({});
+    EXPECT_EQ(next.equipmentChangeFlags, (std::array<std::uint8_t, battle::kPartySlots>{0xFF, 0xFF, 0xFF, 0xFF}));
+    EXPECT_EQ(refreshedAtTheFirstStep(next), (std::array<bool, battle::kPartySlots>{true, true, true, true}));
+}
+
+TEST(StartFinalBattle, AnImpAtTheNextStageZeroesItsFlagAndTheNextSlots) {
+    // The member's Imp is put on again from its record (LoadCharProp :6640-6641, UpdateStatus :6128), and
+    // SetStatus_05 falls into RemoveStatus_18's sixteen-bit `inc $2f30,x` (:11413-11432): $FF goes to 0
+    // and carries into the next slot's $FF, which goes to 0 too. Neither is refreshed.
+    const BattleState next = nextStageWithImps({0});
+    ASSERT_TRUE(next.at(BattlerSlot::character(0)).status.has(StatusId::IMP));
+    EXPECT_EQ(next.equipmentChangeFlags, (std::array<std::uint8_t, battle::kPartySlots>{0x00, 0x00, 0xFF, 0xFF}));
+    EXPECT_EQ(refreshedAtTheFirstStep(next), (std::array<bool, battle::kPartySlots>{false, false, true, true}));
+}
+
+TEST(StartFinalBattle, TwoImpsSideBySideAtTheNextStageLeaveTheHigherSlotsFlagAtOne) {
+    // UpdateStatus walks the battlers from the last (:11036): slot 3's increment carries out of $2F33 first,
+    // then slot 2's carries into $2F33's 0, leaving 1. Slot 3 is refreshed; slot 2 is not.
+    const BattleState next = nextStageWithImps({2, 3});
+    EXPECT_EQ(next.equipmentChangeFlags, (std::array<std::uint8_t, battle::kPartySlots>{0xFF, 0xFF, 0x00, 0x01}));
+    EXPECT_EQ(refreshedAtTheFirstStep(next), (std::array<bool, battle::kPartySlots>{true, true, false, true}));
+}
+
+TEST(StartFinalBattle, TheFourthSlotsCarryGoesIntoTheWallpaperTheStageThenLaysAgain) {
+    // The fourth slot's flag at $FF carries into $2F34, the windows' wallpaper ...
+    BattleState state;
+    state.equipmentChangeFlags.fill(battle::kEquipmentChangeFlagFilled);
+    state.menuWindowDesign = 2;
+    battle::statusChangeAsksForEquipmentRefresh(state, BattlerSlot::character(3));
+    EXPECT_EQ(state.equipmentChangeFlags, (std::array<std::uint8_t, battle::kPartySlots>{0xFF, 0xFF, 0xFF, 0x00}));
+    EXPECT_EQ(state.menuWindowDesign, 3);
+    // ... and the stage's graphics init lays the configuration's wallpaper over it before anything reads it
+    // (_c10076 btlgfx_main.asm:155-157 runs _c10fe0, :2193-2195).
+    const BattleState next = nextStageWithImps({3}, WallpaperId::WALLPAPER_5);
+    EXPECT_EQ(next.equipmentChangeFlags[3], 0x00);
+    EXPECT_EQ(next.menuWindowDesign, 5);
+}
+
+TEST(StartFinalBattle, AnEmptySlotAtTheNextStageHasItsMenuDrawnAgainAtTheFirstStep) {
+    // A slot nobody fills at a later stage keeps the fill's $FF flag, and UpdateCharProp refreshes it
+    // whoever is in it (:5597-5631); UpdateCmdList marks its menu to be drawn again (:13568-13569).
+    battle::NullExecutor executor;
+    const battle::BattleStart start = finalBattle();
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    finished.at(BattlerSlot::character(3)).status.set(StatusId::DEAD);
+    finished.finalBattleReserve.clear();
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    BattleState next =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+    ASSERT_FALSE(next.at(BattlerSlot::character(3)).actor.has_value());
+    ASSERT_EQ(next.equipmentChangeFlags[3], battle::kEquipmentChangeFlagFilled);
+    next.menusToRefresh = {};
+    battle::applyEquipmentChanges(next, executor);
+    EXPECT_EQ(next.equipmentChangeFlags[3], 0);
+    EXPECT_TRUE(next.menusToRefresh.has(BattlerSlot::character(3)));
+}
+
 TEST(StartFinalBattle, AFighterStillInTheAirComesDownAsTheStageOpens) {
     // :6164-6179: queued as a Jump with its gauge full.
     battle::NullExecutor executor;
@@ -808,6 +1126,88 @@ TEST(StartFinalBattle, AFighterStillInTheAirComesDownAsTheStageOpens) {
     EXPECT_TRUE(jumper.atbStopped);
     ASSERT_FALSE(jumper.actions.empty());
     EXPECT_EQ(std::get<battle::CommandAction>(jumper.actions.back()).command, BattleCommandId::JUMP);
+}
+
+TEST(StartFinalBattle, TheNextStageStartsWithNothingMadeAndAJumpInTheAirTakesZero) {
+    // RestartBattle runs InitBattle at every later stage (:63-64), whose clear zeroes $3A20-$3C79
+    // (:6056-6060), $3A7A-$3A7B among them; a fighter in the air is then queued its Jump with the command
+    // written alone (:6175-6176), so its place stores attack 0.
+    battle::NullExecutor executor;
+    const battle::BattleStart start = finalBattle();
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    finished.commandBeingMade = battle::kPoseResetCommand;
+    finished.attackBeingMade = 0x04;
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    const BattleState next =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+    EXPECT_EQ(next.commandBeingMade, BattleCommandId::FIGHT);
+    EXPECT_EQ(next.attackBeingMade, 0);
+
+    finished.awayFromTheField.add(BattlerSlot::character(3));
+    const BattleState jumping =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+    const auto& jump = std::get<battle::CommandAction>(jumping.at(BattlerSlot::character(3)).actions.back());
+    EXPECT_EQ(jump.command, BattleCommandId::JUMP);
+    EXPECT_EQ(static_cast<std::uint8_t>(jump.attack), 0);
+    EXPECT_EQ(jumping.commandBeingMade, BattleCommandId::JUMP);
+    EXPECT_EQ(jumping.attackBeingMade, 0);
+}
+
+TEST(StartFinalBattle, ANearFatalRelicsSpellAtAStagesStartIsTheAttackAJumpInTheAirTakes) {
+    // The stage's start settles every battler (AfterAction2 :6132), and a member near fatal whose chance
+    // is set (every stage's fill sets it, :6064-6067) has its relic's spells made with no caster
+    // (NearFatalEffect :1619-1653): command $26, attack twice the member's index. The Jump is made after
+    // (:6175-6177), so it stores that attack byte. On the machine, Shell and Safe from a Czarina Ring
+    // went into slots 127 and 126 with the word 26 00 for party slot 0.
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor{hooks, noNames(), noSprites()};
+    const battle::BattleStart start = finalBattle();
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    constexpr BattlerSlot kWearer = BattlerSlot::character(2);
+    constexpr BattlerSlot kJumper = BattlerSlot::character(3);
+    finished.party.characters[*finished.at(kWearer).record].relic1 = ItemId::CZARINA_RING;
+    finished.at(kWearer).hp = 1;
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    const BattleState noJump =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+    EXPECT_EQ(noJump.commandBeingMade, battle::kSpellWithoutCasterCommand);
+    EXPECT_EQ(noJump.attackBeingMade, 4);
+
+    finished.awayFromTheField.add(kJumper);
+    const BattleState next =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+
+    std::vector<AttackId> spells;
+    for (const battle::Action& action : next.immediateActions) {
+        const auto* spell = std::get_if<battle::SpellWithoutCaster>(&action);
+        ASSERT_NE(spell, nullptr);
+        EXPECT_EQ(spell->target, kWearer);
+        spells.push_back(spell->spell);
+    }
+    EXPECT_EQ(spells, (std::vector<AttackId>{AttackId::SHELL, AttackId::SAFE}));
+
+    const auto& jump = std::get<battle::CommandAction>(next.at(kJumper).actions.back());
+    EXPECT_EQ(jump.command, BattleCommandId::JUMP);
+    EXPECT_EQ(static_cast<std::uint8_t>(jump.attack), 4);
+    EXPECT_EQ(next.commandBeingMade, BattleCommandId::JUMP);
+    EXPECT_EQ(next.attackBeingMade, 4);
+}
+
+TEST(StartBattle, ABattleStartsWithNothingMade) {
+    // The start's clear writes $3A7A-$3A7B 0 (the first fight's frame 0), and a start that makes no
+    // action leaves them there.
+    battle::NullExecutor executor;
+    const BattleState state =
+        battle::startBattle(startFor(findFormation(ordinary)), threeMembers(), {}, noNames(), noSprites(), executor);
+    ASSERT_TRUE(state.immediateActions.empty());
+    EXPECT_EQ(state.commandBeingMade, BattleCommandId::FIGHT);
+    EXPECT_EQ(state.attackBeingMade, 0);
 }
 
 // --- the writeback -------------------------------------------------------------------------------
@@ -913,17 +1313,22 @@ TEST(WriteBack, DoomGazesHpIsKept) {
     EXPECT_EQ(battle::writeBack(state).switches.doomGazeHp(), 4321);
 }
 
-TEST(WriteBack, ShadowWalkingOffTakesHimAndHisEsperOutOfTheParty) {
-    // ShadowLeaves :11990-11997.
+TEST(WriteBack, ShadowsLeavingIsHandedBackAsTheEndCheckLeftIt) {
+    // ShadowLeaves :11990-12001 takes his record out of the party as he leaves (RemoveChar :11879-11885),
+    // and nothing at the battle's end writes $1850 again: the records go back as the battle left them.
     BattleState state = finishedBattle(battle::BattleWon{});
     state.party.characters[3] = startingRecord(CharacterPropId::SHADOW);
-    state.party.characters[3].esper = EsperId::RAMUH;
-    state.party.membership[3] = {.party = 1, .slot = 3};
+    state.party.membership[3] = game::PartyMembership{};
+    state.party.characters[4] = startingRecord(CharacterPropId::SHADOW);
+    state.party.characters[4].esper = EsperId::RAMUH;
+    state.party.membership[4] = {.party = 2, .slot = 1};
     state.shadowLeftParty = true;
     const battle::BattleResult result = battle::writeBack(state);
     EXPECT_TRUE(result.shadowLeftParty);
     EXPECT_EQ(result.party.membership[3].party, 0);
-    EXPECT_FALSE(result.party.characters[3].esper.has_value());
+    EXPECT_EQ(result.party.membership[4].party, 2);
+    EXPECT_EQ(result.party.membership[4].slot, 1);
+    EXPECT_EQ(result.party.characters[4].esper, EsperId::RAMUH);
 }
 
 TEST(WriteBack, AFormationJoinsTheVeldtWhenItsMonstersCanBeFoundThere) {

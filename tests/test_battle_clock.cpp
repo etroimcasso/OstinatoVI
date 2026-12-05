@@ -4,6 +4,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
+#include <utility>
 #include <variant>
 
 #include "battle/actions.h"
@@ -42,6 +44,21 @@ TEST(BattleTime, AdvancesOnEverySecondFrame) {
     }
 }
 
+TEST(BattleTime, ThePlayClocksFramesStepOnEveryFrameAndGoRoundAtSixty) {
+    // IncGameTime, menu_common.asm:3488-3519, from the graphics program's interrupt on every frame:
+    // a cell at 60 goes to 0, then the cell steps by one. Only 60 goes round; a cell above it counts
+    // on to 255 and round to 0.
+    battle::NullExecutor executor;
+    for (const auto [before, after] : {std::pair<int, int>{1, 2}, {59, 60}, {60, 1}, {61, 62}, {255, 0}}) {
+        for (const bool timeRunning : {true, false}) {
+            BattleState state = makeBattle();
+            state.playClockFrames = static_cast<std::uint8_t>(before);
+            battle::tickBattleTime(state, timeRunning, executor);
+            EXPECT_EQ(state.playClockFrames, after) << "from " << before << (timeRunning ? ", time running" : "");
+        }
+    }
+}
+
 TEST(BattleTime, ResumesAtOnceAfterTimeWasStopped) {
     // While the presentation stops time it does not call the update; the frame counter keeps
     // going, so the first running frame afterwards is two or more frames on.
@@ -56,6 +73,25 @@ TEST(BattleTime, ResumesAtOnceAfterTimeWasStopped) {
     EXPECT_EQ(state.turnCounter, 1);
     battle::tickBattleTime(state, true, executor);
     EXPECT_EQ(state.turnCounter, 2);
+}
+
+TEST(BattleTime, TheFrameCountIsAByteSoAStopOf256FramesWaitsAsIfJustUpdated) {
+    // :2675-2681 compare the frame counter ($0E) with its value at the last update ($3A6C) a byte at a
+    // time: a count 256 past it reads as equal and one 257 past as one past, so neither updates.
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    battle::tickBattleTime(state, true, executor);
+    battle::tickBattleTime(state, true, executor);
+    ASSERT_EQ(state.turnCounter, 1);
+    for (int frame = 0; frame < 255; ++frame) {
+        battle::tickBattleTime(state, false, executor);
+    }
+    battle::tickBattleTime(state, true, executor);
+    EXPECT_EQ(state.turnCounter, 1) << "256 frames on";
+    battle::tickBattleTime(state, true, executor);
+    EXPECT_EQ(state.turnCounter, 1) << "257 frames on";
+    battle::tickBattleTime(state, true, executor);
+    EXPECT_EQ(state.turnCounter, 2) << "258 frames on";
 }
 
 TEST(BattleTime, AnOpenSubMenuStopsTimeOnlyInWaitMode) {
@@ -508,9 +544,25 @@ TEST(Escape, NoDifficultyMeansACharacterGetsAwayAtOnce) {
     state.at(kHero).statusTimer = 1;
     runTimerJobFor(state, executor, kHero);
     EXPECT_TRUE(state.partyJustEscaped.has(kHero));
+    ASSERT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+    // The member who got away set it off: its place stores the member's index register (:15120-15132).
+    EXPECT_EQ(std::get<battle::PartyEscape>(state.immediateActions[0]).member, kHero);
+    battle::startPartyEscape(state, kHero);
     EXPECT_EQ(countImmediate<battle::PartyEscape>(state), 1);
-    battle::startPartyEscape(state);
-    EXPECT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+}
+
+TEST(Escape, AMemberWhoseGaugeFillsSetsTheEscapeOffNotTheOneWhoGotAway) {
+    // actioncounter :2757-2766 makes the escape with X the member whose gauge filled; on the running
+    // machine the first fight's escape stores party slot 2's offset while member 1 had got away.
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    state.partyRunning = true;
+    state.runDifficulty = 10;
+    state.partyJustEscaped.add(BattlerSlot::character(1));
+    state.at(kHero).gauge.counter = 0xFFFF;
+    runTimeUpdate(state, executor);
+    ASSERT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+    EXPECT_EQ(std::get<battle::PartyEscape>(state.immediateActions[0]).member, kHero);
 }
 
 TEST(Escape, EachTryAddsOneToTheRunFactor) {
@@ -546,7 +598,9 @@ TEST(Escape, TheEscapeJobRetriesOncePerEightPasses) {
     }
     state.counterPhase = 0x7F;  // reads 0x80: this pass
     runTimeUpdate(state, executor);
-    EXPECT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+    ASSERT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+    // The job makes the escape with no member (DecCounters :14886-14891).
+    EXPECT_FALSE(std::get<battle::PartyEscape>(state.immediateActions[0]).member.has_value());
 }
 
 TEST(Escape, WhenThePartyCannotRunTheEscapeJobSaysSo) {
@@ -556,7 +610,9 @@ TEST(Escape, WhenThePartyCannotRunTheEscapeJobSaysSo) {
     state.cannotRun = true;
     state.counterPhase = 15;
     runTimeUpdate(state, executor);
-    EXPECT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+    ASSERT_EQ(countImmediate<battle::PartyEscape>(state), 1);
+    // The job makes the escape with no member (DecCounters :14886-14891).
+    EXPECT_FALSE(std::get<battle::PartyEscape>(state.immediateActions[0]).member.has_value());
 }
 
 }  // namespace

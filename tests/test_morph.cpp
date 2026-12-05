@@ -239,6 +239,23 @@ TEST(MorphRunDown, RunningOutUsesUpTheSupplyAndQueuesARevertAsACounterattack) {
     EXPECT_TRUE(state.counterQueue.contains(kTerra));
 }
 
+TEST(MorphRunDown, ARevertMadeByTheMeterRunningOutCarriesTheAttackLastMade) {
+    // DecMorphCounter :2827-2828 writes the command alone, so the Revert's place stores the attack
+    // byte the battle last made: here party slot 3's pose reset, twice its index (CancelAction
+    // :1595-1600).
+    BattleState state = morphedTerra(16);
+    battle::addImmediateAction(state, battle::ResetBattlePose{.character = BattlerSlot::character(3)});
+    ASSERT_EQ(state.attackBeingMade, 6);
+    state.morphCounter = 300;
+    battle::runDownMorph(state, kTerra);
+    ASSERT_EQ(state.at(kTerra).counterActions.size(), 1u);
+    const auto& revert = std::get<battle::CommandAction>(state.at(kTerra).counterActions.front());
+    EXPECT_EQ(revert.command, BattleCommandId::REVERT);
+    EXPECT_EQ(static_cast<std::uint8_t>(revert.attack), 6);
+    EXPECT_EQ(state.commandBeingMade, BattleCommandId::REVERT);
+    EXPECT_EQ(state.attackBeingMade, 6);
+}
+
 TEST(MorphRunDown, ARevertQueuedBehindACounterattackAlreadyWaitingGoesAfterIt) {
     BattleState state = morphedTerra(255);
     battle::addCounterAction(state, kTerra, battle::CommandAction{.command = BattleCommandId::FIGHT});

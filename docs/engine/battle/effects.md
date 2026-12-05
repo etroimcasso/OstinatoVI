@@ -34,10 +34,10 @@ The rules, and the line of the original each is read from, are in
 | `src/battle/command_executor.h` | `CommandExecutor::checkControl`, `releaseLinks`, `clearControl`, `refreshMorph` and `tickMorph`, one call each |
 | `src/battle/attack.h` | `AttackInFlight`, `AttackScratch` (`mindBlastPicks`, `messageItem`, `messageAmount`, `sketch`), `initParams()`, `markToRetaliate()` |
 | `src/battle/battle_script.h` | the battle messages the effects show, `kMessageDoesntHaveAnything` to `kMessageOgreNixBroken`; `BattleScriptBuilder::params()` |
-| `src/battle/battle_state.h` | the links (`Battler::controlling`, `controlEnding`, `charming`, `guarding`, `targetingTarget`), `Battler::aiVariable` and `controlMenu`, `ControlMenuEntry`, `BattleState::swallowedByZinger`, `flippedByControl`, `frameCount`, `takenFromTheParty`, Morph's `morphCounter`, `morphCounterSpeed`, `morphLastsTwiceAsLong`, and the cells the effects write |
+| `src/battle/battle_state.h` | the links (`Battler::controlling`, `controlEnding`, `charming`, `guarding`, `targetingTarget`), `Battler::aiVariable` and `controlMenu`, `ControlMenuEntry`, `BattleState::swallowedByZinger`, `flippedByControl`, `playClockFrames`, `takenFromTheParty`, Morph's `morphCounter`, `morphCounterSpeed`, `morphLastsTwiceAsLong`, and the cells the effects write |
 | `src/game/character_record.h` | `Party::gil`, `Party::steps`, `Party::morphSupply` |
 | `src/game/battle_switches.h` | `kMorphLastsTwiceAsLongSwitch`, `kPermanentMorphSwitch` |
-| `tools/damage-trace/damage_oracle.h` | `DamageOracle::attackerEffect()` and `targetEffect()`, the cartridge's routines over a `DamageScenario`; `runAttackerEffect()`, `runTargetEffect()`, the two result readers and `differences()`; `drawAttackerEffectScenario()`, `drawTargetEffectScenario()`; `DamageOracle::replay()` for a traced call of either routine |
+| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::attackerEffect()` and `targetEffect()`, the cartridge's routines over a `DamageScenario`; `runAttackerEffect()`, `runTargetEffect()`, the two result readers and `differences()`; `drawAttackerEffectScenario()`, `drawTargetEffectScenario()`; `DamageOracle::replay()` for a traced call of either routine |
 
 ## Using the effects
 
@@ -95,15 +95,15 @@ from `scratch.messageItem` and `scratch.messageAmount`.
 | Thiefknife | steals instead of striking on half the draws; a Fight is shown as Capture |
 | Atma Weapon, Drainer, Soul Sabre, Heal Rod | change the attack's flags: ignore defense, no critical, drain, work on MP, restore |
 | Rune Edge, Illumina, Ragnarok, Punisher | a certain critical hit for 12 to 19 MP, when the attacker has them |
-| Dice, Fixed Dice | the damage from two dice, or three — the third read from `BattleState::frameCount` — times twice the attacker's level, and the face again for three of a kind |
+| Dice, Fixed Dice | the damage from two dice, or three — the third read from `BattleState::playClockFrames` — times twice the attacker's level, and the face again for three of a kind |
 | Valiant Knife | the damage gains what the attacker has lost of its HP |
 | Tempest | Wind Slash in place of the blow on half the draws |
-| Ogre Nix | sometimes breaks: the hand's power goes to 0 and the battle's copy of the hand empties |
+| Ogre Nix | sometimes breaks: the hand's power goes to 0, the battle's copy of the hand empties, `brokenFrom` naming the Ogre Nix, and `brokenWeaponAsksForEquipmentRefresh()` adds one to the wielder's byte of `equipmentChangeFlags` alone |
 | Golem | the Golem's HP is the caster's |
 | Sonic Dive | the turn ends with this action; the petrified, asleep, stopped, frozen and hidden are passed over |
 | Mantra, Pearl Wind, Blow Fish, Revenge, Step Mine, Flare Star | damage from the caster's HP, a fixed 1,000, the HP lost, the party's steps, a target's level |
 | Spiraler | the caster gives up its HP and MP, hides and dies |
-| Warp, Warp Stone | the battle ends, unless the party cannot run |
+| Warp, Warp Stone | the battle ends, unless a monster there cannot be run from (`escapeBlockedByMonster`); a pincer does not stop it |
 | Exploder | the user's HP to everyone it hit and to itself |
 | Reflect???, L? Pearl, N. Cross, Possess | who is hit: only those with Reflect, a level the gil's last digit divides, a random handful kept, two draws in five missing |
 | Escape | a party member's is shown as the party running away |
@@ -115,7 +115,7 @@ from `scratch.messageItem` and `scratch.messageAmount`.
 | Empowerer | on, works on MP and is not shown; off, made again at a quarter of the power |
 | Quick | two turns for the caster, unless someone already has them |
 | Magicite | an esper drawn at random is cast next |
-| Smoke Bomb | does nothing where the party cannot run |
+| Smoke Bomb | does nothing where a monster cannot be run from (`escapeBlockedByMonster`); a pincer does not stop it |
 | Elixir, Megalixir | work on HP first |
 | GP Rain | throws 30 gil per level, from the party's gil or a monster's gold |
 
@@ -237,7 +237,7 @@ routines over a `DamageScenario` and read back every cell the effects write; `ru
 and `runTargetEffect()` run the port's, and `differences()` names each cell where they part:
 
 ```cpp
-#include "damage_oracle.h"
+#include "oracle/damage_oracle.h"
 
 trace::runOnLoop([&] {
     trace::DamageOracle oracle{image};
@@ -289,13 +289,18 @@ call before them; a caller replaying them sets `TracedCall::target` itself.
 
 ## Gotchas
 
-- **The Fixed Dice read a clock.** The third die is `BattleState::frameCount`, which counts every
-  frame shown since the battle started; two battles fought the same way roll the same.
+- **The Fixed Dice read a clock.** The third die is `BattleState::playClockFrames`, the play clock's
+  frames: it starts at `BattleStart::playTimeFrames` and steps on every frame, 1 to 60 and round, so
+  two battles started on the same frame of the play clock and fought the same way roll the same.
 - **Ogre Nix breaks by the last digit of the HP.** The chance is one in that digit plus one: at an HP
   ending in 0 it always breaks, at one ending in 9 one time in ten. It never breaks while its wielder's
   menu is open or during a counterattack.
 - **Ogre Nix breaks the hand by the count of attacks left.** The weapon hand on an odd count, the
   shield hand on an even one — for a Fight that is the hand swinging.
+- **A broken hand is empty with a record of its own.** The menus see an empty hand. Its five-byte
+  record (`recordOf()`) is the empty item with every flag bit set and quantity 0, and keeps the Ogre
+  Nix's targeting and hand check, because the break writes only those three bytes.
+  `BattleItem::brokenFrom` is what marks it.
 - **A lone Mantra does 65,535**, and so does a Flare Star with no targets: the console's divide by 0. A Mantra aimed at no one divides the caster's HP by 255: the count less one is taken in a byte.
 - **Spiraler only removes a party member.** A monster's own bit is not in the byte it reads, so a
   monster casting it stays among its targets and is not marked as leaving; it still hides and dies.
@@ -351,6 +356,6 @@ call before them; a caller replaying them sets `TracedCall::target` itself.
 | What a battler that falls or leaves lets go of | `releaseLinks()` in `src/battle/links.cpp` |
 | The meter's speed, what a revert keeps | `morphMenuChanged()`, `runDownMorph()` and `saveMorphSupply()` in `src/battle/morph.cpp` |
 | The messages the effects show | the `kMessage…` constants in `src/battle/battle_script.h` |
-| How the frame counts frames | `tickBattleTime()` in `src/battle/battle_clock.cpp` |
-| The cells the oracle writes and reads for the effects | `writeEffectCells()`, `writeTargetEffectCells()`, `readAttackerEffectResult()` and `readTargetEffectResult()` in `tools/damage-trace/damage_oracle.cpp` |
-| How a traced effect call is rebuilt | `readEffectScenario()` and `replayEffectCall()` in `tools/damage-trace/damage_oracle.cpp` |
+| How the play clock's frames step | `tickBattleTime()` in `src/battle/battle_clock.cpp` |
+| The cells the oracle writes and reads for the effects | `writeEffectCells()` and `readAttackerEffectResult()` in `tools/damage-trace/src/oracle/status/attacker_effects.cpp`; `writeTargetEffectCells()` and `readTargetEffectResult()` in `tools/damage-trace/src/oracle/status/target_effects.cpp` |
+| How a traced effect call is rebuilt | `readEffectScenario()` and `replayEffectCall()` in `tools/damage-trace/src/oracle/status/effects_replay.cpp` |
