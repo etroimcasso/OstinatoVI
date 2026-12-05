@@ -1,6 +1,7 @@
 #include "battle/command_executor.h"
 
 #include <cstddef>
+#include <optional>
 #include <variant>
 
 #include "battle/ai.h"
@@ -18,14 +19,6 @@
 
 namespace ostinato::battle {
 
-namespace {
-
-// Commands past the menu's own take no aim when they are chosen.
-bool isMenuCommand(BattleCommandId command) {
-    return static_cast<std::size_t>(command) < kCommandTargetingInit.size();
-}
-
-}  // namespace
 
 std::vector<BattleScriptCommand> CommandExecutor::execute(BattleState& state, std::optional<BattlerSlot> actor,
                                                           const Action& action) {
@@ -42,8 +35,28 @@ std::vector<BattleScriptCommand> CommandExecutor::execute(BattleState& state, st
         attack = startAttack(*command);
         attack.attackerLevel = state.lastAttackLevel;
         attack.attackerStat = state.lastAttackStat;
-        runCommand(state, hooks_, script, attack, *actor);
-    } else if (const auto* dot = std::get_if<DamageOverTime>(&action)) {
+        // One of the battle's own commands, picked at random, runs the body its own action runs.
+        if (const std::optional<Action> own = ownActionOf(*command)) {
+            runOwnAction(state, actor, *own, attack, script);
+        } else {
+            runCommand(state, hooks_, script, attack, *actor);
+        }
+    } else {
+        runOwnAction(state, actor, action, attack, script);
+    }
+    if (attack.recordLoaded) {
+        state.lastAttackPhysical = attack.record.traits.has(AttackTrait::PHYSICAL);
+    }
+    state.scratch.finalTargets = attack.scratch.currentTargets;
+    state.lastAttackLevel = attack.attackerLevel;
+    state.lastAttackStat = attack.attackerStat;
+    state.awayFromTheFieldUnreachable = attack.scratch.awayFromTheFieldUnreachable;
+    return script.take();
+}
+
+void CommandExecutor::runOwnAction(BattleState& state, std::optional<BattlerSlot> actor, const Action& action,
+                                   AttackInFlight& attack, BattleScriptBuilder& script) {
+    if (const auto* dot = std::get_if<DamageOverTime>(&action)) {
         attack.queuedCommand = kDamageOverTimeCommand;
         if (actor) {
             damageOverTime(state, hooks_, script, attack, *actor, dot->kind);
@@ -96,14 +109,6 @@ std::vector<BattleScriptCommand> CommandExecutor::execute(BattleState& state, st
             runAiEffect(state, hooks_, script, attack, *actor, *effect);
         }
     }
-    if (attack.recordLoaded) {
-        state.lastAttackPhysical = attack.record.traits.has(AttackTrait::PHYSICAL);
-    }
-    state.scratch.finalTargets = attack.scratch.currentTargets;
-    state.lastAttackLevel = attack.attackerLevel;
-    state.lastAttackStat = attack.attackerStat;
-    state.awayFromTheFieldUnreachable = attack.scratch.awayFromTheFieldUnreachable;
-    return script.take();
 }
 
 void CommandExecutor::aim(BattleState& state, BattlerSlot actor, CommandAction& command) {

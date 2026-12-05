@@ -258,6 +258,34 @@ IngestedContent ingestCartridge(std::span<const std::uint8_t> rawImage) {
             cartridge.read(*dancePlace)[static_cast<std::size_t>(AttackId::NONE)]);
     }
 
+    // A battle reads an actor's character properties that many records past the table's start, so an actor
+    // byte past the table's sixty-four reads the bytes after it: the table is read on past its end.
+    std::unique_ptr<const CharacterPropertiesByActor> characterProperties;
+    if (const auto table = romRegion(RomAsset::CHAR_PROP, spoken)) {
+        characterProperties =
+            std::make_unique<const CharacterPropertiesByActor>(characterPropertiesFrom(cartridge.readToEnd(table->at)));
+    }
+
+    // A battle reads an esper number's properties and a command byte's that many records past each table's
+    // start, so each region runs on past the table's own rows.
+    std::unique_ptr<const EsperPropertiesByNumber> esperProperties;
+    if (const auto table = romRegion(RomAsset::GENJU_PROP, spoken)) {
+        esperProperties = std::make_unique<const EsperPropertiesByNumber>(esperPropertiesFrom(cartridge.read(*table)));
+    }
+    std::unique_ptr<const BattleCommandPropertiesByCommand> commandProperties;
+    if (const auto table = romRegion(RomAsset::BATTLE_CMD_PROP, spoken)) {
+        commandProperties =
+            std::make_unique<const BattleCommandPropertiesByCommand>(battleCommandPropertiesFrom(cartridge.read(*table)));
+    }
+    std::span<const std::uint8_t> magicOrderRun;
+    if (const auto run = romRegion(RomAsset::MAGIC_ORDER, spoken)) {
+        magicOrderRun = art.read(*run);
+    }
+    std::span<const std::uint8_t> randomPickRun;
+    if (const auto run = romRegion(RomAsset::CONFUSED_CMD_TBL, spoken)) {
+        randomPickRun = art.read(*run);
+    }
+
     IngestedContent content{
         .version = *version,
         .text = TextCorpus{std::move(corpus)},
@@ -289,6 +317,11 @@ IngestedContent ingestCartridge(std::span<const std::uint8_t> rawImage) {
         .titleProgram = artBytes(RomAsset::CUTSCENE, "title program"),
         .monsterDeathColors = monsterDeathColors,
         .noDanceBackground = noDanceBackground,
+        .characterProperties = std::move(characterProperties),
+        .esperProperties = std::move(esperProperties),
+        .commandProperties = std::move(commandProperties),
+        .magicOrderRun = magicOrderRun,
+        .randomPickRun = randomPickRun,
         .routines = std::move(routines),
     };
     return content;

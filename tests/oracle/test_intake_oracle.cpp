@@ -679,8 +679,8 @@ TEST_F(IntakeOracleTest, EveryCellTheIntakeWritesIsCovered) {
         EXPECT_TRUE(guest.writes.contains(trace::cells::kRecordsNext));
         EXPECT_TRUE(guest.writes.contains(trace::cells::kPlayerRecords + c.recordsNext));
         const battle::BattleState port = trace::portIntake(c);
-        EXPECT_EQ(oracle.uncoveredWrites(port, c.step.boosts, guest.writes, &guest.after), "");
-        EXPECT_EQ(oracle.carriedReads(c.step.state, c.step.boosts, guest.reads, &guest.before,
+        EXPECT_EQ(oracle.uncoveredWrites(port, guest.writes, &guest.after), "");
+        EXPECT_EQ(oracle.carriedReads(c.step.state, guest.reads, &guest.before,
                                       DamageOracle::CarriedFrom::AStep),
                   "");
     });
@@ -698,8 +698,8 @@ TEST_F(IntakeOracleTest, EveryCellTheAimWritesIsCovered) {
         const trace::RoutineOnAStep guest = oracle.aim(c);
         EXPECT_TRUE(guest.writes.contains(trace::cells::kAdvanceWaitDuration + static_cast<std::uint32_t>(c.actor.index()) * 2));
         const trace::PortAim port = trace::portAim(c);
-        EXPECT_EQ(oracle.uncoveredWrites(port.state, c.step.boosts, guest.writes, &guest.after), "");
-        EXPECT_EQ(oracle.carriedReads(c.step.state, c.step.boosts, guest.reads, &guest.before,
+        EXPECT_EQ(oracle.uncoveredWrites(port.state, guest.writes, &guest.after), "");
+        EXPECT_EQ(oracle.carriedReads(c.step.state, guest.reads, &guest.before,
                                       DamageOracle::CarriedFrom::AStep),
                   "");
     });

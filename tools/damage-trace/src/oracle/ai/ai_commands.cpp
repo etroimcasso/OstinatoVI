@@ -73,11 +73,7 @@ void DamageOracle::writeCommandStart() {
 void DamageOracle::writePartyMembership(const game::Party& party) {
     writeByte(kPartyPlayed, party.currentParty);
     for (std::size_t record = 0; record < game::kCharacterRecords; ++record) {
-        const game::PartyMembership& m = party.membership[record];
-        writeByte(kPartyBytes + static_cast<std::uint32_t>(record),
-                  static_cast<std::uint8_t>((m.party & kPartyNumberBits) | (m.slot & kPartySlotBits) << kPartySlotShift |
-                                            (m.backRow ? kPartyRowBit : 0) | (m.enabled ? kRecordEnabledBit : 0) |
-                                            (m.visible ? kRecordShownBit : 0)));
+        writeByte(kPartyBytes + static_cast<std::uint32_t>(record), party.membership[record].byte());
     }
 }
 
@@ -103,7 +99,7 @@ AiCommandResult DamageOracle::aiCommand(const AiScenario& scenario, const battle
         const auto at = static_cast<std::uint32_t>(index * 2);
         writeWord(kAtbRate + at, battler.atbRate);
         if (index < battle::kPartySlots) {
-            writeByte(kRecordIndex + at, battler.record ? static_cast<std::uint8_t>(*battler.record) : kNoOne);
+            writeByte(kRecordIndex + at, battler.recordIndex.byte());
         }
         writeByte(kToSet12 + at, battler.statusesToSet.bytes[0]);
         writeByte(kToSet12 + at + 1, battler.statusesToSet.bytes[1]);
@@ -177,13 +173,8 @@ AiCommandResult DamageOracle::readAiCommandResult() {
     }
     result.gauRecruited = (readByte(kStoryFlags) & kGauRecruitedBit) != 0;
     for (std::size_t record = 0; record < game::kCharacterRecords; ++record) {
-        const std::uint8_t value = readByte(kPartyBytes + static_cast<std::uint32_t>(record));
         result.membership[record] =
-            game::PartyMembership{.party = static_cast<std::uint8_t>(value & kPartyNumberBits),
-                                  .slot = static_cast<std::uint8_t>(value >> kPartySlotShift & kPartySlotBits),
-                                  .backRow = (value & kPartyRowBit) != 0,
-                                  .enabled = (value & kRecordEnabledBit) != 0,
-                                  .visible = (value & kRecordShownBit) != 0};
+            game::PartyMembership::fromByte(readByte(kPartyBytes + static_cast<std::uint32_t>(record)));
     }
     result.rngPosition = readByte(kRngPosition);
     return result;

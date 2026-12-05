@@ -62,7 +62,6 @@ std::string DamageOracle::checkEquipmentChange(const EquipmentChangeCase& c) {
     std::string lines = named("the refresh", stepRoutineDifferences(c.step, port.refreshed, cartridge.refresh));
     lastAttackFromAnEmptySlot_ = fromAnEmptySlot && !cartridge.command.cells.writes.contains(kLastAttackLevel);
     const LoopStep refreshed{.state = port.refreshed,
-                             .boosts = c.step.boosts,
                              .byteAboveRngPosition = c.step.byteAboveRngPosition};
     lines += named("the command after it", commandDifferences(refreshed, cartridge.command, port.command));
     lastAttackFromAnEmptySlot_ = false;

@@ -18,6 +18,7 @@
 
 #include "battle/battle_end.h"
 #include "battle/battle_inventory.h"
+#include "battle/max_boost.h"
 #include "battle/battle_script.h"
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
@@ -37,6 +38,7 @@
 #include "cells/damage/frame.h"
 #include "cells/ending/party.h"
 #include "cells/ending/records.h"
+#include "cells/battle/state.h"
 #include "cells/status/effects.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
@@ -70,22 +72,24 @@ std::vector<PartyCell> partyImage(const PartyCells& cells) {
     std::vector<PartyCell> out;
     for (std::size_t record = 0; record < game::kCharacterRecords; ++record) {
         const std::array<std::uint8_t, kRecordSize> bytes =
-            recordBytes(party.characters[record], cells.hpBoostBits[record], cells.mpBoostBits[record]);
+            recordBytes(party.characters[record]);
         for (std::size_t i = 0; i < bytes.size(); ++i) {
             out.push_back({.at = recordAt(record) + static_cast<std::uint32_t>(i), .value = bytes[i]});
         }
     }
     for (std::size_t record = 0; record < game::kCharacterRecords; ++record) {
-        const game::PartyMembership& m = party.membership[record];
-        out.push_back({.at = kRecordPartyBytes + static_cast<std::uint32_t>(record),
-                       .value = static_cast<std::uint8_t>((m.party & kPartyNumberMask) |
-                                                          (m.slot & kPartySlotMask) << kPartySlotPlace |
-                                                          (m.backRow ? kPartyBackRowBit : 0) |
-                                                          (m.enabled ? kPartyEnabledBit : 0) |
-                                                          (m.visible ? kPartyVisibleBit : 0))});
+        out.push_back({.at = kRecordPartyBytes + static_cast<std::uint32_t>(record), .value = party.membership[record].byte()});
     }
     for (std::uint32_t i = 0; i < kGilSize; ++i) {
         out.push_back({.at = kGil + i, .value = static_cast<std::uint8_t>(party.gil >> (8 * i) & 0xFF)});
+    }
+    // The play time at the last save and the steps walked, which a removal through a record index past the
+    // party bytes writes (battle/record_index.h).
+    out.push_back({.at = kSaveHours, .value = party.playTimeAtLastSave.hours});
+    out.push_back({.at = kSaveMinutes, .value = party.playTimeAtLastSave.minutes});
+    out.push_back({.at = kSaveSeconds, .value = party.playTimeAtLastSave.seconds});
+    for (std::uint32_t i = 0; i < kStepBytes; ++i) {
+        out.push_back({.at = kSteps + i, .value = static_cast<std::uint8_t>(party.steps >> (8 * i) & 0xFF)});
     }
     for (std::size_t actor = 0; actor < game::kSpellLearners; ++actor) {
         for (std::size_t spell = 0; spell < game::kLearnableSpells; ++spell) {
@@ -99,6 +103,19 @@ std::vector<PartyCell> partyImage(const PartyCells& cells) {
     putBits(out, kLoresKnown, party.loresKnown);
     putBits(out, kRagesKnown, party.ragesKnown);
     out.push_back({.at = kDancesKnown, .value = static_cast<std::uint8_t>(party.dancesKnown.to_ulong())});
+    for (std::uint32_t i = 0; i < kSwdTechNameBytes; ++i) {
+        out.push_back({.at = kSwdTechNames + i, .value = party.swdTechNames[i / game::kNameBytes][i % game::kNameBytes]});
+    }
+    for (std::uint32_t at = 0; at < kConfigurationSettingsBytes; ++at) {
+        out.push_back({.at = kConfiguration + at,
+                       .value = game::byteOf(party.config, static_cast<game::ConfigurationByte>(at))});
+    }
+    for (std::uint32_t i = 0; i < kWindowPaletteBytes; ++i) {
+        const CartridgeColor color = party.config.windowPalettes[i / (2 * game::kWindowPaletteColors)]
+                                                                [i % (2 * game::kWindowPaletteColors) / 2];
+        out.push_back({.at = kWindowPalettes + i,
+                       .value = static_cast<std::uint8_t>(i % 2 == 0 ? color.word & 0xFF : color.word >> 8)});
+    }
     return out;
 }
 
@@ -116,6 +133,19 @@ std::string partyCellName(std::uint32_t at) {
         const std::uint32_t offset = at - kSpellsKnown;
         return "actor " + std::to_string(offset / game::kLearnableSpells) + " spell " +
                std::to_string(offset % game::kLearnableSpells);
+    }
+    if (at >= kSwdTechNames && at < kSwdTechNames + kSwdTechNameBytes) {
+        const std::uint32_t offset = at - kSwdTechNames;
+        return "SwdTech name " + std::to_string(offset / game::kNameBytes) + " byte " +
+               std::to_string(offset % game::kNameBytes);
+    }
+    if (at >= kConfiguration && at < kConfiguration + kConfigurationSettingsBytes) {
+        return "configuration byte " + std::to_string(at - kConfiguration);
+    }
+    if (at >= kWindowPalettes && at < kWindowPalettes + kWindowPaletteBytes) {
+        const std::uint32_t offset = at - kWindowPalettes;
+        return "window palette " + std::to_string(offset / (2 * game::kWindowPaletteColors)) + " color " +
+               std::to_string(offset % (2 * game::kWindowPaletteColors) / 2) + (offset % 2 == 0 ? " low" : " high");
     }
     return "$7E:" + hex(at);
 }
@@ -362,15 +392,15 @@ PartyCells drawPartyCells(std::mt19937& rng) {
         record.stamina = static_cast<std::uint8_t>(upTo(rng, 128));
         record.magicPower = static_cast<std::uint8_t>(upTo(rng, 128));
         if (!oneIn(rng, 4)) {
-            record.esper = static_cast<EsperId>(static_cast<std::uint8_t>(EsperId::RAMUH) + rng() % kEspers);
+            record.esper = EquippedEsper::fromByte(static_cast<std::uint8_t>(rng() % kEspers));
         }
         ItemId* const equipment[] = {&record.weapon, &record.shield, &record.helmet,
                                      &record.armor,  &record.relic1, &record.relic2};
         for (ItemId* slot : equipment) {
             *slot = oneIn(rng, 3) ? ItemId::EMPTY : drawItem(rng);
         }
-        cells.hpBoostBits[r] = static_cast<std::uint8_t>(upTo(rng, 3));
-        cells.mpBoostBits[r] = static_cast<std::uint8_t>(upTo(rng, 3));
+        record.maxHpBoost = battle::boostInARecordsMaximum(static_cast<std::uint8_t>(upTo(rng, 3)));
+        record.maxMpBoost = battle::boostInARecordsMaximum(static_cast<std::uint8_t>(upTo(rng, 3)));
         party.membership[r] = game::PartyMembership{.party = static_cast<std::uint8_t>(upTo(rng, 3)),
                                                     .slot = static_cast<std::uint8_t>(upTo(rng, 3)),
                                                     .backRow = oneIn(rng, 2),

@@ -103,7 +103,7 @@ BattleSpoils spoilsOf(const BattleState& state) {
         if (!monster.status.hasAny(kFallen)) {
             continue;
         }
-        if (!state.onTheVeldt) {
+        if (!state.fieldFlags.onTheVeldt()) {
             spoils.experience += monster.experience;
         }
         spoils.gold += monster.gold;

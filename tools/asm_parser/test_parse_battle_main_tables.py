@@ -419,5 +419,140 @@ class DanceBgPlacementTests(unittest.TestCase):
         self.assertIn("0 long loads", str(caught.exception))
 
 
+class PlacesInAreaTests(unittest.TestCase):
+    """places_in_area() finds every start of the bytes across bank lines."""
+
+    def test_every_place_across_two_banks(self):
+        rom = bytearray(0x300000)
+        wanted = bytes([1, 2, 3])
+        for at in (0xD5FFFF, 0xD60010):
+            offset = common.hirom_file_offset(at)
+            rom[offset:offset + 3] = wanted
+        self.assertEqual(pbmt.places_in_area(rom, 0xD50000, 0x20000, wanted),
+                         [0xD5FFFF, 0xD60010])
+        self.assertEqual(pbmt.places_in_area(rom, 0xD50000, 0x10000, wanted), [])
+
+
+@unittest.skipUnless(_find_source_root(),
+                     "original-src battle_main.asm not present")
+class MagicOrderPlacementTests(unittest.TestCase):
+    """place_magic_order() over an image of zeros holding the real source's
+    three spell-order tables and InitSpellList's three long adds of them, each
+    where the case puts it."""
+
+    IMAGE_SIZE = 0x300000
+    TABLES_AT = 0xC2574B
+    OTHER_TABLES_AT = 0xC28000
+    # InitSpellList's adds of the black, effect and white tables
+    # (battle/battle_main.asm:14108, :14112, :14116).
+    ADDS_AT = (0xC255C3, 0xC255CD, 0xC255D5)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = _find_source_root()
+        cls.tables = pbmt.read_magic_order_bytes(cls.root)
+
+    def _image(self, tables, adds):
+        rom = bytearray(self.IMAGE_SIZE)
+        for at in tables:
+            offset = common.hirom_file_offset(at)
+            rom[offset:offset + len(self.tables)] = self.tables
+        for which, add_at in enumerate(adds):
+            target = self.TABLES_AT + which * pbmt.MAGIC_ORDER_LEN
+            add = bytes([pbmt.ADC_LONG_X, target & 0xFF, (target >> 8) & 0xFF, target >> 16])
+            offset = common.hirom_file_offset(add_at)
+            rom[offset:offset + len(add)] = add
+        return rom
+
+    def test_the_three_tables_are_the_sources_eighteen_bytes(self):
+        self.assertEqual(list(self.tables),
+                         [0x09, 0x1E, 0x00, 0x00, 0x1E, 0x15,
+                          0x09, 0xF1, 0x00, 0x09, 0xE8, 0xE8,
+                          0xD3, 0xD3, 0x00, 0xEB, 0xE8, 0x00])
+
+    def test_placed_once_for_eight_settings_with_the_tables_proved(self):
+        placed = pbmt.place_magic_order(self.root, self._image([self.TABLES_AT], self.ADDS_AT))
+        self.assertEqual([(p.language, p.begin, p.size, p.proved) for p in placed],
+                         [("en", self.TABLES_AT, 20, 18)])
+
+    def test_not_placed_without_a_cartridge(self):
+        with self.assertRaises(ParseError) as caught:
+            pbmt.place_magic_order(self.root, None)
+        self.assertIn("FF6_VANILLA_ROM", str(caught.exception))
+
+    def test_the_tables_found_twice_are_refused(self):
+        rom = self._image([self.TABLES_AT, self.OTHER_TABLES_AT], self.ADDS_AT)
+        with self.assertRaises(ParseError) as caught:
+            pbmt.place_magic_order(self.root, rom)
+        self.assertIn("occur 2 times", str(caught.exception))
+
+    def test_a_missing_long_add_is_refused(self):
+        with self.assertRaises(ParseError) as caught:
+            pbmt.place_magic_order(self.root, self._image([self.TABLES_AT], self.ADDS_AT[:2]))
+        self.assertIn("0 long adds of WhiteMagicOrderTbl", str(caught.exception))
+
+
+@unittest.skipUnless(_find_source_root(),
+                     "original-src battle_main.asm not present")
+class RandomPickPlacementTests(unittest.TestCase):
+    """place_confused_cmd_tbl() over an image of zeros holding the real
+    source's two command tables and RandCmdIDTbl, and RandCharAction's two long
+    ands of the tables, each where the case puts it."""
+
+    IMAGE_SIZE = 0x300000
+    TABLES_AT = 0xC204D0
+    OTHER_TABLES_AT = 0xC28000
+    # RandCharAction's ands of ConfusedCmdTbl and BerserkCmdTbl
+    # (battle/battle_main.asm:695, :702).
+    ANDS_AT = (0xC2046C, 0xC2047C)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = _find_source_root()
+        cls.tables = pbmt.read_random_pick_bytes(cls.root)
+
+    def _image(self, tables, ands):
+        rom = bytearray(self.IMAGE_SIZE)
+        for at in tables:
+            offset = common.hirom_file_offset(at)
+            rom[offset:offset + len(self.tables)] = self.tables
+        for which, and_at in enumerate(ands):
+            target = self.TABLES_AT + which * 4
+            load = bytes([pbmt.AND_LONG_X, target & 0xFF, (target >> 8) & 0xFF, target >> 16])
+            offset = common.hirom_file_offset(and_at)
+            rom[offset:offset + len(load)] = load
+        return rom
+
+    def test_the_tables_are_the_sources_eighteen_bytes(self):
+        self.assertEqual(list(self.tables),
+                         [0xED, 0x3E, 0xDD, 0x2D,
+                          0x41, 0x00, 0x41, 0x20,
+                          0x02, 0x17, 0x07, 0x0A, 0x10, 0x13, 0x0C, 0x03, 0x1D, 0x09])
+
+    def test_the_run_reaches_sixteen_bytes_from_the_second_table(self):
+        self.assertEqual(pbmt.RANDOM_PICK_RUN, 4 + 16)
+
+    def test_placed_once_for_every_byte_under_128_with_the_tables_proved(self):
+        placed = pbmt.place_confused_cmd_tbl(self.root, self._image([self.TABLES_AT], self.ANDS_AT))
+        self.assertEqual([(p.language, p.begin, p.size, p.proved) for p in placed],
+                         [("en", self.TABLES_AT, 20, 18)])
+
+    def test_not_placed_without_a_cartridge(self):
+        with self.assertRaises(ParseError) as caught:
+            pbmt.place_confused_cmd_tbl(self.root, None)
+        self.assertIn("FF6_VANILLA_ROM", str(caught.exception))
+
+    def test_the_tables_found_twice_are_refused(self):
+        rom = self._image([self.TABLES_AT, self.OTHER_TABLES_AT], self.ANDS_AT)
+        with self.assertRaises(ParseError) as caught:
+            pbmt.place_confused_cmd_tbl(self.root, rom)
+        self.assertIn("occur 2 times", str(caught.exception))
+
+    def test_a_missing_long_and_is_refused(self):
+        with self.assertRaises(ParseError) as caught:
+            pbmt.place_confused_cmd_tbl(self.root, self._image([self.TABLES_AT], self.ANDS_AT[:1]))
+        self.assertIn("0 long ands of BerserkCmdTbl", str(caught.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

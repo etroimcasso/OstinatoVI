@@ -108,6 +108,34 @@ inline constexpr std::uint32_t kTerminateBattleReturn = 0xC200CA;
 inline constexpr std::uint32_t kUpdateBattleTimeExt = 0xC20003;
 inline constexpr const char* kLoopHeadKey = "the loop's head";
 inline constexpr const char* kBattleClosedKey = "the battle closed";
+// The field's call of the battle, which a battle run whole is entered by, on the field's stack as the
+// shipped game runs it: FieldMain's `jsr ExecBattle` (field/reset.asm:127), whose return is the top of
+// the field's stack; ExecBattle after the field routines it calls first (field/battle.asm:71, `ldx $0803`),
+// whose own pushes of the status, data bank and direct page and whose `jsl Battle_ext` (:77-80) lay the
+// rest of the frame the battle runs below; and BattleMain's first instruction, where the field's part ends.
+inline constexpr std::uint32_t kExecBattleCall = 0xC00113;
+inline constexpr std::uint32_t kExecBattleAfterItsCalls = 0xC0C14A;
+inline constexpr std::uint32_t kExecBattleBattleCall = 0xC0C15E;
+// The top of the field's stack: Reset seats the stack pointer there (field/reset.asm:17-18).
+inline constexpr std::uint16_t kFieldStackTop = 0x15FF;
+// The status ExecBattle reaches :71 with: PushCharFlags returns from its last compare (`cpy #$0010`,
+// field/obj.asm:3666-3668) with the carry and zero bits set, the accumulator narrow and the index registers
+// wide (:3664), after DisableInterrupts turned interrupts off (field/reset.asm:503). ExecBattle's loads at
+// :71-75 then set the zero and negative bits from the party's z-level before its `php`.
+inline constexpr std::uint8_t kFieldCallStatus = 0x27;
+// The field's data bank and direct page, both zero from Reset (field/reset.asm:19-24).
+inline constexpr std::uint8_t kFieldDataBank = 0x00;
+inline constexpr std::uint16_t kFieldDirectPage = 0x0000;
+// The field's object holding the party, whose facing ExecBattle copies aside (:71-74): the oracle lays
+// the first object, so the read lands in work RAM.
+inline constexpr std::uint32_t kFieldPartyObject = DamageOracle::kWorkRam + 0x0803;
+// The second instruction of the loop's head (`lda $3402`, :69), where a step resumed on the field's
+// stack puts back the three bytes its entry stood on.
+inline constexpr std::uint32_t kBattleLoopAfterItsFirst = kBattleLoop + 2;
+inline constexpr const char* kFieldCallKey = "the field calls the battle";
+inline constexpr const char* kFieldCodeEnteredKey = "the field's code entered";
+inline constexpr const char* kBattleProgramBeginsKey = "the battle program begins";
+inline constexpr const char* kLoopResumedKey = "the loop resumed on the field's stack";
 // CreateAction's copy of the targets being made into the new action's slot: `lda $b8` with the
 // accumulator wide, then `sta $3520,y` (:12957-12961), between the labels @4eec and @4f08.
 inline constexpr std::uint32_t kCreateActionTargetsCopy = 0xC24F00;
@@ -116,6 +144,33 @@ inline constexpr const char* kTargetsCopyKey = "CreateAction's copy of the targe
 // labels @1741 and _175f: the tsb's read of $11A4 is the next one.
 inline constexpr std::uint32_t kMagicEventUndodgeable = 0xC2175A;
 inline constexpr const char* kMagicEventUndodgeableKey = "Magic's undodgeable bit after its battle event";
+// Where the battle program jumps through a table of routines by an index it takes from a cell, so that an index
+// past the table's end lands in the middle of other code: the instruction that takes the index (`tax`) and the
+// jump right after it.
+//   - A level up's esper bonus (DoLevelUp :15782-15786): the bonus byte of the leveled record's esper, read from
+//     the esper's row of the esper table, doubled; the table of bonuses (GenjuBonusTbl :15842-15859) holds
+//     seventeen. The level-up loop names the slot being leveled at $2F38 before it checks the record (:15426-15428).
+//   - A command run (ExecCmd :3110-3113), and a command an attack is run as (_c21554 :3323-3328): the command at
+//     $B5 doubled in the narrow index register; the table of commands (CmdTbl :4157-4209) holds fifty-two. A
+//     party member's random pick queues any command its two tests let through (RandCharAction :692-703), so a
+//     pick of $34-$7F reaches this jump.
+inline constexpr std::uint32_t kLevelUpBonusIndex = 0xC260F0;
+inline constexpr std::uint32_t kLevelUpBonusJump = kLevelUpBonusIndex + 1;
+inline constexpr std::uint32_t kCommandIndex = kCommandCall - 1;
+inline constexpr std::uint32_t kAttacksCommandIndex = 0xC2155C;
+inline constexpr std::uint32_t kAttacksCommandJump = kAttacksCommandIndex + 1;
+inline constexpr std::uint8_t kLevelUpBonuses = 17;
+inline constexpr std::uint8_t kCommandTableRows = 52;
+// The esper table (GenjuProp): eleven bytes a row, the level-up bonus the last.
+inline constexpr std::uint32_t kEsperTable = 0xD86E00;
+inline constexpr std::uint32_t kEsperRowBytes = 11;
+inline constexpr std::uint32_t kEsperBonusByte = 10;
+inline constexpr const char* kLevelUpBonusIndexKey = "a level up's bonus taken as an index";
+inline constexpr const char* kLevelUpBonusJumpKey = "a level up's jump past the bonuses";
+inline constexpr const char* kCommandIndexKey = "a command taken as an index";
+inline constexpr const char* kCommandJumpKey = "a command's jump past the commands";
+inline constexpr const char* kAttacksCommandIndexKey = "an attack's command taken as an index";
+inline constexpr const char* kAttacksCommandJumpKey = "an attack's command's jump past the commands";
 inline constexpr std::uint32_t kGraphicsCommandTable = 0xC10008;
 inline constexpr std::uint32_t kGraphicsProgramBank = 0xC10000;
 // Where each command's handler sits on the US cartridges (BtlGfx_00 to BtlGfx_0d); the table must
@@ -194,7 +249,10 @@ struct RoutineOpening {
     std::size_t length;
 };
 // Each routine's first instruction, as the cartridge holds it.
-inline constexpr std::array<RoutineOpening, 65> kOpenings{{
+inline constexpr std::array<RoutineOpening, 72> kOpenings{{
+    {"FieldMain's call of ExecBattle", kExecBattleCall, {0x20, 0x3E, 0xC1, 0x4C, 0x7F}, 5},  // jsr ExecBattle; jmp
+    {"ExecBattle after its calls", kExecBattleAfterItsCalls, {0xAE, 0x03, 0x08, 0x8E, 0xA6}, 5},  // ldx $0803; stx
+    {"ExecBattle's call of the battle", kExecBattleBattleCall, {0x22, 0x00, 0x00, 0xC2, 0x2B}, 5},  // jsl Battle_ext; pld
     {"Battle_ext", kBattleExt, {0x4C, 0x0C, 0x00, 0x00}, 3},                         // jmp BattleMain
     {"BattleMain", kBattleMain, {0x08, 0xE2, 0x30, 0x00}, 3},                        // php; shortai
     {"InitRAM", kInitRam, {0x7B, 0xA2, 0x5F, 0x9D}, 4},                              // tdc; ldx #$5f; sta
@@ -247,6 +305,10 @@ inline constexpr std::array<RoutineOpening, 65> kOpenings{{
     {"the call to ExecMonsterAction", kExecMonsterActionCall, {0x20, 0xDC, 0x02, 0x00}, 3},  // jsr
     {"the call to ExecAIRetal", kExecAiRetalCall, {0x20, 0xF4, 0x4B, 0x00}, 3},      // jsr ExecAIRetal
     {"the command call", kCommandCall, {0xFC, 0xC7, 0x19, 0x00}, 3},                  // jsr (CmdTbl,x)
+    // The jumps through a table by an index taken from a cell, each from the instruction that takes the index.
+    {"a command taken as an index", kCommandIndex, {0xAA, 0xFC, 0xC7, 0x19}, 4},        // tax; jsr (CmdTbl,x)
+    {"an attack's command taken as an index", kAttacksCommandIndex, {0xAA, 0x7C, 0xC7, 0x19}, 4},  // tax; jmp (CmdTbl,x)
+    {"a level up's bonus taken as an index", kLevelUpBonusIndex, {0xAA, 0xFC, 0x4E, 0x61}, 4},  // tax; jsr (GenjuBonusTbl,x)
     {"the seated party member's call to InitAI", kSeatedInitAiCall, {0x20, 0x71, 0x2D, 0x00}, 3},  // jsr InitAI
     {"QueueAction's jump to ExecMonsterAction", kQueuedTurnJump, {0x4C, 0xDC, 0x02, 0x00}, 3},     // jmp
     {"the call to QueueAction", kQueueActionCall, {0x20, 0x1C, 0x03, 0x00}, 3},                    // jsr QueueAction

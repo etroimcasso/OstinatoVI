@@ -73,17 +73,11 @@ inline constexpr std::uint32_t kCounterStatus12 = kWorkRam + 0x3E60;
 inline constexpr std::uint32_t kCounterStatus34 = kWorkRam + 0x3E74;
 inline constexpr std::uint32_t kRecordIndex = kWorkRam + 0x3ED9;
 // The commands' cells (and kEndOfBattleEvent above, twice the event's number): each battler's ATB
-// rate (a word at twice its index), each character record's party byte (the party in bits 0-2, the
-// slot in bits 3-4, the back row in bit 5, enabled in bit 6, shown in bit 7) and the party played.
+// rate (a word at twice its index), each character record's party byte (game::PartyMembership::byte())
+// and the party played.
 inline constexpr std::uint32_t kAtbRate = kWorkRam + 0x3AC8;
 inline constexpr std::uint32_t kPartyBytes = kWorkRam + 0x1850;
 inline constexpr std::uint32_t kPartyPlayed = kWorkRam + 0x1A6D;
-inline constexpr std::uint8_t kPartyNumberBits = 0x07;
-inline constexpr int kPartySlotShift = 3;
-inline constexpr std::uint8_t kPartySlotBits = 0x03;
-inline constexpr std::uint8_t kPartyRowBit = 0x20;
-inline constexpr std::uint8_t kRecordEnabledBit = 0x40;
-inline constexpr std::uint8_t kRecordShownBit = 0x80;
 // The monsters an attack may be aimed at as the AI leaves them (a bit set: it may be), and the
 // second reach cell, which the AI's effects leave alone.
 inline constexpr std::uint32_t kAiTargetable = kWorkRam + 0x2F46;

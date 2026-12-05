@@ -150,12 +150,12 @@ bool DamageOracle::theRefreshEndsOnAnEmptySlot(const battle::BattleState& state)
     return false;
 }
 
-std::string DamageOracle::carriedTargetsCompared(const battle::BattleState& state, const PartyCells& boosts,
+std::string DamageOracle::carriedTargetsCompared(const battle::BattleState& state,
                                                  const CartridgeStep& step) {
     if (step.cellsHoldingCarriedTargets.empty()) {
         return {};
     }
-    const LaidState laid = layState(state, boosts, &step.cells);
+    const LaidState laid = layState(state, &step.cells);
     std::string lines;
     for (const std::uint32_t cell : step.cellsHoldingCarriedTargets) {
         if (!laid.cells.contains(cell) || comparedBits(laid, cell) == 0) {
@@ -214,7 +214,6 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
     for (std::size_t step = 0; step < steps && lines.empty(); ++step) {
         const CartridgeStep& theirs = cartridge.steps[step];
         const battle::BattleState& ours = port.steps[step];
-        const PartyCells boosts = boostsAtStep(scenario.start.cells, port, step);
         const std::string at = "step " + std::to_string(step) + " (frame " + std::to_string(theirs.frame) + ")";
         if (port.stepFrames[step] != theirs.frame) {
             lines += at + ": the port reached it at frame " + std::to_string(port.stepFrames[step]) + "\n";
@@ -226,18 +225,17 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
                        requestDifferences(portShown(port, portFrom, port.stepRequests[step], corpus),
                                           cartridgeShown(cartridge, cartridgeFrom, theirs.firstCall, corpus)));
         lastAttackFromAnEmptySlot_ = lastAttackFromAnEmptySlot[step];
-        lines += named(at, compareBattleState(ours, boosts, theirs.cells));
-        lines += named(at + ", write-set gate", uncoveredWrites(ours, boosts, theirs.writes, &theirs.cells));
+        lines += named(at, compareBattleState(ours, theirs.cells));
+        lines += named(at + ", write-set gate", uncoveredWrites(ours, theirs.writes, &theirs.cells));
         if (step > 0) {
             // The carried reads are held by the step before's state, laid as that step is.
             lastAttackFromAnEmptySlot_ = lastAttackFromAnEmptySlot[step - 1];
             const std::string carried =
-                carriedReads(port.steps[step - 1], boostsAtStep(scenario.start.cells, port, step - 1),
-                             theirs.carriedReads, &cartridge.steps[step - 1].cells,
+                carriedReads(port.steps[step - 1], theirs.carriedReads, &cartridge.steps[step - 1].cells,
                              aStageStartsBefore(port, step) ? CarriedFrom::TheStart : CarriedFrom::AStep);
             lines += named(at + ", carried-read gate", carried);
             lastAttackFromAnEmptySlot_ = lastAttackFromAnEmptySlot[step];
-            lines += named(at + ", the copy rule", carriedTargetsCompared(ours, boosts, theirs));
+            lines += named(at + ", the copy rule", carriedTargetsCompared(ours, theirs));
             if (!carried.empty() && !theirs.stackAtFirstCarriedRead.empty()) {
                 lines += "the stack's top at the first such read, each page from $E0: " +
                          stackTops(theirs.stackAtFirstCarriedRead) + "\n";
@@ -255,6 +253,16 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
         }
     }
     if (!lines.empty()) {
+        return check;
+    }
+    // A battle the cartridge stopped where it reads a table past its end is compared at every step it reached,
+    // and no further.
+    if (cartridge.stoppedPastATable) {
+        if (port.steps.size() < cartridge.steps.size()) {
+            lines += "the cartridge's battle reached a table past its end after " +
+                     std::to_string(cartridge.steps.size()) + " steps, the port's took " +
+                     std::to_string(port.steps.size()) + "\n";
+        }
         return check;
     }
     // A battle past the frame cap is ended by the cartridge's own event 4 a step after the port stops.
@@ -285,12 +293,21 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
     if (!lines.empty()) {
         return check;
     }
-    // What the game keeps: the party's records, the inventory, the switches and the Veldt's battles. A
-    // record the battle refreshed for its equipment keeps the boosts its equipment gives (UpdateEquip
-    // :2349-2362, CheckHPBoost :2456-2472); every other record keeps the ones it came in with.
+    // What the game keeps: the party's records, the inventory, the switches and the Veldt's battles; and the
+    // field's cells a spell order of 6 or 7 writes, the field's direct page as it was saved before the battle with
+    // the port's writes laid over.
     WriteBackResult kept;
-    kept.cells = withEquipmentBoosts(scenario.start.cells, port.result->party, refreshedRecords(port, port.steps.size()));
     kept.cells.party = port.result->party;
+    kept.pastTheRecords = port.result->pastTheRecords;
+    kept.byteAfterTheBackground = port.result->byteAfterTheBackground;
+    kept.fieldFlags = port.result->fieldFlags;
+    kept.bytesAfterTheFieldFlags = port.result->bytesAfterTheFieldFlags;
+    kept.fieldDirectPage = cartridge.fieldDirectPageBefore;
+    for (std::size_t cell = 0; cell < battle::kFieldDirectPageCells; ++cell) {
+        if (const auto byte = port.result->fieldDirectPage.cells[cell]) {
+            (*kept.fieldDirectPage)[cell] = *byte;
+        }
+    }
     kept.inventory = port.result->party.inventory;
     kept.switches = port.result->switches;
     kept.veldtBattles = cartridge.veldtBattlesBefore;

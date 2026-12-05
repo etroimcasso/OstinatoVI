@@ -111,10 +111,11 @@ Action prepareAction(BattleState& state, std::optional<BattlerSlot> actor, Actio
         state.statusChanged.remove(*actor);
         command->targets = {};
     }
-    if (!state.at(*actor).status.has(StatusId::IMP)) {
+    // An Imp's command past the menu's, or one an Imp can use, keeps its MP cost and its aim (:410-420).
+    if (!state.at(*actor).status.has(StatusId::IMP) || !isMenuCommand(command->command)) {
         return action;
     }
-    if (battleCommandProperties(command->command).flags.has(BattleCommandFlags::IMP)) {
+    if (state.commandProperties[static_cast<std::size_t>(command->command)].flags.has(BattleCommandFlags::IMP)) {
         return action;
     }
     command->mpCost = 0;
@@ -456,10 +457,10 @@ void runCommand(BattleState& state, ActionExecutor& executor, std::optional<Batt
 
 // Mimic remembers a character's command, if it is one Mimic can copy.
 void rememberForMimic(BattleState& state, BattlerSlot actor, const std::optional<CommandAction>& command) {
-    if (actor.isMonster() || !command) {
+    if (actor.isMonster() || !command || !isMenuCommand(command->command)) {
         return;
     }
-    if (!battleCommandProperties(command->command).flags.has(BattleCommandFlags::MIMIC)) {
+    if (!state.commandProperties[static_cast<std::size_t>(command->command)].flags.has(BattleCommandFlags::MIMIC)) {
         return;
     }
     CommandAction remembered{.command = command->command, .attack = command->attack,
@@ -645,7 +646,7 @@ void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot 
     }
     // A command past the menu's thirty — the Roulette target's, and the battle's own — plays no stance and
     // is no Jump (:5747-5749).
-    if (static_cast<std::size_t>(command->command) >= kCommandAdvanceWait.size()) {
+    if (!isMenuCommand(command->command)) {
         return;
     }
     if (command->command == BattleCommandId::JUMP) {
@@ -749,7 +750,12 @@ EndCheck checkBattleEnd(BattleState& state) {
             return end(state, BattleEnded{.reason = BattleEndReason::FinalBattleNextStage, .nextFormation = next});
         }
     }
-    if (const auto gau = partyMember(state, CharacterPropId::GAU); gau && std::exchange(state.gauMayAppear, false)) {
+    const auto gau = partyMember(state, CharacterPropId::GAU);
+    const bool gauMayAppear = gau && state.fieldFlags.gauMayAppear();
+    if (gau) {
+        state.fieldFlags.clearGauMayAppear();
+    }
+    if (gauMayAppear) {
         if (state.rng.next() < kGauAppearsBelow && (state.gauObtained || state.allyCount >= kAlliesForShadowOrGau)) {
             state.joiningAfterAction.add(*gau);
             state.at(*gau).actsAsEnemy = true;
@@ -764,12 +770,10 @@ EndCheck checkBattleEnd(BattleState& state) {
             !state.shadowStays && state.shadowAvailable) {
             state.shadowAvailable = false;
             state.shadowLeftParty = true;
-            // His record leaves the party and gives up its esper there and then (RemoveChar :11879-11885
-            // clears the whole party byte; :11993-11996), before the battle event plays.
-            if (const std::optional<std::size_t> record = state.at(*shadow).record) {
-                state.party.membership[*record] = game::PartyMembership{};
-                state.party.characters[*record].esper.reset();
-            }
+            // He leaves the party through his record index and his record gives up its esper there and then
+            // (RemoveChar :11879-11885; :11993-11996, through his record offset), before the battle event plays.
+            removeFromTheParty(state.party, state.at(*shadow).recordIndex);
+            state.recordOf(*shadow).esper = EquippedEsper::none();
             state.at(*shadow).present = false;
             state.noVictoryFanfare = true;
             addImmediateAction(state, BattleEventAction{.event = kShadowLeavesEvent});

@@ -260,6 +260,8 @@ bool initTargeting(AttackInFlight& attack, BattleCommandId command, AttackId att
         attack.rules.excludeAttacker = init.excludesTheUser();
         attack.rules.mayTargetTheFallen = init.mayTargetTheFallen();
         attack.rules.keepTargetsThatAreGone = init.keepsTargetsThatAreGone();
+        // Only a command of the menu's thirty has an aiming byte, and the compiled command properties hold those
+        // thirty rows as the cartridge does, so they are read here rather than BattleState::commandProperties.
         attack.targeting = battleCommandProperties(command).targeting;
         load = init.attackLoad();
     }

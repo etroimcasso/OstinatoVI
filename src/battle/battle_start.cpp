@@ -352,7 +352,7 @@ BattleType chooseBattleType(BattleState& state, std::uint8_t possible) {
 
 void applyBattleType(BattleState& state, const FormationAux& aux) {
     if (state.battleType != BattleType::Front) {
-        state.gauMayAppear = false;
+        state.fieldFlags.clearGauMayAppear();
     }
     switch (state.battleType) {
         case BattleType::Front:
@@ -513,22 +513,35 @@ struct StageCarry {
     // Each monster slot keeps the size of the sprite last loaded into it: the next stage loads its own
     // monsters' sizes and clears none.
     std::array<MonsterSpriteSize, kMonsterSlots> monsterSpriteSizes{};
+    // The cells of the field's direct page the stages so far have written.
+    FieldDirectPageWrites fieldDirectPage;
 };
+
+// The settings a battle runs by, read from the player's configuration at every start, a final battle's
+// later stages included (InitBattle :6108-6123, :14101; the graphics program's wallpaper :2193-2195).
+BattleConfig battleSettings(const game::Configuration& config) {
+    return BattleConfig{.waitMode = config.battleMode == game::BattleMode::Wait,
+                        .speedSetting = config.battleSpeed,
+                        .gaugeShown = config.gaugeShown,
+                        .magicOrder = config.spellOrder,
+                        .wallpaper = config.battleWallpaper()};
+}
 
 BattleState assembleBattle(const BattleStart& start, game::Party party, game::BattleSwitches switches,
                            const TextCorpus& text, const MonsterSprites& sprites, ActionExecutor& executor,
                            const StageCarry* carry) {
     BattleState state;
     state.version = start.version;
-    state.config = start.config;
     state.party = std::move(party);
+    state.config = battleSettings(state.party.config);
     state.switches = switches;
     // The end check reads the field's own switch (its timer flags, $1DD1 bit 5), which the start leaves as
     // it is: a battle entered with a countdown already run out ends at its first check.
     state.eventTimerExpired = switches.isSet(game::kTimerExpiredSwitch);
     state.background = start.background;
-    state.keepFieldMusic = start.keepFieldMusic;
-    state.onTheVeldt = start.onTheVeldt;
+    state.byteAfterTheBackground = start.byteAfterTheBackground;
+    state.fieldFlags = start.fieldFlags;
+    state.bytesAfterTheFieldFlags = start.bytesAfterTheFieldFlags;
     state.gauRecruited = start.gauRecruited;
     state.shadowAvailable = start.shadowAvailable;
     state.monstersStanding = BattlerSet::allMonsters();
@@ -554,6 +567,7 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
         state.morphCounterSpeed = carry->morphCounterSpeed;
         state.finalBattleReserve = carry->finalBattleReserve;
         state.itemsObtained = carry->itemsObtained;
+        state.fieldDirectPage = carry->fieldDirectPage;
         for (int position = 0; position < kMonsterSlots; ++position) {
             state.at(BattlerSlot::monster(position)).spriteSize =
                 carry->monsterSpriteSizes[static_cast<std::size_t>(position)];
@@ -572,13 +586,18 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     state.rng = BattleRng(static_cast<std::uint8_t>(start.playTimeFrames * 4));
     state.chainSawRollEntries = start.chainSawRollEntries;
     state.noDanceBackground = start.noDanceBackground;
+    state.pastTheRecords = start.pastTheRecords;
+    state.characterProperties = start.characterProperties;
+    state.esperProperties = start.esperProperties;
+    state.commandProperties = start.commandProperties;
+    state.magicOrderRun = start.magicOrderRun;
+    state.randomPickRun = start.randomPickRun;
     state.playClockFrames = start.playTimeFrames;
     state.frameCount = start.frameCount;
     state.formation = chooseFormation(state, start.formation);
     state.startingFormation = carry != nullptr ? carry->startingFormation : state.formation;
     const FormationAux& aux = getFormationAux(state.formation);
 
-    state.gauMayAppear = start.gauMayAppear;
     const PartyLineup lineup = lineupFor(state, start, aux, carry != nullptr ? carry->standing : FinalBattleStage{});
     const BattlerSet fromSetup = placeParty(state, lineup);
     // A party member a scripted battle gives a script has it readied as soon as it is seated, before
@@ -615,7 +634,17 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
                                                 .speed = true,
                                                 .morph = state.morphedBattler == slot};
     });
-    loadParty(state, fromSetup, state.party.playTimeAtLastSave);
+    // A member whose record index is none is refreshed through the record below the first, which the field's
+    // call of the battle and the battle's own start leave there; the cartridge's call sites are read only then.
+    RecordBelowTheFirst belowTheFirst;
+    for (int position = 0; position < kPartySlots; ++position) {
+        const Battler& member = state.at(BattlerSlot::character(position));
+        if (member.actor && member.recordIndex == RecordIndex::none()) {
+            belowTheFirst = recordBelowTheFirstAtTheStart(start.actorBelowTheRecords, start.partyZLevel, start.version);
+            break;
+        }
+    }
+    loadParty(state, fromSetup, state.party.playTimeAtLastSave, belowTheFirst);
     loadBattleInventory(state);
     loadKnownSkills(state);
     loadMonsters(state, executor, text);
@@ -705,21 +734,30 @@ BattleResult writeBack(const BattleState& state) {
     BattleResult result{.outcome = state.outcome.value_or(BattleOutcome{BattleWon{}}),
                         .party = state.party,
                         .switches = state.switches,
-                        .itemsObtainedTail = itemsObtainedTail(state.itemsObtained)};
+                        .itemsObtainedTail = itemsObtainedTail(state.itemsObtained),
+                        .pastTheRecords = state.pastTheRecords,
+                        .byteAfterTheBackground = state.byteAfterTheBackground,
+                        .fieldFlags = state.fieldFlags,
+                        .bytesAfterTheFieldFlags = state.bytesAfterTheFieldFlags,
+                        .fieldDirectPage = state.fieldDirectPage};
     game::Party& party = result.party;
 
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         const Battler& battler = state.at(slot);
-        if (!battler.actor || !battler.record) {
+        if (!battler.actor) {
             continue;
         }
         const bool ghost = *battler.actor == CharacterPropId::GHOST_1 || *battler.actor == CharacterPropId::GHOST_2;
-        // Taken out of the party, the record's whole party byte is cleared: its party, slot and row.
+        // Taken out of the party, the byte the member's record index reaches is cleared: a record's whole party
+        // byte, its party, slot and row (RemoveChar :11879-11885).
         if ((ghost && battler.status.hasAny(kFallen)) || state.takenFromTheParty.has(slot)) {
-            party.membership[*battler.record] = game::PartyMembership{};
+            removeFromTheParty(party, battler.recordIndex);
         }
-        game::CharacterRecord& record = party.characters[*battler.record];
+        // The status, HP and MP go back through the member's record offset (:12107-12119): the record past
+        // the records for a member no record holds.
+        game::CharacterRecord& record =
+            battler.record ? party.characters[*battler.record] : result.pastTheRecords.recordForNoRecord;
         record.status = unionOf(intersectionOf(battler.status, kFirstStatusByte),
                                 intersectionOf(battler.status, kRecordedFromFourthByte));
         record.hp = battler.hp;
@@ -853,6 +891,12 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
     nextStage.playTimeFrames = finished.playClockFrames;
     nextStage.frameCount = finished.frameCount;
     nextStage.chainSawRollEntries = finished.chainSawRollEntries;
+    nextStage.pastTheRecords = handedBack.pastTheRecords;
+    // The field's cells are as the stage before left them: the next stage's spell lists are laid over them.
+    nextStage.byteAfterTheBackground = handedBack.byteAfterTheBackground;
+    nextStage.fieldFlags = handedBack.fieldFlags;
+    nextStage.bytesAfterTheFieldFlags = handedBack.bytesAfterTheFieldFlags;
+    carry.fieldDirectPage = handedBack.fieldDirectPage;
     return assembleBattle(nextStage, handedBack.party, handedBack.switches, text, sprites, executor, &carry);
 }
 

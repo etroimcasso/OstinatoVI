@@ -6,6 +6,12 @@
 // positions the whole party's list gives them, so every party member's magic menu has the same
 // layout. MP costs are each member's own: a Gold Hairpin halves them, an Economizer makes them 1.
 //
+// A spell-order setting of 6 or 7, which the config menu never offers, places most spells past the
+// list's fifty-four places. Those spells are left out of the list, and each one's number is written over
+// the field's cell its place is: the byte after the battle background, the field's battle flags and the
+// seven bytes after them, and cells of the field's saved direct page (BattleState::byteAfterTheBackground,
+// fieldFlags, bytesAfterTheFieldFlags and fieldDirectPage).
+//
 //     buildSpellLists(state, savedPlayTime);   // once, when the battle starts
 //     loadSpellList(state, slot);              // per party member, after its equipment
 //     refreshCastableSpells(state, slot);      // whenever MP or Imp may have changed
@@ -49,8 +55,9 @@ struct SpellList {
 };
 
 // Build the party's shared spell list from every party member's learned spells and the party's
-// known lores, and give each party member a copy of it. Step Mine's MP cost is one per half hour
-// of `savedPlayTime`, the play time when the game was last saved.
+// known lores, and give each party member a copy of it; write the number of each spell placed past the
+// list into the field's cell its place is. Step Mine's MP cost is one per half hour of `savedPlayTime`,
+// the play time when the game was last saved.
 void buildSpellLists(BattleState& state, game::PlayTime savedPlayTime);
 
 // Narrow the party member in `slot` to the spells they know and price them with their equipment;

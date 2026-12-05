@@ -3,21 +3,23 @@
 #include <array>
 #include <cassert>
 #include <cstddef>
+#include <cstring>
+#include <stdexcept>
+#include <type_traits>
 
 namespace ostinato {
 
 namespace {
 
-// The 30 real commands, keyed by BattleCommandId. Each row maps a command to
+// The table's 32 rows, keyed by BattleCommandId. Each row maps a command to
 // its properties; the generated rows carry the command as a typed field.
-constexpr std::array<BattleCommandPropertiesEntry, 30> kBattleCommandProperties =
+constexpr std::array<BattleCommandPropertiesEntry, 32> kBattleCommandProperties =
     {{
 #include "data/generated/battle_cmd_prop_data.inc"
     }};
 
 // Every command-keyed table is in command-id order: the entry at position i is
-// command i (FIGHT..MAGITEK are contiguous 0..29). This is the invariant the
-// accessors rely on to index by command.
+// command i. This is the invariant the accessors rely on to index by command.
 template <typename Table>
 constexpr bool commandMatchesPosition(const Table& table) {
     for (std::size_t i = 0; i < table.size(); ++i) {
@@ -45,6 +47,30 @@ const BattleCommandProperties& battleCommandProperties(BattleCommandId cmd) {
 
 std::span<const BattleCommandPropertiesEntry> battleCommandProperties() {
     return kBattleCommandProperties;
+}
+
+std::span<const BattleCommandProperties, kCommandBytes> compiledBattleCommandProperties() {
+    static const BattleCommandPropertiesByCommand properties = [] {
+        BattleCommandPropertiesByCommand all{};
+        for (const BattleCommandPropertiesEntry& entry : kBattleCommandProperties) {
+            all[static_cast<std::size_t>(entry.command)] = entry.record;
+        }
+        return all;
+    }();
+    return properties;
+}
+
+BattleCommandPropertiesByCommand battleCommandPropertiesFrom(std::span<const std::uint8_t> fromTheTable) {
+    static_assert(std::is_trivially_copyable_v<BattleCommandProperties>);
+    if (fromTheTable.size() < kCommandBytes * sizeof(BattleCommandProperties)) {
+        throw std::invalid_argument("the properties of every command byte need 128 rows' bytes");
+    }
+    BattleCommandPropertiesByCommand all{};
+    for (std::size_t command = 0; command < kCommandBytes; ++command) {
+        std::memcpy(&all[command], fromTheTable.data() + command * sizeof(BattleCommandProperties),
+                    sizeof(BattleCommandProperties));
+    }
+    return all;
 }
 
 std::uint8_t commandAdvanceWait(BattleCommandId cmd) {

@@ -21,6 +21,10 @@
 #include <variant>
 
 #include "battle/battle_state.h"
+#include "battle/max_boost.h"
+#include "battle/past_the_records.h"
+#include "battle/record_index.h"
+#include "data/character.h"
 #include "game/character_record.h"
 #include "ostinato/char_ai_id.h"
 #include "ostinato/character_prop_id.h"
@@ -28,14 +32,6 @@
 namespace ostinato::battle {
 
 class ActionExecutor;
-
-// How much equipment raises a character's maximum HP or MP. Only the largest boost worn counts.
-enum class MaxBoost : std::uint8_t {
-    None,
-    Plus12Point5Percent,
-    Plus25Percent,
-    Plus50Percent,
-};
 
 // A character's stats with everything they have equipped.
 struct DerivedStats {
@@ -75,11 +71,11 @@ struct DerivedStats {
 };
 
 // The stats the character in `record` fights with, from their base battle properties, their own
-// stats and their six equipment slots.
+// stats and their six equipment slots. The first form takes the properties of the record's actor from
+// `properties`, as the battle reads them for any actor byte (BattleState::characterProperties); the
+// second from the port's own table, for an actor of the sixty-four the table holds.
+DerivedStats deriveEquipment(const game::CharacterRecord& record, const CharacterBaseStats& properties);
 DerivedStats deriveEquipment(const game::CharacterRecord& record);
-
-// A maximum raised by a boost: 12.5%, 25% or 50% more, rounding down.
-int boostedMaximum(int maximum, MaxBoost boost);
 
 // Give the party member in `slot` the stats in `stats`.
 void applyDerivedStats(BattleState& state, BattlerSlot slot, const DerivedStats& stats);
@@ -126,7 +122,8 @@ struct PartyLineup {
 
 // Fill the four party slots: each party member's actor, record, graphics, row, presence, which
 // side it fights on, and the items it may hold. A Veldt battle may stage Gau's return
-// (BattleState::gauMayAppear, which this clears when Gau cannot come back now). Returns the
+// (FieldBattleFlags::gauMayAppear() in BattleState::fieldFlags, which this clears when Gau cannot come
+// back now). Returns the
 // party slots a scripted setup or a colosseum match filled; loadParty() heals those characters to
 // full.
 BattlerSet placeParty(BattleState& state, const PartyLineup& lineup);
@@ -137,12 +134,18 @@ BattlerSet placeParty(BattleState& state, const PartyLineup& lineup);
 std::optional<CharAiId> setupInForce(const BattleState& state, const PartyLineup& lineup);
 
 // Load every placed party member: the party's spell list, then for each, their equipment, HP, MP
-// and statuses, their own spell list and their battle commands.
-void loadParty(BattleState& state, BattlerSet joinedFromSetup, game::PlayTime savedPlayTime);
+// and statuses, their own spell list and their battle commands. Each member's equipment is worked out
+// through the place their record index reaches (battle/record_index.h), the boosts written back there, and
+// the rest is loaded through the record BattleState::recordOf() names. `belowTheFirst` is the record below
+// the first as the start reads it, for a member whose record index is none
+// (recordBelowTheFirstAtTheStart()).
+void loadParty(BattleState& state, BattlerSet joinedFromSetup, game::PlayTime savedPlayTime,
+               const RecordBelowTheFirst& belowTheFirst = {});
 
-// The party member in `slot` takes their HP, MP, level and lasting statuses from their record,
-// their maximum HP and MP raised by `stats`' boosts; `joinedFromSetup` heals them to full.
-void loadPartyMember(BattleState& state, BattlerSlot slot, const DerivedStats& stats, bool joinedFromSetup);
+// The party member in `slot` takes their HP, MP, level and lasting statuses from their record, their
+// maximum HP and MP raised by the boosts the record keeps (game::CharacterRecord::maxHpBoost and
+// maxMpBoost, which the member's equipment refresh writes); `joinedFromSetup` heals them to full.
+void loadPartyMember(BattleState& state, BattlerSlot slot, bool joinedFromSetup);
 
 // Build the party member in `slot`'s battle command menu from their record.
 void buildCommandList(BattleState& state, BattlerSlot slot);

@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -21,7 +24,9 @@
 #include "battle/battle_state.h"
 #include "battle/command_executor.h"
 #include "battle/items_obtained.h"
-#include "battle/items_obtained.h"
+#include "data/battle_commands.h"
+#include "data/battle_tables.h"
+#include "data/esper_properties.h"
 #include "data/monster_sprites.h"
 #include "data/rom_regions.h"
 #include "data/text_corpus.h"
@@ -47,9 +52,12 @@ std::string differences(const StartScenario& a, const StartScenario& b) {
     const battle::BattleStart& y = b.start;
     field("formation", x.formation.raw, y.formation.raw);
     field("background", static_cast<long>(x.background), static_cast<long>(y.background));
-    field("Gau may appear", x.gauMayAppear, y.gauMayAppear);
-    field("on the Veldt", x.onTheVeldt, y.onTheVeldt);
-    field("field music plays on", x.keepFieldMusic, y.keepFieldMusic);
+    field("byte after the background", x.byteAfterTheBackground, y.byteAfterTheBackground);
+    field("field's battle flags", x.fieldFlags.bits, y.fieldFlags.bits);
+    for (std::size_t i = 0; i < x.bytesAfterTheFieldFlags.size(); ++i) {
+        const std::string name = "byte " + std::to_string(i) + " after the field's battle flags";
+        field(name.c_str(), x.bytesAfterTheFieldFlags[i], y.bytesAfterTheFieldFlags[i]);
+    }
     field("Gau recruited", x.gauRecruited, y.gauRecruited);
     field("Shadow available", x.shadowAvailable, y.shadowAvailable);
     field("play clock's frames", x.playTimeFrames, y.playTimeFrames);
@@ -71,10 +79,6 @@ std::string differences(const StartScenario& a, const StartScenario& b) {
             field(name.c_str(), ours[byte], theirs[byte]);
         }
     }
-    field("wait mode", x.config.waitMode, y.config.waitMode);
-    field("battle speed", x.config.speedSetting, y.config.speedSetting);
-    field("gauge shown", x.config.gaugeShown, y.config.gaugeShown);
-    field("spell order", x.config.magicOrder, y.config.magicOrder);
     field("a colosseum match", x.colosseum.has_value(), y.colosseum.has_value());
     if (x.colosseum && y.colosseum) {
         field("wager", static_cast<long>(x.colosseum->wager), static_cast<long>(y.colosseum->wager));
@@ -107,6 +111,9 @@ std::string differences(const StartScenario& a, const StartScenario& b) {
     field("steps", p.steps, q.steps);
     field("hours at the last save", p.playTimeAtLastSave.hours, q.playTimeAtLastSave.hours);
     field("minutes at the last save", p.playTimeAtLastSave.minutes, q.playTimeAtLastSave.minutes);
+    field("seconds at the last save", p.playTimeAtLastSave.seconds, q.playTimeAtLastSave.seconds);
+    field("party's z-level", x.partyZLevel, y.partyZLevel);
+    field("actor below the records", x.actorBelowTheRecords, y.actorBelowTheRecords);
     return lines;
 }
 
@@ -124,6 +131,63 @@ battle::RngEntries chainSawRollEntries(const assets::HiRomImage& cartridge, std:
 void setByteAboveRngPosition(StartScenario& scenario, const assets::HiRomImage& cartridge, std::uint8_t byte) {
     scenario.byteAboveRngPosition = byte;
     scenario.start.chainSawRollEntries = chainSawRollEntries(cartridge, byte);
+}
+
+std::span<const CharacterBaseStats, kActorBytes> cartridgeCharacterProperties(const assets::HiRomImage& cartridge) {
+    const std::optional<retropp::MemoryRegion> table = romRegion(RomAsset::CHAR_PROP, Language::EN);
+    if (!table) {
+        throw std::logic_error("the US cartridges' character properties have no place in the region table");
+    }
+    const std::span<const std::uint8_t> fromTheTable = cartridge.readToEnd(table->at);
+    static std::mutex guard;
+    static std::map<const std::uint8_t*, std::unique_ptr<const CharacterPropertiesByActor>> read;
+    const std::lock_guard<std::mutex> held{guard};
+    auto& properties = read[fromTheTable.data()];
+    if (!properties) {
+        properties = std::make_unique<const CharacterPropertiesByActor>(characterPropertiesFrom(fromTheTable));
+    }
+    return *properties;
+}
+
+namespace {
+
+// The region `asset` places on the US cartridges.
+retropp::MemoryRegion usRegion(RomAsset asset, const char* what) {
+    const std::optional<retropp::MemoryRegion> region = romRegion(asset, Language::EN);
+    if (!region) {
+        throw std::logic_error(std::string{"the US cartridges' "} + what + " have no place in the region table");
+    }
+    return *region;
+}
+
+// `read(bytes)` of the cartridge's bytes in `region`, made once per cartridge and kept for the program's life.
+template <typename Table, typename Read>
+const Table& keptFor(const assets::HiRomImage& cartridge, retropp::MemoryRegion region, Read read) {
+    const std::span<const std::uint8_t> bytes = cartridge.read(region);
+    static std::mutex guard;
+    static std::map<const std::uint8_t*, std::unique_ptr<const Table>> kept;
+    const std::lock_guard<std::mutex> held{guard};
+    auto& table = kept[bytes.data()];
+    if (!table) {
+        table = std::make_unique<const Table>(read(bytes));
+    }
+    return *table;
+}
+
+}  // namespace
+
+void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImage& cartridge) {
+    start.characterProperties = cartridgeCharacterProperties(cartridge);
+    start.esperProperties = keptFor<EsperPropertiesByNumber>(
+        cartridge, usRegion(RomAsset::GENJU_PROP, "esper properties"),
+        [](std::span<const std::uint8_t> bytes) { return esperPropertiesFrom(bytes); });
+    start.commandProperties = keptFor<BattleCommandPropertiesByCommand>(
+        cartridge, usRegion(RomAsset::BATTLE_CMD_PROP, "battle command properties"),
+        [](std::span<const std::uint8_t> bytes) { return battleCommandPropertiesFrom(bytes); });
+    start.magicOrderRun = MagicOrderRun{cartridge.read(usRegion(RomAsset::MAGIC_ORDER, "spell-order tables")).data(),
+                                        kMagicOrderRunBytes};
+    start.randomPickRun = RandomPickRun{
+        cartridge.read(usRegion(RomAsset::CONFUSED_CMD_TBL, "random pick's command tables")).data(), kRandomPickRunBytes};
 }
 
 battle::BattleState portStart(const StartScenario& scenario, const TextCorpus& text, const MonsterSprites& sprites) {

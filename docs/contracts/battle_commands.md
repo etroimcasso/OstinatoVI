@@ -53,7 +53,7 @@ the attack frame calls them through `AttackHooks` at the points named below.
 | The battle's own actions | `Cmd_20`–`Cmd_2d` `:13019-13406`, `Cmd_2a` `:5637-5696`, `Cmd_2b` `:16393-16401`, `MonsterDeathTbl` / `MonsterDeath_00`–`_05` `:13088-13147`, `:13411-13417` | `damageOverTime()`, `spellWithoutCaster()`, `statusTimersExpire()`, `partyEscapes()`, `seizeDrain()`, `formationChange()`, `setMonsterVisibility()`, `scan()`, `CommandExecutor::execute()` |
 | A formation change | `Cmd_20` `:13206-13244`, `LoadBattleProp` `:7940-7992`, `InitMonsters` `:7672-7709`, `LoadMonsterProp` `:7307-7436` | `changeFormation()`, `loadMonster()` |
 | Who queues them | `rigenetimer` `:14990-15035` (damage over time, Seize), `timer` `:14940-14963`, `CondemnDeath` `:15058-15062`, `CreateRunAwayAction` `:15083-15094`, the AI commands `AICmd_f2`/`f3`/`f5`/`f7`/`fa` `:4464-4549` | battle core; the AI's are its own unit |
-| A party member acting on its own | `QueueAction` `:537-568`, `FixRoulette` `:574-582`, `RandCharAction` `:656-745`, `ConfusedCmdTbl` / `BerserkCmdTbl` / `RandCmdIDTbl` / `RandCmdTbl` `:754-777` | `chooseAutomaticAction()`, `chooseOwnCommand()` |
+| A party member acting on its own | `QueueAction` `:537-568`, `FixRoulette` `:574-582`, `RandCharAction` `:656-745`, `ConfusedCmdTbl` / `BerserkCmdTbl` / `RandCmdIDTbl` / `RandCmdTbl` `:754-777`, `ExecCmd` `:3102-3113` | `chooseAutomaticAction()`, `chooseOwnCommand()`, `confusedPickAllows()`, `berserkPickAllows()`, `ownActionOf()` |
 | The random attacks | `RandLore` `:783-801`, `RandMagic` `:807-837`, `RandMorph` `:854-859`, `RandBushido` `:865-875`, `RandBlitz` `:881-889`, `RandMagitek` `:895-900`, `RandTools` `:906-914`, `RandDance` `:920-947`, `RandRage` `:961-993`, `RandGenju` `:8968-8977`, `RandBit` `:13495-13515`, `GetBitID` `:13423-13429` | inside `chooseOwnCommand()`, `chooseDanceStep()`, `chooseRageAttack()`, `chooseRandomEsper()` |
 | A monster picking its own attack | `ExecAction` `:213-224`, `RandMonsterAction` `:1021-1055` | `CommandExecutor::runAi()`, `choosesItsOwnAttack()`, `chooseMonsterAction()` |
 | Items obtained | `_c262c7` `:16168-16187`, called at the end of `ExecCmd` `:3126` | `putAwayItemsObtained()` |
@@ -870,16 +870,44 @@ advance wait and no aim.
 
 - The candidates are the four menu commands and a Fight that is never cleared (`$fe`/`$ff`, zeroed at
   `:662-663` and counted in `$f5 = 5`).
-- A row drops out when it is empty, when `ConfusedCmdTbl` lacks the command, or, under the berserk
-  rules, when `BerserkCmdTbl` lacks it. The berserk rules apply when `$f4` is not negative: Berserk
-  zeroes it; otherwise it is status-2 shifted left twice with the charm attacker's inverted top bit
-  and the colosseum flag, negative when confused, charmed or in the colosseum. So a zombie that is
-  none of those takes the berserk rules too.
+- A row whose byte has bit 7 drops out before either table is read (`:690-692`): an empty row (`$ff`)
+  and any other removed row alike. Every other row is tested through `GetBitPtr` (`:13474-13489`),
+  bit `n & 7` of byte `n >> 3`, against `ConfusedCmdTbl` (`:693-696`) and, under the berserk rules,
+  `BerserkCmdTbl` (`:699-703`), and drops out when its bit is clear. The berserk rules apply when
+  `$f4` is not negative: Berserk zeroes it; otherwise it is status-2 shifted left twice with the
+  charm attacker's inverted top bit and the colosseum flag, negative when confused, charmed or in the
+  colosseum. So a zombie that is none of those takes the berserk rules too.
+- Each table is four bytes, so a command of `$20` to `$7f` reads the bytes the cartridge keeps after
+  it (`:754-768`): the confused test reads `BerserkCmdTbl` and `RandCmdIDTbl`, the berserk test
+  `RandCmdIDTbl` and `RandCmdTbl`'s first address. The port reads those twenty bytes out of the
+  cartridge (`RomAsset::CONFUSED_CMD_TBL`, `RandomPickRun`, `confusedPickAllows()`,
+  `berserkPickAllows()`). Past the menu's commands the confused test lets through `$20` (the formation
+  change), `$26` (the spell with no caster), `$30` (the AI's effect) and twenty bytes past the
+  command table's 52 rows: `$36 $3d $41 $48 $49 $4a $4c $50 $51 $52 $59 $5b $64 $68 $69 $6c $72 $73
+  $78 $79`. The two tests together let through `$30` and nine of the twenty: `$48 $49 $4c $52 $59 $64
+  $68 $73 $78`.
 - The surviving rows whose command has a chooser (`RandCmdIDTbl`/`RandCmdTbl`) draw their attack,
   last row first; a chooser with nothing to make drops the row (`RandCmdInvalid`). Any other command
-  makes attack 0.
+  makes attack 0: B is cleared at `:707` and no byte from `$20` up matches `RandCmdIDTbl`
+  (`:708-721`).
 - One candidate is drawn (`RandA($f5)`), counting the extra Fight first and then the rows last
   first.
+
+A pick is queued with no targets (`QueueAction :489-490`). A pick of one of the battle's own commands
+takes no advance wait and is not aimed (`CalcCmdDelay :621-622`), and nothing reads a table by the
+command between the queue and its body (`InitPlayerAction :401-415`, `ExecAction :205-225`,
+`SaveForMimic :340-341`). `ExecCmd :3102-3113` runs the body with the action's attack byte in `$b6`
+and its targets in `$b8-$b9`:
+
+| Pick | Body | Reads | With attack 0 and no targets |
+|---|---|---|---|
+| `$20` | `Cmd_20 :13206-13244` | the formation from `$b8-$b9` (bit 15: the monsters restored), the monsters' exit and the background's scroll from `$b6` | formation 0, nothing restored |
+| `$26` | `Cmd_26 :13030-13034` | the spell from `$b8`, the battler from the offset in `$b6` | spell 0 on the first party slot, as its own |
+| `$30` | `Cmd_30 :5132-5137` | the effect from `$b6`, its target or status from `$b8` | effect 0: the picker's own timer back to 0 (`MiscAIEffect_00 :5142-5146`) |
+
+The port keeps the pick as a command action and runs the action `ownActionOf()` reads from its bytes
+through the body its own queued action runs through. A pick of `$34` to `$7f` reaches `ExecCmd`'s jump
+through `CmdTbl` past the table's end (`:3110-3113`).
 
 The choosers:
 

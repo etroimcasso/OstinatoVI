@@ -46,7 +46,7 @@ std::string byteDifference(const char* what, unsigned port, unsigned cartridge) 
 RoutineOnAStep DamageOracle::runOnALaidStep(const LoopStep& step, const std::function<void()>& inFlight,
                                             const std::function<void()>& routine) {
     byteAboveRngPosition_ = step.byteAboveRngPosition;
-    writeBattleState(step.state, step.boosts);
+    writeBattleState(step.state);
     RoutineOnAStep run = runAsItStands(inFlight, routine);
     byteAboveRngPosition_.reset();
     return run;
@@ -72,10 +72,10 @@ RoutineOnAStep DamageOracle::runAsItStands(const std::function<void()>& inFlight
 std::string DamageOracle::stepRoutineDifferences(const LoopStep& step, const battle::BattleState& after,
                                                  const RoutineOnAStep& run) {
     byteAboveRngPosition_ = step.byteAboveRngPosition;
-    std::string lines = named("the state", compareBattleState(after, step.boosts, run.after));
-    lines += named("write-set gate", uncoveredWrites(after, step.boosts, run.writes, &run.after));
+    std::string lines = named("the state", compareBattleState(after, run.after));
+    lines += named("write-set gate", uncoveredWrites(after, run.writes, &run.after));
     lines += named("carried-read gate",
-                   carriedReads(step.state, step.boosts, run.reads, &run.before, CarriedFrom::AStep));
+                   carriedReads(step.state, run.reads, &run.before, CarriedFrom::AStep));
     byteAboveRngPosition_.reset();
     return lines;
 }

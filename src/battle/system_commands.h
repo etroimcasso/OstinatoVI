@@ -18,6 +18,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include "battle/action_executor.h"
 #include "battle/action_queue.h"
@@ -100,5 +101,26 @@ void changeBattleSwitch(BattleState& state, BattlerSlot actor, const BattleSwitc
 // battle a candidate).
 void runAiEffect(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                  BattlerSlot actor, const AiEffectAction& action);
+
+// The battle's own action that a command action of one of the battle's own commands stands for, read
+// from the two things the action stores, its attack byte and its targets word (the party's byte low, the
+// monsters' high), as the battle reads them for each command:
+//
+//   kFormationChangeCommand     a FormationChange: the attack byte's low seven bits the monsters' exit and
+//                               its bit 7 the background's scroll; the targets word's low fifteen bits the
+//                               formation and its bit 15 the monsters restored (Cmd_20 :13206-13244)
+//   kSpellWithoutCasterCommand  a SpellWithoutCaster: the targets word's low byte the spell, on the battler
+//                               whose offset the attack byte holds, two bytes a battler (Cmd_26 :13030-13034)
+//   kAiEffectCommand            an AiEffectAction: the attack byte the effect, and the targets word's low
+//                               byte the target or the status the effect takes, if it takes one
+//                               (Cmd_30 :5132-5137)
+//
+// Nothing for any other command. CommandExecutor::execute() runs what it gives through the same body the
+// queued action runs through, after startAttack(). A party member picking its own command at random is
+// the one route that makes these (chooseOwnCommand()), always with attack 0 and no targets: formation 0
+// with nothing restored, spell 0 on the first party slot, or the picker's own timer reset.
+//
+//     ownActionOf(CommandAction{.command = kAiEffectCommand});  // AiEffectAction{ResetOwnTimer}
+std::optional<Action> ownActionOf(const CommandAction& command);
 
 }  // namespace ostinato::battle

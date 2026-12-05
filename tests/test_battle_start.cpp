@@ -451,13 +451,13 @@ TEST(StartBattleType, BackAndPincerAttacksMoveTheRows) {
     for (BattleType type : {BattleType::Back, BattleType::Pincer}) {
         BattleState state;
         state.battleType = type;
-        state.gauMayAppear = true;
+        state.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, false, false);
         state.at(BattlerSlot::character(0)).backRow = true;
         battle::applyBattleType(state, aux);
         EXPECT_EQ(state.at(BattlerSlot::character(0)).backRow, false);
         EXPECT_EQ(state.at(BattlerSlot::character(1)).backRow, type == BattleType::Back);
         EXPECT_TRUE(state.backAttack);
-        EXPECT_FALSE(state.gauMayAppear);
+        EXPECT_FALSE(state.fieldFlags.gauMayAppear());
     }
 }
 
@@ -1017,8 +1017,9 @@ BattleState nextStageWithImps(std::initializer_list<int> imps, WallpaperId wallp
     battle::BattleHooks hooks;
     battle::CommandExecutor executor{hooks, noNames(), noSprites()};
     battle::BattleStart start = finalBattle();
-    start.config.wallpaper = wallpaper;
-    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    game::Party party = sixInLine();
+    party.config.wallpaper = static_cast<std::uint8_t>(wallpaper);
+    BattleState finished = battle::startBattle(start, party, {}, noNames(), noSprites(), executor);
     for (const int position : imps) {
         finished.at(BattlerSlot::character(position)).status.set(StatusId::IMP);
     }
@@ -1320,7 +1321,7 @@ TEST(WriteBack, ShadowsLeavingIsHandedBackAsTheEndCheckLeftIt) {
     state.party.characters[3] = startingRecord(CharacterPropId::SHADOW);
     state.party.membership[3] = game::PartyMembership{};
     state.party.characters[4] = startingRecord(CharacterPropId::SHADOW);
-    state.party.characters[4].esper = EsperId::RAMUH;
+    state.party.characters[4].esper = EquippedEsper::of(EsperId::RAMUH);
     state.party.membership[4] = {.party = 2, .slot = 1};
     state.shadowLeftParty = true;
     const battle::BattleResult result = battle::writeBack(state);
@@ -1328,7 +1329,7 @@ TEST(WriteBack, ShadowsLeavingIsHandedBackAsTheEndCheckLeftIt) {
     EXPECT_EQ(result.party.membership[3].party, 0);
     EXPECT_EQ(result.party.membership[4].party, 2);
     EXPECT_EQ(result.party.membership[4].slot, 1);
-    EXPECT_EQ(result.party.characters[4].esper, EsperId::RAMUH);
+    EXPECT_EQ(result.party.characters[4].esper, EquippedEsper::of(EsperId::RAMUH));
 }
 
 TEST(WriteBack, AFormationJoinsTheVeldtWhenItsMonstersCanBeFoundThere) {
@@ -1351,6 +1352,139 @@ TEST(WriteBack, AFormationJoinsTheVeldtWhenItsMonstersCanBeFoundThere) {
     if (!getFormationAux(late.formation).veldtDisabled()) {
         EXPECT_FALSE(battle::writeBack(late).veldtFormation.has_value());
     }
+}
+
+// --- the field's cells after the background -------------------------------------------------------
+
+// The field's battle flags, $11E4: bit 0 Gau may come back (InitParty :7785-7788, :11930-11932), bit 1 the Veldt
+// (InitCmd_01 :13857-13858, :15329-15331), bit 3 the field's music (btlgfx_main.asm:259-261). Every bit of the byte
+// is kept, the five no program reads included, and clearing Gau's bit leaves the other seven.
+TEST(FieldBattleFlags, EachReadBitIsItsOwnAndEveryByteIsKept) {
+    for (int byte = 0; byte < 256; ++byte) {
+        battle::FieldBattleFlags flags{.bits = static_cast<std::uint8_t>(byte)};
+        EXPECT_EQ(flags.gauMayAppear(), (byte & 0x01) != 0) << byte;
+        EXPECT_EQ(flags.onTheVeldt(), (byte & 0x02) != 0) << byte;
+        EXPECT_EQ(flags.keepFieldMusic(), (byte & 0x08) != 0) << byte;
+        flags.clearGauMayAppear();
+        EXPECT_EQ(flags.bits, byte & 0xFE) << byte;
+    }
+    EXPECT_EQ(battle::FieldBattleFlags::of(true, true, true).bits, 0x0B);
+    EXPECT_EQ(battle::FieldBattleFlags::of(false, false, false).bits, 0x00);
+}
+
+// The byte after the background, the field's flags and the seven bytes after them come into a battle from its start
+// and go back out in its result as the battle leaves them; with no spell placed past the list, the start clears
+// nothing of them but the flags' Gau bit, and the battle writes no cell of the field's direct page.
+TEST(StartBattle, TheFieldsBytesAfterTheBackgroundComeInAndGoBackOut) {
+    battle::NullExecutor executor;
+    battle::BattleStart start = startFor(findFormation(ordinary));
+    start.byteAfterTheBackground = 0x12;
+    start.fieldFlags = battle::FieldBattleFlags{.bits = 0xF2};  // the Veldt, and four bits nothing reads
+    start.bytesAfterTheFieldFlags = {1, 2, 3, 4, 5, 6, 7};
+    BattleState state = battle::startBattle(start, threeMembers(), {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(state.byteAfterTheBackground, 0x12);
+    EXPECT_EQ(state.fieldFlags.bits, 0xF2);
+    EXPECT_EQ(state.bytesAfterTheFieldFlags, start.bytesAfterTheFieldFlags);
+
+    state.outcome = battle::BattleWon{};
+    const battle::BattleResult result = battle::writeBack(state);
+    EXPECT_EQ(result.byteAfterTheBackground, 0x12);
+    EXPECT_EQ(result.fieldFlags.bits, 0xF2);
+    EXPECT_EQ(result.bytesAfterTheFieldFlags, start.bytesAfterTheFieldFlags);
+    EXPECT_EQ(result.fieldDirectPage, battle::FieldDirectPageWrites{});
+}
+
+// InitBattle reads the field's flags for the Veldt setup (InitParty :7785-7788, from :6092) before InitChars lays
+// the spell lists (:6107, InitSpellList :6203): under spell order 6 a known Cure 2 (46) is written over the byte
+// only after Gau has been staged, and the battle runs with 46 — the Veldt and the field's music, Gau's bit clear —
+// and hands it back.
+TEST(StartBattle, TheVeldtSetupReadsTheFieldsFlagsBeforeASpellOrderOfSixWritesThem) {
+    battle::NullExecutor executor;
+    battle::BattleStart start =
+        startFor(findFormation([](FormationId id, const Formation& formation, const FormationAux& aux) {
+            return ordinary(id, formation, aux) && formation.slotEmpty(battle::kMonsterSlots - 1);
+        }));
+    start.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, false, false);
+    start.magicOrderRun = kCartridgesMagicOrderRun;
+    game::Party party = battleWithParty({CharacterPropId::TERRA, CharacterPropId::LOCKE}).party;
+    party.config.spellOrder = 6;
+    party.spells[static_cast<std::size_t>(CharacterPropId::TERRA)].progress[static_cast<std::size_t>(AttackId::CURE_2)] =
+        game::SpellProgress::kSpellLearned;
+    BattleState state = battle::startBattle(start, party, {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(state.at(BattlerSlot::character(2)).actor, CharacterPropId::GAU);
+    EXPECT_EQ(state.fieldFlags.bits, static_cast<std::uint8_t>(AttackId::CURE_2));
+    EXPECT_FALSE(state.fieldFlags.gauMayAppear());
+    EXPECT_TRUE(state.fieldFlags.onTheVeldt());
+    EXPECT_TRUE(state.fieldFlags.keepFieldMusic());
+    state.outcome = battle::BattleWon{};
+    EXPECT_EQ(battle::writeBack(state).fieldFlags, state.fieldFlags);
+}
+
+// Under spell order 7 the battle writes white magic over the field's scratchpad cells and effect magic over its map
+// cells, and hands those cells back; a later final-battle stage lays its own lists over the cells as the stage
+// before left them, its result carrying both stages' writes.
+TEST(StartBattle, TheFieldsDirectPageCellsASpellOrderOfSevenWritesGoBackOut) {
+    battle::NullExecutor executor;
+    battle::BattleStart start = finalBattle();
+    start.magicOrderRun = kCartridgesMagicOrderRun;
+    game::Party party = sixInLine();
+    party.config.spellOrder = 7;
+    party.spells[static_cast<std::size_t>(CharacterPropId::CELES)].progress[static_cast<std::size_t>(AttackId::CURE)] =
+        game::SpellProgress::kSpellLearned;
+    BattleState finished = battle::startBattle(start, party, {}, noNames(), noSprites(), executor);
+    constexpr std::size_t kCuresCell = 0x24;  // Cure (45) + $57 = place 132, the page's $24
+    EXPECT_EQ(finished.fieldDirectPage.cells[kCuresCell], std::optional<std::uint8_t>(45));
+
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    battle::BattleResult handedBack = battle::writeBack(finished);
+    EXPECT_EQ(handedBack.fieldDirectPage, finished.fieldDirectPage);
+    handedBack.party.config.spellOrder = 6;
+    handedBack.party.spells[static_cast<std::size_t>(CharacterPropId::CELES)]
+        .progress[static_cast<std::size_t>(AttackId::SCAN)] = game::SpellProgress::kSpellLearned;
+    const BattleState next =
+        battle::startNextFinalBattleStage(finished, handedBack, start, noNames(), noSprites(), executor);
+    constexpr std::size_t kScansCell = 0x8B;  // Scan (24) + $D3 = place 235, the page's $8B
+    EXPECT_EQ(next.fieldDirectPage.cells[kCuresCell], std::optional<std::uint8_t>(45));
+    EXPECT_EQ(next.fieldDirectPage.cells[kScansCell], std::optional<std::uint8_t>(24));
+    EXPECT_EQ(next.byteAfterTheBackground, 45);  // Cure at 6: place 67
+}
+
+// --- the player's settings ------------------------------------------------------------------------
+
+// InitBattle reads the configuration at every start (:6108-6123, :14101; the wallpaper the graphics program's
+// _c10fe0, btlgfx_main.asm:2193-2195), a final battle's later stages included: a setting the party carries
+// changed between stages is the next stage's.
+TEST(BattleStart, TheSettingsAreTheConfigurationsAtEveryStart) {
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor{hooks, noNames(), noSprites()};
+    const battle::BattleStart start = finalBattle();
+    game::Party party = sixInLine();
+    party.config.battleMode = game::BattleMode::Active;
+    party.config.battleSpeed = 7;
+    party.config.gaugeShown = false;
+    party.config.spellOrder = 6;
+    party.config.wallpaper = 13;
+    BattleState finished = battle::startBattle(start, party, {}, noNames(), noSprites(), executor);
+    EXPECT_FALSE(finished.config.waitMode);
+    EXPECT_EQ(finished.config.speedSetting, 7);
+    EXPECT_EQ(finished.config.monsterSpeedFactor(), 255 - 24 * 7);
+    EXPECT_FALSE(finished.config.gaugeShown);
+    EXPECT_EQ(finished.config.magicOrder, 6);
+    EXPECT_EQ(finished.config.wallpaper, WallpaperId::WALLPAPER_5);
+
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    battle::BattleResult handedBack = battle::writeBack(finished);
+    handedBack.party.config.battleMode = game::BattleMode::Wait;
+    handedBack.party.config.battleSpeed = 1;
+    handedBack.party.config.spellOrder = 7;
+    const BattleState next =
+        battle::startNextFinalBattleStage(finished, handedBack, start, noNames(), noSprites(), executor);
+    EXPECT_TRUE(next.config.waitMode);
+    EXPECT_EQ(next.config.speedSetting, 1);
+    EXPECT_EQ(next.config.magicOrder, 7);
+    EXPECT_FALSE(next.config.gaugeShown);
 }
 
 }  // namespace

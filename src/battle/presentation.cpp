@@ -471,7 +471,9 @@ bool celebrates(const BattleEventPlays& event, const BattleState& battle) {
 // Start `command`. Returns true when it takes frames and is now playing.
 bool startCommand(BattlePresentationState& shown, const BattleScriptCommand& command, const BattleState& battle,
                   const BattlePresentationContext& context) {
-    const int hold = messageHoldFrames(std::min<int>(context.messageSpeed, kSlowestMessageSpeed));
+    // How long the message stays up, from the party's message speed as it stands now (mess_wait
+    // btlgfx_main.asm:22948-22962).
+    const int hold = messageHoldFrames(battle.party.config.messageSpeed);
     const auto name = [&](int kind, std::uint8_t number) {
         shown.message = startMessage(MessageWindow::Narrow, nameKindSteps(kind, number, battle, context.text), false, hold);
         return true;

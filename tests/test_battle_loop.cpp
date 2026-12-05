@@ -14,6 +14,7 @@
 #include "data/rng_table.h"
 #include "ostinato/battle_command_flags.h"
 #include "ostinato/esper_id.h"
+#include "ostinato/item_id.h"
 
 namespace ostinato::test {
 namespace {
@@ -882,10 +883,10 @@ TEST(BattleEnd, GauMayTurnUpOnTheVeldt) {
         BattleState state = makeBattle();
         state.enemyCount = 0;
         state.at(kFriend).actor = CharacterPropId::GAU;
-        state.gauMayAppear = true;
+        state.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, false, false);
         state.rng = battle::BattleRng(appears ? positionDrawing(96, 160) : positionDrawing(160, 256));
         const auto outcome = stepOnce(state);
-        EXPECT_FALSE(state.gauMayAppear);
+        EXPECT_FALSE(state.fieldFlags.gauMayAppear());
         if (!appears) {
             EXPECT_TRUE(std::holds_alternative<battle::BattleWon>(*outcome));
             continue;
@@ -907,7 +908,7 @@ TEST(BattleEnd, GauTurnsUpForASmallPartyOnlyOnceHeHasJoined) {
         state.enemyCount = 0;
         state.allyCount = 1;
         state.at(kFriend).actor = CharacterPropId::GAU;
-        state.gauMayAppear = true;
+        state.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, false, false);
         state.gauObtained = obtained;
         state.gauRecruited = !obtained;  // the roster bit plays no part here
         state.rng = battle::BattleRng(positionDrawing(0, 160));
@@ -945,10 +946,11 @@ TEST(BattleEnd, ShadowWalkingOffTakesHisRecordOutOfThePartyAsHeLeaves) {
     state.enemyCount = 0;
     state.at(kFriend).actor = CharacterPropId::SHADOW;
     state.at(kFriend).record = 3;
+    state.at(kFriend).recordIndex = battle::RecordIndex::ofRecord(*state.at(kFriend).record);
     state.party.characters[3].actor = CharacterPropId::SHADOW;
-    state.party.characters[3].esper = EsperId::RAMUH;
+    state.party.characters[3].esper = EquippedEsper::of(EsperId::RAMUH);
     state.party.membership[3] = {.party = 1, .slot = 1, .backRow = true};
-    state.party.characters[5].esper = EsperId::SIREN;
+    state.party.characters[5].esper = EquippedEsper::of(EsperId::SIREN);
     state.party.membership[5] = {.party = 1, .slot = 0};
     state.shadowAvailable = true;
     state.rng = battle::BattleRng(positionDrawing(8, 16));
@@ -957,9 +959,28 @@ TEST(BattleEnd, ShadowWalkingOffTakesHisRecordOutOfThePartyAsHeLeaves) {
     EXPECT_EQ(state.party.membership[3].party, 0);
     EXPECT_EQ(state.party.membership[3].slot, 0);
     EXPECT_FALSE(state.party.membership[3].backRow);
-    EXPECT_FALSE(state.party.characters[3].esper.has_value());
+    EXPECT_FALSE(state.party.characters[3].esper.isEquipped());
     EXPECT_EQ(state.party.membership[5].party, 1);
-    EXPECT_EQ(state.party.characters[5].esper, EsperId::SIREN);
+    EXPECT_EQ(state.party.characters[5].esper, EquippedEsper::of(EsperId::SIREN));
+}
+
+TEST(BattleEnd, ShadowWithNoRecordLeavesThroughHisRecordIndexAndTheRecordPastTheRecords) {
+    // ShadowLeaves :11990-11997 with no record for him: RemoveChar clears the byte his record index reaches,
+    // inventory slot 230's item id for an index of none (:11879-11885), and the esper cleared through his record
+    // offset is the record past the records' (:11993-11996).
+    BattleState state = makeBattle();
+    state.enemyCount = 0;
+    state.at(kFriend).actor = CharacterPropId::SHADOW;
+    ASSERT_EQ(state.at(kFriend).recordIndex, battle::RecordIndex::none());
+    state.party.inventory[230] = {.item = ItemId::TONIC, .quantity = 3};
+    state.pastTheRecords.recordForNoRecord.esper = EquippedEsper::of(EsperId::SHIVA);
+    state.shadowAvailable = true;
+    state.rng = battle::BattleRng(positionDrawing(8, 16));
+    ASSERT_FALSE(stepOnce(state).has_value());
+    ASSERT_TRUE(state.shadowLeftParty);
+    EXPECT_EQ(static_cast<std::uint8_t>(state.party.inventory[230].item), 0);
+    EXPECT_EQ(state.party.inventory[230].quantity, 3);
+    EXPECT_FALSE(state.pastTheRecords.recordForNoRecord.esper.isEquipped());
 }
 
 TEST(BattleEnd, ShadowStaysAfterAnythingButAFrontAttack) {

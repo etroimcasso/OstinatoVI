@@ -124,7 +124,7 @@ TEST_F(EspersOracleTest, EveryDrawnLearningIsTheCartridges) {
     withStartedOracle(image(), [&](DamageOracle& oracle) {
         for (int draw = 0; draw < kSweepDraws; ++draw) {
             const RecordScenario s = trace::drawLearningScenario(rng);
-            for (const EsperSpell& slot : getEsperProperties(*s.record.esper).spells) {
+            for (const EsperSpell& slot : compiledEsperProperties()[s.record.esper.number()].spells) {
                 productsPastAByte += slot.learnRate * s.magicPoints > 255;
             }
             const SpellLearningResult port = trace::portLearnFromEsper(s);

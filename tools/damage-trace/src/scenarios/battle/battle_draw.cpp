@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "battle/attack.h"
+#include "battle/automatic_actions.h"
 #include "battle/battle_inventory.h"
 #include "battle/battle_requests.h"
 #include "battle/battle_script.h"
@@ -24,8 +25,11 @@
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 #include "battle/commands.h"
+#include "battle/record_index.h"
 #include "data/attack_properties.h"
+#include "data/battle_commands.h"
 #include "data/battle_tables.h"
+#include "data/char_ai.h"
 #include "data/formations.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
@@ -91,7 +95,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 22> kReachRows{{
+constexpr std::array<std::string_view, 31> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -114,6 +118,15 @@ constexpr std::array<std::string_view, 22> kReachRows{{
     "a morph timer's Revert",
     "an escape the battle's job made",
     "an escape a member set off",
+    "a seat no record holds, refreshed through a record",
+    "a seat no record holds, refreshed through the inventory's item ids",
+    "a seat no record holds, refreshed through the record below the first",
+    "a seat no record holds, taken from the party",
+    "the random pick letting the formation change through",
+    "the random pick letting the spell with no caster through",
+    "the random pick letting the AI's effect through",
+    "the random pick dropping a row past the menu's commands",
+    "the random pick skipping a removed row",
 }};
 
 enum ReachRow : std::size_t {
@@ -139,7 +152,37 @@ enum ReachRow : std::size_t {
     kMorphTimerRevertRow,
     kEscapeJobRow,
     kEscapeMemberRow,
+    kSeatThroughARecordRow,
+    kSeatThroughInventoryItemIdsRow,
+    kSeatThroughTheRecordBelowTheFirstRow,
+    kSeatTakenFromThePartyRow,
+    kPickLetsTheFormationChangeThroughRow,
+    kPickLetsTheSpellWithNoCasterThroughRow,
+    kPickLetsTheAiEffectThroughRow,
+    kPickDropsARowPastTheMenusRow,
+    kPickSkipsARemovedRow,
 };
+
+// The battle's own commands the random pick can let through, each with its row.
+constexpr std::array<std::pair<BattleCommandId, ReachRow>, 3> kOwnCommandsThePickLetsThrough{{
+    {battle::kFormationChangeCommand, kPickLetsTheFormationChangeThroughRow},
+    {battle::kSpellWithoutCasterCommand, kPickLetsTheSpellWithNoCasterThroughRow},
+    {battle::kAiEffectCommand, kPickLetsTheAiEffectThroughRow},
+}};
+
+// The seat rows by the kind of place a seat's record index names (battle::RefreshRecordPlace's alternatives, in
+// their order).
+constexpr std::array<ReachRow, 3> kSeatRowsByPlace{kSeatThroughARecordRow, kSeatThroughInventoryItemIdsRow,
+                                                   kSeatThroughTheRecordBelowTheFirstRow};
+// The actor byte of a record that holds no one, as the first fight's record 2 holds it.
+constexpr auto kNoActor = static_cast<CharacterPropId>(0xFF);
+
+// The rows of a battle stopped where the cartridge reads a table past its end (WholeBattleResult::
+// stoppedPastATable), one per place, in PastATable's order.
+constexpr std::array<std::string_view, 2> kStopRows{{
+    "a level up's bonus past its table",
+    "a command past its table",
+}};
 
 // The word the party's escape stores in its action slot: the escape's command, and the escape job's
 // offset or a party slot's as its attack (CreateImmediateAction :12885-12886).
@@ -265,6 +308,76 @@ void giveAMuddledMemberTheChainSaw(game::Party& party, const std::array<MemberPa
     }
 }
 
+// The kind of place a cast slot's character is refreshed through when no record holds them: the place the
+// record index its graphics byte gives names (battle::RefreshRecordPlace's alternative), or the record below the
+// first for no graphics byte.
+std::size_t placeKindOf(const CharAiSlot& cast) {
+    const battle::RecordIndex index = cast.graphics.usesCharacterDefault()
+                                          ? battle::RecordIndex::none()
+                                          : battle::RecordIndex::ofSetupGraphics(cast.graphics.id());
+    return index.refreshRecordPlace().index();
+}
+
+// A field formation whose scripted setup seats `actor`.
+struct CastSeat {
+    FormationId formation;
+    CharacterPropId actor;
+};
+
+// Every field formation and cast character whose seat, with no record, is refreshed through a place of `kind`; or,
+// for `shadow`, whose cast character is Shadow.
+std::vector<CastSeat> castSeats(std::optional<std::size_t> kind, bool shadow) {
+    std::vector<CastSeat> seats;
+    for (const int id : fieldFormationsWithAScriptedSetup()) {
+        const auto formation = static_cast<FormationId>(id);
+        for (const CharAiSlot& cast : charAiSetup(static_cast<CharAiId>(getFormationAux(formation).characterAiIndex())).slots) {
+            if (cast.isEmpty()) {
+                continue;
+            }
+            const CharacterPropId actor = cast.character.characterProperties();
+            if ((shadow && actor == CharacterPropId::SHADOW) || (kind && placeKindOf(cast) == *kind)) {
+                seats.push_back(CastSeat{.formation = formation, .actor = actor});
+            }
+        }
+    }
+    return seats;
+}
+
+// The kind of place an aim at a seat no record holds is for, and whether it is Shadow's.
+std::optional<std::size_t> seatPlaceKind(BattleAim aim) {
+    switch (aim) {
+        case BattleAim::SeatThroughARecord: return 0;
+        case BattleAim::SeatThroughInventoryItemIds: return 1;
+        case BattleAim::SeatThroughTheRecordBelowTheFirst: return 2;
+        default: return std::nullopt;
+    }
+}
+
+// The start made one of `seats`' formations, drawn, with no colosseum and no final battle, and the record the start's
+// drawing gave its cast character emptied, so the setup seats them with no record — unless a record of the party
+// played holds them. False then, a try spent.
+bool seatWithNoRecord(StartScenario& start, const std::vector<CastSeat>& seats, std::mt19937& rng) {
+    if (seats.empty()) {
+        return false;
+    }
+    const CastSeat& seat = seats[rng() % seats.size()];
+    start.start.formation = FormationRef::of(seat.formation);
+    start.start.colosseum.reset();
+    start.start.finalBattleOrder.clear();
+    giveTheCastRecords(start);
+    game::Party& party = start.cells.party;
+    for (std::size_t r = 0; r < game::kCharacterRecords; ++r) {
+        if (party.characters[r].actor != seat.actor) {
+            continue;
+        }
+        if (played(party, r)) {
+            return false;
+        }
+        party.characters[r].actor = kNoActor;
+    }
+    return true;
+}
+
 // One battle drawn whole from `rng`, given what `aim` needs.
 BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                         BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge, BattleAim aim) {
@@ -273,6 +386,17 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
                             .firstStep = {},
                             .frameCap = kBattleFrameCap};
     game::Party& party = scenario.start.cells.party;
+    // A seat no record holds: a setup's formation, its character's record emptied.
+    const std::optional<std::size_t> seatKind = seatPlaceKind(aim);
+    const bool shadowWithNoRecord = aim == BattleAim::ShadowWithNoRecordWalksOff &&
+                                    seatWithNoRecord(scenario.start, castSeats(std::nullopt, true), rng);
+    if (seatKind) {
+        seatWithNoRecord(scenario.start, castSeats(seatKind, false), rng);
+    }
+    if (shadowWithNoRecord) {
+        scenario.start.start.shadowAvailable = true;
+        scenario.start.switches.clear(game::kShadowStaysSwitch);
+    }
     const bool colosseum = scenario.start.start.colosseum.has_value();
 
     // A dancer and a rager each have one to choose from.
@@ -295,7 +419,8 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     }
     // A battle aimed at a win: every member Berserk and the monsters weaker.
     const bool finalBattle = scenario.start.start.formation.raw == FormationRef::of(kFinalBattleFormations[0]).raw;
-    const bool aimedAtAWin = shadowBattle || (aim == BattleAim::GauTurnsUp && scenario.start.start.gauMayAppear) ||
+    const bool aimedAtAWin = shadowBattle || shadowWithNoRecord ||
+                             (aim == BattleAim::GauTurnsUp && scenario.start.start.fieldFlags.gauMayAppear()) ||
                              (aim == BattleAim::FinalStageScrolledOn && finalBattle);
     // The record a dance or Terra's event is aimed through.
     std::optional<std::size_t> aimedRecord;
@@ -461,13 +586,19 @@ std::string_view aimName(BattleAim aim) {
         case BattleAim::FinalStageScrolledOn: return kReachRows[kFinalStageRow];
         case BattleAim::TerrasMagicEvent: return kTerrasEventName;
         case BattleAim::MorphTimerRevert: return kReachRows[kMorphTimerRevertRow];
+        case BattleAim::SeatThroughARecord: return kReachRows[kSeatThroughARecordRow];
+        case BattleAim::SeatThroughInventoryItemIds: return kReachRows[kSeatThroughInventoryItemIdsRow];
+        case BattleAim::SeatThroughTheRecordBelowTheFirst: return kReachRows[kSeatThroughTheRecordBelowTheFirstRow];
+        case BattleAim::ShadowWithNoRecordWalksOff: return kReachRows[kSeatTakenFromThePartyRow];
     }
     return "nothing";
 }
 
 std::optional<BattleAim> aimFor(std::string_view row) {
     for (const BattleAim aim : {BattleAim::Dancing, BattleAim::GauTurnsUp, BattleAim::ShadowWalksOff,
-                                BattleAim::FinalStageScrolledOn, BattleAim::MorphTimerRevert}) {
+                                BattleAim::FinalStageScrolledOn, BattleAim::MorphTimerRevert,
+                                BattleAim::SeatThroughARecord, BattleAim::SeatThroughInventoryItemIds,
+                                BattleAim::SeatThroughTheRecordBelowTheFirst, BattleAim::ShadowWithNoRecordWalksOff}) {
         if (aimName(aim) == row) {
             return aim;
         }
@@ -491,14 +622,23 @@ std::string describe(const BattleScenario& scenario) {
 
 std::span<const std::string_view> battleReachRows() { return kReachRows; }
 
+std::span<const std::string_view> battleStopRows() { return kStopRows; }
+
 std::vector<std::string_view> battleReached(const BattleScenario& scenario, const BattleCheck& check) {
     std::vector<std::string_view> reached;
     const auto reach = [&](ReachRow row) { reached.push_back(kReachRows[row]); };
     const PortBattle& port = check.port;
-    if (port.steps.empty()) {
+    // A battle stopped past a table counts what its compared steps show and the requests made before the last
+    // of them, and its stop.
+    const std::optional<StoppedPastATable>& stopped = check.cartridge.stoppedPastATable;
+    const std::size_t compared = stopped ? std::min(port.steps.size(), check.cartridge.steps.size()) : port.steps.size();
+    if (compared == 0) {
         return reached;
     }
-    const battle::BattleState& first = port.steps.front();
+    const std::span<const battle::BattleState> portSteps = std::span(port.steps).first(compared);
+    const std::size_t requestsMade = stopped ? port.stepRequests[compared - 1] : port.requests.size();
+    const std::span<const battle::BattleRequest> portRequests = std::span(port.requests).first(requestsMade);
+    const battle::BattleState& first = portSteps.front();
     bool waiting = false;
     for (int position = 0; position < battle::kPartySlots; ++position) {
         const battle::Battler& member = first.at(battle::BattlerSlot::character(position));
@@ -518,9 +658,16 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     }
     if (waiting) reach(kWaitingRow);
     if (first.colosseum) reach(kColosseumRow);
+    // A seat no record holds, by the place its record index names.
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        const battle::Battler& member = first.at(battle::BattlerSlot::character(position));
+        if (member.actor && !member.record) {
+            reach(kSeatRowsByPlace[member.recordIndex.refreshRecordPlace().index()]);
+        }
+    }
     // A dance or a rage the battle's choosers began for a member.
     const auto someMember = [&](StatusId status) {
-        return std::any_of(port.steps.begin(), port.steps.end(), [&](const battle::BattleState& state) {
+        return std::any_of(portSteps.begin(), portSteps.end(), [&](const battle::BattleState& state) {
             for (int position = 0; position < battle::kPartySlots; ++position) {
                 if (state.at(battle::BattlerSlot::character(position)).status.has(status)) {
                     return true;
@@ -532,12 +679,12 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     if (someMember(StatusId::DANCE)) reach(kDancingRow);
     if (someMember(StatusId::RAGE)) reach(kRagingRow);
 
-    if (std::any_of(port.requests.begin(), port.requests.end(), [](const battle::BattleRequest& request) {
+    if (std::any_of(portRequests.begin(), portRequests.end(), [](const battle::BattleRequest& request) {
             return std::holds_alternative<battle::ScrollFinalBattleBackground>(request);
         })) {
         reach(kFinalStageRow);
     }
-    if (std::any_of(port.steps.begin(), port.steps.end(), [](const battle::BattleState& state) { return state.gauJoining; })) {
+    if (std::any_of(portSteps.begin(), portSteps.end(), [](const battle::BattleState& state) { return state.gauJoining; })) {
         reach(kGauRow);
     }
     // A Chain Saw worked with the byte above the random numbers' position not zero: its roll read past the
@@ -551,26 +698,75 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
                    return what != nullptr && *what == BattleCommandId::TOOLS && animation->item == ItemId::CHAIN_SAW;
                });
     };
-    if (scenario.start.byteAboveRngPosition != 0 && std::any_of(port.requests.begin(), port.requests.end(), chainSawWorked)) {
+    if (scenario.start.byteAboveRngPosition != 0 && std::any_of(portRequests.begin(), portRequests.end(), chainSawWorked)) {
         reach(kChainSawPastTheTableRow);
     }
     // A script's three-byte steps' actions holding the top slot at a step, their targets the next step's
     // first byte.
     const auto topSlotHeldBy = [&](auto kind) {
         using Kind = decltype(kind);
-        return std::any_of(port.steps.begin(), port.steps.end(), [](const battle::BattleState& state) {
+        return std::any_of(portSteps.begin(), portSteps.end(), [](const battle::BattleState& state) {
             const battle::Action* holder = topSlotHolder(state);
             return holder != nullptr && std::holds_alternative<Kind>(*holder);
         });
     };
     if (topSlotHeldBy(battle::MonsterDialogAction{})) reach(kTopSlotDialogRow);
     if (topSlotHeldBy(battle::AiEffectAction{})) reach(kTopSlotEffectRow);
+    // The random pick's rows, from the port's steps. A party member's list of actions holding one of the battle's own
+    // commands as a command action: only the pick makes one. And a pick made with a row past the menu's commands its
+    // tests drop, or with a removed row other than an empty one: a member who picks its own commands, with no dance,
+    // rage or Magitek armor choosing for it, whose list of actions is empty at a step and holds a command action at
+    // the next (RandCharAction :690-703).
+    std::array<bool, kOwnCommandsThePickLetsThrough.size()> letThrough{};
+    bool dropped = false;
+    bool skipped = false;
+    for (std::size_t step = 0; step < portSteps.size(); ++step) {
+        const battle::BattleState& state = portSteps[step];
+        for (int position = 0; position < battle::kPartySlots; ++position) {
+            const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
+            const battle::Battler& member = state.at(slot);
+            bool holdsACommand = false;
+            for (const battle::Action& action : member.actions) {
+                const auto* command = std::get_if<battle::CommandAction>(&action);
+                holdsACommand = holdsACommand || command != nullptr;
+                for (std::size_t own = 0; command != nullptr && own < letThrough.size(); ++own) {
+                    letThrough[own] = letThrough[own] || command->command == kOwnCommandsThePickLetsThrough[own].first;
+                }
+            }
+            if (step == 0 || !holdsACommand) {
+                continue;
+            }
+            const battle::BattleState& before = portSteps[step - 1];
+            const battle::Battler& picker = before.at(slot);
+            const bool picksItsOwn = (battle::choosesItsOwnAttack(before, slot) || picker.status.has(StatusId::ZOMBIE)) &&
+                                     !picker.status.has(StatusId::DANCE) && !picker.status.has(StatusId::RAGE) &&
+                                     !picker.status.has(StatusId::MAGITEK);
+            if (!picker.actions.empty() || !picksItsOwn) {
+                continue;
+            }
+            const bool berserkRules = picker.status.has(StatusId::BERSERK) ||
+                                      !(picker.status.has(StatusId::CONFUSE) || picker.charmedBy || before.colosseum);
+            for (const battle::MenuCommand& row : picker.commands) {
+                if ((static_cast<std::uint8_t>(row.command) & kRemovedCommandBit) != 0) {
+                    skipped = skipped || row.command != BattleCommandId::NONE;
+                } else if (!isMenuCommand(row.command)) {
+                    dropped = dropped || !confusedPickAllows(before.randomPickRun, row.command) ||
+                              (berserkRules && !berserkPickAllows(before.randomPickRun, row.command));
+                }
+            }
+        }
+    }
+    for (std::size_t own = 0; own < letThrough.size(); ++own) {
+        if (letThrough[own]) reach(kOwnCommandsThePickLetsThrough[own].second);
+    }
+    if (dropped) reach(kPickDropsARowPastTheMenusRow);
+    if (skipped) reach(kPickSkipsARemovedRow);
     // A morph's meter running out at a time update: a step whose meter is below its speed, and the next
     // step holding no morph.
-    for (std::size_t step = 0; step + 1 < port.steps.size(); ++step) {
-        const battle::BattleState& state = port.steps[step];
+    for (std::size_t step = 0; step + 1 < portSteps.size(); ++step) {
+        const battle::BattleState& state = portSteps[step];
         if (state.morphedBattler && state.morphCounter < state.morphCounterSpeed &&
-            !port.steps[step + 1].morphedBattler) {
+            !portSteps[step + 1].morphedBattler) {
             reach(kMorphTimerRevertRow);
             break;
         }
@@ -595,10 +791,26 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     }
     if (byTheJob) reach(kEscapeJobRow);
     if (byAMember) reach(kEscapeMemberRow);
+    if (stopped) {
+        reached.push_back(kStopRows[static_cast<std::size_t>(stopped->where)]);
+        return reached;
+    }
     if (!port.result) {
         return reached;
     }
     if (port.result->shadowLeftParty) reach(kShadowRow);
+    // A seat no record holds taken from the party at the end, through its record index: Shadow walking off, or a
+    // member the write-back removes.
+    const battle::BattleState& closed = port.closed ? *port.closed : port.steps.back();
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
+        const battle::Battler& member = first.at(slot);
+        const bool shadowLeft = port.result->shadowLeftParty && member.actor == CharacterPropId::SHADOW;
+        if (member.actor && !member.record && (shadowLeft || closed.takenFromTheParty.has(slot))) {
+            reach(kSeatTakenFromThePartyRow);
+            break;
+        }
+    }
     const battle::BattleOutcome& outcome = port.result->outcome;
     if (std::holds_alternative<battle::BattleWon>(outcome)) {
         reach(kWonRow);
@@ -631,9 +843,7 @@ LoopStep drawLoopStep(std::mt19937& rng, const TextCorpus& text, const MonsterSp
             continue;
         }
         const auto step = static_cast<std::size_t>(rng() % port.steps.size());
-        PartyCells boosts = boostsAtStep(scenario.start.cells, port, step);
         return LoopStep{.state = std::move(port.steps[step]),
-                        .boosts = std::move(boosts),
                         .byteAboveRngPosition = scenario.start.byteAboveRngPosition};
     }
 }
@@ -663,9 +873,7 @@ std::optional<LoopStep> drawLaterFinalStageStep(std::mt19937& rng, const TextCor
             continue;
         }
         const std::size_t step = later[rng() % later.size()];
-        PartyCells boosts = boostsAtStep(drawn.scenario.start.cells, port, step);
         return LoopStep{.state = std::move(port.steps[step]),
-                        .boosts = std::move(boosts),
                         .byteAboveRngPosition = drawn.scenario.start.byteAboveRngPosition};
     }
     return std::nullopt;

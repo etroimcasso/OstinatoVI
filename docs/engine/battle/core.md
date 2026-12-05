@@ -181,7 +181,10 @@ recalcAtbRate(state, slot);   // a character: atbRate 360, statusTimerStep 64
 ```
 
 At speed 40 a character's empty gauge fills in 182 updates, 364 frames. A monster's rate is scaled
-by `state.config.speedSetting` (`monsterSpeedFactor()`); a character's is not.
+by `state.config.speedSetting` (`monsterSpeedFactor()`); a character's is not. The speed and the 20
+added to it are one byte, so a speed of 236 or more comes round: at 236 the rate is 0 and the gauge
+never fills, and at 255 the sum is 19. Only a seated character whose record lies past the party's
+records reaches such a speed.
 
 ## The advance wait
 

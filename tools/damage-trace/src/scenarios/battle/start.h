@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
 #include "battle/items_obtained.h"
+#include "data/character.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
 #include "game/battle_switches.h"
@@ -43,6 +45,17 @@ struct StartScenario {
 // `byte` above the random numbers' position in `scenario`, and the Chain Saw's entries it picks on
 // `cartridge`.
 void setByteAboveRngPosition(StartScenario& scenario, const assets::HiRomImage& cartridge, std::uint8_t byte);
+
+// The character properties of every actor byte on `cartridge` (data/character.h), read from the cartridge once and
+// kept for the program's life: what a start the oracle reads or draws takes as battle::BattleStart::
+// characterProperties, as a start from the cartridge takes the ingested ones.
+[[nodiscard]] std::span<const CharacterBaseStats, kActorBytes> cartridgeCharacterProperties(
+    const assets::HiRomImage& cartridge);
+
+// The tables `cartridge` holds that a battle reads past their own rows — the character, esper and command
+// properties, the spell-order run and the random pick's run — read from the cartridge once and kept for the
+// program's life, set on `start` as a start from the cartridge takes the ingested ones.
+void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImage& cartridge);
 
 // The battle's cells, $7E:0000-3FFF, one byte per cell.
 using BattleCells = std::array<std::uint8_t, 0x4000>;

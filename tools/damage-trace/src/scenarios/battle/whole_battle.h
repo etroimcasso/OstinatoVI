@@ -106,6 +106,18 @@ struct CartridgeStep {
     std::vector<std::string> accessesBeforeFirstCarriedRead;
 };
 
+// Where the cartridge's battle jumps through a table of routines past its end: a level up whose esper bonus is
+// $11-$7F, or a command of $34-$7F jumped to, which a party member's random pick can queue. The cartridge goes on
+// into the middle of other code; a whole battle stops there (DamageOracle::wholeBattle()), and the port's is
+// compared up to the same point.
+enum class PastATable : std::uint8_t { LevelUpBonus, Command };
+
+struct StoppedPastATable {
+    PastATable where = PastATable::Command;
+    // The bonus byte or the command.
+    std::uint8_t index = 0;
+};
+
 // The cartridge's whole battle: every graphics call in order, every loop step, and the cells at the end.
 struct WholeBattleResult {
     std::vector<GraphicsCall> calls;
@@ -117,12 +129,17 @@ struct WholeBattleResult {
     bool ended = false;
     // The frame cap passed before the battle ended.
     bool timedOut = false;
+    // The battle reached a table past its end and was stopped there, after its last step in `steps`; it did
+    // not end, and nothing is read at an end.
+    std::optional<StoppedPastATable> stoppedPastATable;
     std::uint64_t frames = 0;
     // The cells when the battle ended, after what the game keeps was written (UpdateSRAM), and what the
     // game keeps read from them; the Veldt's battles as they stood before the battle.
     BattleCells endCells{};
     WriteBackResult kept;
     std::bitset<512> veldtBattlesBefore;
+    // The field's direct page as it was saved before the battle ran, which the battle's writes are laid over.
+    std::array<std::uint8_t, battle::kFieldDirectPageCells> fieldDirectPageBefore{};
     // The last three places of the items obtained once the battle has closed ($7E:606E-$7E:607C), the
     // tail the next battle is handed.
     battle::ItemsObtainedTail itemsObtainedTail = battle::kEmptyItemsObtainedTail;
@@ -158,20 +175,6 @@ struct PortBattle {
 
 [[nodiscard]] PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text,
                                     const MonsterSprites& sprites);
-
-// The records of every party member seated at a loop step of `port` before `steps`: the start, and each
-// stage of the final battle, refreshes each one for its equipment (InitChars :6201-6222, UpdateEquip
-// :2349-2362).
-[[nodiscard]] std::set<std::size_t> refreshedRecords(const PortBattle& port, std::size_t steps);
-
-// `cells` with each of `records` holding the boosts its equipment in `party` gives, in the top two bits of
-// its maximum HP and MP (CheckHPBoost :2456-2472); every other record keeps the bits it holds.
-[[nodiscard]] PartyCells withEquipmentBoosts(PartyCells cells, const game::Party& party,
-                                             const std::set<std::size_t>& records);
-
-// The records' cells at loop step `step` of `port`: a record seated at that step or any before it holds the
-// boosts its equipment gives; every other record keeps the bits the battle came in with (`start`).
-[[nodiscard]] PartyCells boostsAtStep(const PartyCells& start, const PortBattle& port, std::size_t step);
 
 // The script command that scrolls the final battle's background between its stages (InitBattle
 // :6185-6193, GfxCmd_12 btlgfx_main.asm:22118).

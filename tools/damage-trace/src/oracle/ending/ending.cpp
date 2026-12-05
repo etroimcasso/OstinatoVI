@@ -265,6 +265,10 @@ battle::ItemsObtainedTail DamageOracle::readItemsObtainedTail() {
 void DamageOracle::writeEndingScenario(const EndingScenario& scenario) {
     const battle::BattleState& state = scenario.state;
     writeParty(scenario.cells);
+    // What lies past the party's records is the machine's, never a compared cell of the battle's.
+    if (capture_ == nullptr) {
+        writePastTheRecords(state.pastTheRecords);
+    }
     for (int position = 0; position < battle::kPartySlots; ++position) {
         const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
         const battle::Battler& member = state.at(slot);
@@ -306,9 +310,9 @@ void DamageOracle::writeEndingScenario(const EndingScenario& scenario) {
         writeWord(kMaxMp + at, battler.maxMp);
         if (slot.isCharacter()) {
             writeByte(kPartyActor + at, battler.actor ? static_cast<std::uint8_t>(*battler.actor) : kNoOne);
-            writeByte(kPartyRecord + at, battler.record ? static_cast<std::uint8_t>(*battler.record) : kNoOne);
-            writeWord(kRecordOffset + at,
-                      static_cast<std::uint16_t>(recordAt(battler.record.value_or(0)) - kCharacterRecords));
+            writeByte(kPartyRecord + at, battler.recordIndex.byte());
+            writeWord(kRecordOffset + at, battler.record ? static_cast<std::uint16_t>(recordAt(*battler.record) - kCharacterRecords)
+                                                         : kNoRecordOffset);
             if (battler.actor && static_cast<std::size_t>(*battler.actor) < kActorsWithABattler) {
                 actorsBattler[static_cast<std::size_t>(*battler.actor)] = static_cast<std::uint8_t>(at);
             }
@@ -336,9 +340,11 @@ void DamageOracle::writeEndingScenario(const EndingScenario& scenario) {
     writeByte(kPrizeCell, static_cast<std::uint8_t>(state.colosseumPrize.value_or(ItemId::EMPTY)));
     writeWord(kBattleNumber, static_cast<std::uint16_t>(state.startingFormation));
     writeWord(kFormationCell, static_cast<std::uint16_t>(state.formation));
-    writeWord(kFieldFlags, static_cast<std::uint16_t>((state.onTheVeldt ? kOnTheVeldtBit : 0) |
-                                                      (state.keepFieldMusic ? kFieldMusicPlaysOnBit : 0)));
-    writeWord(kBackgroundCell, static_cast<std::uint16_t>(state.background));
+    writeByte(kFieldFlags, state.fieldFlags.bits);
+    writeBytes(retropp::MemoryRegion{.at = kBytesAfterTheFieldFlagsCell, .size = battle::kBytesAfterTheFieldFlags},
+               state.bytesAfterTheFieldFlags);
+    writeByte(kBackgroundCell, static_cast<std::uint8_t>(state.background));
+    writeByte(kByteAfterTheBackgroundCell, state.byteAfterTheBackground);
     const FormationAux& aux = getFormationAux(state.formation);
     const std::array<std::uint8_t, 4> formation{
         aux.entranceAndTypes, static_cast<std::uint8_t>(aux.flags | (state.noVictoryFanfare ? kFanfareOffBit : 0)),
@@ -436,8 +442,11 @@ EndingScenario DamageOracle::readEndingScenario() {
             if (actor != kNoOne) {
                 battler.actor = static_cast<CharacterPropId>(actor);
             }
-            if (record != kNoOne) {
-                battler.record = record;
+            battler.recordIndex = battle::RecordIndex::fromByte(record);
+            // The record a slot's loads go through is its offset's; a slot no record holds keeps the fill's.
+            const std::uint16_t offset = readWord(kRecordOffset + at);
+            if (offset != kNoRecordOffset) {
+                battler.record = offset / kRecordSize;
             }
             battler.present = battler.actor.has_value();
             const std::uint16_t equipsAs = readWord(kPartyMemberBit + at);
@@ -476,10 +485,12 @@ EndingScenario DamageOracle::readEndingScenario() {
     }
     state.startingFormation = static_cast<FormationId>(readWord(kBattleNumber));
     state.formation = static_cast<FormationId>(readWord(kFormationCell));
-    const std::uint16_t field = readWord(kFieldFlags);
-    state.onTheVeldt = (field & kOnTheVeldtBit) != 0;
-    state.keepFieldMusic = (field & kFieldMusicPlaysOnBit) != 0;
-    state.background = static_cast<BattleBackgroundId>(readWord(kBackgroundCell));
+    state.fieldFlags = battle::FieldBattleFlags{.bits = readByte(kFieldFlags)};
+    const std::vector<std::uint8_t> afterTheFlags = machine_.read(
+        retropp::MemoryRegion{.at = kBytesAfterTheFieldFlagsCell, .size = battle::kBytesAfterTheFieldFlags});
+    std::copy(afterTheFlags.begin(), afterTheFlags.end(), state.bytesAfterTheFieldFlags.begin());
+    state.background = static_cast<BattleBackgroundId>(readByte(kBackgroundCell));
+    state.byteAfterTheBackground = readByte(kByteAfterTheBackgroundCell);
     // The fanfare is off by the formation, or by the battle once Shadow has left.
     state.noVictoryFanfare = (readByte(kFormationBytes + 1) & kFanfareOffBit) != 0 &&
                              (getFormationAux(state.formation).flags & kFanfareOffBit) == 0;
@@ -564,6 +575,16 @@ WriteBackResult DamageOracle::readWriteBack() {
         result.inventory[slot] = game::InventorySlot{.item = static_cast<ItemId>(readByte(kSavedItems + at)),
                                                      .quantity = readByte(kSavedQuantities + at)};
     }
+    result.pastTheRecords = readPastTheRecords();
+    result.byteAfterTheBackground = readByte(kByteAfterTheBackgroundCell);
+    result.fieldFlags = battle::FieldBattleFlags{.bits = readByte(kFieldFlags)};
+    const std::vector<std::uint8_t> afterTheFlags = machine_.read(
+        retropp::MemoryRegion{.at = kBytesAfterTheFieldFlagsCell, .size = battle::kBytesAfterTheFieldFlags});
+    std::copy(afterTheFlags.begin(), afterTheFlags.end(), result.bytesAfterTheFieldFlags.begin());
+    const std::vector<std::uint8_t> page =
+        machine_.read(retropp::MemoryRegion{.at = kFieldDirectPageCopy, .size = battle::kFieldDirectPageCells});
+    result.fieldDirectPage.emplace();
+    std::copy(page.begin(), page.end(), result.fieldDirectPage->begin());
     const std::vector<std::uint8_t> variables =
         machine_.read(retropp::MemoryRegion{.at = kSavedVariables, .size = game::kBattleVariables});
     std::copy(variables.begin(), variables.end(), result.switches.variables.begin());

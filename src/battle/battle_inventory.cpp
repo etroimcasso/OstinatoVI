@@ -50,14 +50,10 @@ BattleItem battleItem(const BattleState& state, ItemId item, std::uint8_t quanti
 
 void loadBattleInventory(BattleState& state) {
     BattleInventory& inventory = state.inventory;
+    // Every slot's hands come through the record its loads go through: an empty slot's, and a member's no
+    // record holds, from the record past the party's records (:13917-13934).
     for (int position = 0; position < kPartySlots; ++position) {
-        const Battler& battler = state.at(BattlerSlot::character(position));
-        if (!battler.record) {
-            inventory.weaponHands[position] = BattleItem{};
-            inventory.shieldHands[position] = BattleItem{};
-            continue;
-        }
-        const game::CharacterRecord& record = state.party.characters[*battler.record];
+        const game::CharacterRecord& record = state.recordOf(BattlerSlot::character(position));
         inventory.weaponHands[position] = battleItem(state, record.weapon, 1);
         inventory.shieldHands[position] = battleItem(state, record.shield, 1);
     }

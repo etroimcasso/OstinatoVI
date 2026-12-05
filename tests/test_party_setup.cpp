@@ -7,6 +7,7 @@
 #include <algorithm>
 
 #include "battle/battle_inventory.h"
+#include "battle/command_menu.h"
 #include "battle/party_setup.h"
 #include "battle_test_support.h"
 #include "data/battle_commands.h"
@@ -22,7 +23,6 @@ namespace {
 using battle::BattlerSlot;
 using battle::BattleState;
 using battle::DerivedStats;
-using battle::MaxBoost;
 
 const BattlerSlot kFirst = BattlerSlot::character(0);
 const BattlerSlot kSecond = BattlerSlot::character(1);
@@ -483,38 +483,39 @@ TEST(PlaceParty, GauReturnsFromTheVeldtOnlyWhenThereIsRoomForHim) {
     // otherwise the Veldt setup brings him in, out of the party and on the far side.
     BattleState state = battleWithParty({CharacterPropId::SABIN, CharacterPropId::CYAN});
     state.formation = formationWhere(false);
-    state.gauMayAppear = true;
+    const auto gauMayAppear = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, false, false);
+    state.fieldFlags = gauMayAppear;
     const battle::BattlerSet fromSetup = battle::placeParty(state, {});
-    EXPECT_TRUE(state.gauMayAppear);
+    EXPECT_TRUE(state.fieldFlags.gauMayAppear());
     const BattlerSlot gau = BattlerSlot::character(2);
     EXPECT_TRUE(fromSetup.has(gau));
     EXPECT_EQ(state.at(gau).actor, CharacterPropId::GAU);
 
     BattleState recruited = battleWithParty({CharacterPropId::SABIN, CharacterPropId::GAU});
     recruited.formation = formationWhere(false);
-    recruited.gauMayAppear = true;
+    recruited.fieldFlags = gauMayAppear;
     recruited.gauRecruited = true;
     EXPECT_TRUE(battle::placeParty(recruited, {}).empty());
-    EXPECT_FALSE(recruited.gauMayAppear);
+    EXPECT_FALSE(recruited.fieldFlags.gauMayAppear());
 
     BattleState three = battleWithParty({CharacterPropId::SABIN, CharacterPropId::CYAN, CharacterPropId::TERRA});
     three.formation = formationWhere(false);
-    three.gauMayAppear = true;
+    three.fieldFlags = gauMayAppear;
     battle::placeParty(three, {});
-    EXPECT_TRUE(three.gauMayAppear);
+    EXPECT_TRUE(three.fieldFlags.gauMayAppear());
 
     BattleState full = battleWithParty(
         {CharacterPropId::SABIN, CharacterPropId::CYAN, CharacterPropId::TERRA, CharacterPropId::LOCKE});
     full.formation = formationWhere(false);
-    full.gauMayAppear = true;
+    full.fieldFlags = gauMayAppear;
     battle::placeParty(full, {});
-    EXPECT_FALSE(full.gauMayAppear);
+    EXPECT_FALSE(full.fieldFlags.gauMayAppear());
 
     BattleState crowded = battleWithParty({CharacterPropId::SABIN});
     crowded.formation = formationWhere(true);
-    crowded.gauMayAppear = true;
+    crowded.fieldFlags = gauMayAppear;
     battle::placeParty(crowded, {});
-    EXPECT_FALSE(crowded.gauMayAppear);
+    EXPECT_FALSE(crowded.fieldFlags.gauMayAppear());
 }
 
 TEST(PlaceParty, AScriptedSetupTakesItsCharactersSlotOrAnEmptyOne) {
@@ -608,31 +609,46 @@ TEST(PlaceParty, TheFinalBattleFillsFallenSlotsFromTheReserveInOrder) {
 
 // --- loading a party member ---------------------------------------------------------------------
 
-TEST(LoadPartyMember, HpAndMpComeFromTheRecordWithBoostedCappedMaximums) {
-    // LoadCharProp :6605-6621.
+TEST(LoadPartyMember, HpAndMpComeFromTheRecordWithItsBoostsAndCappedMaximums) {
+    // LoadCharProp :6605-6621, CalcMaxHPMP :6669-6712.
     game::CharacterRecord record = unequippedRecord(CharacterPropId::CELES);
     record.hp = 1200;
     record.maxHp = 9000;
+    record.maxHpBoost = MaxBoost::Plus50Percent;
     record.mp = 300;
     record.maxMp = 900;
+    record.maxMpBoost = MaxBoost::Plus50Percent;
     record.level = 40;
-    record.relic1 = ItemId::MUSCLE_BELT;
-    record.relic2 = ItemId::CRYSTAL_ORB;
     BattleState state = loadedBattle(record);
-    battle::loadPartyMember(state, kFirst, battle::deriveEquipment(record), false);
+    battle::loadPartyMember(state, kFirst, false);
     EXPECT_EQ(state.at(kFirst).hp, 1200);
     EXPECT_EQ(state.at(kFirst).mp, 300);
     EXPECT_EQ(state.at(kFirst).maxHp, 9999);
     EXPECT_EQ(state.at(kFirst).maxMp, 999);
     EXPECT_EQ(state.at(kFirst).level, 40);
 
-    record.relic1 = ItemId::GREEN_BERET;
-    record.relic2 = ItemId::EMPTY;
     record.maxHp = 800;
+    record.maxHpBoost = MaxBoost::Plus12Point5Percent;
+    record.maxMpBoost = MaxBoost::None;
     state.party.characters[0] = record;
-    battle::loadPartyMember(state, kFirst, battle::deriveEquipment(record), false);
+    battle::loadPartyMember(state, kFirst, false);
     EXPECT_EQ(state.at(kFirst).maxHp, 900);
     EXPECT_EQ(state.at(kFirst).maxMp, 900);
+}
+
+TEST(LoadPartyMember, TheRecordsBoostsRaiseTheMaximumsWhateverIsWorn) {
+    // CalcMaxHPMP :6669-6712 reads the top two bits of the record's maxima, not the equipment.
+    game::CharacterRecord record = unequippedRecord(CharacterPropId::CELES);
+    record.maxHp = 800;
+    record.maxMp = 80;
+    record.relic1 = ItemId::MUSCLE_BELT;
+    record.relic2 = ItemId::CRYSTAL_ORB;
+    record.maxHpBoost = MaxBoost::None;
+    record.maxMpBoost = MaxBoost::Plus25Percent;
+    BattleState state = loadedBattle(record);
+    battle::loadPartyMember(state, kFirst, false);
+    EXPECT_EQ(state.at(kFirst).maxHp, 800);
+    EXPECT_EQ(state.at(kFirst).maxMp, 100);
 }
 
 TEST(LoadPartyMember, ACharacterASetupBringsInIsHealedAndKeepsOnlyFourStatuses) {
@@ -643,7 +659,7 @@ TEST(LoadPartyMember, ACharacterASetupBringsInIsHealedAndKeepsOnlyFourStatuses) 
     record.status = StatusSet::of(StatusId::BLIND, StatusId::ZOMBIE, StatusId::POISON, StatusId::MAGITEK,
                                   StatusId::INVISIBLE, StatusId::IMP, StatusId::PETRIFY, StatusId::FLOAT);
     BattleState state = loadedBattle(record);
-    battle::loadPartyMember(state, kFirst, battle::deriveEquipment(record), true);
+    battle::loadPartyMember(state, kFirst, true);
     EXPECT_EQ(state.at(kFirst).hp, state.at(kFirst).maxHp);
     EXPECT_EQ(state.at(kFirst).mp, state.at(kFirst).maxMp);
     const StatusSet kept = state.party.characters[0].status;
@@ -662,7 +678,7 @@ TEST(LoadPartyMember, TheRecordAndTheEquipmentGiveTheStatusesTheBattleStartsWith
     BattleState state = loadedBattle(record);
     const DerivedStats stats = battle::deriveEquipment(record);
     battle::applyDerivedStats(state, kFirst, stats);
-    battle::loadPartyMember(state, kFirst, stats, false);
+    battle::loadPartyMember(state, kFirst, false);
     const StatusSet& innate = state.at(kFirst).statusesToSet;
     EXPECT_TRUE(innate.has(StatusId::POISON));
     EXPECT_TRUE(innate.has(StatusId::INTERCEPTOR));
@@ -675,7 +691,7 @@ TEST(LoadPartyMember, MagitekArmorLeavesMimicWithMagitekFireBeam) {
     game::CharacterRecord record = unequippedRecord(CharacterPropId::TERRA);
     record.status.set(StatusId::MAGITEK);
     BattleState state = loadedBattle(record);
-    battle::loadPartyMember(state, kFirst, battle::deriveEquipment(record), false);
+    battle::loadPartyMember(state, kFirst, false);
     EXPECT_EQ(state.mimic.last.command, BattleCommandId::MAGITEK);
     EXPECT_EQ(state.mimic.last.attack, AttackId::FIRE_BEAM);
 }
@@ -685,7 +701,7 @@ TEST(LoadPartyMember, EquipmentThatCondemnsKeepsTheCountGoing) {
     BattleState state = loadedBattle(unequippedRecord(CharacterPropId::TERRA));
     state.at(kFirst).pendingUpdates.stopCondemned = true;
     state.at(kFirst).equipmentStatuses.set(StatusId::CONDEMNED);
-    battle::loadPartyMember(state, kFirst, DerivedStats{}, false);
+    battle::loadPartyMember(state, kFirst, false);
     EXPECT_FALSE(state.at(kFirst).pendingUpdates.stopCondemned);
 }
 
@@ -718,6 +734,65 @@ TEST(BuildCommandList, EachRowTakesItsCommandsTargetingAndAnEmptyRowStaysEmpty) 
     EXPECT_EQ(state.at(kFirst).commands[2].command, BattleCommandId::NONE);
     EXPECT_FALSE(state.at(kFirst).commands[2].usable);
     EXPECT_EQ(state.at(kFirst).commands[2].targeting.bits, 0);
+}
+
+// Every command byte's properties zero, but command `command`'s `properties`.
+std::array<BattleCommandProperties, kCommandBytes> withPropertiesAt(BattleCommandId command,
+                                                                    BattleCommandProperties properties) {
+    std::array<BattleCommandProperties, kCommandBytes> all{};
+    all[static_cast<std::size_t>(command)] = properties;
+    return all;
+}
+
+// InitCmdList :13701-13711: a command byte under $80 is a command whatever it is, its targeting read from the
+// command properties that many rows on, past the table's own for $20 and up.
+TEST(BuildCommandList, ACommandPastTheTableTakesTheTargetingThatFarOn) {
+    const auto past = static_cast<BattleCommandId>(0x40);
+    const auto properties = withPropertiesAt(past, BattleCommandProperties{
+                                                       .flags = FlagSet<BattleCommandFlags>{},
+                                                       .targeting = Targeting{0x66}});
+    BattleState state = commandBattle(CharacterPropId::LOCKE, {past, BattleCommandId::FIGHT,
+                                                               BattleCommandId::NONE, BattleCommandId::ITEM});
+    state.commandProperties = properties;
+    battle::buildCommandList(state, kFirst);
+    const battle::MenuCommand& row = state.at(kFirst).commands[0];
+    EXPECT_EQ(row.command, past);
+    EXPECT_TRUE(row.usable);
+    EXPECT_EQ(row.targeting.bits, 0x66);
+}
+
+// A byte with bit 7 set is a removed row, kept as it is in the row, with no targeting and grayed (:13701-13707,
+// UpdateCmdList :13580-13611).
+TEST(BuildCommandList, AByteWithBitSevenIsARemovedRowKeptAsItIs) {
+    const auto removed = static_cast<BattleCommandId>(0x90);
+    BattleState state = commandBattle(CharacterPropId::LOCKE, {removed, BattleCommandId::FIGHT,
+                                                               BattleCommandId::NONE, BattleCommandId::ITEM});
+    battle::buildCommandList(state, kFirst);
+    battle::refreshCommandMenu(state, kFirst);
+    const battle::MenuCommand& row = state.at(kFirst).commands[0];
+    EXPECT_EQ(row.command, removed);
+    EXPECT_FALSE(row.usable);
+    EXPECT_EQ(row.targeting.bits, 0);
+}
+
+// An Imp's row is grayed unless the command's flags hold the Imp bit, read that many rows on for a command past
+// the table (UpdateCmdList :13590-13597).
+TEST(BuildCommandList, AnImpsCommandPastTheTableIsGrayedByTheFlagsThatFarOn) {
+    const auto past = static_cast<BattleCommandId>(0x40);
+    BattleState state = commandBattle(CharacterPropId::LOCKE, {past, BattleCommandId::FIGHT,
+                                                               BattleCommandId::NONE, BattleCommandId::ITEM});
+    state.at(kFirst).status.set(StatusId::IMP);
+    const auto withoutTheImpBit = withPropertiesAt(past, BattleCommandProperties{});
+    state.commandProperties = withoutTheImpBit;
+    battle::buildCommandList(state, kFirst);
+    battle::refreshCommandMenu(state, kFirst);
+    EXPECT_FALSE(state.at(kFirst).commands[0].usable);
+
+    const auto withTheImpBit = withPropertiesAt(
+        past, BattleCommandProperties{.flags = FlagSet<BattleCommandFlags>::of(BattleCommandFlags::IMP)});
+    state.commandProperties = withTheImpBit;
+    battle::refreshCommandMenu(state, kFirst);
+    EXPECT_TRUE(state.at(kFirst).commands[0].usable);
 }
 
 TEST(BuildCommandList, MagitekArmorKeepsMagicItemAndMimicAndTurnsFightIntoMagitek) {
@@ -787,6 +862,21 @@ TEST(BuildCommandList, MorphNeedsTheStoryToAllowItAndAPermanentMorphTakesTheComm
     EXPECT_EQ(state.party.morphSupply, 255);
 }
 
+// Under spell order 6 a known Cure 2 (46) is written over the field's flags as the spell lists are built, before
+// each member's command list (InitChars :6203, :6219): 46 has the Veldt's bit, so Leap is offered (InitCmd_01
+// :13857-13858).
+TEST(BuildCommandList, ACure2OverTheFieldsFlagsUnderOrderSixOffersLeap) {
+    game::CharacterRecord record = unequippedRecord(CharacterPropId::TERRA);
+    record.commands = {BattleCommandId::LEAP, BattleCommandId::NONE, BattleCommandId::NONE, BattleCommandId::NONE};
+    BattleState state = loadedBattle(record);
+    state.config.magicOrder = 6;
+    state.magicOrderRun = kCartridgesMagicOrderRun;
+    state.party.spells[static_cast<std::size_t>(CharacterPropId::TERRA)]
+        .progress[static_cast<std::size_t>(AttackId::CURE_2)] = game::SpellProgress::kSpellLearned;
+    battle::loadParty(state, {}, {});
+    EXPECT_EQ(state.at(kFirst).commands[0].command, BattleCommandId::LEAP);
+}
+
 TEST(BuildCommandList, LeapNeedsTheVeldtAndDanceADance) {
     // InitCmd_01 :13856-13859, InitCmd_02 :13848-13850.
     BattleState state = commandBattle(CharacterPropId::GOGO, {BattleCommandId::LEAP, BattleCommandId::DANCE,
@@ -794,7 +884,7 @@ TEST(BuildCommandList, LeapNeedsTheVeldtAndDanceADance) {
     battle::buildCommandList(state, kFirst);
     EXPECT_EQ(state.at(kFirst).commands[0].command, BattleCommandId::NONE);
     EXPECT_EQ(state.at(kFirst).commands[1].command, BattleCommandId::NONE);
-    state.onTheVeldt = true;
+    state.fieldFlags = battle::FieldBattleFlags::of(false, /*onTheVeldt=*/true, false);
     state.party.dancesKnown.set(0);
     battle::buildCommandList(state, kFirst);
     EXPECT_EQ(state.at(kFirst).commands[0].command, BattleCommandId::LEAP);
@@ -839,6 +929,27 @@ TEST(LoadParty, EveryPlacedMemberIsLoadedAndCountedPresent) {
     EXPECT_EQ(locke.hp, state.party.characters[1].hp);
     EXPECT_EQ(locke.commands[0].command, state.party.characters[1].commands[0]);
     EXPECT_GT(locke.vigor, 0);
+}
+
+TEST(LoadParty, EachMembersRefreshWritesTheBoostsIntoTheirRecordAndLoadsByThem) {
+    // InitChars :6214-6215 runs UpdateEquip, which writes the boosts the equipment gives into the record
+    // (:2349-2362) that LoadCharProp then reads (:6605-6621): a boost the record came in with is replaced.
+    BattleState state = battleWithParty({CharacterPropId::TERRA, CharacterPropId::LOCKE});
+    game::CharacterRecord& terra = state.party.characters[0];
+    terra.maxHp = 400;
+    terra.relic1 = ItemId::MUSCLE_BELT;
+    terra.maxHpBoost = MaxBoost::None;
+    terra.maxMpBoost = MaxBoost::Plus12Point5Percent;
+    game::CharacterRecord& locke = state.party.characters[1];
+    locke.relic1 = ItemId::EMPTY;
+    locke.relic2 = ItemId::EMPTY;
+    locke.maxHpBoost = MaxBoost::Plus50Percent;
+    const battle::BattlerSet fromSetup = battle::placeParty(state, {});
+    battle::loadParty(state, fromSetup, {});
+    EXPECT_EQ(state.party.characters[0].maxHpBoost, MaxBoost::Plus50Percent);
+    EXPECT_EQ(state.party.characters[0].maxMpBoost, MaxBoost::None);
+    EXPECT_EQ(state.at(kFirst).maxHp, 600);
+    EXPECT_EQ(state.party.characters[1].maxHpBoost, MaxBoost::None);
 }
 
 // --- the battle inventory -----------------------------------------------------------------------
@@ -888,7 +999,28 @@ TEST(BattleInventory, ThePartysItemsAndEachMembersHandsAndTheToolsOwned) {
     EXPECT_EQ(state.inventory.items[9].item, ItemId::DRILL);
     EXPECT_TRUE(state.inventory.tools.has(ItemId::DRILL));
     EXPECT_FALSE(state.inventory.tools.has(ItemId::NOISEBLASTER));
-    EXPECT_EQ(state.inventory.weaponHands[1].item, ItemId::EMPTY);
+}
+
+TEST(BattleInventory, AnEmptySlotsHandsAreTheRecordPastTheRecordsWeaponAndShield) {
+    // InitInventory :13917-13934 makes every slot's hands through its record offset, and an empty slot keeps
+    // the fill's $FFFF (:6063-6067): its hands are the shield and weapon of the record past the records.
+    BattleState state = battleWithParty({CharacterPropId::EDGAR});
+    state.pastTheRecords.recordForNoRecord.weapon = ItemId::MITHRILKNIFE;
+    state.pastTheRecords.recordForNoRecord.shield = ItemId::BUCKLER;
+    battle::placeParty(state, {});
+    battle::loadBattleInventory(state);
+    for (std::size_t position = 1; position < battle::kPartySlots; ++position) {
+        EXPECT_EQ(state.inventory.weaponHands[position].item, ItemId::MITHRILKNIFE) << position;
+        EXPECT_EQ(state.inventory.weaponHands[position].quantity, 1) << position;
+        EXPECT_EQ(state.inventory.shieldHands[position].item, ItemId::BUCKLER) << position;
+    }
+
+    // A start written by hand holds zeros there: the item of byte 0, the Dirk.
+    BattleState zeros = battleWithParty({CharacterPropId::EDGAR});
+    battle::placeParty(zeros, {});
+    battle::loadBattleInventory(zeros);
+    EXPECT_EQ(zeros.inventory.weaponHands[1].item, ItemId::DIRK);
+    EXPECT_EQ(zeros.inventory.shieldHands[3].item, ItemId::DIRK);
 }
 
 Targeting targetingOf(ItemId item) { return getItemProperties(item).targeting; }
@@ -916,6 +1048,9 @@ TEST(BattleInventory, WithNothingInTheInventoryTheLastRecordMadeIsTheFirstSlotsW
     ASSERT_NE(targetingOf(ItemId::DIRK).bits, targetingOf(ItemId::BUCKLER).bits);
     BattleState state = battleWithParty({CharacterPropId::EDGAR, CharacterPropId::LOCKE});
     state.party.inventory.fill({.item = ItemId::EMPTY, .quantity = 0});
+    // The two empty slots' hands, from the record past the records, hold nothing.
+    state.pastTheRecords.recordForNoRecord.weapon = ItemId::EMPTY;
+    state.pastTheRecords.recordForNoRecord.shield = ItemId::EMPTY;
     state.party.characters[0].weapon = ItemId::EMPTY;
     state.party.characters[0].shield = ItemId::BUCKLER;
     state.party.characters[1].weapon = ItemId::DIRK;
@@ -977,6 +1112,22 @@ TEST(EquipmentChanges, TheItemMenusSwapIsWrittenToTheRecordAndTheMemberReDerived
     EXPECT_EQ(state.at(kFirst).weaponHand.battlePower,
               getCharacterBaseStats(CharacterPropId::LOCKE).battlePower + item(ItemId::DIRK).power);
     EXPECT_NE(state.at(kFirst).weaponHand.battlePower, bare);
+}
+
+TEST(EquipmentChanges, TheRefreshWritesTheBoostsIntoTheRecord) {
+    // UpdateCharProp :5621-5624 runs UpdateEquip, which writes the equipment's boosts into the record
+    // (:2349-2362).
+    BattleState state = battleWithParty({CharacterPropId::LOCKE});
+    state.party.characters[0].relic1 = ItemId::CRYSTAL_ORB;
+    battle::placeParty(state, {});
+    battle::loadParty(state, {}, {});
+    battle::loadBattleInventory(state);
+    EXPECT_EQ(state.party.characters[0].maxMpBoost, MaxBoost::Plus50Percent);
+    state.party.characters[0].relic1 = ItemId::EMPTY;
+    state.equipmentChangeFlags[0] = 1;
+    RecordingExecutor executor;
+    battle::applyEquipmentChanges(state, executor);
+    EXPECT_EQ(state.party.characters[0].maxMpBoost, MaxBoost::None);
 }
 
 TEST(EquipmentChanges, TheRefreshLeavesTheMembersStaminaAsTheLastAttacksPhysicalFlag) {

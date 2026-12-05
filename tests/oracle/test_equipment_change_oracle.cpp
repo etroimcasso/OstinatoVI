@@ -583,10 +583,10 @@ TEST_F(EquipmentChangeOracleTest, EveryCellTheRefreshAndTheListsWriteIsCovered) 
         const auto actor = static_cast<std::uint32_t>(change.actor.position());
         EXPECT_TRUE(refresh.refresh.writes.contains(trace::cells::kWorkRam + 0x2F30 + actor));
         const trace::PortEquipmentChange portRefresh = trace::portEquipmentChange(change);
-        EXPECT_EQ(oracle.uncoveredWrites(portRefresh.refreshed, change.step.boosts, refresh.refresh.writes,
+        EXPECT_EQ(oracle.uncoveredWrites(portRefresh.refreshed, refresh.refresh.writes,
                                          &refresh.refresh.after),
                   "");
-        EXPECT_EQ(oracle.carriedReads(change.step.state, change.step.boosts, refresh.refresh.reads,
+        EXPECT_EQ(oracle.carriedReads(change.step.state, refresh.refresh.reads,
                                       &refresh.refresh.before, DamageOracle::CarriedFrom::AStep),
                   "");
 
@@ -596,14 +596,14 @@ TEST_F(EquipmentChangeOracleTest, EveryCellTheRefreshAndTheListsWriteIsCovered) 
         const trace::RoutineOnAStep rows = oracle.commandList(c, member);
         EXPECT_TRUE(rows.writes.contains(trace::cells::kMenusToRefresh));
         const battle::BattleState portRows = trace::portCommandList(c, member);
-        EXPECT_EQ(oracle.uncoveredWrites(portRows, c.step.boosts, rows.writes, &rows.after), "");
-        EXPECT_EQ(oracle.carriedReads(c.step.state, c.step.boosts, rows.reads, &rows.before,
+        EXPECT_EQ(oracle.uncoveredWrites(portRows, rows.writes, &rows.after), "");
+        EXPECT_EQ(oracle.carriedReads(c.step.state, rows.reads, &rows.before,
                                       DamageOracle::CarriedFrom::AStep),
                   "");
         const trace::RoutineOnAStep spells = oracle.enabledMagic(c, member);
         const battle::BattleState portSpells = trace::portEnabledMagic(c, member);
-        EXPECT_EQ(oracle.uncoveredWrites(portSpells, c.step.boosts, spells.writes, &spells.after), "");
-        EXPECT_EQ(oracle.carriedReads(c.step.state, c.step.boosts, spells.reads, &spells.before,
+        EXPECT_EQ(oracle.uncoveredWrites(portSpells, spells.writes, &spells.after), "");
+        EXPECT_EQ(oracle.carriedReads(c.step.state, spells.reads, &spells.before,
                                       DamageOracle::CarriedFrom::AStep),
                   "");
     });

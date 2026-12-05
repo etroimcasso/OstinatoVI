@@ -23,7 +23,10 @@
 
 #include "assets/cartridge_routines.h"
 #include "data/battle_background_art.h"
+#include "data/battle_commands.h"
+#include "data/character.h"
 #include "data/character_battle_sheet.h"
+#include "data/esper_properties.h"
 #include "data/monster_image.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
@@ -114,6 +117,32 @@ struct IngestedContent {
     // of none indexes, past the table's own rows. A battle takes it as BattleStart::noDanceBackground.
     // RomAsset::DANCE_BG; empty on a cartridge where the table has no known place (the Japanese one).
     std::optional<BattleBackgroundId> noDanceBackground;
+
+    // The character properties a battle reads for every actor byte (data/character.h): the table's records
+    // and, for an actor byte past them, the bytes that far on. RomAsset::CHAR_PROP; empty on a cartridge where
+    // the table has no known place (the Japanese one). A battle takes it as BattleStart::characterProperties.
+    std::unique_ptr<const CharacterPropertiesByActor> characterProperties;
+
+    // The esper properties a battle reads for every esper number (data/esper_properties.h): the table's 27
+    // records and, for a number past them, the bytes that far on. RomAsset::GENJU_PROP; empty on a cartridge
+    // where the table has no known place (the Japanese one). A battle takes it as BattleStart::esperProperties.
+    std::unique_ptr<const EsperPropertiesByNumber> esperProperties;
+
+    // The battle command properties a battle reads for every command byte (data/battle_commands.h): the
+    // table's 32 rows and, for a byte past them, the bytes that far on. RomAsset::BATTLE_CMD_PROP; empty on
+    // a cartridge where the table has no known place (the Japanese one). A battle takes it as
+    // BattleStart::commandProperties.
+    std::unique_ptr<const BattleCommandPropertiesByCommand> commandProperties;
+
+    // The three spell-order tables and the two bytes after them, which the battle reads for each spell-order
+    // setting (battle/spell_lists.h). RomAsset::MAGIC_ORDER; empty on a cartridge where the tables have no
+    // known place (the Japanese one). A battle takes it as BattleStart::magicOrderRun.
+    std::span<const std::uint8_t> magicOrderRun;
+
+    // The random pick's two command tables and the twelve bytes after them, which its tests read for a
+    // command byte of 32 and up (data/battle_tables.h). RomAsset::CONFUSED_CMD_TBL; empty on a cartridge where
+    // the tables have no known place (the Japanese one). A battle takes it as BattleStart::randomPickRun.
+    std::span<const std::uint8_t> randomPickRun;
 
     // The cartridge's decompressor on a machine of its own, which the backgrounds decode through.
     // Empty on a cartridge whose decompressor has no known place (the Japanese one).

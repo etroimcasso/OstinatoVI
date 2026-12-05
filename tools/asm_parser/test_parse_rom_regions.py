@@ -560,14 +560,41 @@ class EndToEndTests(unittest.TestCase):
             # The dance table and the bytes after it a dance index reaches,
             # found by the table's bytes and its one long load; only English.
             ("DANCE_BG", "en"): (0xD1F9AB, 256),
+            # The character properties, found by their bytes and UpdateEquip's
+            # four long loads of them; only English.
+            ("CHAR_PROP", "en"): (0xED7CA0, 1408),
+            # The six calls whose returns lie on the stack the battle runs on,
+            # each the call instruction, found by its assembled window; only
+            # English.
+            ("FIELD_MAIN_EXEC_BATTLE_CALL", "en"): (0xC00113, 3),
+            ("EXEC_BATTLE_BATTLE_CALL", "en"): (0xC0C15E, 4),
+            ("BATTLE_MAIN_INIT_BATTLE_CALL", "en"): (0xC20016, 3),
+            ("INIT_CHARS_UPDATE_EQUIP_CALL", "en"): (0xC22560, 4),
+            ("BATTLE_LOOP_UPDATE_CHAR_PROP_CALL", "en"): (0xC20028, 3),
+            ("UPDATE_CHAR_PROP_UPDATE_EQUIP_CALL", "en"): (0xC220CB, 4),
+            # The esper properties of all 128 esper numbers and the battle
+            # command properties of all 128 command bytes, each found by its
+            # table's bytes and the battle program's long loads of it; the
+            # spell-order tables and the two bytes after them, found by their
+            # bytes and InitSpellList's three long adds; the random pick's two
+            # command tables and the twelve bytes its tests reach past them,
+            # found by their bytes and RandCharAction's two long ands; only
+            # English.
+            ("GENJU_PROP", "en"): (0xD86E00, 1408),
+            ("BATTLE_CMD_PROP", "en"): (0xCFFE00, 256),
+            ("MAGIC_ORDER", "en"): (0xC2574B, 20),
+            ("CONFUSED_CMD_TBL", "en"): (0xC204D0, 20),
         })
         # Every English byte of the first three is compared with the
         # cartridge, and every English monster record's stencil number; every
         # English pointer, the palette's bytes, the decompressor's bytes and the
-        # dance table's ten are checked; the Japanese rows are placed by their
-        # neighbors alone.
+        # dance table's ten are checked, and the 27 esper records', the 32
+        # command rows' and the three spell-order tables' bytes, and the random
+        # pick's two tables and the ten bytes after them; the Japanese rows are
+        # placed by their neighbors alone.
         self.assertEqual(checked,
-                         5294 + 256 + 12 + 416 + 504 + 224 + 32 + 147 + 10)
+                         5294 + 256 + 12 + 416 + 504 + 224 + 32 + 147 + 10 + 1408 +
+                         5 + 24 + 13 + 13 + 8 + 15 + 27 * 11 + 32 * 2 + 18 + 18)
 
     def test_run_check_only_ok(self):
         self.assertEqual(prr.run(self.root, self.repo, check_only=True), 0)

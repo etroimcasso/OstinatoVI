@@ -620,7 +620,6 @@ PortEquipmentChange portEquipmentChange(const EquipmentChangeCase& c) {
     port.refreshed = c.step.state;
     battle::applyEquipmentChanges(port.refreshed, executor);
     const CommandCase after{.step = LoopStep{.state = port.refreshed,
-                                             .boosts = c.step.boosts,
                                              .byteAboveRngPosition = c.step.byteAboveRngPosition},
                             .actor = c.actor,
                             .command = c.command};

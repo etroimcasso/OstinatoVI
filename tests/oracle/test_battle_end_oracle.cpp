@@ -23,6 +23,10 @@
 
 #include "battle/battle_inventory.h"
 #include "battle/items_obtained.h"
+#include "battle/record_index.h"
+#include "data/battle_magic_points.h"
+#include "ostinato/equipped_esper.h"
+#include "ostinato/esper_id.h"
 #include "battle_end_oracle_cases.h"
 #include "oracle/damage_oracle.h"
 #include "game/character_record.h"
@@ -247,6 +251,7 @@ EndingScenario byHand() {
         member.present = true;
         member.actor = actors[position];
         member.record = static_cast<std::size_t>(position);
+        member.recordIndex = battle::RecordIndex::ofRecord(*member.record);
         member.hp = 100;
         if (position != 1) {
             state.alive.add(battle::BattlerSlot::character(position));
@@ -285,7 +290,7 @@ TEST_F(BattleEndOracleTest, TheWinByHand) {
         EXPECT_EQ(trace::differences(trace::portWin(s), oracle.win(s)), "");
         expectEveryReadWritten(oracle, "the win");
         EndingScenario veldt = s;
-        veldt.state.onTheVeldt = true;
+        veldt.state.fieldFlags = battle::FieldBattleFlags::of(false, /*onTheVeldt=*/true, false);
         EXPECT_EQ(trace::differences(trace::portWin(veldt), oracle.win(veldt)), "") << "on the Veldt";
         EndingScenario colosseum = s;
         colosseum.state.colosseum = true;
@@ -340,6 +345,139 @@ TEST_F(BattleEndOracleTest, TheWriteBackByHand) {
     withStartedOracle(image(), [&](DamageOracle& oracle) {
         EXPECT_EQ(trace::differences(trace::portWriteBack(s), oracle.writeBack(s)), "");
         expectEveryReadWritten(oracle, "the write-back");
+    });
+}
+
+// --- a seat no record holds, at the battle's end ----------------------------------------------------
+
+// The graphics bytes a scripted setup gives Kefka and Gestahl, which a seat no record holds keeps as its record
+// index (InitParty :7829-7833): $15 and $16.
+constexpr std::uint8_t kKefkasGraphicsByte = 0x15;
+constexpr std::uint8_t kGestahlsGraphicsByte = 0x16;
+// The record whose membership a seat with that index under 16 clears, and the inventory slot a seat whose index is
+// none clears: RemoveChar's `stz $1850,x` (:11879-11885) at $1850 + $FF = $194F, slot 230's item id.
+constexpr std::size_t kMembershipRecord = 5;
+constexpr std::size_t kSlotNoIndexClears = 230;
+constexpr std::uint8_t kSavedSeconds = 37;
+constexpr std::uint32_t kStepsWalked = 0x123456;
+constexpr std::uint32_t kStepsLowByte = 0xFF;
+
+// byHand() with Locke's seat held by no record, its record index `index`, and taken from the party: UpdateSRAM
+// removes it (:12095-12106) through RemoveChar, which clears the byte the index names past $1850 — a record's
+// membership under 16, the saved play time's seconds at $15, the step count's low byte at $16, inventory slot 230's
+// item id at none — before the battle's list is copied over the inventory (:12125-12134).
+EndingScenario removedWithNoRecord(battle::RecordIndex index) {
+    EndingScenario s = byHand();
+    battle::Battler& seat = s.state.at(battle::BattlerSlot::character(1));
+    seat.record = std::nullopt;
+    seat.recordIndex = index;
+    s.state.takenFromTheParty.add(battle::BattlerSlot::character(1));
+    game::Party& party = s.cells.party;
+    party.membership[kMembershipRecord] =
+        game::PartyMembership{.party = 2, .slot = 1, .backRow = true, .enabled = true, .visible = true};
+    party.playTimeAtLastSave.seconds = kSavedSeconds;
+    party.steps = kStepsWalked;
+    party.inventory[kSlotNoIndexClears] = game::InventorySlot{.item = ItemId::ELIXIR, .quantity = 2};
+    s.state.party = party;
+    return s;
+}
+
+// The write-back over each place, three ways: the port's, the cartridge's, and the byte cleared.
+TEST_F(BattleEndOracleTest, ASeatWithNoRecordRemovedClearsTheByteItsIndexNames) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    const EndingScenario membership = removedWithNoRecord(battle::RecordIndex::ofRecord(kMembershipRecord));
+    const EndingScenario seconds = removedWithNoRecord(battle::RecordIndex::fromByte(kKefkasGraphicsByte));
+    const EndingScenario steps = removedWithNoRecord(battle::RecordIndex::fromByte(kGestahlsGraphicsByte));
+    const trace::WriteBackResult portMembership = trace::portWriteBack(membership);
+    const trace::WriteBackResult portSeconds = trace::portWriteBack(seconds);
+    const trace::WriteBackResult portSteps = trace::portWriteBack(steps);
+    EXPECT_EQ(portMembership.cells.party.membership[kMembershipRecord].byte(), 0);
+    EXPECT_EQ(portSeconds.cells.party.playTimeAtLastSave.seconds, 0);
+    EXPECT_EQ(portSteps.cells.party.steps, kStepsWalked & ~kStepsLowByte);
+    withStartedOracle(image(), [&](DamageOracle& oracle) {
+        const trace::WriteBackResult guestMembership = oracle.writeBack(membership);
+        EXPECT_EQ(trace::differences(portMembership, guestMembership), "");
+        EXPECT_EQ(guestMembership.cells.party.membership[kMembershipRecord].byte(), 0);
+        const trace::WriteBackResult guestSeconds = oracle.writeBack(seconds);
+        EXPECT_EQ(trace::differences(portSeconds, guestSeconds), "");
+        EXPECT_EQ(guestSeconds.cells.party.playTimeAtLastSave.seconds, 0);
+        const trace::WriteBackResult guestSteps = oracle.writeBack(steps);
+        EXPECT_EQ(trace::differences(portSteps, guestSteps), "");
+        EXPECT_EQ(guestSteps.cells.party.steps, kStepsWalked & ~kStepsLowByte);
+    });
+}
+
+// A seat whose index is none clears inventory slot 230's item id, and the battle's list copied over the inventory
+// after it writes the slot again: the slot ends as the battle's list holds it, three ways.
+TEST_F(BattleEndOracleTest, ASeatWithNoIndexRemovedLeavesSlot230AsTheBattlesListHoldsIt) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    EndingScenario s = removedWithNoRecord(battle::RecordIndex::none());
+    s.state.inventory.items[kSlotNoIndexClears] = itemOf(ItemId::POTION, 3);
+    const trace::WriteBackResult port = trace::portWriteBack(s);
+    EXPECT_EQ(port.inventory[kSlotNoIndexClears].item, ItemId::POTION);
+    EXPECT_EQ(port.inventory[kSlotNoIndexClears].quantity, 3);
+    withStartedOracle(image(), [&](DamageOracle& oracle) {
+        const trace::WriteBackResult guest = oracle.writeBack(s);
+        EXPECT_EQ(trace::differences(port, guest), "");
+        EXPECT_EQ(guest.inventory[kSlotNoIndexClears].item, ItemId::POTION);
+    });
+}
+
+// A seat no record holds is rewarded through the record past the records, as one with a record (the win's loops,
+// WinBattle :15389-15432): its equipment and its esper teach the spells of its actor's progress when the actor is
+// under Gogo (`cmp #CHAR::GOGO`, :15395-15397), and an actor past Gogo learns nothing. Gau's seat made the record past
+// the records' with Ramuh equipped there, in the first battle that gives magic points.
+EndingScenario rewardedWithNoRecord(CharacterPropId actor) {
+    EndingScenario s = byHand();
+    battle::Battler& seat = s.state.at(battle::BattlerSlot::character(2));
+    seat.actor = actor;
+    seat.record = std::nullopt;
+    seat.recordIndex = battle::RecordIndex::none();
+    s.state.pastTheRecords.recordForNoRecord = s.cells.party.characters[2];
+    s.state.pastTheRecords.recordForNoRecord.actor = actor;
+    s.state.pastTheRecords.recordForNoRecord.esper = EquippedEsper::of(EsperId::RAMUH);
+    std::uint16_t battle = 0;
+    while (battle < kBattleMagicPoints.size() && magicPointsForBattle(battle) == 0) {
+        ++battle;
+    }
+    s.state.startingFormation = static_cast<FormationId>(battle);
+    s.state.formation = s.state.startingFormation;
+    return s;
+}
+
+// The twelve learners' progress, a byte a spell.
+std::vector<std::uint8_t> progressOf(const game::Party& party) {
+    std::vector<std::uint8_t> bytes;
+    for (const game::SpellProgress& learner : party.spells) {
+        bytes.insert(bytes.end(), learner.progress.begin(), learner.progress.end());
+    }
+    return bytes;
+}
+
+// Each spell the esper teaches, learned on Cyan's progress: the port's and the cartridge's the same, and Cyan's
+// progress moved from where it stood. Kefka's seat with Ramuh learns what it learns with no esper: nothing for the
+// seat. The seat's level up with Ramuh's stamina bonus raises the first record's speed (battle/leveling.h), the same
+// on both sides.
+TEST_F(BattleEndOracleTest, ASeatWithNoRecordLearnsForItsActorUnderGogoAlone) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    const EndingScenario cyan = rewardedWithNoRecord(CharacterPropId::CYAN);
+    const EndingScenario kefka = rewardedWithNoRecord(CharacterPropId::KEFKA_1);
+    EndingScenario kefkaWithNoEsper = kefka;
+    kefkaWithNoEsper.state.pastTheRecords.recordForNoRecord.esper = EquippedEsper::none();
+    const trace::EndingResult portCyan = trace::portWin(cyan);
+    const trace::EndingResult portKefka = trace::portWin(kefka);
+    const auto cyansProgress = [](const trace::EndingResult& result) {
+        return result.cells.party.spells[static_cast<std::size_t>(CharacterPropId::CYAN)].progress;
+    };
+    EXPECT_NE(cyansProgress(portCyan), cyan.cells.party.spells[static_cast<std::size_t>(CharacterPropId::CYAN)].progress);
+    EXPECT_EQ(progressOf(portKefka.cells.party), progressOf(trace::portWin(kefkaWithNoEsper).cells.party));
+    withStartedOracle(image(), [&](DamageOracle& oracle) {
+        const trace::EndingResult guestCyan = oracle.win(cyan);
+        EXPECT_EQ(trace::differences(portCyan, guestCyan), "");
+        EXPECT_EQ(cyansProgress(guestCyan), cyansProgress(portCyan));
+        const trace::EndingResult guestKefka = oracle.win(kefka);
+        EXPECT_EQ(trace::differences(portKefka, guestKefka), "");
+        EXPECT_EQ(progressOf(guestKefka.cells.party), progressOf(oracle.win(kefkaWithNoEsper).cells.party));
     });
 }
 

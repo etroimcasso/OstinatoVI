@@ -38,6 +38,13 @@ enum class BattleAim : std::uint8_t {
     FinalStageScrolledOn,  // a stage of the final battle won, and the background scrolled on to the next
     TerrasMagicEvent,  // a Muddled Terra casting Magic while battle switch 65 calls for her event
     MorphTimerRevert,  // a morph laid on the first seated member, its meter running out while the battle runs
+    // A scripted setup seating a character no record holds, refreshed through the place its record index names:
+    // a record (a graphics byte under 16), the inventory's item ids (Kefka's and Gestahl's), the record below the
+    // first (no graphics byte); and Shadow seated so, walking off after a win and taken from the party through it.
+    SeatThroughARecord,
+    SeatThroughInventoryItemIds,
+    SeatThroughTheRecordBelowTheFirst,
+    ShadowWithNoRecordWalksOff,
 };
 
 // The most times an aimed battle is drawn again before the last one drawn is taken as it is.
@@ -86,20 +93,23 @@ struct AimedBattle {
 //   - Terra's Magic and her event: one record of the party played is Terra, Muddled, holding Magic and a
 //     spell she can pay for, with battle switch 65 set;
 //   - a morph timer's Revert: a morph laid on the first member seated (MorphLaid), its meter a drawn
-//     number of time updates of 1 to 16, so it runs out while the battle runs.
+//     number of time updates of 1 to 16, so it runs out while the battle runs;
+//   - a seat no record holds: the start made a field formation whose scripted setup seats a character through
+//     that kind of place (drawn among them), and the record the start's drawing gave that character emptied
+//     (its actor $FF), unless a record of the party played holds them (a try spent);
+//   - Shadow with no record walking off: the same with a setup seating Shadow, free to walk off as for Shadow
+//     walking off, every member Berserk and the monsters' HP cut further.
 // BattleAim::None draws once.
 [[nodiscard]] AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text,
                                                   const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
                                                   const assets::HiRomImage& cartridge,
                                                   BattleAim aim);
 
-// One loop step of the port's own battle over a drawn scenario: the state at the step's frame wait, and the
-// records' cells as they stand there (boostsAtStep()). A routine run alone is run over one: it carries what a
-// battle leaves between steps — the menus, the lists, the inventory, the gauges, the statuses and the last
-// attack's leavings.
+// One loop step of the port's own battle over a drawn scenario: the state at the step's frame wait. A routine
+// run alone is run over one: it carries what a battle leaves between steps — the menus, the lists, the
+// inventory, the gauges, the statuses, the records' boosts and the last attack's leavings.
 struct LoopStep {
     battle::BattleState state;
-    PartyCells boosts;
     // The start's byte above the random numbers' position (StartScenario::byteAboveRngPosition), which no
     // step writes and the state's Chain Saw entries were picked by.
     std::uint8_t byteAboveRngPosition = 0;
@@ -134,14 +144,22 @@ struct LoopStep {
 // each way a battle ended — won, won with the fanfare off, lost, fled, a final stage scrolled on, Gau
 // turning up, Shadow walking off, a story countdown running out, and an ending a battle event or the
 // story chose — a Chain Saw's roll read past the RNG table, the top action slot held by a script's
-// dialog or effect, a morph timer's Revert, and the party's escape made by the battle's escape job or set
-// off by a member.
+// dialog or effect, a morph timer's Revert, the party's escape made by the battle's escape job or set
+// off by a member, a seat no record holds refreshed through each kind of place its record index names, such
+// a seat taken from the party, and the random pick letting each of the battle's own commands it can through,
+// dropping a row past the menu's commands and skipping a removed row other than an empty one.
 [[nodiscard]] std::span<const std::string_view> battleReachRows();
+
+// The rows of a battle the cartridge stopped where it jumps through a table past its end, one per place a battle
+// stops at (PastATable): a level up's bonus and a command. They count the draws that reach one; a sweep needs none
+// of them reached, and no draw is aimed at them.
+[[nodiscard]] std::span<const std::string_view> battleStopRows();
 
 // The rows `check`'s battle reached, from the scenario and the port's battle (the two sides having been
 // found the same, or the port's side alone). The two escape rows are read from the cartridge's action
 // slots, since the port's escape is made and run within one step: a slot whose word becomes the escape's
-// between two steps, with the escape job's offset or a party slot's as its attack.
+// between two steps, with the escape job's offset or a party slot's as its attack. A battle the cartridge
+// stopped past a table reaches what its compared steps show and its stop row; nothing of how it ends.
 [[nodiscard]] std::vector<std::string_view> battleReached(const BattleScenario& scenario, const BattleCheck& check);
 
 }  // namespace ostinato::trace

@@ -29,14 +29,23 @@ inline constexpr std::uint32_t kBlitzesKnown = kWorkRam + 0x1D28;
 inline constexpr std::uint32_t kRagesKnown = kWorkRam + 0x1D2C;
 inline constexpr std::uint32_t kDancesKnown = kWorkRam + 0x1D4C;
 inline constexpr std::uint32_t kGilSize = 3;
-// A record's party byte: the party in bits 0-2, the slot in bits 3-4, the back row in bit 5, enabled
-// in bit 6 and visible in bit 7.
-inline constexpr std::uint8_t kPartyNumberMask = 0x07;
-inline constexpr int kPartySlotPlace = 3;
-inline constexpr std::uint8_t kPartySlotMask = 0x03;
-inline constexpr std::uint8_t kPartyBackRowBit = 0x20;
-inline constexpr std::uint8_t kPartyEnabledBit = 0x40;
-inline constexpr std::uint8_t kPartyVisibleBit = 0x80;
+// The SwdTechs' names, eight of six bytes (game::Party::swdTechNames), between the SwdTechs and the Blitzes
+// known.
+inline constexpr std::uint32_t kSwdTechNames = kWorkRam + 0x1CF8;
+inline constexpr std::uint32_t kSwdTechNameBytes = 48;
+// The configuration (game::Party::config): its ten settings bytes in game::ConfigurationByte's order, then
+// the eight window palettes, seven two-byte colors each. A battle's start reads the battle and message
+// byte, the menu and wallpaper byte and the controllers, color and order byte, every start a final-battle
+// stage's included (InitBattle :6108-6123, :14101; the graphics program's _c10fe0 btlgfx_main.asm:2193-2195),
+// the graphics program reads the message speed at every message (mess_wait :22948-22962), the font color
+// and the wallpaper's palette (LoadMenuGfx :8901-8933), and a win's learning through an esper row past the
+// twenty-seven writes any of them (LearnGenjuMagic :15661-15678).
+inline constexpr std::uint32_t kConfiguration = kWorkRam + 0x1D4D;
+inline constexpr std::uint32_t kConfigurationSettingsBytes = 10;
+inline constexpr std::uint32_t kMenuAndWallpaper = kConfiguration + 1;
+inline constexpr std::uint8_t kBattleWallpaperBits = 0x07;
+inline constexpr std::uint32_t kWindowPalettes = kWorkRam + 0x1D57;
+inline constexpr std::uint32_t kWindowPaletteBytes = 112;
 // The battle switches' twenty variables.
 inline constexpr std::uint32_t kSwitchVariables = kWorkRam + 0x3EB4;
 inline constexpr std::uint16_t kEmptyMonsterSlot = 0xFFFF;

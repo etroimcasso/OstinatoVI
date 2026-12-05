@@ -392,9 +392,16 @@ A name, an attack message and a monster's special attack name are drawn whole: e
 frame (`w7e62ac` = 0). Pauses, line breaks and key waits take their frames either way.
 
 Once the text is all down, the window stays up for the message speed's time — `MsgSpeedTbl
-[($1d4d >> 4) & 7]`: 32, 48, 64, 80, 96, 112 frames for settings 0 to 5 — unless the text waited for
-a key (`mess_wait :22950-22951`). The config menu offers settings 0 to 5 (`config.asm:942-944`); a
-new game starts at 2 (`menu_sram.asm:101-104`: `$1d4d = %00101010`). A monster's special attack name
+[($1d4d >> 4) & 7]` (`:22899-22900`): 32, 48, 64, 80, 96, 112, 128 and 144 frames for settings 0 to 7 —
+unless the text waited for a key (`mess_wait :22950-22951`). The config menu offers settings 0 to 5
+(`config.asm:942-944`); a won battle's spell learning that lands on the byte, or an edited save, can leave 6
+or 7. A new game starts at 2 (`menu_sram.asm:101-104`: `$1d4d = %00101010`).
+
+The cartridge reads the setting as the message's wait begins (`mess_wait :22952`); the port reads the party's
+setting (`game::Configuration::messageSpeed`) as the message starts. Nothing can change the byte between the
+two: the battle program waits inside `ShowMsg` until the message is done (`battle_main.asm:15602-15615`), the graphics program
+writes `$1D4D` nowhere, and the one battle writer of the byte, a won battle's spell learning, runs between
+messages. A monster's special attack name
 stays 32 frames whatever the setting (`GfxCmd_11 :22759-22760`).
 
 ### Where the text sits

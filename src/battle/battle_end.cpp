@@ -74,7 +74,7 @@ void celebrate(BattleState& state) {
     if (getFormationAux(state.formation).fanfareDisabled() || state.noVictoryFanfare) {
         return;
     }
-    if (!state.keepFieldMusic) {
+    if (!state.fieldFlags.keepFieldMusic()) {
         state.requests.push_back(VictoryFanfare{});
     }
     state.requests.push_back(RunBattleScript{.commands = {BattleEventPlays{.event = kVictoryEvent}}});
@@ -91,7 +91,7 @@ void rewardEachMember(BattleState& state, WinSoFar& win) {
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         const Battler& member = state.at(slot);
-        if (!state.alive.has(slot) || !member.record || !member.actor) {
+        if (!state.alive.has(slot) || !member.actor) {
             continue;
         }
         // A second Cat Hood does nothing.
@@ -103,7 +103,9 @@ void rewardEachMember(BattleState& state, WinSoFar& win) {
             win.magicPointsEarned = true;
             gainMorphSupply(state.party, win.magicPoints);
         }
-        game::CharacterRecord& record = state.party.characters[*member.record];
+        // Through the member's record offset: the record past the records for a member no record holds
+        // (:15389-15404).
+        game::CharacterRecord& record = state.recordOf(slot);
         addExperience(record, win.share);
         if (member.relicEffects5.has(RelicEffect5::DOUBLE_EXPERIENCE)) {
             addExperience(record, win.share);
@@ -115,8 +117,11 @@ void rewardEachMember(BattleState& state, WinSoFar& win) {
         const EquipmentLearning learning = learnFromEquipment(record, spells, state.switches, win.magicPoints);
         win.curseDispelled |= learning.curseDispelled;
         win.magicPointsEarned |= learning.progressed && win.partyHasMagicite;
-        if (record.esper) {
-            win.magicPointsEarned |= learnFromEsper(spells, *record.esper, win.magicPoints) && win.partyHasMagicite;
+        if (record.esper.isEquipped()) {
+            const EsperProperties& esper = state.esperProperties[record.esper.number()];
+            win.magicPointsEarned |=
+                learnFromEsper(state.party, static_cast<std::size_t>(*member.actor), esper, win.magicPoints) &&
+                win.partyHasMagicite;
         }
     }
 }
@@ -127,11 +132,11 @@ void levelEachMember(BattleState& state, WinSoFar& flags) {
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         const Battler& member = state.at(slot);
-        if (!state.alive.has(slot) || !member.record || !member.actor) {
+        if (!state.alive.has(slot) || !member.actor) {
             continue;
         }
         const auto partySlot = static_cast<std::uint32_t>(position);
-        reachEarnedLevels(state, state.party.characters[*member.record], partySlot, true, flags.abilityMessages);
+        reachEarnedLevels(state, state.recordOf(slot), partySlot, true, flags.abilityMessages);
         if (!learnsSpells(*member.actor)) {
             continue;
         }
@@ -381,7 +386,12 @@ bool reachEarnedLevels(BattleState& state, game::CharacterRecord& record, std::u
             tellLevel = false;
             tell(state, {.message = kMessageGainedALevel, .secondNumber = partySlot});
         }
-        levelUp(record, state.version);
+        // A seated character no record holds levels up through the record past the records, whose speed, stamina and
+        // magic power bonuses raise the first record's stats (battle/leveling.h).
+        const StatBonusTargets stats = &record == &state.pastTheRecords.recordForNoRecord
+                                           ? statBonusTargetsPastTheRecords(record, state.party.characters.front())
+                                           : ownStatBonusTargets(record);
+        levelUp(record, state.version, state.esperProperties, stats);
         learnLevelAbilities(state, record.actor, record.level, shown);
     }
     return tellLevel;

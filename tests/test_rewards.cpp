@@ -16,7 +16,9 @@
 
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
+#include "battle/party_setup.h"
 #include "battle/rewards.h"
+#include "battle/spell_lists.h"
 #include "data/battle_backgrounds.h"
 #include "data/battle_tables.h"
 #include "data/item_properties.h"
@@ -33,6 +35,7 @@
 #include "ostinato/item_id.h"
 #include "ostinato/monster_id.h"
 #include "ostinato/status_id.h"
+#include "party_test_support.h"
 
 namespace ostinato::test {
 namespace {
@@ -117,9 +120,26 @@ TEST(Rewards, AMonsterThatFledOrStandsGivesNothing) {
     EXPECT_EQ(spoils.gold, 30u);
 }
 
+// Under spell order 6 a known Cure 2 (46) is written over the field's flags as the spell lists are built
+// (InitSpellList :14119-14120): 46 has the Veldt's bit, so the fallen give their gold and no experience
+// (:15329-15331).
+TEST(Rewards, ACure2OverTheFieldsFlagsUnderOrderSixGivesNoExperience) {
+    BattleState state = battleWithParty({CharacterPropId::TERRA});
+    state.config.magicOrder = 6;
+    state.magicOrderRun = kCartridgesMagicOrderRun;
+    state.party.spells[static_cast<std::size_t>(CharacterPropId::TERRA)]
+        .progress[static_cast<std::size_t>(AttackId::CURE_2)] = SpellProgress::kSpellLearned;
+    battle::placeParty(state, {});
+    battle::buildSpellLists(state, {});
+    fallen(state, 0, StatusId::DEAD, 100, 30);
+    const battle::BattleSpoils spoils = battle::spoilsOf(state);
+    EXPECT_EQ(spoils.experience, 0u);
+    EXPECT_EQ(spoils.gold, 30u);
+}
+
 TEST(Rewards, OnTheVeldtMonstersGiveGoldAndNoExperience) {
     BattleState state;
-    state.onTheVeldt = true;
+    state.fieldFlags = battle::FieldBattleFlags::of(false, /*onTheVeldt=*/true, false);
     fallen(state, 0, StatusId::DEAD, 100, 30);
     fallen(state, 1, StatusId::DEAD, 200, 40);
     const battle::BattleSpoils spoils = battle::spoilsOf(state);

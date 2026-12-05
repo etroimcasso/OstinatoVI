@@ -199,10 +199,21 @@ enum class RomAsset : std::uint8_t {
     MONSTER_DEATH_PAL,
     DECOMPRESS_ROUTINE,
     DANCE_BG,
+    CHAR_PROP,
+    FIELD_MAIN_EXEC_BATTLE_CALL,
+    EXEC_BATTLE_BATTLE_CALL,
+    BATTLE_MAIN_INIT_BATTLE_CALL,
+    INIT_CHARS_UPDATE_EQUIP_CALL,
+    BATTLE_LOOP_UPDATE_CHAR_PROP_CALL,
+    UPDATE_CHAR_PROP_UPDATE_EQUIP_CALL,
+    GENJU_PROP,
+    BATTLE_CMD_PROP,
+    MAGIC_ORDER,
+    CONFUSED_CMD_TBL,
 };
 
 // How many families there are. The region table's asset column
 // never exceeds this.
-inline constexpr std::size_t kRomAssetCount = 165;
+inline constexpr std::size_t kRomAssetCount = 176;
 
 }  // namespace ostinato

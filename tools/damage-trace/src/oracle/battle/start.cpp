@@ -104,7 +104,7 @@ void DamageOracle::layTheOpening() {
 }
 
 void DamageOracle::layTheMonsters() {
-    writeByte(kMenuWindowDesign, static_cast<std::uint8_t>(readByte(kGaugeSetting) & kWallpaperBits));
+    writeByte(kMenuWindowDesign, static_cast<std::uint8_t>(readByte(kMenuAndWallpaper) & kBattleWallpaperBits));
     const auto formation = static_cast<FormationId>(readWord(kFormationCell));
     writeByte(kMonstersStanding, static_cast<std::uint8_t>(getFormation(formation).presentAndBg1 & kPresentMonsters));
     std::uint8_t targetable = kEveryMonster;
@@ -148,7 +148,11 @@ StartResult DamageOracle::battleStartAsItStands() {
         machine_.watches()[kBeyondKey].armed(true);
         beyondArmed_ = true;
     }
-    call([&] { battleMain_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    // The field's call of the battle, on the field's stack, to BattleMain's last instruction: the opening's
+    // answer ends the battle at the loop's first end check.
+    machine_.escapes()[kBattleClosedKey].armed(true);
+    call([&] { runOnTheFieldsStack([&] { stepOnTheFieldsStack(); }); });
+    machine_.escapes()[kBattleClosedKey].armed(false);
     machine_.escapes()[kGraphicsKey].armed(false);
     StartResult result = std::move(*start_);
     start_.reset();
@@ -191,7 +195,13 @@ bool colosseumFormation(FormationRef formation) {
 void DamageOracle::writeStartScenario(const StartScenario& scenario) {
     const battle::BattleStart& start = scenario.start;
     const game::Party& party = scenario.cells.party;
+    laidBeyond_.clear();
     writeParty(scenario.cells);
+    // What the field leaves the battle besides the party: the z-level ExecBattle loads, the byte below the first
+    // record, and what lies past the party's records.
+    writeByte(kPartyZLevel, start.partyZLevel);
+    writeByte(kBelowTheRecordsActor, start.actorBelowTheRecords);
+    writePastTheRecords(start.pastTheRecords);
     writeByte(kPartyPlayed, party.currentParty);
     for (std::size_t slot = 0; slot < game::kInventorySlots; ++slot) {
         writeByte(kFieldItems + static_cast<std::uint32_t>(slot), static_cast<std::uint8_t>(party.inventory[slot].item));
@@ -202,13 +212,15 @@ void DamageOracle::writeStartScenario(const StartScenario& scenario) {
     writeBytes(retropp::MemoryRegion{.at = kSteps, .size = 3}, steps);
     writeByte(kSaveHours, party.playTimeAtLastSave.hours);
     writeByte(kSaveMinutes, party.playTimeAtLastSave.minutes);
+    writeByte(kSaveSeconds, party.playTimeAtLastSave.seconds);
     writeBytes(retropp::MemoryRegion{.at = kFieldSwitches, .size = game::kBattleVariables}, scenario.switches.variables);
 
     writeWord(kFieldFormation, start.formation.raw);
-    writeWord(kFieldBackground, static_cast<std::uint16_t>(start.background));
-    writeByte(kFieldFlags, static_cast<std::uint8_t>((start.gauMayAppear ? kGauMayAppearBit : 0) |
-                                                           (start.onTheVeldt ? kOnTheVeldtBit : 0) |
-                                                           (start.keepFieldMusic ? kFieldMusicPlaysOnBit : 0)));
+    writeByte(kFieldBackground, static_cast<std::uint8_t>(start.background));
+    writeByte(kByteAfterTheBackgroundCell, start.byteAfterTheBackground);
+    writeByte(kFieldFlags, start.fieldFlags.bits);
+    writeBytes(retropp::MemoryRegion{.at = kBytesAfterTheFieldFlagsCell, .size = battle::kBytesAfterTheFieldFlags},
+               start.bytesAfterTheFieldFlags);
     const std::uint8_t story = readByte(kStoryFlags);
     writeByte(kStoryFlags, static_cast<std::uint8_t>(start.gauRecruited ? story | kGauRecruitedBit
                                                                         : story & ~kGauRecruitedBit));
@@ -219,11 +231,6 @@ void DamageOracle::writeStartScenario(const StartScenario& scenario) {
     writeByte(kFrameCounter, start.frameCount);
     writeByte(kAboveRngPosition, scenario.byteAboveRngPosition);
     writeItemsObtainedTail(start.itemsObtainedTail);
-    writeByte(kBattleSettings, static_cast<std::uint8_t>((start.config.waitMode ? kWaitModeBit : 0) |
-                                                         (start.config.speedSetting & kSpeedBits)));
-    writeByte(kGaugeSetting, static_cast<std::uint8_t>((start.config.gaugeShown ? 0 : kGaugeHiddenBit) |
-                                                       static_cast<std::uint8_t>(start.config.wallpaper)));
-    writeByte(kSpellOrder, static_cast<std::uint8_t>(start.config.magicOrder & kSpellOrderBits));
 
     if (start.colosseum) {
         writeByte(kColosseumWager, static_cast<std::uint8_t>(start.colosseum->wager));
@@ -254,7 +261,8 @@ StartScenario DamageOracle::readStartScenario() {
     for (std::uint32_t i = 0; i < 3; ++i) {
         party.steps |= static_cast<std::uint32_t>(readByte(kSteps + i)) << (8 * i);
     }
-    party.playTimeAtLastSave = game::PlayTime{.hours = readByte(kSaveHours), .minutes = readByte(kSaveMinutes)};
+    party.playTimeAtLastSave = game::PlayTime{
+        .hours = readByte(kSaveHours), .minutes = readByte(kSaveMinutes), .seconds = readByte(kSaveSeconds)};
     const std::vector<std::uint8_t> switches =
         machine_.read(retropp::MemoryRegion{.at = kFieldSwitches, .size = game::kBattleVariables});
     std::copy(switches.begin(), switches.end(), s.switches.variables.begin());
@@ -262,22 +270,21 @@ StartScenario DamageOracle::readStartScenario() {
     battle::BattleStart& start = s.start;
     start.formation = FormationRef{.raw = readWord(kFieldFormation)};
     start.background = static_cast<BattleBackgroundId>(readByte(kFieldBackground));
-    const std::uint8_t flags = readByte(kFieldFlags);
-    start.gauMayAppear = (flags & kGauMayAppearBit) != 0;
-    start.onTheVeldt = (flags & kOnTheVeldtBit) != 0;
-    start.keepFieldMusic = (flags & kFieldMusicPlaysOnBit) != 0;
+    start.byteAfterTheBackground = readByte(kByteAfterTheBackgroundCell);
+    start.fieldFlags = battle::FieldBattleFlags{.bits = readByte(kFieldFlags)};
+    const std::vector<std::uint8_t> afterTheFlags = machine_.read(
+        retropp::MemoryRegion{.at = kBytesAfterTheFieldFlagsCell, .size = battle::kBytesAfterTheFieldFlags});
+    std::copy(afterTheFlags.begin(), afterTheFlags.end(), start.bytesAfterTheFieldFlags.begin());
     start.gauRecruited = (readByte(kStoryFlags) & kGauRecruitedBit) != 0;
     start.shadowAvailable = (readByte(kAvailableCharacters) & kShadowAvailableBit) != 0;
     start.playTimeFrames = readByte(kPlayClockFrames);
     start.frameCount = readByte(kFrameCounter);
+    start.partyZLevel = readByte(kPartyZLevel);
+    start.actorBelowTheRecords = readByte(kBelowTheRecordsActor);
+    takeTheCartridgesTables(start, cartridge_);
+    start.pastTheRecords = readPastTheRecords();
     setByteAboveRngPosition(s, cartridge_, readByte(kAboveRngPosition));
     start.itemsObtainedTail = readItemsObtainedTail();
-    const std::uint8_t settings = readByte(kBattleSettings);
-    start.config = battle::BattleConfig{.waitMode = (settings & kWaitModeBit) != 0,
-                                        .speedSetting = static_cast<std::uint8_t>(settings & kSpeedBits),
-                                        .gaugeShown = (readByte(kGaugeSetting) & kGaugeHiddenBit) == 0,
-                                        .magicOrder = static_cast<std::uint8_t>(readByte(kSpellOrder) & kSpellOrderBits),
-                                        .wallpaper = static_cast<WallpaperId>(readByte(kGaugeSetting) & kWallpaperBits)};
     start.version = GameVersion::US_1_1;
     if (colosseumFormation(start.formation)) {
         start.colosseum = battle::ColosseumMatch{.wager = static_cast<ItemId>(readByte(kColosseumWager)),

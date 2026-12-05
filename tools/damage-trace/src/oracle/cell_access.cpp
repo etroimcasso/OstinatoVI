@@ -97,7 +97,7 @@ void DamageOracle::noteAccessBeyond(std::uint32_t cell, std::uint8_t value, bool
     }
     if (write) {
         writtenBeyond_.insert(cell);
-    } else if (!writtenBeyond_.contains(cell) && notComparedBits(cell) == 0) {
+    } else if (!writtenBeyond_.contains(cell) && !laidBeyond_.contains(cell) && notComparedBits(cell) == 0) {
         std::vector<UnwrittenRead>& reads =
             start_ ? start_->readsBeyondTheBattlesCells : whole_->result.readsBeyondTheBattlesCells;
         reads.push_back(UnwrittenRead{.at = cell, .value = value});
@@ -105,6 +105,26 @@ void DamageOracle::noteAccessBeyond(std::uint32_t cell, std::uint8_t value, bool
 }
 
 void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool write) {
+    if (fieldStack_) {
+        FieldStackRun& run = *fieldStack_;
+        // The return standing in at Battle_ext pops the way into the field's code or the loop's head, and the one
+        // at a step's end pops the call's own return: bytes the oracle laid, read by no instruction of the battle's.
+        if (run.oracleReadsLeft > 0 && !write && onTheStack(cell)) {
+            --run.oracleReadsLeft;
+            return;
+        }
+        // ExecBattle's instructions before BattleMain: the field's reads are its own, and its writes lay the
+        // frame the battle runs below.
+        if (run.inTheField) {
+            if (write) {
+                gateWritten_.insert(cell);
+                if (cell >= kFieldStackPage && cell < kFieldStackPage + kStackPageSize) {
+                    stackPages_[kStackPageSize + cell - kFieldStackPage] = value;
+                }
+            }
+            return;
+        }
+    }
     if (cell >= kGateEnd) {
         noteAccessBeyond(cell, value, write);
     }

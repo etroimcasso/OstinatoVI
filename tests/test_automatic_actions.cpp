@@ -1,6 +1,6 @@
 // What a battler does when no one chooses for it: the party member's own pick, the dancer, the
 // rager, Magitek armor, a monster that picks its own attack, and the three menu choices that come
-// down to chance.
+// down to chance; and the battle's own commands a pick queues, read from the action's bytes.
 // Behaviors and their sources: docs/contracts/battle_commands.md § Automatic actions.
 
 #include <gtest/gtest.h>
@@ -16,12 +16,23 @@
 #include <vector>
 
 #include "battle/automatic_actions.h"
+#include "battle/battle_start.h"
 #include "battle/command_executor.h"
 #include "battle/commands.h"
+#include "battle/system_commands.h"
 #include "battle_test_support.h"
+#include "data/ai_scripts.h"
+#include "data/battle_tables.h"
 #include "data/dance_properties.h"
 #include "data/monster_attacks.h"
+#include "ostinato/ai_target_selector.h"
+#include "ostinato/battle_slot_mask.h"
+#include "ostinato/character_prop_id.h"
+#include "ostinato/formation_id.h"
+#include "ostinato/formation_ref.h"
+#include "ostinato/monster_entrance_type.h"
 #include "ostinato/weapon_flags.h"
+#include "party_test_support.h"
 
 namespace ostinato::test {
 namespace {
@@ -224,6 +235,63 @@ TEST(OwnCommand, BlitzToolsAndMagitekDrawFromWhatThePartyHas) {
     EXPECT_EQ(magitek.attack, static_cast<AttackId>(static_cast<int>(AttackId::FIRE_BEAM) + 2));
 }
 
+// A party member picking on its own over the cartridge's run (kCartridgesRandomPickRun), its first row
+// `command` and the rest empty.
+BattleState pickOver(BattleCommandId command, StatusId status) {
+    BattleState state = ownCommandBattle({command, BattleCommandId::NONE, BattleCommandId::NONE, BattleCommandId::NONE});
+    state.randomPickRun = kCartridgesRandomPickRun;
+    state.at(kTerra).status.set(status);
+    return state;
+}
+
+// A draw that RandA(2) turns into 1: with Fight and the row both candidates, the row.
+const std::function<bool(std::uint8_t)> kTheRowWhenItIsACandidate = drawsTo(2, 1);
+
+TEST(OwnCommand, ARowWithBit7IsSkippedBeforeEitherTest) {
+    // RandCharAction :690-692 skips a row whose byte has bit 7 before GetBitPtr. $84's bit lies in the run's
+    // seventeenth byte, which a test would read past the tables and find set ($1D bit 4).
+    for (const StatusId status : {StatusId::CONFUSE, StatusId::BERSERK}) {
+        BattleState state = pickOver(static_cast<BattleCommandId>(0x84), status);
+        rngWhere(state, {kTheRowWhenItIsACandidate});
+        EXPECT_EQ(battle::chooseOwnCommand(state, kTerra).command, BattleCommandId::FIGHT);
+    }
+}
+
+TEST(OwnCommand, TheFormationChangePassesTheConfusedTestAndNotTheBerserkOne) {
+    // :693-703: $20's bit is bit 0 of the run's fifth byte from each table's start: ConfusedCmdTbl+4 is
+    // BerserkCmdTbl's first byte, $41; BerserkCmdTbl+4 is RandCmdIDTbl's first, $02.
+    BattleState muddled = pickOver(battle::kFormationChangeCommand, StatusId::CONFUSE);
+    rngWhere(muddled, {kTheRowWhenItIsACandidate});
+    EXPECT_EQ(battle::chooseOwnCommand(muddled, kTerra).command, battle::kFormationChangeCommand);
+    BattleState berserk = pickOver(battle::kFormationChangeCommand, StatusId::BERSERK);
+    rngWhere(berserk, {kTheRowWhenItIsACandidate});
+    EXPECT_EQ(battle::chooseOwnCommand(berserk, kTerra).command, BattleCommandId::FIGHT);
+}
+
+TEST(OwnCommand, TheAiEffectPassesBothTests) {
+    for (const StatusId status : {StatusId::CONFUSE, StatusId::BERSERK}) {
+        BattleState state = pickOver(battle::kAiEffectCommand, status);
+        rngWhere(state, {kTheRowWhenItIsACandidate});
+        EXPECT_EQ(battle::chooseOwnCommand(state, kTerra).command, battle::kAiEffectCommand);
+    }
+}
+
+TEST(OwnCommand, ARowPastTheMenusTheConfusedTestDropsIsNotPicked) {
+    // $22's bit is bit 2 of BerserkCmdTbl's first byte, $41: clear.
+    BattleState state = pickOver(static_cast<BattleCommandId>(0x22), StatusId::CONFUSE);
+    rngWhere(state, {kTheRowWhenItIsACandidate});
+    EXPECT_EQ(battle::chooseOwnCommand(state, kTerra).command, BattleCommandId::FIGHT);
+}
+
+TEST(OwnCommand, WithNoCartridgeRunARowPastTheTwoMasksIsNotPicked) {
+    // $41 passes the cartridge's confused test (bit 1 of RandCmdIDTbl's first byte, $02); the compiled run holds
+    // zeros there.
+    BattleState state = pickOver(static_cast<BattleCommandId>(0x41), StatusId::CONFUSE);
+    state.randomPickRun = compiledRandomPickRun();
+    rngWhere(state, {kTheRowWhenItIsACandidate});
+    EXPECT_EQ(battle::chooseOwnCommand(state, kTerra).command, BattleCommandId::FIGHT);
+}
+
 TEST(OwnCommand, NoBlitzKnownIsPummelWithoutADraw) {
     // RandBit :13495-13515 draws only when a bit is set.
     BattleState state = ownCommandBattle(
@@ -296,6 +364,116 @@ TEST(AutomaticAction, LoresRouletteBecomesTheRouletteCommandWithNoWaitAndNoAim) 
     EXPECT_EQ(chosen[0].attack, AttackId::ROULETTE);
     EXPECT_TRUE(executor.aimed.empty());
     EXPECT_EQ(state.at(kTerra).advanceWait, 0);
+}
+
+TEST(AutomaticAction, APickOfTheBattlesOwnCommandIsQueuedWithAttack0NoTargetsNoWaitAndNoAim) {
+    // :704-726: no byte of $20 and up matches RandCmdIDTbl, so B, cleared at :707, is stored as the attack;
+    // QueueAction :489-490 zeroes the targets; CalcCmdDelay :621-622 returns for $1E and up before the wait
+    // and the aim.
+    for (const BattleCommandId command :
+         {battle::kFormationChangeCommand, battle::kSpellWithoutCasterCommand, battle::kAiEffectCommand}) {
+        BattleState state = pickOver(command, StatusId::CONFUSE);
+        state.at(kTerra).advanceWait = 0;
+        rngWhere(state, {kTheRowWhenItIsACandidate});
+        RecordingExecutor executor;
+        battle::chooseAutomaticAction(state, executor, kTerra);
+        const auto chosen = chosenActions(state, kTerra);
+        ASSERT_EQ(chosen.size(), 1u);
+        EXPECT_EQ(chosen[0].command, command);
+        EXPECT_EQ(chosen[0].attack, AttackId{});
+        EXPECT_TRUE(chosen[0].targets.empty());
+        EXPECT_TRUE(executor.aimed.empty());
+        EXPECT_EQ(state.at(kTerra).advanceWait, 0);
+    }
+}
+
+// --- the battle's own commands, picked -----------------------------------------------------------
+
+TEST(OwnActionOf, AFormationChangeIsReadFromTheAttackByteAndTheTargetsWord) {
+    // Cmd_20 :13206-13244, the bytes parse_ai_scripts.py decodes from a script's $F2 step.
+    const battle::BattlerSet targets{BattleSlotMask(0x05), BattleSlotMask(0x81)};  // the word $8105
+    const auto own = battle::ownActionOf(CommandAction{
+        .command = battle::kFormationChangeCommand, .attack = static_cast<AttackId>(0x83), .targets = targets});
+    ASSERT_TRUE(own);
+    const auto& change = std::get<battle::FormationChange>(*own);
+    EXPECT_EQ(change.formation, static_cast<FormationId>(0x0105));
+    EXPECT_TRUE(change.restoreMonsters);
+    EXPECT_TRUE(change.scrollBackground);
+    EXPECT_EQ(change.exit, static_cast<MonsterEntranceType>(0x03));
+    const auto picked = battle::ownActionOf(CommandAction{.command = battle::kFormationChangeCommand});
+    ASSERT_TRUE(picked);
+    const auto& fromAPick = std::get<battle::FormationChange>(*picked);
+    EXPECT_EQ(fromAPick.formation, FormationId{});
+    EXPECT_FALSE(fromAPick.restoreMonsters);
+    EXPECT_FALSE(fromAPick.scrollBackground);
+    EXPECT_EQ(fromAPick.exit, MonsterEntranceType{});
+}
+
+TEST(OwnActionOf, ASpellWithNoCasterTakesTheSpellFromTheTargetsAndTheBattlerFromTheAttackByte) {
+    // Cmd_26 :13030-13034: $B8 the spell, $B6 the battler's offset, two bytes a battler.
+    const auto own = battle::ownActionOf(CommandAction{.command = battle::kSpellWithoutCasterCommand,
+                                                       .attack = static_cast<AttackId>(10),
+                                                       .targets = battle::BattlerSet{BattleSlotMask(0x0D), {}}});
+    ASSERT_TRUE(own);
+    const auto& spell = std::get<battle::SpellWithoutCaster>(*own);
+    EXPECT_EQ(spell.spell, AttackId::DOOM);
+    EXPECT_EQ(spell.target, BattlerSlot::monster(1));
+    const auto picked = battle::ownActionOf(CommandAction{.command = battle::kSpellWithoutCasterCommand});
+    ASSERT_TRUE(picked);
+    EXPECT_EQ(std::get<battle::SpellWithoutCaster>(*picked).spell, AttackId{});
+    EXPECT_EQ(std::get<battle::SpellWithoutCaster>(*picked).target, kTerra);
+}
+
+TEST(OwnActionOf, AnAiEffectTakesTheTargetOrTheStatusItsEffectReads) {
+    // Cmd_30 :5132-5137: $B6 the effect, $B8 its operand, as parse_ai_scripts.py encodes each kind.
+    const auto timer = battle::ownActionOf(CommandAction{.command = battle::kAiEffectCommand});
+    ASSERT_TRUE(timer);
+    EXPECT_EQ(std::get<battle::AiEffectAction>(*timer).effect, AiEffect::ResetOwnTimer);
+
+    const auto invincible = battle::ownActionOf(
+        CommandAction{.command = battle::kAiEffectCommand,
+                      .attack = static_cast<AttackId>(AiEffect::MakeInvincible),
+                      .targets = battle::BattlerSet{BattleSlotMask(static_cast<std::uint8_t>(AiTargetSelector::SELF)), {}}});
+    ASSERT_TRUE(invincible);
+    EXPECT_EQ(std::get<battle::AiEffectAction>(*invincible).target, AiTarget{AiTargetSelector::SELF});
+
+    const auto banon = battle::ownActionOf(
+        CommandAction{.command = battle::kAiEffectCommand,
+                      .attack = static_cast<AttackId>(AiEffect::FillGauge),
+                      .targets = battle::BattlerSet{BattleSlotMask(static_cast<std::uint8_t>(CharacterPropId::BANON)), {}}});
+    ASSERT_TRUE(banon);
+    EXPECT_EQ(std::get<battle::AiEffectAction>(*banon).target, AiTarget{CharacterPropId::BANON});
+
+    const auto status = battle::ownActionOf(
+        CommandAction{.command = battle::kAiEffectCommand,
+                      .attack = static_cast<AttackId>(AiEffect::SetStatus),
+                      .targets = battle::BattlerSet{BattleSlotMask(static_cast<std::uint8_t>(StatusId::FLOAT)), {}}});
+    ASSERT_TRUE(status);
+    EXPECT_EQ(std::get<battle::AiEffectAction>(*status).status, StatusId::FLOAT);
+}
+
+TEST(OwnActionOf, AMenuCommandStandsForNoneOfThem) {
+    EXPECT_FALSE(battle::ownActionOf(CommandAction{.command = BattleCommandId::FIGHT}));
+    EXPECT_FALSE(battle::ownActionOf(CommandAction{.command = BattleCommandId::MAGITEK}));
+    EXPECT_FALSE(battle::ownActionOf(CommandAction{.command = battle::kRouletteCommand}));
+}
+
+TEST(OwnActionOf, AnExecutedPickOfTheFormationChangeChangesTheFormation) {
+    // ExecCmd :3102-3113 runs Cmd_20 for the queued command: formation 0, nothing restored, shown.
+    battle::NullExecutor setup;
+    battle::BattleStart start;
+    start.formation = FormationRef::of(FormationId::LOBO_X2_MARSHAL);
+    BattleState state = battle::startBattle(start, battleWithParty({CharacterPropId::TERRA}).party, {},
+                                            blankMonsterNames(), noMonsterSprites(), setup);
+    ASSERT_NE(state.formation, FormationId{});
+    battle::AttackHooks hooks;
+    battle::CommandExecutor executor(hooks, blankMonsterNames(), noMonsterSprites());
+    const auto shown = executor.execute(state, kTerra, CommandAction{.command = battle::kFormationChangeCommand});
+    EXPECT_EQ(state.formation, FormationId{});
+    ASSERT_EQ(shown.size(), 1u);
+    const auto& changes = std::get<battle::FormationChanges>(shown[0]);
+    EXPECT_FALSE(changes.scrollBackground);
+    EXPECT_EQ(changes.exit, MonsterEntranceType{});
 }
 
 // --- the menu choosers ----------------------------------------------------------------------------

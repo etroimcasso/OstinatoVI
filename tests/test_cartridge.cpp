@@ -4,17 +4,24 @@
 // need a real cartridge, and a machine that cannot supply one fails rather than skipping.
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <random>
+#include <set>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "assets/cartridge.h"
 #include "assets/rom_reader.h"
+#include "data/battle_commands.h"
+#include "data/battle_tables.h"
+#include "data/character.h"
+#include "data/esper_properties.h"
 #include "data/rng_table.h"
 #include "data/rom_regions.h"
 #include "ostinato/battle_background_id.h"
@@ -176,6 +183,121 @@ TEST(Cartridge, ReadingACartridgeYieldsItsContent) {
     // table's start, at $D1:FAAA, is $00.
     ASSERT_TRUE(content.noDanceBackground.has_value());
     EXPECT_EQ(*content.noDanceBackground, BattleBackgroundId::FIELD_WOB);
+}
+
+// The character properties a battle reads for every actor byte: the table's sixty-four records are the
+// compiled table's, and an actor byte past them reads the twenty-two bytes that many records past the table's
+// start (UpdateEquip :2311-2332). Read on this cartridge at actor $AC, the byte the field leaves below the first
+// record after the first fight's map loads: battle power $87, defense $40, magic defense $2F, evade $62, magic
+// block $1F and the trait byte $20.
+TEST(Cartridge, TheCharacterPropertiesOfEveryActorByte) {
+    const std::vector<std::uint8_t> rom = test::vanillaRom();
+    const assets::IngestedContent content = assets::ingestCartridge(rom);
+    ASSERT_NE(content.characterProperties, nullptr);
+    const CharacterPropertiesByActor& properties = *content.characterProperties;
+    for (const CharacterBaseStatsEntry& entry : characterBaseStats()) {
+        const auto actor = static_cast<std::size_t>(entry.id);
+        EXPECT_EQ(std::memcmp(&properties[actor], &entry.record, sizeof(CharacterBaseStats)), 0) << "actor " << actor;
+    }
+    const CharacterBaseStats& past = properties[0xAC];
+    EXPECT_EQ(past.battlePower, 0x87);
+    EXPECT_EQ(past.defense, 0x40);
+    EXPECT_EQ(past.magicDefense, 0x2F);
+    EXPECT_EQ(past.evade, 0x62);
+    EXPECT_EQ(past.magicBlock, 0x1F);
+    EXPECT_EQ(past.traits.packed, 0x20);
+}
+
+// The esper properties a battle reads for every esper number (GetGenjuPropPtr :16116, the learning
+// :15661-15678 and the level-up :15779-15786): the table's twenty-seven records are the compiled table's, read
+// out of the cartridge with the 101 after them.
+TEST(Cartridge, TheEsperPropertiesOfEveryEsperNumber) {
+    const std::vector<std::uint8_t> rom = test::vanillaRom();
+    const assets::IngestedContent content = assets::ingestCartridge(rom);
+    ASSERT_NE(content.esperProperties, nullptr);
+    const EsperPropertiesByNumber& properties = *content.esperProperties;
+    const std::span<const EsperProperties, kEsperNumbers> compiled = compiledEsperProperties();
+    for (std::size_t number = 0; number < kEsperProperties.size(); ++number) {
+        EXPECT_EQ(std::memcmp(&properties[number], &compiled[number], sizeof(EsperProperties)), 0) << number;
+    }
+}
+
+// The battle command properties a battle reads for every command byte (InitCmdList :13701-13707,
+// UpdateCmdList :13580-13611): the table's thirty-two rows are the compiled table's.
+TEST(Cartridge, TheCommandPropertiesOfEveryCommandByte) {
+    const std::vector<std::uint8_t> rom = test::vanillaRom();
+    const assets::IngestedContent content = assets::ingestCartridge(rom);
+    ASSERT_NE(content.commandProperties, nullptr);
+    const BattleCommandPropertiesByCommand& properties = *content.commandProperties;
+    const std::span<const BattleCommandProperties, kCommandBytes> compiled = compiledBattleCommandProperties();
+    for (const BattleCommandPropertiesEntry& entry : battleCommandProperties()) {
+        const auto command = static_cast<std::size_t>(entry.command);
+        EXPECT_EQ(std::memcmp(&properties[command], &compiled[command], sizeof(BattleCommandProperties)), 0)
+            << command;
+    }
+}
+
+// The spell-order run (InitSpellList :14101-14116): the three tables' eighteen bytes are the compiled ones,
+// and the two after them are the first address of AddToSpellListTbl (:14353-14354), AddToSpellList_00's
+// place in the battle program's bank (@5716, :14289-14290).
+TEST(Cartridge, TheSpellOrderRunIsTheThreeTablesAndTheAddressAfterThem) {
+    const std::vector<std::uint8_t> rom = test::vanillaRom();
+    const assets::IngestedContent content = assets::ingestCartridge(rom);
+    ASSERT_EQ(content.magicOrderRun.size(), kMagicOrderRunBytes);
+    const MagicOrderRun compiled = compiledMagicOrderRun();
+    for (std::size_t at = 0; at + 2 < kMagicOrderRunBytes; ++at) {
+        EXPECT_EQ(content.magicOrderRun[at], compiled[at]) << at;
+    }
+    EXPECT_EQ(content.magicOrderRun[kMagicOrderRunBytes - 2], 0x16);
+    EXPECT_EQ(content.magicOrderRun[kMagicOrderRunBytes - 1], 0x57);
+}
+
+// The random pick's run (RandCharAction :692-703): the two tables' eight bytes are the compiled ones, the ten after
+// them are RandCmdIDTbl (:763-764), and the last two are RandCmdTbl's first address (:767-768), RandMagic's place in
+// the battle program's bank (@051a, :807-808).
+TEST(Cartridge, TheRandomPickRunIsTheTwoTablesAndTheBytesAfterThem) {
+    const std::vector<std::uint8_t> rom = test::vanillaRom();
+    const assets::IngestedContent content = assets::ingestCartridge(rom);
+    ASSERT_EQ(content.randomPickRun.size(), kRandomPickRunBytes);
+    const RandomPickRun compiled = compiledRandomPickRun();
+    constexpr std::size_t kTwoTables = 2 * sizeof(BattleCommandSet);
+    for (std::size_t at = 0; at < kTwoTables; ++at) {
+        EXPECT_EQ(content.randomPickRun[at], compiled[at]) << at;
+    }
+    for (std::size_t at = 0; at < kRandomHandlerCommands.size(); ++at) {
+        EXPECT_EQ(content.randomPickRun[kTwoTables + at], static_cast<std::uint8_t>(kRandomHandlerCommands[at])) << at;
+    }
+    EXPECT_EQ(content.randomPickRun[kRandomPickRunBytes - 2], 0x1A);
+    EXPECT_EQ(content.randomPickRun[kRandomPickRunBytes - 1], 0x05);
+}
+
+// InitSpellList :14101-14121 over the cartridge's run: the places the eight settings give the fifty-four spells
+// past the list's fifty-four are 67-75, 132-140 and 235-255 and no others — the byte after the background, the
+// field's battle flags and the seven bytes after them; the field's scratchpad cells $24-$2C; and its map cells
+// $8B-$9F (the list at $11A0, the field's direct page saved at $1200).
+TEST(Cartridge, TheSpellOrderRunPlacesSpellsPastTheListOnTheFieldsCellsAlone) {
+    const std::vector<std::uint8_t> rom = test::vanillaRom();
+    const assets::IngestedContent content = assets::ingestCartridge(rom);
+    constexpr int kFirstEffectSpell = 24;
+    constexpr int kFirstWhiteSpell = 45;
+    constexpr int kSpells = 54;
+    std::set<int> pastTheList;
+    for (std::size_t setting = 0; setting < kMagicOrderSettings; ++setting) {
+        for (int spell = 0; spell < kSpells; ++spell) {
+            const std::size_t band = spell < kFirstEffectSpell ? 0 : spell < kFirstWhiteSpell ? 1 : 2;
+            const int place = (spell + content.magicOrderRun[band * kBlackMagicOrder.size() + setting]) & 0xFF;
+            if (place >= kSpells) {
+                pastTheList.insert(place);
+            }
+        }
+    }
+    std::set<int> fieldsCells;
+    for (const auto [first, last] : {std::pair{67, 75}, std::pair{132, 140}, std::pair{235, 255}}) {
+        for (int place = first; place <= last; ++place) {
+            fieldsCells.insert(place);
+        }
+    }
+    EXPECT_EQ(pastTheList, fieldsCells);
 }
 
 // The dance table's region begins with the dance table: its first ten bytes, read out of the

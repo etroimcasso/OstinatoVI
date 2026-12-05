@@ -1033,8 +1033,8 @@ TEST_F(CommandsOracleTest, EveryCellABodyWritesIsCovered) {
         const DamageOracle::CommandRun guest = oracle.command(c);
         EXPECT_TRUE(guest.cells.writes.contains(at(trace::cells::kMp, kMember)));
         const trace::PortCommand port = trace::portCommand(c);
-        EXPECT_EQ(oracle.uncoveredWrites(port.state, c.step.boosts, guest.cells.writes, &guest.cells.after), "");
-        EXPECT_EQ(oracle.carriedReads(c.step.state, c.step.boosts, guest.cells.reads, &guest.cells.before,
+        EXPECT_EQ(oracle.uncoveredWrites(port.state, guest.cells.writes, &guest.cells.after), "");
+        EXPECT_EQ(oracle.carriedReads(c.step.state, guest.cells.reads, &guest.cells.before,
                                       DamageOracle::CarriedFrom::AStep),
                   "");
     });

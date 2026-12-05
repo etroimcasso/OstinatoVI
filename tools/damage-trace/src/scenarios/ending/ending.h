@@ -14,6 +14,9 @@
 #include "battle/battle_inventory.h"
 #include "battle/battle_script.h"
 #include "battle/battle_state.h"
+#include "battle/field_battle_flags.h"
+#include "battle/field_direct_page.h"
+#include "battle/past_the_records.h"
 #include "battle/battler_set.h"
 #include "battle/items_obtained.h"
 #include "data/ai_scripts.h"
@@ -82,9 +85,20 @@ struct EndingResult {
 // and the battles Gau can find on the Veldt (a bit per battle below 512).
 struct WriteBackResult {
     PartyCells cells;
+    // What lies past the party's records: the record a member no record holds is written back to, and the
+    // record below the first's maxima high bytes a refresh writes.
+    battle::PastTheRecords pastTheRecords;
     std::array<game::InventorySlot, game::kInventorySlots> inventory{};
     game::BattleSwitches switches;
     std::bitset<512> veldtBattles;
+    // The byte after the background, the field's battle flags and the seven bytes after them, which a spell order
+    // of 6 or 7 writes over; and the field's direct page as the battle hands it back, when the side knows it: the
+    // cartridge's as its cells hold it, the port's as the battle's start held it with the battle's writes laid
+    // over (a whole battle's check).
+    std::uint8_t byteAfterTheBackground = 0;
+    battle::FieldBattleFlags fieldFlags;
+    std::array<std::uint8_t, battle::kBytesAfterTheFieldFlags> bytesAfterTheFieldFlags{};
+    std::optional<std::array<std::uint8_t, battle::kFieldDirectPageCells>> fieldDirectPage;
 };
 
 // The port's side: battle::writeBack() over the scenario, the Veldt's battles being the scenario's

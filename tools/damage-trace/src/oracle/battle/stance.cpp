@@ -27,7 +27,7 @@ std::string named(const std::string& what, const std::string& lines) {
 
 DamageOracle::StanceRun DamageOracle::stance(const StanceCase& c) {
     byteAboveRngPosition_ = c.step.byteAboveRngPosition;
-    writeBattleState(c.step.state, c.step.boosts);
+    writeBattleState(c.step.state);
     stanceScript_.clear();
     readingStanceScript_ = true;
     machine_.escapes()[kGraphicsKey].armed(true);

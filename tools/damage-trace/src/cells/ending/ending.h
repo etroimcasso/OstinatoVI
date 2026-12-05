@@ -16,10 +16,14 @@ namespace ostinato::trace::cells {
 inline constexpr std::uint8_t kMenusClosedBit = 0x80;
 inline constexpr std::uint32_t kInventoryRecords = kWorkRam + 0x2686;
 inline constexpr std::uint32_t kRecordOffset = kWorkRam + 0x3010;
+// The record offset of a party slot no record holds, empty or seated: the start's fill, which InitParty leaves
+// (:7848-7850 skips an empty slot; no `sta $3010,x` for a seat no record holds, :7910). Every read through it
+// reaches the record past the records, in bank $7F.
+inline constexpr std::uint16_t kNoRecordOffset = 0xFFFF;
 // The battle's: the formation (a word); the colosseum (nonzero), the wager and the prize; the battle's number (a word); the
-// field's flags (bit 0 Gau may come back after the battle, bit 1 the Veldt, bit 3 the field's music
-// playing on, a word) and the background (a word); the formation's four bytes; Doom Gaze's battler; the
-// battles Gau can find on the Veldt, a bit each; the message variables.
+// field's flags (a byte: bit 0 Gau may come back after the battle, bit 1 the Veldt, bit 3 the field's music
+// playing on) and the background (a word); the formation's four bytes; Doom Gaze's battler; the battles Gau
+// can find on the Veldt, a bit each; the message variables.
 inline constexpr std::uint32_t kFormationCell = kWorkRam + 0x11E0;
 inline constexpr std::uint32_t kWagerCell = kWorkRam + 0x0205;
 inline constexpr std::uint32_t kPrizeCell = kWorkRam + 0x0207;
@@ -31,6 +35,13 @@ inline constexpr std::uint8_t kEndOfLine = 0xFF;
 inline constexpr std::uint32_t kFieldFlags = kWorkRam + 0x11E4;
 inline constexpr std::uint8_t kGauMayAppearBit = 0x01;
 inline constexpr std::uint8_t kOnTheVeldtBit = 0x02;
+// The cells a spell order of 6 or 7 writes spell numbers over past the spell list (InitSpellList
+// :14101-14121): the byte after the background (the background word's high byte), the seven bytes after the
+// field's flags, which no program reads, and the field's direct page as ExecBattle saves it while the battle
+// runs (field/battle.asm:69, :85), of which the battle writes $24-$2C and $8B-$9F.
+inline constexpr std::uint32_t kByteAfterTheBackgroundCell = kWorkRam + 0x11E3;
+inline constexpr std::uint32_t kBytesAfterTheFieldFlagsCell = kWorkRam + 0x11E5;
+inline constexpr std::uint32_t kFieldDirectPageCopy = kWorkRam + 0x1200;
 inline constexpr std::uint32_t kFormationBytes = kWorkRam + 0x2F48;
 inline constexpr std::uint32_t kRecordBytes = battle::kItemRecordBytes;
 // The record LoadItemProp makes, from which each record it makes is copied (battle_main.asm:13964-14037);

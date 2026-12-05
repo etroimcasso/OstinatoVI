@@ -279,7 +279,7 @@ TEST_F(BattlePreviewTest, LoboIsFoughtToAWinThroughThePresentation) {
     const int loboHp = sim.state().at(lobo).hp;
     battle::BattlePresentationState shown;
     const battle::BattlePresentationContext context{.text = content.text, .metrics = content.dialogFont.metrics};
-    ScriptedPlayer player{messageHoldFrames(context.messageSpeed)};
+    ScriptedPlayer player{messageHoldFrames(battle::kNewGameMessageSpeed)};
     std::vector<battle::PlayerAction> answers;
     int damageShownOverLobo = 0;
     int hitsShownOverTheParty = 0;
@@ -326,7 +326,7 @@ TEST_F(BattlePreviewTest, TheWrapUpsWaitIsThirtyTwoTicksOfBattleTime) {
                           content.text, content.monsterSprites, executor);
     battle::BattlePresentationState shown;
     const battle::BattlePresentationContext context{.text = content.text, .metrics = content.dialogFont.metrics};
-    ScriptedPlayer player{messageHoldFrames(context.messageSpeed)};
+    ScriptedPlayer player{messageHoldFrames(battle::kNewGameMessageSpeed)};
     std::vector<battle::PlayerAction> answers;
     std::optional<int> menusClosed;
     std::optional<int> handsPutAway;

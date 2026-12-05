@@ -43,12 +43,14 @@
 #include "battle/commands.h"
 #include "battle/items_obtained.h"
 #include "cells/battle/state.h"
+#include "data/item_properties.h"
 #include "cells/damage/per_target.h"
 #include "cells/ending/ending.h"
 #include "cells/status/effects.h"
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_command_id.h"
+#include "ostinato/equipped_esper.h"
 #include "machine/machine_state.h"
 #include "oracle/damage_oracle.h"
 #include "ostinato/item_id.h"
@@ -772,10 +774,6 @@ TEST_F(BattleWholeOracleTest, TheBlockAnEmptySlotsRefreshLeavesReachesNothing) {
     });
 }
 
-// Where InitInventory reads an empty party slot's hands, through the fill's $FFFF record offset, sixteen
-// bits wide (:13918-13934): the shield's item is the byte at $7F:161F, the weapon's the byte at $7F:161E.
-constexpr std::uint32_t kEmptySlotsWeaponItem = 0x7F161E;
-constexpr std::uint32_t kEmptySlotsShieldItem = 0x7F161F;
 // The last record's targeting, which a record made for no item carries (LoadItemProp :13987-14000).
 constexpr std::uint32_t kLastRecordTargeting = 0x7E2E74;
 // How many of the sweep's draws a case looks through for the battle it takes.
@@ -810,42 +808,43 @@ std::optional<DrawnBattle> anEmptyHandedColosseumWin(const assets::IngestedConte
     return std::nullopt;
 }
 
-// InitInventory reads an empty party slot's hands from bank $7F (:13918-13934) and makes a record for the item
-// each byte there names; with nothing in the inventory, the targeting the last of them leaves is what every
-// record made for no item after them carries, the record for a prize of nothing among them (WinBattle
-// :15300-15306, docs/Bugs.md). The port's empty slot holds nothing in either hand, and the comparison leaves
-// that targeting out while the start's records for no item carry it. The match, won, agrees whole; the two
-// bytes the harness's parked machine holds there are recorded.
-TEST_F(BattleWholeOracleTest, AColosseumWinForNoPrizeWithNothingHeldLeavesTheEmptySlotsTargetingOut) {
+// InitInventory makes an empty party slot's hands through its record offset, the fill's $FFFF, from the record
+// past the party's records (:13918-13934). With nothing held and nothing in the inventory, the last record made
+// for an item is the weapon hand of the empty slot nearest the fighter, and every record made for no item after
+// it carries its targeting, the record for a prize of nothing among them (WinBattle :15300-15306). The record
+// past the records holds a Mithril Knife here; the port, the item's own targeting and the cartridge agree on the
+// targeting the start leaves, and the match, won, agrees whole.
+TEST_F(BattleWholeOracleTest, AColosseumWinForNoPrizeCarriesTheEmptySlotsHandsTargeting) {
     OSTINATO_SKIP_WHEN_BRIEF();
-    const std::optional<DrawnBattle> won = anEmptyHandedColosseumWin(content(), cartridge());
+    std::optional<DrawnBattle> won = anEmptyHandedColosseumWin(content(), cartridge());
     ASSERT_TRUE(won.has_value()) << "none of " << kDrawsLookedThrough
                                  << " drawn battles is a colosseum match the port wins with nothing held";
     RecordProperty("draw", won->number);
+    game::CharacterRecord& past = won->scenario.start.start.pastTheRecords.recordForNoRecord;
+    past.weapon = ItemId::MITHRILKNIFE;
+    past.shield = ItemId::EMPTY;
+    const std::uint8_t knife = getItemProperties(ItemId::MITHRILKNIFE).targeting.bits;
     const trace::PortBattle port = trace::portBattle(won->scenario, content().text, content().monsterSprites);
     ASSERT_TRUE(port.closed.has_value());
-    EXPECT_TRUE(DamageOracle::lastRecordsTargetingUnknown(*port.closed));
-    EXPECT_FALSE(port.closed->inventory.lastRecordTargeting.has_value());
+    ASSERT_FALSE(port.steps.empty());
+    ASSERT_TRUE(port.steps.front().inventory.lastRecordTargeting.has_value());
+    EXPECT_EQ(port.steps.front().inventory.lastRecordTargeting->bits, knife);
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
         ready(oracle);
-        const std::vector<std::uint8_t> hands =
-            oracle.machine().read(retropp::MemoryRegion{.at = kEmptySlotsWeaponItem, .size = 2});
-        RecordProperty("weapon item at $7F:161E", int{hands[0]});
-        RecordProperty("shield item at $7F:161F", int{hands[kEmptySlotsShieldItem - kEmptySlotsWeaponItem]});
         const trace::BattleCheck check = oracle.checkBattle(won->scenario);
         EXPECT_EQ(check.differences, "") << trace::describe(won->scenario);
         EXPECT_TRUE(check.cartridge.ended);
         ASSERT_FALSE(check.cartridge.steps.empty());
-        RecordProperty("targeting at $2E74", int{check.cartridge.steps.front().cells[kLastRecordTargeting - 0x7E0000]});
+        EXPECT_EQ(check.cartridge.steps.front().cells[kLastRecordTargeting - trace::cells::kWorkRam], knife);
     });
 }
 
-// An empty party slot's two hand records, made from the bytes of bank $7F (above), are read by nothing away
-// from the final battle: the first of the sweep's draws away from it that seats nobody in a slot, run twice on
-// the cartridge with both records written 0 and then 255 at the first step's frame wait, agrees with the port
-// both times to the battle's end.
-TEST_F(BattleWholeOracleTest, AnEmptySlotsHandRecordsReachNothing) {
+// An empty party slot's two hand records are made from the shield and weapon of the record past the party's
+// records (InitInventory :13918-13934, through the fill's $FFFF record offset). The first of the sweep's draws
+// away from the final battle that seats nobody in a slot, with a Mithril Knife and a Buckler there: the port's
+// records, the items' own and the cartridge's agree at the first step, and the battle agrees whole to its end.
+TEST_F(BattleWholeOracleTest, AnEmptySlotsHandRecordsAreTheRecordPastTheRecordsItems) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
@@ -870,16 +869,23 @@ TEST_F(BattleWholeOracleTest, AnEmptySlotsHandRecordsReachNothing) {
             }
         }
         ASSERT_TRUE(taken.has_value()) << "no drawn battle away from the final battle seats nobody in a slot";
+        trace::BattleScenario written = *taken;
+        game::CharacterRecord& past = written.start.start.pastTheRecords.recordForNoRecord;
+        past.weapon = ItemId::MITHRILKNIFE;
+        past.shield = ItemId::BUCKLER;
+        const trace::PortBattle port = trace::portBattle(written, content().text, content().monsterSprites);
+        ASSERT_FALSE(port.steps.empty());
+        const auto position = static_cast<std::size_t>(*empty);
+        EXPECT_EQ(port.steps.front().inventory.weaponHands[position].item, ItemId::MITHRILKNIFE);
+        EXPECT_EQ(port.steps.front().inventory.shieldHands[position].item, ItemId::BUCKLER);
+        const trace::BattleCheck check = oracle.checkBattle(written);
+        EXPECT_EQ(check.differences, "") << trace::describe(written);
+        EXPECT_TRUE(check.cartridge.ended);
+        ASSERT_FALSE(check.cartridge.steps.empty());
         const auto place = static_cast<std::uint32_t>(*empty) * kHandRecordBytes;
-        for (const std::uint8_t value : {std::uint8_t{0x00}, std::uint8_t{0xFF}}) {
-            trace::BattleScenario written = *taken;
-            const std::vector<std::uint8_t> record(kHandRecordBytes, value);
-            written.cartridgeWrites = {trace::StepCellWrite{.step = 0, .at = kPartyWeaponHands + place, .bytes = record},
-                                       trace::StepCellWrite{.step = 0, .at = kPartyShieldHands + place, .bytes = record}};
-            const trace::BattleCheck check = oracle.checkBattle(written);
-            EXPECT_EQ(check.differences, "") << trace::describe(written) << ", written " << int{value};
-            EXPECT_TRUE(check.cartridge.ended);
-        }
+        const trace::BattleCells& first = check.cartridge.steps.front().cells;
+        EXPECT_EQ(first[kPartyWeaponHands + place - trace::cells::kWorkRam], static_cast<std::uint8_t>(ItemId::MITHRILKNIFE));
+        EXPECT_EQ(first[kPartyShieldHands + place - trace::cells::kWorkRam], static_cast<std::uint8_t>(ItemId::BUCKLER));
     });
 }
 
@@ -940,12 +946,12 @@ constexpr std::uint8_t kTimerExpiredBit = 0x20;
 constexpr int kMonsterTurnDraw = 4;
 constexpr int kCounterattackDraw = 0;
 constexpr int kBerserkDraw = 0;
-constexpr int kCondemnedDraw = 266;
+constexpr int kCondemnedDraw = 531;
 constexpr int kFledDraw = 17;
 constexpr int kCountdownDraw = 2;
 constexpr int kGauDraw = 3;
 constexpr int kFinalStageDraw = 24;
-constexpr int kMorphTimerRevertDraw = 454;
+constexpr int kMorphTimerRevertDraw = 459;
 constexpr int kEscapeJobDraw = 1;
 
 // A battle the port and the cartridge run alike to its end.
@@ -1140,9 +1146,9 @@ TEST_F(BattleWholeOracleTest, AFledBattleMarksTheMemberWhoEscaped) {
 }
 
 // A morph's meter running out makes a Revert knowing only its command (DecMorphCounter :2827-2828), so its
-// slot stores the attack byte the battle last made (CreateAction :12958-12959): in the sweep's draw 454 a
-// Muddled member chose Morph, and the step whose meter runs out finds party slot 3's pose reset the last
-// action made (CancelAction :1599-1600, CreateImmediateAction :12886, X = 6). The Revert's script asks for
+// slot stores the attack byte the battle last made (CreateAction :12958-12959): in the sweep's draw 459 the
+// step whose meter runs out finds party slot 3's pose reset the last action made (CancelAction :1599-1600,
+// CreateImmediateAction :12886, X = 6). The Revert's script asks for
 // its animation with that byte ("animation 4 6"), and the battle agrees with the port to its end with every
 // slot's attack byte and $3A7A-$3A7B compared.
 TEST_F(BattleWholeOracleTest, AMorphTimersRevertCarriesTheAttackLastMade) {
@@ -1343,7 +1349,6 @@ TEST_F(BattleWholeOracleTest, AStateWithItsListOutOfOrderWrittenIntoAMachineRead
         ready(oracle);
         std::mt19937 rng{trace::kSweepSeed};
         std::optional<battle::BattleState> taken;
-        trace::PartyCells boosts;
         for (int drawn = 0; drawn < 10 && !taken; ++drawn) {
             const trace::BattleScenario scenario =
                 trace::drawBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
@@ -1355,7 +1360,6 @@ TEST_F(BattleWholeOracleTest, AStateWithItsListOutOfOrderWrittenIntoAMachineRead
                 const std::vector<std::uint8_t> used = slotsInUse(check.cartridge.steps[step].cells);
                 if (used.size() >= 2 && !fromTheTopDown(used)) {
                     taken = check.port.steps[step];
-                    boosts = scenario.start.cells;
                     RecordProperty("draw", drawn);
                     RecordProperty("step", static_cast<int>(step));
                     RecordProperty("slots in use", static_cast<int>(used.size()));
@@ -1366,7 +1370,7 @@ TEST_F(BattleWholeOracleTest, AStateWithItsListOutOfOrderWrittenIntoAMachineRead
 
         DamageOracle written{image()};
         ready(written);
-        written.writeBattleState(*taken, boosts);
+        written.writeBattleState(*taken);
         const std::vector<std::uint8_t> read =
             written.machine().read(retropp::MemoryRegion{.at = cells::kWorkRam, .size = sizeof(trace::BattleCells)});
         trace::BattleCells cells{};
@@ -1381,7 +1385,7 @@ TEST_F(BattleWholeOracleTest, AStateWithItsListOutOfOrderWrittenIntoAMachineRead
             EXPECT_EQ(cells[top], taken->topActionSlot.targets.characters.bits);
             EXPECT_EQ(cells[top + 1], taken->topActionSlot.targets.monsters.bits);
         }
-        EXPECT_EQ(written.compareBattleState(*taken, boosts, cells), "");
+        EXPECT_EQ(written.compareBattleState(*taken, cells), "");
     });
 }
 
@@ -1442,8 +1446,8 @@ constexpr std::uint8_t kTopActionSlot = cells::kActionSlots - 1;
 // Where an action slot keeps its targets: the party's byte, then the monsters'.
 constexpr std::uint32_t actionTargets(std::uint8_t slot) { return cells::kActionTargets + 2u * slot; }
 
-// The sweep's draw whose Jump ready stance aims at another action's targets: a colosseum match.
-constexpr int kJumpStanceDraw = 92;
+// The sweep's draw whose Jump ready stance aims at another action's targets.
+constexpr int kJumpStanceDraw = 166;
 
 // A Jump ready stance the cartridge played: the jumper, the loop step at whose frame wait it was still to
 // come, and the targets it carries, as the word the block holds them in (the party's byte, then the monsters').
@@ -1479,7 +1483,7 @@ std::vector<JumpStance> jumpStances(const trace::WholeBattleResult& battle) {
 // A Jump's ready stance aims at the targets of the action pool's top slot, whatever action holds or last held
 // it, and not at the Jump's own (_gaugefull :5743-5789: UpdateCharGfxBuf :15256-15276 leaves Y at $FE for
 // :5779's read of $3520,y), and the command comparison leaves those targets out (docs/Bugs.md). On the sweep's
-// draw 92 the top slot is read at the frame wait of the step before the stance's, its link, command, attack and
+// draw 166 the top slot is read at the frame wait of the step before the stance's, its link, command, attack and
 // targets recorded, and the Jump's own targets at the step after, from the jumper's first action. The stance
 // carries the top slot's targets, they are not the Jump's own, and the battle agrees with the port to its end.
 TEST_F(BattleWholeOracleTest, AJumpsReadyStanceAimsAtTheTopSlotsTargets) {
@@ -1496,28 +1500,29 @@ TEST_F(BattleWholeOracleTest, AJumpsReadyStanceAimsAtTheTopSlotsTargets) {
         ASSERT_LT(stance.stepBefore + 1, check.cartridge.steps.size()) << "no loop step follows the stance";
         const trace::CartridgeStep& before = check.cartridge.steps[stance.stepBefore];
         const trace::CartridgeStep& after = check.cartridge.steps[stance.stepBefore + 1];
-        RecordProperty("draw 92's step before the stance", static_cast<int>(stance.stepBefore));
-        RecordProperty("draw 92's top slot's link", int{cellAt(before, cells::kActionNext + kTopActionSlot)});
-        RecordProperty("draw 92's top slot's command", int{commandIn(before, kTopActionSlot)});
-        RecordProperty("draw 92's top slot's attack", int{attackIn(before, kTopActionSlot)});
-        RecordProperty("draw 92's top slot's targets", int{wordAt(before, actionTargets(kTopActionSlot))});
+        RecordProperty("the draw's step before the stance", static_cast<int>(stance.stepBefore));
+        RecordProperty("the draw's top slot's link", int{cellAt(before, cells::kActionNext + kTopActionSlot)});
+        RecordProperty("the draw's top slot's command", int{commandIn(before, kTopActionSlot)});
+        RecordProperty("the draw's top slot's attack", int{attackIn(before, kTopActionSlot)});
+        RecordProperty("the draw's top slot's targets", int{wordAt(before, actionTargets(kTopActionSlot))});
 
         const std::uint8_t jump = cellAt(after, battlerCell(cells::kFirstAction, stance.actor));
         ASSERT_EQ(commandIn(after, jump), static_cast<std::uint8_t>(BattleCommandId::JUMP))
             << "the jumper's first action, slot " << int{jump} << ", is not its Jump";
-        RecordProperty("draw 92's Jump's slot", int{jump});
-        RecordProperty("draw 92's Jump's targets", int{wordAt(after, actionTargets(jump))});
+        RecordProperty("the draw's Jump's slot", int{jump});
+        RecordProperty("the draw's Jump's targets", int{wordAt(after, actionTargets(jump))});
 
         EXPECT_EQ(stance.targets, wordAt(before, actionTargets(kTopActionSlot)));
         EXPECT_NE(stance.targets, wordAt(after, actionTargets(jump)));
     });
 }
 
-// The sweep's two draws whose spells with no caster ($26) leave a carried byte in a slot's targets: the
+// The sweep's draw whose spell with no caster (command $26) leaves a carried byte in its slot's targets: the
 // spell is stored a byte wide over the high byte the step before left in $B9 (ReraiseEffect :1222-1225,
 // NearFatalEffect :1630-1653, CreateAction :12960-12961), and the comparison leaves that byte out and
-// compares the low one. Each runs to its end with the cartridge and the port alike.
-constexpr std::array<int, 2> kCarriedHighByteDraws = {253, 312};
+// compares the low one. It runs to its end with the cartridge and the port alike.
+constexpr std::array<int, 1> kCarriedHighByteDraws = {317};
+constexpr std::uint8_t kSpellWithNoCasterCommand = 0x26;
 
 TEST_F(BattleWholeOracleTest, ASpellWithNoCastersCarriedHighByteIsTheOneByteLeftOut) {
     OSTINATO_SKIP_WHEN_BRIEF();
@@ -1531,9 +1536,12 @@ TEST_F(BattleWholeOracleTest, ASpellWithNoCastersCarriedHighByteIsTheOneByteLeft
             EXPECT_TRUE(check.cartridge.ended) << "draw " << draw;
             bool carried = false;
             for (const trace::CartridgeStep& step : check.cartridge.steps) {
-                carried = carried || !step.cellsHoldingCarriedTargets.empty();
+                for (const std::uint32_t cell : step.cellsHoldingCarriedTargets) {
+                    const auto slot = static_cast<std::uint8_t>((cell - actionTargets(0)) / 2);
+                    carried = carried || commandIn(step, slot) == kSpellWithNoCasterCommand;
+                }
             }
-            EXPECT_TRUE(carried) << "draw " << draw << " copies no carried byte into a slot's targets";
+            EXPECT_TRUE(carried) << "draw " << draw << " copies no carried byte into a spell with no caster's targets";
         }
     });
 }
@@ -1541,6 +1549,28 @@ TEST_F(BattleWholeOracleTest, ASpellWithNoCastersCarriedHighByteIsTheOneByteLeft
 // Drawn battles with no player (trace::drawBattleScenario()), each the port's to its end, and between them
 // every row of the reach table taken: each part a member plays, and each way a battle ends. A row the draws
 // leave at zero is drawn for (trace::aimFor()), and the battle the aim reaches it with checked and counted.
+// Shadow seated by a scripted setup with no record and walking off after a win (ShadowLeaves :11990-11996): he leaves
+// the party through his record index (RemoveChar) and his esper is given up through his record offset, the fill's
+// $FFFF, so the record past the records' esper becomes $FF — three ways, the battle the port's to its end.
+TEST_F(BattleWholeOracleTest, ShadowWithNoRecordWalkingOffGivesUpTheRecordPastTheRecordsEsper) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        std::mt19937 rng{trace::kSweepSeed};
+        const trace::AimedBattle drawn =
+            trace::drawAimedBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                           oracle.cartridge(), trace::BattleAim::ShadowWithNoRecordWalksOff);
+        ASSERT_TRUE(drawn.reached) << "no battle of " << trace::kAimTries << " aimed at it reached it";
+        const trace::BattleCheck check = checkedWhole(oracle, drawn.scenario);
+        ASSERT_TRUE(check.port.result);
+        EXPECT_TRUE(check.port.result->shadowLeftParty);
+        EXPECT_EQ(check.port.result->pastTheRecords.recordForNoRecord.esper, EquippedEsper::none());
+        EXPECT_EQ(check.cartridge.kept.pastTheRecords.recordForNoRecord.esper, EquippedEsper::none());
+        EXPECT_NE(drawn.scenario.start.start.pastTheRecords.recordForNoRecord.esper, EquippedEsper::none());
+    });
+}
+
 TEST_F(BattleWholeOracleTest, DrawnBattlesAreThePorts) {
     OSTINATO_SKIP_WHEN_BRIEF();
     std::map<std::string_view, int> reached;

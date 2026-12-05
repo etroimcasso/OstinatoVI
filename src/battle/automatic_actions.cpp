@@ -170,8 +170,9 @@ CommandAction chooseOwnCommand(BattleState& state, BattlerSlot slot) {
     std::array<std::optional<CommandAction>, 4> rows{};
     for (int row = static_cast<int>(rows.size()) - 1; row >= 0; --row) {
         const BattleCommandId command = battler.commands[static_cast<std::size_t>(row)].command;
-        if (command == BattleCommandId::NONE || !kConfusedAllowedCommands.has(command) ||
-            (berserkRules && !kBerserkAllowedCommands.has(command))) {
+        if ((static_cast<std::uint8_t>(command) & kRemovedCommandBit) != 0 ||
+            !confusedPickAllows(state.randomPickRun, command) ||
+            (berserkRules && !berserkPickAllows(state.randomPickRun, command))) {
             continue;
         }
         if (const std::optional<AttackId> attack = attackFor(state, slot, command)) {

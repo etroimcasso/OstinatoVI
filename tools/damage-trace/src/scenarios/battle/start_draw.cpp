@@ -22,6 +22,7 @@
 #include "data/formations.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
+#include "ostinato/attack_id.h"
 #include "ostinato/battle_background_id.h"
 #include "ostinato/battle_command_id.h"
 #include "ostinato/char_ai_id.h"
@@ -36,6 +37,7 @@
 #include "cells/battle/state.h"
 #include "cells/damage/per_target.h"
 #include "scenarios/common/draws.h"
+#include "scenarios/ending/records_shared.h"
 #include "scenarios/ending/rewards_shared.h"
 
 namespace ostinato::trace {
@@ -56,9 +58,10 @@ constexpr int kConditionalBattles = 8;
 constexpr std::uint8_t kRecordCommands = 0x1E;
 // The battle backgrounds, Tentacles the last.
 constexpr int kBackgrounds = static_cast<int>(BattleBackgroundId::TENTACLES) + 1;
-// The settings the config menu offers: six battle speeds and six spell orders.
+// The battle speeds the config menu offers, and the eight spell orders the setting's three bits hold: the menu
+// offers six, and a won battle's spell learning that lands on the byte, or an edited save, leaves 6 or 7.
 constexpr int kSpeedSettings = 6;
-constexpr int kSpellOrders = 6;
+constexpr int kSpellOrders = 8;
 // The play clock's frames, 1 to 60.
 constexpr int kPlayClockFramesMost = 60;
 // The final battle's line: up to twelve records, at least four.
@@ -71,6 +74,18 @@ constexpr std::uint32_t kStepsMost = 9999999;
 // The byte above the random numbers' position: not zero one start in this many, drawn from its own place.
 constexpr unsigned kAboveRngPositionSetOneIn = 4;
 constexpr std::uint32_t kAboveRngPositionPlace = 1;
+// The generator of its own the field's leavings are drawn from, and the saved play time's seconds.
+constexpr std::uint32_t kFieldLeavingsPlace = 3;
+constexpr int kSaveSecondsMost = 59;
+// The generator of its own the bytes past the party's records are drawn from: the record past the records and the
+// three bytes of the record below the first in work RAM's second bank, each any byte, as the field's first map
+// layer's tiles hold any byte there.
+constexpr std::uint32_t kPastTheRecordsPlace = 4;
+// The generator of its own the field's cells after the background are drawn from: the byte after the background,
+// the five bits of the field's battle flags no program reads, and the seven bytes after the flags, each any byte, as
+// the last battle may have left them.
+constexpr std::uint32_t kFieldCellsPlace = 5;
+constexpr std::uint8_t kFlagsNoProgramReads = 0xF4;
 constexpr int kByteMost = 255;
 
 // The formation's possible battle types, as ChooseBattleType tests them (battle_main.asm:7556-7578).
@@ -93,7 +108,7 @@ constexpr std::uint8_t kBattleTypeBack = 1;
 constexpr std::uint8_t kBattleTypePincer = 2;
 constexpr std::uint8_t kBattleTypeSide = 3;
 
-constexpr std::array<std::string_view, 22> kReachRows{{
+constexpr std::array<std::string_view, 24> kReachRows{{
     "front attack",
     "back attack",
     "pincer attack",
@@ -116,7 +131,40 @@ constexpr std::array<std::string_view, 22> kReachRows{{
     "Gale Hairpin: front attack",
     "Gale Hairpin: side attack",
     "menus shut: no preemptive strike",
+    "a spell placed past the list",
+    "a spell placed over the field's flags",
 }};
+
+// The spell list's places, and the place past them that is the field's battle flags ($11A0 + 68 = $11E4).
+constexpr int kListPlaces = 54;
+constexpr int kFieldFlagsPlace = 68;
+
+// The places past the list the start's spell lists write (InitSpellList :14101-14121): every spell a seated member
+// among the first twelve characters knows, placed by the party's spell order over the battle's order run.
+std::set<int> placesPastTheList(const battle::BattleState& port) {
+    std::set<int> places;
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        const std::optional<CharacterPropId> actor = port.at(battle::BattlerSlot::character(position)).actor;
+        if (!actor || static_cast<std::size_t>(*actor) >= game::kSpellLearners) {
+            continue;
+        }
+        const game::SpellProgress& known = port.party.spells[static_cast<std::size_t>(*actor)];
+        for (int spell = 0; spell < kListPlaces; ++spell) {
+            if (!known.knows(static_cast<AttackId>(spell))) {
+                continue;
+            }
+            const std::size_t band = spell < static_cast<int>(AttackId::SCAN)   ? 0
+                                     : spell < static_cast<int>(AttackId::CURE) ? 1
+                                                                                : 2;
+            const int place =
+                (spell + port.magicOrderRun[band * kBlackMagicOrder.size() + port.config.magicOrder]) & kByteMost;
+            if (place >= kListPlaces) {
+                places.insert(place);
+            }
+        }
+    }
+    return places;
+}
 
 std::uint8_t at(const BattleCells& cells, std::uint32_t cell) { return cells[cell - kWorkRam]; }
 
@@ -302,6 +350,8 @@ PartyCells drawParty(std::mt19937& rng) {
 
 }  // namespace
 
+const std::vector<int>& fieldFormationsWithAScriptedSetup() { return setupFormations(); }
+
 void giveTheCastRecords(StartScenario& scenario) {
     game::Party& party = scenario.cells.party;
     std::set<CharAiId> setups;
@@ -311,7 +361,7 @@ void giveTheCastRecords(StartScenario& scenario) {
             setups.insert(static_cast<CharAiId>(aux.characterAiIndex()));
         }
     }
-    if (scenario.start.gauMayAppear) {
+    if (scenario.start.fieldFlags.gauMayAppear()) {
         setups.insert(CharAiId::GAU_VELDT);
     }
     // The records a start reads besides the party played's: the final battle's line and the
@@ -358,16 +408,40 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
     s.cells = drawParty(rng);
     game::Party& party = s.cells.party;
     battle::BattleStart& start = s.start;
+    // What the field leaves the battle besides the party, from a generator of its own so every other draw is
+    // what it would be without it: the party's z-level and the byte below the first record, any byte, and the
+    // saved play time's seconds.
+    takeTheCartridgesTables(start, cartridge);
+    std::mt19937 field = generatorOfItsOwn(rng, kFieldLeavingsPlace);
+    start.partyZLevel = byte(field);
+    start.actorBelowTheRecords = byte(field);
+    party.playTimeAtLastSave.seconds = static_cast<std::uint8_t>(upTo(field, kSaveSecondsMost));
+    std::mt19937 past = generatorOfItsOwn(rng, kPastTheRecordsPlace);
+    std::array<std::uint8_t, kRecordSize> recordPastTheRecords{};
+    for (std::uint8_t& recordByte : recordPastTheRecords) {
+        recordByte = byte(past);
+    }
+    start.pastTheRecords.recordForNoRecord = recordFromBytes(recordPastTheRecords);
+    start.pastTheRecords.weaponBelowTheFirst = static_cast<ItemId>(byte(past));
+    start.pastTheRecords.maxHpHighByteBelowTheFirst = byte(past);
+    start.pastTheRecords.maxMpHighByteBelowTheFirst = byte(past);
 
     start.background = static_cast<BattleBackgroundId>(rng() % kBackgrounds);
-    start.onTheVeldt = oneIn(rng, 4);
-    start.keepFieldMusic = oneIn(rng, 4);
+    const bool onTheVeldt = oneIn(rng, 4);
+    const bool keepFieldMusic = oneIn(rng, 4);
+    start.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/false, onTheVeldt, keepFieldMusic);
+    std::mt19937 fieldCells = generatorOfItsOwn(rng, kFieldCellsPlace);
+    start.byteAfterTheBackground = byte(fieldCells);
+    start.fieldFlags.bits = static_cast<std::uint8_t>(start.fieldFlags.bits | (byte(fieldCells) & kFlagsNoProgramReads));
+    for (std::uint8_t& afterTheFlags : start.bytesAfterTheFieldFlags) {
+        afterTheFlags = byte(fieldCells);
+    }
     start.gauRecruited = oneIn(rng, 2);
     start.shadowAvailable = oneIn(rng, 2);
-    start.config = battle::BattleConfig{.waitMode = oneIn(rng, 2),
-                                        .speedSetting = static_cast<std::uint8_t>(rng() % kSpeedSettings),
-                                        .gaugeShown = oneIn(rng, 2),
-                                        .magicOrder = static_cast<std::uint8_t>(rng() % kSpellOrders)};
+    party.config.battleMode = oneIn(rng, 2) ? game::BattleMode::Wait : game::BattleMode::Active;
+    party.config.battleSpeed = static_cast<std::uint8_t>(rng() % kSpeedSettings);
+    party.config.gaugeShown = oneIn(rng, 2);
+    party.config.spellOrder = static_cast<std::uint8_t>(rng() % kSpellOrders);
     start.playTimeFrames =
         oneIn(rng, 8) ? byte(rng) : static_cast<std::uint8_t>(1 + upTo(rng, kPlayClockFramesMost - 1));
 
@@ -406,7 +480,8 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
             break;
         case StartKind::GausReturn:
             start.formation = FormationRef::of(static_cast<FormationId>(pick(rng, formationsGauMayFollow())));
-            start.gauMayAppear = true;
+            start.fieldFlags.bits =
+                static_cast<std::uint8_t>(start.fieldFlags.bits | battle::FieldBattleFlags::kGauMayAppearBit);
             start.gauRecruited = false;
             seatStanding(rng, party, 1 + static_cast<int>(rng() % 3));
             break;
@@ -455,7 +530,10 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
             break;
         case StartKind::AnyFormation:
             anyFormation(static_cast<int>(rng() % kFirstColosseumFormation));
-            start.gauMayAppear = oneIn(rng, 8);
+            if (oneIn(rng, 8)) {
+                start.fieldFlags.bits =
+                    static_cast<std::uint8_t>(start.fieldFlags.bits | battle::FieldBattleFlags::kGauMayAppearBit);
+            }
             break;
     }
 
@@ -512,7 +590,7 @@ std::string describe(const StartScenario& scenario) {
     if (!start.finalBattleOrder.empty()) {
         line += ", final battle line of " + std::to_string(start.finalBattleOrder.size());
     }
-    if (start.gauMayAppear) {
+    if (start.fieldFlags.gauMayAppear()) {
         line += ", Gau may appear";
     }
     return line;
@@ -585,6 +663,9 @@ std::vector<std::string_view> startReached(const StartScenario& scenario, const 
             reach(type == kBattleTypeFront ? 19 : 20);
         }
     }
+    const std::set<int> pastTheList = placesPastTheList(port);
+    if (!pastTheList.empty()) reach(22);
+    if (pastTheList.contains(kFieldFlagsPlace)) reach(23);
     return reached;
 }
 

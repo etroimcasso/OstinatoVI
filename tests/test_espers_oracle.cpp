@@ -73,7 +73,7 @@ void expectEveryEsperTheCartridges(const Cartridge& cartridge, ScenarioFor scena
 }
 
 
-// Record 3 at level 69 with 1,000 HP and 100 MP, every stat at 50, the HP boost 3 and the MP boost 1.
+// Record 3 at level 69 with 1,000 HP and 100 MP, every stat at 50, an HP boost of 12.5% and an MP boost of 25%.
 RecordScenario level69(std::optional<EsperId> esper) {
     RecordScenario s;
     s.recordIndex = 3;
@@ -85,9 +85,9 @@ RecordScenario level69(std::optional<EsperId> esper) {
     s.record.speed = 50;
     s.record.stamina = 50;
     s.record.magicPower = 50;
-    s.record.esper = esper;
-    s.hpBoostBits = 3;
-    s.mpBoostBits = 1;
+    s.record.esper = esper ? EquippedEsper::of(*esper) : EquippedEsper::none();
+    s.record.maxHpBoost = MaxBoost::Plus12Point5Percent;
+    s.record.maxMpBoost = MaxBoost::Plus25Percent;
     return s;
 }
 
@@ -96,8 +96,8 @@ TEST_F(EspersOracleTest, ALevelUpWithNoEsperGainsTheCurvesAndKeepsTheBoosts) {
     EXPECT_EQ(result.level, 70);
     EXPECT_EQ(result.maxHp, 1162);
     EXPECT_EQ(result.maxMp, 108);
-    EXPECT_EQ(result.hpBoostBits, 3);
-    EXPECT_EQ(result.mpBoostBits, 1);
+    EXPECT_EQ(result.hpBoost, MaxBoost::Plus12Point5Percent);
+    EXPECT_EQ(result.mpBoost, MaxBoost::Plus25Percent);
 }
 
 TEST_F(EspersOracleTest, EveryEspersLevelUpIsTheCartridges) {
@@ -118,7 +118,7 @@ TEST_F(EspersOracleTest, TheCapsAreTheCartridges) {
     const LevelUpResult capped = checkedLevelUp(s);
     EXPECT_EQ(capped.maxHp, 9999);
     EXPECT_EQ(capped.maxMp, 999);
-    EXPECT_EQ(capped.hpBoostBits, 3);
+    EXPECT_EQ(capped.hpBoost, MaxBoost::Plus12Point5Percent);
     s.record.maxHp = 9999;
     s.record.maxMp = 999;
     EXPECT_EQ(checkedLevelUp(s).maxHp, 9999);
@@ -160,7 +160,7 @@ RecordScenario lockeWith(EsperId esper, std::uint8_t magicPoints) {
     s.recordIndex = 1;
     s.actor = CharacterPropId::LOCKE;
     s.record.actor = CharacterPropId::LOCKE;
-    s.record.esper = esper;
+    s.record.esper = EquippedEsper::of(esper);
     s.magicPoints = magicPoints;
     return s;
 }

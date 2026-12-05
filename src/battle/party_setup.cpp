@@ -238,7 +238,7 @@ Placements currentParty(BattleState& state) {
     // joined, and when the battle leaves the last monster slot empty.
     const bool lastMonsterSlotUsed = !getFormation(state.formation).slotEmpty(kMonsterSlots - 1);
     if (state.gauRecruited || lastMonsterSlotUsed || partySize >= kPartySlots) {
-        state.gauMayAppear = false;
+        state.fieldFlags.clearGauMayAppear();
     }
     return placed;
 }
@@ -313,6 +313,10 @@ void seat(BattleState& state, BattlerSlot slot, const Placement& placement) {
         battler.aiScript = placement.aiScript;
         battler.aiTakesTurns = true;
     }
+    // The record index starts as the setup's graphics byte, or none, and a record that holds the actor
+    // replaces it (InitParty :7827-7833, :7875-7878).
+    battler.recordIndex =
+        placement.graphics ? RecordIndex::ofSetupGraphics(*placement.graphics) : RecordIndex::none();
     for (std::size_t index = game::kCharacterRecords; index-- > 0;) {
         const game::CharacterRecord& record = state.party.characters[index];
         if (record.actor != placement.actor) {
@@ -320,9 +324,92 @@ void seat(BattleState& state, BattlerSlot slot, const Placement& placement) {
         }
         battler.backRow = state.party.membership[index].backRow;
         battler.record = index;
+        battler.recordIndex = RecordIndex::ofRecord(index);
         battler.graphics = placement.graphics.value_or(record.graphics);
         battler.equipsAs = equipBitsFor(record);
     }
+}
+
+// An equipment refresh writes the boosts the equipment gives into the record it refreshes through, in the
+// top two bits of the record's maximum HP and maximum MP (UpdateEquip :2349-2362, CheckHPBoost :2456-2472):
+// a battle loads the maxima raised by them (CalcMaxHPMP :6669-6712).
+void keepTheBoosts(game::CharacterRecord& record, const DerivedStats& stats) {
+    record.maxHpBoost = stats.hpBoost;
+    record.maxMpBoost = stats.mpBoost;
+}
+
+// A maximum's high byte with its top two bits replaced by the two a record keeps for `boost`: the refresh
+// keeps the low six bits (UpdateEquip :2349-2362).
+std::uint8_t withTheBoost(std::uint8_t highByte, MaxBoost boost) {
+    constexpr std::uint8_t kMaximumsBitsInTheHighByte = 0x3F;
+    constexpr int kBoostBitsPlace = 6;
+    return static_cast<std::uint8_t>((highByte & kMaximumsBitsInTheHighByte) |
+                                     topBitsOfARecordsMaximum(boost) << kBoostBitsPlace);
+}
+
+// What an equipment refresh through `place` reads, as a record holding those bytes in the fields the refresh
+// reads them as: the actor, the four stats, the first status byte and the six pieces of equipment
+// (UpdateEquip :2311-2348). A run of inventory item ids gives record byte n from item id n.
+game::CharacterRecord recordAtTheRefreshPlace(const BattleState& state, const RefreshRecordPlace& place,
+                                              const RecordBelowTheFirst& belowTheFirst) {
+    if (const auto* at = std::get_if<CharacterRecordAt>(&place)) {
+        return state.party.characters[at->record];
+    }
+    game::CharacterRecord record;
+    if (const auto* items = std::get_if<InventoryItemIdsFrom>(&place)) {
+        const auto byte = [&](game::RecordByte field) {
+            return static_cast<std::uint8_t>(state.party.inventory[items->slot + static_cast<std::size_t>(field)].item);
+        };
+        const auto item = [&](game::RecordByte field) { return static_cast<ItemId>(byte(field)); };
+        record.actor = static_cast<CharacterPropId>(byte(game::RecordByte::Actor));
+        record.vigor = byte(game::RecordByte::Vigor);
+        record.speed = byte(game::RecordByte::Speed);
+        record.stamina = byte(game::RecordByte::Stamina);
+        record.magicPower = byte(game::RecordByte::MagicPower);
+        record.status.bytes[0] = byte(game::RecordByte::FirstStatus);
+        record.weapon = item(game::RecordByte::Weapon);
+        record.shield = item(game::RecordByte::Shield);
+        record.helmet = item(game::RecordByte::Helmet);
+        record.armor = item(game::RecordByte::Armor);
+        record.relic1 = item(game::RecordByte::Relic1);
+        record.relic2 = item(game::RecordByte::Relic2);
+        return record;
+    }
+    record.actor = static_cast<CharacterPropId>(belowTheFirst.actor);
+    record.vigor = belowTheFirst.vigor;
+    record.speed = belowTheFirst.speed;
+    record.stamina = belowTheFirst.stamina;
+    record.magicPower = belowTheFirst.magicPower;
+    record.status.bytes[0] = belowTheFirst.status1;
+    record.weapon = state.pastTheRecords.weaponBelowTheFirst;
+    record.shield = belowTheFirst.shield;
+    record.helmet = belowTheFirst.helmet;
+    record.armor = belowTheFirst.armor;
+    record.relic1 = belowTheFirst.relic1;
+    record.relic2 = belowTheFirst.relic2;
+    return record;
+}
+
+// The refresh's two boosts written into the place it read, in the top two bits of the maxima's high bytes: a
+// record's boosts, the two inventory item ids at those bytes (their quantities untouched), or the two bytes of
+// the record below the first past the records.
+void writeTheBoosts(BattleState& state, const RefreshRecordPlace& place, const DerivedStats& stats) {
+    if (const auto* at = std::get_if<CharacterRecordAt>(&place)) {
+        keepTheBoosts(state.party.characters[at->record], stats);
+        return;
+    }
+    if (const auto* items = std::get_if<InventoryItemIdsFrom>(&place)) {
+        const auto boost = [&](game::RecordByte field, MaxBoost with) {
+            ItemId& item = state.party.inventory[items->slot + static_cast<std::size_t>(field)].item;
+            item = static_cast<ItemId>(withTheBoost(static_cast<std::uint8_t>(item), with));
+        };
+        boost(game::RecordByte::MaxHpHighByte, stats.hpBoost);
+        boost(game::RecordByte::MaxMpHighByte, stats.mpBoost);
+        return;
+    }
+    PastTheRecords& past = state.pastTheRecords;
+    past.maxHpHighByteBelowTheFirst = withTheBoost(past.maxHpHighByteBelowTheFirst, stats.hpBoost);
+    past.maxMpHighByteBelowTheFirst = withTheBoost(past.maxMpHighByteBelowTheFirst, stats.mpBoost);
 }
 
 // A party member's equipment refresh leaves the member's stamina in the byte that holds the last
@@ -360,7 +447,10 @@ std::uint8_t hitCheckFactor(int rating) {
 // --- equipment -----------------------------------------------------------------------------------
 
 DerivedStats deriveEquipment(const game::CharacterRecord& record) {
-    const CharacterBaseStats& base = getCharacterBaseStats(record.actor);
+    return deriveEquipment(record, getCharacterBaseStats(record.actor));
+}
+
+DerivedStats deriveEquipment(const game::CharacterRecord& record, const CharacterBaseStats& base) {
     DerivedStats stats;
     stats.weaponHand.item = record.weapon;
     stats.shieldHand.item = record.shield;
@@ -406,16 +496,6 @@ DerivedStats deriveEquipment(const game::CharacterRecord& record) {
         stats.vigor += stats.vigor / 2;
     }
     return stats;
-}
-
-int boostedMaximum(int maximum, MaxBoost boost) {
-    switch (boost) {
-        case MaxBoost::None: return maximum;
-        case MaxBoost::Plus12Point5Percent: return maximum + maximum / 8;
-        case MaxBoost::Plus25Percent: return maximum + maximum / 4;
-        case MaxBoost::Plus50Percent: return maximum + maximum / 2;
-    }
-    return maximum;
 }
 
 void applyDerivedStats(BattleState& state, BattlerSlot slot, const DerivedStats& stats) {
@@ -513,7 +593,7 @@ void refreshStatusImmunity(BattleState& state, BattlerSlot slot) {
 // --- the party -----------------------------------------------------------------------------------
 
 std::optional<CharAiId> setupInForce(const BattleState& state, const PartyLineup& lineup) {
-    if (std::holds_alternative<CurrentParty>(lineup.fighters) && state.gauMayAppear) {
+    if (std::holds_alternative<CurrentParty>(lineup.fighters) && state.fieldFlags.gauMayAppear()) {
         return CharAiId::GAU_VELDT;
     }
     return lineup.scriptedSetup;
@@ -544,13 +624,13 @@ BattlerSet placeParty(BattleState& state, const PartyLineup& lineup) {
     return fromSetup;
 }
 
-void loadPartyMember(BattleState& state, BattlerSlot slot, const DerivedStats& stats, bool joinedFromSetup) {
+void loadPartyMember(BattleState& state, BattlerSlot slot, bool joinedFromSetup) {
     Battler& battler = state.at(slot);
-    game::CharacterRecord& record = state.party.characters[*battler.record];
+    game::CharacterRecord& record = state.recordOf(slot);
     battler.hp = record.hp;
     battler.mp = record.mp;
-    battler.maxHp = static_cast<std::uint16_t>(std::min(kMaxHp, boostedMaximum(record.maxHp, stats.hpBoost)));
-    battler.maxMp = static_cast<std::uint16_t>(std::min(kMaxMp, boostedMaximum(record.maxMp, stats.mpBoost)));
+    battler.maxHp = static_cast<std::uint16_t>(std::min(kMaxHp, boostedMaximum(record.maxHp, record.maxHpBoost)));
+    battler.maxMp = static_cast<std::uint16_t>(std::min(kMaxMp, boostedMaximum(record.maxMp, record.maxMpBoost)));
     if (joinedFromSetup) {
         battler.hp = battler.maxHp;
         battler.mp = battler.maxMp;
@@ -570,7 +650,7 @@ void loadPartyMember(BattleState& state, BattlerSlot slot, const DerivedStats& s
 
 void buildCommandList(BattleState& state, BattlerSlot slot) {
     Battler& battler = state.at(slot);
-    game::CharacterRecord& record = state.party.characters[*battler.record];
+    const game::CharacterRecord& record = state.recordOf(slot);
     std::array<BattleCommandId, 4> commands = record.commands;
 
     // In Magitek armor, and in places where only magic works, Fight becomes Magitek and every
@@ -618,7 +698,7 @@ void buildCommandList(BattleState& state, BattlerSlot slot) {
                 }
                 break;
             case BattleCommandId::LEAP:
-                if (!state.onTheVeldt) command = BattleCommandId::NONE;
+                if (!state.fieldFlags.onTheVeldt()) command = BattleCommandId::NONE;
                 break;
             case BattleCommandId::DANCE:
                 if (state.party.dancesKnown.none()) command = BattleCommandId::NONE;
@@ -637,11 +717,14 @@ void buildCommandList(BattleState& state, BattlerSlot slot) {
             default:
                 break;
         }
-        const bool present = command != BattleCommandId::NONE;
+        // A byte under 128 is a command, its targeting read from the command properties that many rows on,
+        // past the table's own for a byte past them; a byte with bit 7 set is a removed row, kept as it is,
+        // with no targeting (InitCmdList :13701-13711).
+        const bool present = (static_cast<std::uint8_t>(command) & kRemovedCommandBit) == 0;
         battler.commands[row] = MenuCommand{
             .command = command,
             .usable = present,
-            .targeting = present ? battleCommandProperties(command).targeting : Targeting{},
+            .targeting = present ? state.commandProperties[static_cast<std::size_t>(command)].targeting : Targeting{},
         };
     }
 
@@ -652,7 +735,8 @@ void buildCommandList(BattleState& state, BattlerSlot slot) {
     }
 }
 
-void loadParty(BattleState& state, BattlerSet joinedFromSetup, game::PlayTime savedPlayTime) {
+void loadParty(BattleState& state, BattlerSet joinedFromSetup, game::PlayTime savedPlayTime,
+               const RecordBelowTheFirst& belowTheFirst) {
     buildSpellLists(state, savedPlayTime);
     // The spell lists are built over $FF in the bytes that hold the last attack's physical flag, its
     // attack stat and its level (InitSpellList :14055-14059); each member's refresh below writes all
@@ -667,16 +751,18 @@ void loadParty(BattleState& state, BattlerSet joinedFromSetup, game::PlayTime sa
             continue;
         }
         state.partyPresentAtStart.add(slot);
-        assert(battler.record && "a placed party member has a character record");
-        if (!battler.record) {
-            continue;
-        }
-        const DerivedStats stats = deriveEquipment(state.party.characters[*battler.record]);
+        // Each member is refreshed through the place its record index reaches (InitChars :6214-6215), and
+        // loaded through its record, or the record past the records for a member no record holds.
+        const RefreshRecordPlace place = battler.recordIndex.refreshRecordPlace();
+        const game::CharacterRecord refreshed = recordAtTheRefreshPlace(state, place, belowTheFirst);
+        const DerivedStats stats =
+            deriveEquipment(refreshed, state.characterProperties[static_cast<std::size_t>(refreshed.actor)]);
+        writeTheBoosts(state, place, stats);
         applyDerivedStats(state, slot, stats);
         refreshTheLastAttackPhysical(state, stats);
         refreshTheLastAttackLevel(state, stats);
         refreshTheLastAttackStat(state, stats);
-        loadPartyMember(state, slot, stats, joinedFromSetup.has(slot));
+        loadPartyMember(state, slot, joinedFromSetup.has(slot));
         loadSpellList(state, slot);
         buildCommandList(state, slot);
     }
@@ -706,6 +792,7 @@ void applyEquipmentChanges(BattleState& state, ActionExecutor& executor) {
         record.shield = state.inventory.shieldHands[position].item;
         record.status = replaceStatuses(record.status, battler.status, kFirstStatusByte);
         const DerivedStats stats = deriveEquipment(record);
+        keepTheBoosts(record, stats);
         applyDerivedStats(state, slot, stats);
         refreshTheLastAttackPhysical(state, stats);
         refreshTheLastAttackLevel(state, stats);

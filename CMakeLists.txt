@@ -88,10 +88,13 @@ add_library(ostinato-vi-lib STATIC
     src/battle/items_obtained.cpp
     src/battle/leveling.cpp
     src/battle/links.cpp
+    src/battle/max_boost.cpp
     src/battle/morph.cpp
     src/battle/party_setup.cpp
+    src/battle/past_the_records.cpp
     src/battle/player_intake.cpp
     src/battle/presentation.cpp
+    src/battle/record_index.cpp
     src/battle/rewards.cpp
     src/battle/spell_learning.cpp
     src/battle/spell_lists.cpp
@@ -148,6 +151,8 @@ add_library(ostinato-vi-lib STATIC
     src/data/world_map.cpp
     src/data/world_tiles.cpp
     src/game/character_record.cpp
+    src/game/configuration.cpp
+    src/game/spell_progress_place.cpp
     src/render/battle/battle_background.cpp
     src/render/battle/battle_message.cpp
     src/render/battle/battle_placement.cpp
@@ -310,6 +315,8 @@ add_library(ostinato-damage-oracle STATIC
     tools/damage-trace/src/oracle/battle/commands.cpp
     tools/damage-trace/src/oracle/battle/stance.cpp
     tools/damage-trace/src/oracle/battle/equipment_change.cpp
+    tools/damage-trace/src/oracle/battle/field_stack.cpp
+    tools/damage-trace/src/oracle/battle/past_the_records.cpp
     tools/damage-trace/src/oracle/battle/intake.cpp
     tools/damage-trace/src/oracle/battle/script_read.cpp
     tools/damage-trace/src/oracle/battle/script_read_attack.cpp
@@ -718,8 +725,11 @@ add_executable(ostinato-vi-battle-core-tests
     tests/test_battle_sim.cpp
     tests/test_battle_start.cpp
     tests/test_battle_state.cpp
+    tests/test_configuration.cpp
     tests/test_party_setup.cpp
     tests/test_player_intake.cpp
+    tests/test_record_index.cpp
+    tests/test_refresh_places.cpp
     tests/test_spell_lists.cpp)
 target_compile_features(ostinato-vi-battle-core-tests PRIVATE cxx_std_20)
 target_compile_options(ostinato-vi-battle-core-tests PRIVATE ${_ostinato_warn})
@@ -896,6 +906,8 @@ add_executable(ostinato-vi-battle-whole-tests
     tests/oracle/test_battle_whole_oracle.cpp
     tests/oracle/test_equipment_change_oracle.cpp
     tests/oracle/test_intake_oracle.cpp
+    tests/oracle/test_past_a_table_oracle.cpp
+    tests/oracle/test_random_pick_oracle.cpp
     tests/oracle/test_stance_oracle.cpp)
 target_compile_features(ostinato-vi-battle-whole-tests PRIVATE cxx_std_20)
 target_compile_options(ostinato-vi-battle-whole-tests PRIVATE ${_ostinato_warn})

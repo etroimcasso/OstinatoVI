@@ -45,7 +45,7 @@ std::string named(const std::string& what, const std::string& lines) {
 
 DamageOracle::CommandRun DamageOracle::command(const CommandCase& c) {
     byteAboveRngPosition_ = c.step.byteAboveRngPosition;
-    writeBattleState(c.step.state, c.step.boosts);
+    writeBattleState(c.step.state);
     CommandRun run = commandAsItStands(c.actor, c.command);
     byteAboveRngPosition_.reset();
     return run;

@@ -829,7 +829,12 @@ a script's dialog or effect, and a morph's meter running out (a step whose meter
 next holding no morph). Two rows are read from the cartridge's action slots, since the
 port's escape is made and run within one step: a slot whose word becomes the escape's between two steps,
 its attack the escape job's offset (`$0A`) or a party slot's, is an escape the battle's job made or one a
-member set off; a battle that parts from the port reaches neither. After the table the sweep prints, for each
+member set off; a battle that parts from the port reaches neither. Five rows are the random pick's, read
+from the port's steps: a party member's list of actions holding the formation change, the spell with no
+caster or the AI's effect as a command action, which only the pick makes; and a pick — a member who picks
+its own commands, with no dance, rage or Magitek armor choosing for it, whose list is empty at a step and
+holds a command action at the next — made with a row past the menu's commands its tests drop, or with a
+removed row other than an empty one. After the table the sweep prints, for each
 aim, how many draws were aimed at it and how many missed; a row at zero with no misses beside it is one no
 draw was aimed at.
 
@@ -881,11 +886,10 @@ no request — and the frame the battle closed on, then what the game keeps, and
 the items obtained as the battle hands them back (`WholeBattleResult::itemsObtainedTail`, read from `$7E:606E` once the
 battle closes), every byte: a record made for no item reaches the items obtained only as the colosseum's
 prize, at the place its count names from zero, so it never stands in a place the battle hands on. A step's carried reads pass the rows of
-`kCellsLeftAsTheMachineHasThem` not marked for the start alone (`leftAsTheMachineHasItInAStep()`). At each
-step, a record a party member was seated from at that step or any before it keeps the HP and MP boosts its
-equipment gives (`battle::deriveEquipment()`), as the battle's equipment refresh writes them into the
-record at every stage's start (`UpdateEquip` `:2349-2362`); every other record keeps the boosts it came in
-with. The same holds for what the game keeps. Each gate lays the lines and the player's records from the step's own cells, the carried-read gate
+`kCellsLeftAsTheMachineHasThem` not marked for the start alone (`leftAsTheMachineHasItInAStep()`). Each
+record is laid with the HP and MP boosts the port's record holds at the step
+(`game::CharacterRecord::maxHpBoost` and `maxMpBoost`), which the port's equipment refresh writes as the
+cartridge's does (`UpdateEquip` `:2349-2362`); so is what the game keeps. Each gate lays the lines and the player's records from the step's own cells, the carried-read gate
 from the step before's, so a ring is laid where the cartridge's stood at that step. It needs
 `useMonsterSprites()` and `useText()`.
 
@@ -974,7 +978,7 @@ nobody in a slot and writes the slot's two hand records 0 and then 255 at the fi
 with the port to the battle's end.
 
 `AJumpsReadyStanceAimsAtTheTopSlotsTargets` takes a Jump's ready stance (`docs/Bugs.md`). On the sweep's
-draw 92, a colosseum match, it reads the action pool's top slot at the frame wait of the step before the
+draw 166 it reads the action pool's top slot at the frame wait of the step before the
 stance's and records its link, command, attack and targets, and reads the Jump's own slot and targets at the
 step after, from the jumper's first action. The stance carries the top slot's targets, they are not the
 Jump's own, and the battle agrees with the port to its end with every stance's targets compared.
@@ -1005,7 +1009,7 @@ among Fight, Capture, Rage, Jump and Magitek, a condemned count leaving 2 and Do
 member who escaped at `$3A38` in a fled battle, the countdown's flag in battle switch byte `$3EBC` as a
 timed-out battle closes, Gau's join mask, enemy mask, `$3A46` bit 2 and event `$1B` as he turns up, the
 next final-battle stage's formation and scroll, a morph timer's Revert carrying the attack last made
-(draw 454: `$3A7B` 6, party slot 3's pose reset, and the Revert's animation with it), and the escape the
+(draw 459: `$3A7B` 6, party slot 3's pose reset, and the Revert's animation with it), and the escape the
 battle's job makes storing the job's offset (draw 1: the first slot written with `$2A` holds `$0A`, at
 step 8).
 
@@ -1021,7 +1025,7 @@ every row of the reach table taken by at least one.
 
 ### The whole state compared
 
-`compareBattleState(state, boosts, cells)` lays a `battle::BattleState` into the battle's cells and
+`compareBattleState(state, cells)` lays a `battle::BattleState` into the battle's cells and
 compares them with a cartridge's, cell by cell, one line per cell where they part. `writeBattleState()`
 does the laying, through the writers every routine's scenario is written by — the attack frame's, the
 AI's, the scripts' and the ending's — with what those writers also lay of an attack, a command, a
@@ -1035,8 +1039,7 @@ byte with its top four bits turned over, the battle's flags at `$B1` (bit 1 the 
 monster cannot be run from), the field's flags at `$11E4`, each battler's flags at `$3AA0`, `$3AA1`,
 `$3205` and `$3E4C` whole, the reach cells, the windows' wallpaper (`$2F34`, which a status change's
 carry out of the fourth equipment-change flag reaches), the byte above the random numbers' position (`$00BF`,
-the scenario's, which no step writes, while `checkStart()` or `checkBattle()` compares), each seated member's record with the HP and MP boosts its
-equipment gives in the top bits of its maximums, and the final battle's line with each place a stage
+the scenario's, which no step writes, while `checkStart()` or `checkBattle()` compares), and the final battle's line with each place a stage
 took from holding `$FF` — and leaves out the cells no field decides: the hands and control menus of a
 slot with none, what a battler was last hit with before it has been hit, the places of a line's ring
 outside the line, and below the top bit of each control row's second byte, which holds what
@@ -1111,9 +1114,9 @@ acting, the acting battler's byte (`$3406`) is compared by bit 7 alone, the othe
 leavings (`:195-196`), and the counterattacking battler's (`$3407`) the same. Every other bit of a cell the battle program writes must be on
 `cellsNotCompared()` with its reason, which the whole battle's two gates hold to.
 
-Two gates keep the comparison whole. `uncoveredWrites(state, boosts, StartResult::battleWrites)` names
+Two gates keep the comparison whole. `uncoveredWrites(state, StartResult::battleWrites)` names
 every cell the battle program wrote up to the loop's first frame wait that the comparison does not cover
-in full. `carriedReads(state, boosts, StartResult::readsAfterThePoint)` names every read the battle
+in full. `carriedReads(state, StartResult::readsAfterThePoint)` names every read the battle
 program made after that wait of a cell the comparison does not hold and nothing had written since. A
 cell compared in part is held by its compared bits, and its row on `cellsNotCompared()` names every
 reader of the rest; a ring's start is held; the stack — `$7E:1500-15FF` for a battle the field calls,

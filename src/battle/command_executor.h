@@ -7,7 +7,9 @@
 //
 // execute() runs a battle command — startAttack(), then its body (runCommand() in
 // battle/commands.h) — or one of the actions the battle takes on its own
-// (battle/system_commands.h), and returns the battle script it wrote. aim() sets up a command's
+// (battle/system_commands.h), and returns the battle script it wrote. A command action of one of
+// the battle's own commands, which a party member's random pick makes, runs after startAttack()
+// through the body of the action it stands for (ownActionOf()). aim() sets up a command's
 // attack, which loads its record and so sets the last record's physical flag, and chooses its
 // targets when it was chosen without any. chooseAutomaticAction() and the
 // three menu choosers are battle/automatic_actions.h. runAi() reads a battler's AI script on its
@@ -88,6 +90,11 @@ public:
     bool continueBattleEnd(BattleState& state, const BattleOutcome& outcome) override;
 
 private:
+    // One of the actions the battle takes on its own, run with `attack` already started: a queued one,
+    // or the one a command action of one of the battle's own commands stands for (ownActionOf()).
+    void runOwnAction(BattleState& state, std::optional<BattlerSlot> actor, const Action& action,
+                      AttackInFlight& attack, BattleScriptBuilder& script);
+
     AttackHooks& hooks_;
     const TextCorpus& text_;
     const MonsterSprites& sprites_;

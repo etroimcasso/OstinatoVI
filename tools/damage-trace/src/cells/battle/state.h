@@ -36,21 +36,26 @@ inline constexpr std::uint8_t kCountdownRanOutBit = 0x20;
 // leaving clears (CheckBattleEnd :11958, ShadowLeaves :11991); BattleState::shadowAvailable.
 inline constexpr std::uint32_t kAvailableCharacters = kWorkRam + 0x1EDE;
 inline constexpr std::uint8_t kShadowAvailableBit = 0x08;
-// The configuration a battle's start reads, every start a final-battle stage's included: wait mode
-// (bit 3) and speed (bits 0-2) at $1D4D (InitBattle :6108), the gauge hidden (bit 7) and the windows'
-// wallpaper (bits 0-2) at $1D4E (:6121, and the graphics program's _c10fe0 btlgfx_main.asm:2193-2195),
-// and the spell order (bits 0-2) at $1D54 (:14101); and the play time at the last save, hours and
-// minutes (:14189-14191). Nothing in a battle writes them.
-inline constexpr std::uint32_t kBattleSettings = kWorkRam + 0x1D4D;
-inline constexpr std::uint8_t kWaitModeBit = 0x08;
-inline constexpr std::uint8_t kSpeedBits = 0x07;
-inline constexpr std::uint32_t kGaugeSetting = kWorkRam + 0x1D4E;
-inline constexpr std::uint8_t kGaugeHiddenBit = 0x80;
-inline constexpr std::uint8_t kWallpaperBits = 0x07;
-inline constexpr std::uint32_t kSpellOrder = kWorkRam + 0x1D54;
-inline constexpr std::uint8_t kSpellOrderBits = 0x07;
+// The play time at the last save, hours and minutes, which a battle's start reads (:14189-14191), and its
+// seconds. The configuration's cells are the party's (cells/ending/party.h).
 inline constexpr std::uint32_t kSaveHours = kWorkRam + 0x1863;
 inline constexpr std::uint32_t kSaveMinutes = kWorkRam + 0x1864;
+inline constexpr std::uint32_t kSaveSeconds = kWorkRam + 0x1865;
+// The steps walked are three bytes from kSteps (cells/status/effects.h), the low one first.
+inline constexpr std::uint32_t kStepBytes = 3;
+// What the field leaves the battle besides the party: the party's z-level, which ExecBattle loads before it calls
+// the battle (field/battle.asm:75) and the battle's start then zeroes and reuses (InitBattle :6073); and the cell
+// below the first character record, the record below the first's actor (UpdateEquip :2311).
+inline constexpr std::uint32_t kPartyZLevel = kWorkRam + 0x00B2;
+inline constexpr std::uint32_t kBelowTheRecordsActor = kWorkRam + 0x15DB;
+// Past the party's records, in work RAM's second bank: the record a slot no record holds is read and written
+// through (the record offset $FFFF, $7F:15FF-$7F:1623), and the three bytes of the record below the first its
+// sixteen-bit index carries there — its weapon and the high bytes of its maxima (UpdateEquip :2343-2362).
+inline constexpr std::uint32_t kSecondBank = 0x7F0000;
+inline constexpr std::uint32_t kRecordForNoRecord = kSecondBank + 0x15FF;
+inline constexpr std::uint32_t kWeaponBelowTheFirst = kSecondBank + 0x15FA;
+inline constexpr std::uint32_t kMaxHpHighByteBelowTheFirst = kSecondBank + 0x15E7;
+inline constexpr std::uint32_t kMaxMpHighByteBelowTheFirst = kSecondBank + 0x15EB;
 // The level of the last attack made (InitBattle sets 20, :6130-6131). A party member's equipment refresh
 // leaves the shield hand's hit rate there until an attack sets a level (UpdateEquip :2301-2304,
 // CalcEquipEffect :2640-2641).

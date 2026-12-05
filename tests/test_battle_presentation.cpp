@@ -69,16 +69,18 @@ protected:
         tick({OpenBattleScene{}});
     }
 
-    BattlePresentationContext context(std::uint8_t speed = kNewGameMessageSpeed) const {
-        return {.text = content_->text, .metrics = content_->dialogFont.metrics, .messageSpeed = speed};
+    BattlePresentationContext context() const {
+        return {.text = content_->text, .metrics = content_->dialogFont.metrics};
     }
 
-    void tick(std::vector<BattleRequest> requests = {}, bool confirm = false, std::uint8_t speed = kNewGameMessageSpeed) {
-        tickBattlePresentation(shown_, sim_->state(), requests, context(speed), confirm);
+    void tick(std::vector<BattleRequest> requests = {}, bool confirm = false) {
+        tickBattlePresentation(shown_, sim_->state(), requests, context(), confirm);
     }
 
+    // `commands` played with the party's message speed `speed`, which the presentation reads at every message.
     void play(std::vector<BattleScriptCommand> commands, std::uint8_t speed = kNewGameMessageSpeed) {
-        tick({RunBattleScript{.commands = std::move(commands)}}, false, speed);
+        sim_->state().party.config.messageSpeed = speed;
+        tick({RunBattleScript{.commands = std::move(commands)}}, false);
     }
 
     // Frames until the presentation is idle, counting the one just played.
@@ -207,6 +209,24 @@ TEST_F(BattlePresentationTest, EachMessageSpeedHoldsANameForItsOwnTime) {
         play({CommandNameShown{.command = BattleCommandId::FIGHT}}, speed);
         EXPECT_EQ(framesUntilIdle(), 1 + messageHoldFrames(speed) + 1) << int{speed};
     }
+}
+
+// mess_wait (btlgfx_main.asm:22948-22962) reads the speed's three bits and waits MsgSpeedTbl's frames for each of
+// the eight (:22899-22900): the config menu's slowest is 5, and a 6 or a 7, which a learning can write, waits 128
+// or 144 frames.
+TEST_F(BattlePresentationTest, SpeedsSixAndSevenHoldForTheirOwnTimes) {
+    play({CommandNameShown{.command = BattleCommandId::FIGHT}}, 6);
+    EXPECT_EQ(framesUntilIdle(), 1 + 128 + 1);
+    play({CommandNameShown{.command = BattleCommandId::FIGHT}}, 7);
+    EXPECT_EQ(framesUntilIdle(), 1 + 144 + 1);
+}
+
+// The speed is read at every message, so one changed between two messages holds the second for the new speed.
+TEST_F(BattlePresentationTest, ASpeedChangedBetweenMessagesHoldsTheNextForTheNewSpeed) {
+    play({CommandNameShown{.command = BattleCommandId::FIGHT}}, 0);
+    EXPECT_EQ(framesUntilIdle(), 1 + messageHoldFrames(0) + 1);
+    play({CommandNameShown{.command = BattleCommandId::FIGHT}}, 4);
+    EXPECT_EQ(framesUntilIdle(), 1 + messageHoldFrames(4) + 1);
 }
 
 // "Fight": 85 a2 a0 a1 ad.

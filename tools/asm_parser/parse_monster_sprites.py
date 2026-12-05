@@ -256,6 +256,30 @@ def read_segment_bank(source_root, segment):
     raise ParseError(path, 0, "segment {} not in the bank map".format(segment))
 
 
+def read_segment_area(source_root, segment):
+    """The SNES address and size of the memory area the English bank map loads
+    `segment` into; an area may span several banks."""
+    path = os.path.join(source_root, "cfg", "ff6-en.cfg")
+    load = re.compile(r"^\s*{}:\s*load\s*=\s*(bank_[0-9a-f]{{2}})\b"
+                      .format(re.escape(segment)))
+    lines = _read_lines(path)
+    area = None
+    for raw in lines:
+        match = load.match(raw)
+        if match is not None:
+            area = match.group(1)
+            break
+    if area is None:
+        raise ParseError(path, 0, "segment {} not in the bank map".format(segment))
+    memory = re.compile(r"^\s*{}:\s*start\s*=\s*\$([0-9a-fA-F]+),\s*size\s*=\s*\$([0-9a-fA-F]+)"
+                        .format(re.escape(area)))
+    for raw in lines:
+        match = memory.match(raw)
+        if match is not None:
+            return int(match.group(1), 16), int(match.group(2), 16)
+    raise ParseError(path, 0, "memory area {} not in the bank map".format(area))
+
+
 def read_boxes(source_root):
     """Every layout's boxes, as [[Box]] indexed by layout then slot, and the
     segment holding them."""

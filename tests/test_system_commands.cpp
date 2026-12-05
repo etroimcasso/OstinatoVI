@@ -690,6 +690,7 @@ TEST(LastAttackLevel, ACountStartedAfterAnEquipmentRefreshIsWorkedOutFromTheRefr
     state.party.characters[0] = startingRecord(CharacterPropId::TERRA);
     state.at(kTerra).actor = CharacterPropId::TERRA;
     state.at(kTerra).record = 0;
+    state.at(kTerra).recordIndex = battle::RecordIndex::ofRecord(*state.at(kTerra).record);
     state.inventory.shieldHands[0] = battle::battleItem(state, ItemId::BUCKLER, 1);
     state.lastAttackLevel = 99;
     battle::AttackHooks hooks;

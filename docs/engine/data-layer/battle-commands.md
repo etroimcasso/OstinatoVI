@@ -60,8 +60,8 @@ inline constexpr BattleCommandSet kBerserkAllowedCommands;   // berserk / zombie
 inline constexpr BattleCommandSet kRetargetCommands;         // re-pick target after selection
 ```
 
-A `BattleCommandSet` is a four-byte set — one bit per command — with a single
-query:
+A `BattleCommandSet` is a four-byte set — one bit per command 0-31 — with a
+single query:
 
 ```cpp
 kConfusedAllowedCommands.has(BattleCommandId::FIGHT);   // true
@@ -71,7 +71,44 @@ kRetargetCommands.has(BattleCommandId::DANCE);          // true
 The bit layout is the ROM's `GetBitPtr` order: command *n* lives in byte *n*/8,
 bit 1&nbsp;<<&nbsp;(*n*%8). You never need the layout to *use* the set — `has()`
 hides it — but it is why the four raw bytes are what they are, and the tests
-check membership both ways.
+check membership both ways. `has()` and `set()` take a command under 32.
+
+### The random pick's run
+
+A party member picking one of its own commands at random tests each row against
+the confused mask and, under the berserk rules, the berserk mask — and a row can
+hold any command byte under 128. A byte of 32 or more reads past the mask's four
+bytes, into what the cartridge keeps after the two masks. So the pick does not
+test through `has()`; it tests through the run (`src/data/battle_tables.h`):
+
+```cpp
+inline constexpr std::size_t kRandomPickTestedBytes = 16;  // the bytes a test reads from its mask's start
+inline constexpr std::size_t kRandomPickRunBytes = sizeof(BattleCommandSet) + kRandomPickTestedBytes;  // 20
+using RandomPickRun = std::span<const std::uint8_t, kRandomPickRunBytes>;
+
+RandomPickRun compiledRandomPickRun();                            // the two masks, then zeros
+bool confusedPickAllows(RandomPickRun run, BattleCommandId command);  // bit n % 8 of byte n / 8
+bool berserkPickAllows(RandomPickRun run, BattleCommandId command);   // the same from the fifth byte
+```
+
+For the menu's commands both tests answer as the masks do. Past them, the
+cartridge's twenty bytes (`IngestedContent::randomPickRun`, read in place from
+`RomAsset::CONFUSED_CMD_TBL`) let the confused test pass `$20`, `$26`, `$30` and
+twenty bytes past the command table, the two tests together `$30` and nine of
+those. With no cartridge, `compiledRandomPickRun()` holds the two masks and
+zeros: the confused test reads the berserk mask for a command of 32 to 63, as
+on the cartridge, and zeros from 64 on; the berserk test reads zeros from 32 on.
+
+```cpp
+const RandomPickRun run = compiledRandomPickRun();
+confusedPickAllows(run, BattleCommandId::STEAL);          // true, as the mask has it
+confusedPickAllows(run, static_cast<BattleCommandId>(0x20));  // true: the berserk mask's first bit
+berserkPickAllows(run, static_cast<BattleCommandId>(0x20));   // false
+```
+
+A battle takes the run as `BattleStart::randomPickRun` and keeps it as
+`BattleState::randomPickRun`. A command byte with bit 7 is a removed row; the
+pick skips it before either test, and both tests take a byte under 128.
 
 ## Command-id lists
 
@@ -167,6 +204,8 @@ not modeled here — the fixtures still verify their raw bytes.
 `tests/test_battle_commands.cpp` — every property record and every satellite
 table compared in full against its fixture (no subsets), the two padding rows
 verified as unused, the `GetBitPtr`-order membership on all three masks, the
+random pick's two tests over the cartridge's run for every byte under 128 and
+over the compiled run, the
 `CommandTargetingInit` field decode, and the accessors hand-traced to their ROM
 values.
 
@@ -180,4 +219,4 @@ The player's commands ([battle/core.md](../battle/core.md)): `takePlayerActions(
 
 The command menu ([battle/commands.md](../battle/commands.md#the-command-menu)): `refreshCommandMenu()` reads each command's Imp flag from `battleCommandProperties()`.
 
-A party member acting on its own ([battle/commands.md](../battle/commands.md#automatic-actions)): `chooseOwnCommand()` keeps the commands in `kConfusedAllowedCommands`, and under the berserk rules those in `kBerserkAllowedCommands`; the commands that pick their attack at random are the ones in `kRandomHandlerCommands`. Each command chosen takes its `commandAdvanceWait()`.
+A party member acting on its own ([battle/commands.md](../battle/commands.md#automatic-actions)): `chooseOwnCommand()` skips a row with bit 7 and keeps the rows `confusedPickAllows()` lets through, and under the berserk rules those `berserkPickAllows()` lets through too, over `BattleState::randomPickRun`; the commands that pick their attack at random are the ones in `kRandomHandlerCommands`. Each menu command chosen takes its `commandAdvanceWait()`.

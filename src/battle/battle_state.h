@@ -25,9 +25,17 @@
 #include "battle/battle_rng.h"
 #include "battle/items_obtained.h"
 #include "battle/battler_set.h"
+#include "battle/field_battle_flags.h"
+#include "battle/field_direct_page.h"
+#include "battle/past_the_records.h"
 #include "battle/player_intake.h"
+#include "battle/record_index.h"
 #include "battle/spell_lists.h"
 #include "data/ai_scripts.h"
+#include "data/battle_commands.h"
+#include "data/battle_tables.h"
+#include "data/character.h"
+#include "data/esper_properties.h"
 #include "data/item_properties.h"
 #include "data/monster_sprites.h"
 #include "game/battle_switches.h"
@@ -325,6 +333,11 @@ struct Battler {
     // --- who and what it is ------------------------------------------------------------------
     std::optional<CharacterPropId> actor;  // a party member: whose battle properties it uses
     std::optional<std::size_t> record;     // a party member: its record in BattleState::party
+    // A party member: the record index the battle keeps for it (battle/record_index.h) — the index of the
+    // record that holds it, its setup's graphics byte when only a scripted setup seats it, or none. Its
+    // equipment refresh and its removal from the party go through the place the index reaches; its other
+    // loads go through `record`, or for none the record past the party's records.
+    RecordIndex recordIndex;
     CharacterGfxId graphics{};             // a party member: the sprite it is drawn with
     std::uint8_t level = 0;
     std::uint16_t hp = 0;
@@ -482,12 +495,13 @@ enum class BattleType : std::uint8_t {
     Side,
 };
 
-// The player's battle settings.
+// The player's battle settings, as a battle's start reads them from the player's configuration
+// (game::Configuration in the party).
 struct BattleConfig {
     bool waitMode = true;           // time stops while a command's sub-menu is open
-    std::uint8_t speedSetting = 2;  // 0 (fastest) to 5, as the config menu shows it 1-6
+    std::uint8_t speedSetting = 2;  // 0 (fastest) to 7; the config menu offers 0 to 5 and shows them 1-6
     bool gaugeShown = true;
-    std::uint8_t magicOrder = 0;    // the spell-order setting, 0 to 5, as the menu shows it 1-6
+    std::uint8_t magicOrder = 0;    // the spell-order setting, 0 to 7; the config menu offers 0 to 5
     WallpaperId wallpaper = WallpaperId::WALLPAPER_0;  // the windows' wallpaper the player chose
 
     // How much the speed setting slows the monsters: 255 at the fastest, 24 less for each step.
@@ -618,6 +632,18 @@ struct BattleState {
 
     Battler& at(BattlerSlot slot) { return battlers[static_cast<std::size_t>(slot.index())]; }
     const Battler& at(BattlerSlot slot) const { return battlers[static_cast<std::size_t>(slot.index())]; }
+
+    // The record party slot `slot`'s loads, rewards and write-back go through: the record in the party that
+    // holds its character, or for a slot no record holds, the record past the party's records
+    // (PastTheRecords::recordForNoRecord), which an empty slot's hands are made from too.
+    game::CharacterRecord& recordOf(BattlerSlot slot) {
+        const std::optional<std::size_t>& record = at(slot).record;
+        return record ? party.characters[*record] : pastTheRecords.recordForNoRecord;
+    }
+    const game::CharacterRecord& recordOf(BattlerSlot slot) const {
+        const std::optional<std::size_t>& record = at(slot).record;
+        return record ? party.characters[*record] : pastTheRecords.recordForNoRecord;
+    }
 
     GameVersion version = GameVersion::US_1_1;
     BattleConfig config;
@@ -760,7 +786,16 @@ struct BattleState {
     // The formation the battle began with. In the final battle it stays the first stage's.
     FormationId startingFormation{};
     BattleBackgroundId background{};
-    bool keepFieldMusic = false;           // the field's music plays on through the battle
+    // The byte after the background, the field's battle flags and the seven bytes after them, from
+    // BattleStart, as the battle has written them so far: the start clears the flags' Gau bit where Gau cannot
+    // turn up now, Gau turning up clears it, and a spell order of 6 or 7 writes spell numbers over all nine
+    // (battle/spell_lists.h). The flags are read where the battle reads them: Leap, experience, Gau, the
+    // victory fanfare.
+    std::uint8_t byteAfterTheBackground = 0;
+    FieldBattleFlags fieldFlags;
+    std::array<std::uint8_t, kBytesAfterTheFieldFlags> bytesAfterTheFieldFlags{};
+    // The cells of the field's direct page the battle has written (battle/field_direct_page.h).
+    FieldDirectPageWrites fieldDirectPage;
     bool finalBattleChain = false;
     // In the final battle, where the background scrolls to as a stage after the first arrives.
     std::optional<std::uint8_t> finalBattleScroll;
@@ -789,7 +824,6 @@ struct BattleState {
     std::array<std::uint8_t, kAiBattleVariables> battleVariables{};
 
     // Facts about the party and the story the battle's end depends on.
-    bool gauMayAppear = false;      // on the Veldt: Gau can turn up when the battle is won
     bool gauRecruited = false;      // Gau is one of the characters the party can field now
     bool gauObtained = false;       // Gau has joined the party at least once
     bool shadowStays = false;       // Shadow will not walk off after this battle
@@ -803,7 +837,6 @@ struct BattleState {
     bool morphAvailable = false;    // Terra can Morph
     bool permanentMorph = false;    // Terra stays morphed for the whole battle
     bool morphLastsTwiceAsLong = false;  // Morph's meter runs down at half the speed
-    bool onTheVeldt = false;
 
     // The party's items and what it knows.
     BattleInventory inventory;
@@ -824,6 +857,19 @@ struct BattleState {
     // The background a dance of none switches the battlefield to on heads, from
     // BattleStart::noDanceBackground.
     BattleBackgroundId noDanceBackground{};
+    // What lies past the party's records (battle/past_the_records.h), from BattleStart::pastTheRecords, as the
+    // battle has read and written it so far.
+    PastTheRecords pastTheRecords;
+    // The character properties the battle reads for every actor byte, from BattleStart::characterProperties.
+    std::span<const CharacterBaseStats, kActorBytes> characterProperties = compiledCharacterProperties();
+    // The esper properties the battle reads for every esper number, from BattleStart::esperProperties.
+    std::span<const EsperProperties, kEsperNumbers> esperProperties = compiledEsperProperties();
+    // The command properties the battle reads for every command byte, from BattleStart::commandProperties.
+    std::span<const BattleCommandProperties, kCommandBytes> commandProperties = compiledBattleCommandProperties();
+    // The spell-order run the battle reads for each setting, from BattleStart::magicOrderRun.
+    MagicOrderRun magicOrderRun = compiledMagicOrderRun();
+    // The random pick's run its two tests read for every command byte, from BattleStart::randomPickRun.
+    RandomPickRun randomPickRun = compiledRandomPickRun();
 
     // What the battle's actions have used up or learned so far.
     BattlerSet desperationUsed;                           // party members who have used theirs

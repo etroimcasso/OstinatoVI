@@ -21,6 +21,7 @@
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 #include "battle/items_obtained.h"
+#include "battle/max_boost.h"
 #include "battle/rewards.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
@@ -33,6 +34,7 @@
 #include "cells/damage/per_target.h"
 #include "cells/ending/party.h"
 #include "cells/ending/records.h"
+#include "cells/battle/state.h"
 #include "cells/status/effects.h"
 #include "oracle/ending/records_shared.h"
 #include "oracle/routines.h"
@@ -48,46 +50,6 @@ using namespace detail;
 
 namespace {
 
-// The record its 37 bytes hold, with the two boosts out of the top of its maximum HP and MP words.
-struct RecordRead {
-    game::CharacterRecord record;
-    std::uint8_t hpBoostBits = 0;
-    std::uint8_t mpBoostBits = 0;
-};
-
-RecordRead recordOf(std::span<const std::uint8_t> bytes) {
-    const auto word = [&](std::size_t at) { return static_cast<std::uint16_t>(bytes[at] | bytes[at + 1] << 8); };
-    RecordRead read;
-    game::CharacterRecord& record = read.record;
-    record.actor = static_cast<CharacterPropId>(bytes[0]);
-    record.graphics = static_cast<CharacterGfxId>(bytes[kRecordGraphics]);
-    std::copy(bytes.begin() + kRecordName, bytes.begin() + kRecordName + record.name.size(), record.name.begin());
-    record.level = bytes[kRecordLevel];
-    record.hp = word(kRecordHp);
-    record.maxHp = static_cast<std::uint16_t>(word(kRecordMaxHp) & kMaximumBits);
-    read.hpBoostBits = static_cast<std::uint8_t>(word(kRecordMaxHp) >> kBoostShift);
-    record.mp = word(kRecordMp);
-    record.maxMp = static_cast<std::uint16_t>(word(kRecordMaxMp) & kMaximumBits);
-    read.mpBoostBits = static_cast<std::uint8_t>(word(kRecordMaxMp) >> kBoostShift);
-    record.experience = static_cast<std::uint32_t>(bytes[kRecordExperience] | bytes[kRecordExperience + 1] << 8 |
-                                                   bytes[kRecordExperience + 2] << 16);
-    record.status.bytes[0] = bytes[kRecordFirstStatus];
-    record.status.bytes[3] = bytes[kRecordFourthStatus];
-    for (std::size_t i = 0; i < record.commands.size(); ++i) {
-        record.commands[i] = static_cast<BattleCommandId>(bytes[kRecordCommands + i]);
-    }
-    record.vigor = bytes[kRecordVigor];
-    record.speed = bytes[kRecordSpeed];
-    record.stamina = bytes[kRecordStamina];
-    record.magicPower = bytes[kRecordMagicPower];
-    record.esper = esperOfByte(bytes[kRecordEsper]);
-    ItemId* const equipment[] = {&record.weapon, &record.shield, &record.helmet,
-                                 &record.armor,  &record.relic1, &record.relic2};
-    for (std::size_t i = 0; i < std::size(equipment); ++i) {
-        *equipment[i] = static_cast<ItemId>(bytes[kRecordEquipment + i]);
-    }
-    return read;
-}
 
 // The win's other direct-page cells: the message "gained a level" is told with, 0 once it has been.
 constexpr std::uint32_t kLevelMessage = kWorkRam + 0x00F2;
@@ -109,21 +71,19 @@ PartyCells DamageOracle::readParty() {
     const std::vector<std::uint8_t> records = machine_.read(
         retropp::MemoryRegion{.at = kCharacterRecords, .size = kRecordSize * static_cast<std::uint32_t>(game::kCharacterRecords)});
     for (std::size_t record = 0; record < game::kCharacterRecords; ++record) {
-        const RecordRead read = recordOf(std::span<const std::uint8_t>(records).subspan(record * kRecordSize, kRecordSize));
-        party.characters[record] = read.record;
-        cells.hpBoostBits[record] = read.hpBoostBits;
-        cells.mpBoostBits[record] = read.mpBoostBits;
-        const std::uint8_t value = readByte(kRecordPartyBytes + static_cast<std::uint32_t>(record));
+        party.characters[record] = recordFromBytes(std::span<const std::uint8_t>(records).subspan(record * kRecordSize, kRecordSize));
         party.membership[record] =
-            game::PartyMembership{.party = static_cast<std::uint8_t>(value & kPartyNumberMask),
-                                  .slot = static_cast<std::uint8_t>(value >> kPartySlotPlace & kPartySlotMask),
-                                  .backRow = (value & kPartyBackRowBit) != 0,
-                                  .enabled = (value & kPartyEnabledBit) != 0,
-                                  .visible = (value & kPartyVisibleBit) != 0};
+            game::PartyMembership::fromByte(readByte(kRecordPartyBytes + static_cast<std::uint32_t>(record)));
     }
     party.gil = 0;
     for (std::uint32_t i = 0; i < kGilSize; ++i) {
         party.gil |= static_cast<std::uint32_t>(readByte(kGil + i)) << (8 * i);
+    }
+    party.playTimeAtLastSave = game::PlayTime{
+        .hours = readByte(kSaveHours), .minutes = readByte(kSaveMinutes), .seconds = readByte(kSaveSeconds)};
+    party.steps = 0;
+    for (std::uint32_t i = 0; i < kStepBytes; ++i) {
+        party.steps |= static_cast<std::uint32_t>(readByte(kSteps + i)) << (8 * i);
     }
     const std::vector<std::uint8_t> spells =
         machine_.read(retropp::MemoryRegion{.at = kSpellsKnown, .size = kSpellsKnownSize});
@@ -142,6 +102,16 @@ PartyCells DamageOracle::readParty() {
     readBits(party.loresKnown, kLoresKnown);
     readBits(party.ragesKnown, kRagesKnown);
     party.dancesKnown = std::bitset<8>(readByte(kDancesKnown));
+    for (std::uint32_t i = 0; i < kSwdTechNameBytes; ++i) {
+        party.swdTechNames[i / game::kNameBytes][i % game::kNameBytes] = readByte(kSwdTechNames + i);
+    }
+    for (std::uint32_t at = 0; at < kConfigurationSettingsBytes; ++at) {
+        game::setByte(party.config, static_cast<game::ConfigurationByte>(at), readByte(kConfiguration + at));
+    }
+    for (std::uint32_t color = 0; color < kWindowPaletteBytes / 2; ++color) {
+        party.config.windowPalettes[color / game::kWindowPaletteColors][color % game::kWindowPaletteColors] =
+            CartridgeColor{readWord(kWindowPalettes + 2 * color)};
+    }
     return cells;
 }
 

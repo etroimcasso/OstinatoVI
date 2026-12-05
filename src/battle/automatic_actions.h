@@ -31,12 +31,20 @@ namespace ostinato::battle {
 void chooseAutomaticAction(BattleState& state, ActionExecutor& executor, BattlerSlot slot);
 
 // The command a party member picks on its own, with the attack it makes. Each of its four
-// commands is a candidate unless the row is empty, a confused party member could not use it, or —
-// when berserk, or a zombie who is neither confused, charmed nor in the colosseum — a berserk one
-// could not; a command whose attack is chosen at random drops out when it has none to make (a
-// mute caster, Morph without enough supply, Bushido without a Bushido weapon). One more Fight is
-// always a candidate, ahead of the rest, so Fight comes up more often than the others. The
-// candidates' attacks are drawn last row first, then one candidate is drawn.
+// rows is a candidate unless its byte has bit 7 (a removed row, NONE among them), the confused
+// test does not let it through, or — when berserk, or a zombie who is neither confused, charmed
+// nor in the colosseum — the berserk test does not (confusedPickAllows() and berserkPickAllows()
+// over BattleState::randomPickRun); a command whose attack is chosen at random drops out when it
+// has none to make (a mute caster, Morph without enough supply, Bushido without a Bushido
+// weapon). One more Fight is always a candidate, ahead of the rest, so Fight comes up more often
+// than the others. The candidates' attacks are drawn last row first, then one candidate is drawn.
+//
+// Past the menu's commands, the cartridge's run lets three of the battle's own commands through the
+// confused test: the formation change, the spell with no caster and the AI's effect
+// (kFormationChangeCommand, kSpellWithoutCasterCommand, kAiEffectCommand), and of them only the AI's
+// effect through the berserk test too. Each is picked with attack 0 and no targets and runs its own
+// body (ownActionOf()). The confused test also lets twenty bytes from 54 to 121 through, and the two
+// tests together nine of them; a battle reads the command table past its end for those.
 CommandAction chooseOwnCommand(BattleState& state, BattlerSlot slot);
 
 // Whether monster `slot` picks its own attack rather than following its AI: in the colosseum,

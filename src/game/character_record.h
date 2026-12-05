@@ -19,13 +19,16 @@
 #include <cstdint>
 #include <optional>
 
+#include "game/configuration.h"
 #include "ostinato/ability_learned_set.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_command_id.h"
 #include "ostinato/character_gfx_id.h"
 #include "ostinato/character_prop_id.h"
+#include "ostinato/equipped_esper.h"
 #include "ostinato/esper_id.h"
 #include "ostinato/item_id.h"
+#include "ostinato/max_boost.h"
 #include "ostinato/status_set.h"
 
 namespace ostinato::game {
@@ -39,6 +42,11 @@ inline constexpr std::size_t kSpellLearners = 12;
 inline constexpr std::size_t kLearnableSpells = 54;
 // Strago's lores, Condemned to Exploder.
 inline constexpr std::size_t kLores = 24;
+// Cyan's SwdTechs, Dispatch to Cleave.
+inline constexpr std::size_t kSwdTechCount = 8;
+
+// A character's name, and a SwdTech's name, in the game's text encoding.
+inline constexpr std::size_t kNameBytes = 6;
 
 // A character's maximum HP and MP never pass these, with or without equipment that raises them.
 inline constexpr int kMaxHp = 9999;
@@ -46,17 +54,21 @@ inline constexpr int kMaxMp = 999;
 
 // One character the party can field: who they are, their progress and what they wear.
 //
-// `maxHp` and `maxMp` are the character's own maximums; equipment that raises them (a Muscle Belt,
-// a Crystal Orb) is applied when the character enters a battle, not stored here.
+// `maxHp` and `maxMp` are the character's own maximums. Beside them the record keeps `maxHpBoost` and
+// `maxMpBoost`, the boost the character's equipment gave at the last equipment refresh made through the
+// record (a Muscle Belt, a Crystal Orb): every refresh writes the two, a battle's start, its refreshes
+// during the battle and the field's, and a battle raises the maxima by them as it loads the character.
 struct CharacterRecord {
     CharacterPropId actor = CharacterPropId::TERRA;  // whose battle properties the character uses
     CharacterGfxId graphics{};
-    std::array<std::uint8_t, 6> name{};  // in the game's text encoding
+    std::array<std::uint8_t, kNameBytes> name{};  // in the game's text encoding
     std::uint8_t level = 1;
     std::uint16_t hp = 0;
     std::uint16_t maxHp = 0;
     std::uint16_t mp = 0;
     std::uint16_t maxMp = 0;
+    MaxBoost maxHpBoost = MaxBoost::None;
+    MaxBoost maxMpBoost = MaxBoost::None;
     std::uint32_t experience = 0;
 
     // The statuses that last between battles: Blind through Dead, plus Interceptor and Float.
@@ -71,7 +83,7 @@ struct CharacterRecord {
     std::uint8_t stamina = 0;
     std::uint8_t magicPower = 0;
 
-    std::optional<EsperId> esper;
+    EquippedEsper esper;  // none() by default
 
     // What the character has equipped. EMPTY is an empty slot; an empty weapon or shield slot is
     // a bare hand.
@@ -86,6 +98,8 @@ struct CharacterRecord {
     constexpr std::array<ItemId, 6> equipment() const {
         return {weapon, shield, helmet, armor, relic1, relic2};
     }
+
+    bool operator==(const CharacterRecord&) const = default;
 };
 
 // Which party a character record belongs to, the place it takes in that party's line-up, its row,
@@ -100,6 +114,31 @@ struct PartyMembership {
     bool backRow = false;
     bool enabled = false;
     bool visible = false;
+
+    // The one byte the game keeps it in: the party in bits 0-2, the slot in bits 3-4, the back row in bit 5,
+    // enabled in bit 6 and visible in bit 7. A battle writes a membership as this byte where a removal or
+    // Gau's join reaches past the party's records (battle/record_index.h).
+    static constexpr std::uint8_t kPartyBits = 0x07;
+    static constexpr int kSlotPlace = 3;
+    static constexpr std::uint8_t kSlotBits = 0x03;
+    static constexpr std::uint8_t kBackRowBit = 0x20;
+    static constexpr std::uint8_t kEnabledBit = 0x40;
+    static constexpr std::uint8_t kVisibleBit = 0x80;
+
+    constexpr std::uint8_t byte() const {
+        return static_cast<std::uint8_t>((party & kPartyBits) | (slot & kSlotBits) << kSlotPlace |
+                                         (backRow ? kBackRowBit : 0) | (enabled ? kEnabledBit : 0) |
+                                         (visible ? kVisibleBit : 0));
+    }
+    static constexpr PartyMembership fromByte(std::uint8_t byte) {
+        return PartyMembership{.party = static_cast<std::uint8_t>(byte & kPartyBits),
+                               .slot = static_cast<std::uint8_t>(byte >> kSlotPlace & kSlotBits),
+                               .backRow = (byte & kBackRowBit) != 0,
+                               .enabled = (byte & kEnabledBit) != 0,
+                               .visible = (byte & kVisibleBit) != 0};
+    }
+
+    bool operator==(const PartyMembership&) const = default;
 };
 
 // How far a character has learned each spell: a percentage (0-99), kSpellJustLearned, or
@@ -126,10 +165,11 @@ struct InventorySlot {
     std::uint8_t quantity = 0;
 };
 
-// The time the game shows as played, in hours and minutes.
+// A play time: hours, minutes and seconds. The game shows the hours and minutes.
 struct PlayTime {
     std::uint8_t hours = 0;
     std::uint8_t minutes = 0;
+    std::uint8_t seconds = 0;
 };
 
 struct Party {
@@ -142,6 +182,9 @@ struct Party {
 
     std::bitset<kLores> loresKnown;   // bit n: the n-th lore, Condemned first
     AbilityLearnedSet swdtechsKnown;
+    // The SwdTechs' names, as a new game copies them from the cartridge's text. The battle's SwdTech menu
+    // reads them on the Japanese cartridge; the English one reads its own names from the cartridge.
+    std::array<std::array<std::uint8_t, kNameBytes>, kSwdTechCount> swdTechNames{};
     AbilityLearnedSet blitzesKnown;
     std::bitset<8> dancesKnown;       // bit n: DanceId n
     std::bitset<256> ragesKnown;      // bit n: the rage of MonsterId n
@@ -158,6 +201,47 @@ struct Party {
     PlayTime playTimeAtLastSave;
 
     std::array<InventorySlot, kInventorySlots> inventory{};
+
+    // The player's settings, button mapping, font color and window palettes.
+    Configuration config;
+};
+
+// The party's bytes as the game keeps them: the sixteen character records of kRecordBytes each, one after
+// another, then each record's party byte (PartyMembership), the gil (three bytes), the play time at the last
+// save (hours, minutes, seconds), the steps walked (three bytes) and the inventory's 256 item ids. The battle
+// reaches some of these by place rather than by field: a party slot whose record index names a place past
+// the sixteen records reads and writes the bytes found there (battle/record_index.h).
+inline constexpr std::size_t kRecordBytes = 37;
+inline constexpr std::size_t kMembershipBytes = kCharacterRecords;
+inline constexpr std::size_t kGilBytes = 3;
+inline constexpr std::size_t kPlayTimeBytes = 3;
+inline constexpr std::size_t kStepBytes = 3;
+
+// How far past the first record's first byte each run begins.
+inline constexpr std::size_t kMembershipPastTheRecords = kCharacterRecords * kRecordBytes;
+inline constexpr std::size_t kGilPastTheRecords = kMembershipPastTheRecords + kMembershipBytes;
+inline constexpr std::size_t kPlayTimePastTheRecords = kGilPastTheRecords + kGilBytes;
+inline constexpr std::size_t kStepsPastTheRecords = kPlayTimePastTheRecords + kPlayTimeBytes;
+inline constexpr std::size_t kInventoryItemIdsPastTheRecords = kStepsPastTheRecords + kStepBytes;
+static_assert(kInventoryItemIdsPastTheRecords == 617);
+
+// Where a field lies among a record's kRecordBytes bytes, for the fields the battle reaches by place. A
+// two-byte field's high byte is the one after its low byte; the maxima keep their boost in its top two bits.
+enum class RecordByte : std::uint8_t {
+    Actor = 0,
+    MaxHpHighByte = 12,
+    MaxMpHighByte = 16,
+    FirstStatus = 20,
+    Vigor = 26,
+    Speed = 27,
+    Stamina = 28,
+    MagicPower = 29,
+    Weapon = 31,
+    Shield = 32,
+    Helmet = 33,
+    Armor = 34,
+    Relic1 = 35,
+    Relic2 = 36,
 };
 
 // A character's record as a new game creates it: level 1 with the character's starting HP, MP,

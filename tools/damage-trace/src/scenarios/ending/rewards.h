@@ -53,13 +53,9 @@ struct MessageShown {
 // message. Throws std::logic_error for a message whose variables this table does not name.
 [[nodiscard]] std::optional<MessageShown> messageShown(const GraphicsCall& call);
 
-// The party as the cartridge keeps it in its cells: game::Party, and the bits of those cells the
-// port keeps no field for — each record's two-bit HP and MP boosts (the top of its maximum HP and MP
-// words).
+// The party as the cartridge keeps it in its cells.
 struct PartyCells {
     game::Party party;
-    std::array<std::uint8_t, game::kCharacterRecords> hpBoostBits{};
-    std::array<std::uint8_t, game::kCharacterRecords> mpBoostBits{};
 };
 
 // The win's flags, as the cells the win keeps them in: the curse dispelled, magic points earned, a

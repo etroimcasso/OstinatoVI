@@ -24,6 +24,8 @@
 #include "cells/battle/state.h"
 #include "cells/damage/frame.h"
 #include "cells/damage/per_target.h"
+#include "cells/ending/ending.h"
+#include "cells/ending/records.h"
 #include "cells/status/effects.h"
 #include "oracle/battle/script_read.h"
 #include "oracle/routines.h"
@@ -39,6 +41,17 @@ namespace {
 // The play clock's frames run 1 to 60: a frame that finds 60 sets 0, then steps (IncGameTime
 // menu/menu_common.asm:3488-3519).
 constexpr std::uint8_t kPlayClockFramesPerSecond = 60;
+
+// The level-up loop names the party slot being leveled in the message's second variable before it checks the
+// slot's record (`tya; lsr; sta $2f38`, battle/battle_main.asm:15426-15428).
+constexpr std::uint32_t kSlotBeingLeveled = kMessageAmount;
+// A byte with bit 7 set: an esper byte for no esper, a bonus byte for no bonus. Each is skipped before its
+// table is read (:15776, :15783).
+constexpr std::uint8_t kNoneBit = 0x80;
+
+// The escapes a whole battle arms for its stops, and the jumps they arm.
+constexpr std::array<const char*, 3> kIndexKeys{kLevelUpBonusIndexKey, kCommandIndexKey, kAttacksCommandIndexKey};
+constexpr std::array<const char*, 3> kStopKeys{kLevelUpBonusJumpKey, kCommandJumpKey, kAttacksCommandJumpKey};
 
 }  // namespace
 
@@ -71,7 +84,9 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     whole_->firstStep = firstStep;
     whole_->frameCap = frameCap;
     whole_->inOneCall = inOneCall;
-    whole_->result.veldtBattlesBefore = readWriteBack().veldtBattles;
+    const WriteBackResult before = readWriteBack();
+    whole_->result.veldtBattlesBefore = before.veldtBattles;
+    whole_->result.fieldDirectPageBefore = *before.fieldDirectPage;
     writtenSincePoint_.clear();
     writtenBeyond_.clear();
     graphicsCalls_.clear();
@@ -79,11 +94,15 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     keepTheStackPages();
     machine_.escapes()[kGraphicsKey].armed(true);
     machine_.escapes()[kLoopFrameWaitKey].armed(true);
-    machine_.escapes()[kBattleClosedKey].armed(!inOneCall);
+    machine_.escapes()[kBattleClosedKey].armed(true);
     machine_.escapes()[kTargetsCopyKey].armed(true);
     targetsCopy_ = TargetsCopy{};
     machine_.escapes()[kMagicEventUndodgeableKey].armed(true);
     magicEventUndodgeablePending_ = false;
+    for (const char* key : kIndexKeys) {
+        machine_.escapes()[key].armed(true);
+    }
+    stopArmed_.reset();
     if (!beyondArmed_) {
         machine_.watches()[kBeyondKey].armed(true);
         beyondArmed_ = true;
@@ -91,25 +110,26 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     // A step that does not come back round to the loop's head or close the battle was abandoned at the
     // engine's guard on a bound call: the battle goes no further.
     bool abandoned = false;
+    // The field's call of the battle, on the field's stack: in one call to BattleMain's last instruction, or a
+    // loop step a call, each from the loop's head the last one ended at.
     call([&] {
-        if (inOneCall) {
-            battleMain_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-            whole_->result.ended = !graphicsCalls_.empty() && graphicsCalls_.back().command == kCloseBattle;
-            abandoned = !whole_->result.ended;
-            return;
-        }
-        // As BattleMain calls them (:56-64): both register widths narrow, data bank $7E.
-        initRam_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-        initBattle_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-        while (!whole_->closed) {
-            machine_.escapes()[kLoopHeadKey].armed(false);
-            whole_->stepEnded = false;
-            battleLoop_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-            if (!whole_->stepEnded) {
-                abandoned = true;
-                break;
+        runOnTheFieldsStack([&] {
+            if (inOneCall) {
+                stepOnTheFieldsStack();
+                whole_->result.ended = !graphicsCalls_.empty() && graphicsCalls_.back().command == kCloseBattle;
+                abandoned = !whole_->result.ended && !whole_->result.stoppedPastATable;
+                return;
             }
-        }
+            while (!whole_->closed) {
+                machine_.escapes()[kLoopHeadKey].armed(false);
+                whole_->stepEnded = false;
+                stepOnTheFieldsStack();
+                if (!whole_->stepEnded) {
+                    abandoned = true;
+                    break;
+                }
+            }
+        });
     });
     machine_.escapes()[kGraphicsKey].armed(false);
     machine_.escapes()[kLoopFrameWaitKey].armed(false);
@@ -117,6 +137,14 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     machine_.escapes()[kBattleClosedKey].armed(false);
     machine_.escapes()[kTargetsCopyKey].armed(false);
     machine_.escapes()[kMagicEventUndodgeableKey].armed(false);
+    // A stop stays armed through its own answer: the core reads what stands at the escape once the answer has run.
+    for (const char* key : kIndexKeys) {
+        machine_.escapes()[key].armed(false);
+    }
+    for (const char* key : kStopKeys) {
+        machine_.escapes()[key].armed(false);
+    }
+    stopArmed_.reset();
     WholeBattleResult result = std::move(whole_->result);
     whole_.reset();
     result.calls = graphicsCalls_;
@@ -348,6 +376,51 @@ void DamageOracle::stepEnded(std::uint16_t stackPointer, bool closed) {
             retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(run.result.endCells.size())});
         std::copy(cells.begin(), cells.end(), run.result.endCells.begin());
     }
+}
+
+void DamageOracle::indexAboutToBeTaken(PastATable where, const char* stopKey) {
+    if (!whole_ || answering_) {
+        return;
+    }
+    std::optional<std::uint8_t> past;
+    switch (where) {
+        case PastATable::LevelUpBonus: {
+            // The leveled record's esper (`lda $161e,x` with the record's place in X, :15775), and its bonus byte
+            // in the esper table (:15780-15782). A record a slot holds through no record is the one past the
+            // records, its place $FFFF: the read crosses into bank $7F.
+            const std::uint8_t slot = readByte(kSlotBeingLeveled);
+            const std::uint16_t place = readWord(kRecordOffset + 2u * slot);
+            const std::uint8_t esper = readByte(static_cast<std::uint32_t>(kCharacterRecords + place + kRecordEsper));
+            if ((esper & kNoneBit) != 0) {
+                return;
+            }
+            const std::uint8_t bonus = readByte(kEsperTable + esper * kEsperRowBytes + kEsperBonusByte);
+            if ((bonus & kNoneBit) == 0 && bonus >= kLevelUpBonuses) {
+                past = bonus;
+            }
+            break;
+        }
+        case PastATable::Command: {
+            // The command doubled in the narrow index register (:3110-3112, :3325-3327).
+            const std::uint8_t command = readByte(kCommand);
+            if (static_cast<std::uint8_t>(command << 1) >= 2 * kCommandTableRows) {
+                past = command;
+            }
+            break;
+        }
+    }
+    if (past) {
+        stopArmed_ = StoppedPastATable{.where = where, .index = *past};
+        machine_.escapes()[stopKey].armed(true);
+    }
+}
+
+std::uint16_t DamageOracle::stopPastATable(std::uint16_t stackPointer) {
+    WholeBattleRun& run = *whole_;
+    run.result.stoppedPastATable = stopArmed_;
+    run.stepEnded = true;
+    run.closed = true;
+    return leaveTheStep(stackPointer);
 }
 
 }  // namespace ostinato::trace

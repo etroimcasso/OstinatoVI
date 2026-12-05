@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 #include "ostinato/attack_id.h"
 #include "ostinato/esper_bonus.h"
@@ -69,5 +70,22 @@ static_assert([] {
 // The record the original reads at GenjuProp + (esper index)*11. The accessor
 // takes the EsperId ($36..$50) and debug-asserts the bound.
 const EsperProperties& getEsperProperties(EsperId id);
+
+// The esper numbers a record's esper byte can name (EquippedEsper): every byte
+// under 128. A battle reads the esper properties that many records past the
+// table's start, so a number past the twenty-seven espers reads the bytes that
+// follow the table in the cartridge.
+inline constexpr std::size_t kEsperNumbers = 128;
+using EsperPropertiesByNumber = std::array<EsperProperties, kEsperNumbers>;
+
+// The esper properties of every esper number with no cartridge to read: the
+// twenty-seven espers' records and zeros past them. A battle started from the
+// cartridge reads the cartridge's own (esperPropertiesFrom()).
+std::span<const EsperProperties, kEsperNumbers> compiledEsperProperties();
+
+// The esper properties of every esper number, read from the bytes at the
+// table's start: number n's eleven bytes are n records past it. `fromTheTable`
+// holds at least kEsperNumbers records.
+EsperPropertiesByNumber esperPropertiesFrom(std::span<const std::uint8_t> fromTheTable);
 
 }  // namespace ostinato

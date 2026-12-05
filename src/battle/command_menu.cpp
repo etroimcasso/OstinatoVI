@@ -47,9 +47,10 @@ void refreshCommandMenu(BattleState& state, BattlerSlot slot) {
     state.menusToRefresh.add(slot);
     const bool imp = battler.status.has(StatusId::IMP);
     for (MenuCommand& row : battler.commands) {
-        if (row.command == BattleCommandId::NONE) {
+        const auto byte = static_cast<std::uint8_t>(row.command);
+        if ((byte & kRemovedCommandBit) != 0) {
             row.usable = false;
-        } else if (imp && !battleCommandProperties(row.command).flags.has(BattleCommandFlags::IMP)) {
+        } else if (imp && !state.commandProperties[byte].flags.has(BattleCommandFlags::IMP)) {
             row.usable = false;
         } else {
             row.usable = commandUsable(state, battler, row);

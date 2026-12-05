@@ -333,7 +333,7 @@ void addAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot sl
     // no wait and no aim (CalcCmdDelay :617-622).
     state.commandBeingMade = command.command;
     state.attackBeingMade = static_cast<std::uint8_t>(command.attack);
-    if (static_cast<std::size_t>(command.command) >= kCommandAdvanceWait.size()) {
+    if (!isMenuCommand(command.command)) {
         return;
     }
     Battler& battler = state.at(slot);

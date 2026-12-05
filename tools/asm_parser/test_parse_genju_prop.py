@@ -17,6 +17,7 @@ import os
 import tempfile
 import unittest
 
+import common
 import parse_genju_prop as pgp
 from common import ParseError
 
@@ -292,6 +293,68 @@ class EndToEndTests(unittest.TestCase):
         no_bonus = sum(1 for r in self.records if r.bonus == "NONE")
         self.assertEqual(blank, 43)
         self.assertEqual(no_bonus, 9)
+
+
+@unittest.skipUnless(_source_root(),
+                     "original-src genju_prop.asm / const.inc not present")
+class GenjuPropPlacementTests(unittest.TestCase):
+    """place_genju_prop() over an image of zeros holding the real source's 27
+    records and the battle program's three long loads of them, each where the
+    case puts it."""
+
+    IMAGE_SIZE = 0x300000
+    TABLE_AT = 0xD86E00
+    # Another place in the memory area the bank map loads the table into
+    # ($D50000-$DDFFFF), a bank past the table's own.
+    OTHER_TABLE_AT = 0xDA0000
+    # Where the three loads sit in the battle program's bank, and the record
+    # offset each reads: the spell, the learn rate and the bonus
+    # (battle/battle_main.asm:15666, :15671, :15782).
+    LOADS_AT = (0xC2603C, 0xC26045, 0xC2610A)
+    LOAD_OFFSETS = (1, 0, 10)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = _source_root()
+        symbols = pgp._Symbols(os.path.join(cls.root, "include", "const.inc"))
+        records = pgp.parse_genju_prop(os.path.join(cls.root, "src", "menu", "genju_prop.asm"), symbols)
+        cls.table = bytes(b for record in records for b in record.bytes)
+
+    def _image(self, tables, loads):
+        rom = bytearray(self.IMAGE_SIZE)
+        for at in tables:
+            offset = common.hirom_file_offset(at)
+            rom[offset:offset + len(self.table)] = self.table
+        for load_at, load_offset in loads:
+            target = self.TABLE_AT + load_offset
+            load = bytes([pgp.LDA_LONG_X, target & 0xFF, (target >> 8) & 0xFF, target >> 16])
+            offset = common.hirom_file_offset(load_at)
+            rom[offset:offset + len(load)] = load
+        return rom
+
+    def _all_loads(self):
+        return list(zip(self.LOADS_AT, self.LOAD_OFFSETS))
+
+    def test_placed_once_for_every_esper_number_with_the_records_proved(self):
+        placed = pgp.place_genju_prop(self.root, self._image([self.TABLE_AT], self._all_loads()))
+        self.assertEqual([(p.language, p.begin, p.size, p.proved) for p in placed],
+                         [("en", self.TABLE_AT, 128 * pgp.RECORD_BYTES, 27 * pgp.RECORD_BYTES)])
+
+    def test_not_placed_without_a_cartridge(self):
+        with self.assertRaises(ParseError) as caught:
+            pgp.place_genju_prop(self.root, None)
+        self.assertIn("FF6_VANILLA_ROM", str(caught.exception))
+
+    def test_the_table_found_twice_in_its_area_is_refused(self):
+        rom = self._image([self.TABLE_AT, self.OTHER_TABLE_AT], self._all_loads())
+        with self.assertRaises(ParseError) as caught:
+            pgp.place_genju_prop(self.root, rom)
+        self.assertIn("occur 2 times", str(caught.exception))
+
+    def test_a_missing_long_load_is_refused(self):
+        with self.assertRaises(ParseError) as caught:
+            pgp.place_genju_prop(self.root, self._image([self.TABLE_AT], self._all_loads()[:2]))
+        self.assertIn("0 long loads", str(caught.exception))
 
 
 if __name__ == "__main__":

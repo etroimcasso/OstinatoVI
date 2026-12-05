@@ -193,48 +193,6 @@ std::optional<std::string> callShown(const GraphicsCall& call, std::span<const S
     }
 }
 
-namespace {
-
-// A boost as the two top bits of a record's maximum hold it (CheckHPBoost :2456-2472, read by
-// CalcMaxHPMP): 1 for 25% more, 2 for 50%, 3 for 12.5%.
-std::uint8_t boostBits(battle::MaxBoost boost) {
-    switch (boost) {
-        case battle::MaxBoost::None: return 0;
-        case battle::MaxBoost::Plus25Percent: return 1;
-        case battle::MaxBoost::Plus50Percent: return 2;
-        case battle::MaxBoost::Plus12Point5Percent: return 3;
-    }
-    return 0;
-}
-
-}  // namespace
-
-std::set<std::size_t> refreshedRecords(const PortBattle& port, std::size_t steps) {
-    std::set<std::size_t> records;
-    for (std::size_t step = 0; step < std::min(steps, port.steps.size()); ++step) {
-        const battle::BattleState& state = port.steps[step];
-        for (int position = 0; position < battle::kPartySlots; ++position) {
-            if (const std::optional<std::size_t> record = state.at(battle::BattlerSlot::character(position)).record) {
-                records.insert(*record);
-            }
-        }
-    }
-    return records;
-}
-
-PartyCells withEquipmentBoosts(PartyCells cells, const game::Party& party, const std::set<std::size_t>& records) {
-    for (const std::size_t record : records) {
-        const battle::DerivedStats derived = battle::deriveEquipment(party.characters[record]);
-        cells.hpBoostBits[record] = boostBits(derived.hpBoost);
-        cells.mpBoostBits[record] = boostBits(derived.mpBoost);
-    }
-    return cells;
-}
-
-PartyCells boostsAtStep(const PartyCells& start, const PortBattle& port, std::size_t step) {
-    return withEquipmentBoosts(start, port.steps[step].party, refreshedRecords(port, step + 1));
-}
-
 void layFirstStep(battle::BattleState& state, const FirstStepLaid& laid) {
     for (std::size_t index = 0; index < state.battlers.size(); ++index) {
         battle::Battler& battler = state.battlers[index];

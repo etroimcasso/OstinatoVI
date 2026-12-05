@@ -37,6 +37,7 @@
 #include "cells/ending/party.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
+#include "scenarios/ending/records_shared.h"
 #include "scenarios/ending/rewards.h"
 #include "scenarios/ending/rewards_shared.h"
 
@@ -236,6 +237,10 @@ WriteBackResult portWriteBack(const EndingScenario& scenario) {
     WriteBackResult result;
     result.cells = scenario.cells;
     result.cells.party = handedBack.party;
+    result.pastTheRecords = handedBack.pastTheRecords;
+    result.byteAfterTheBackground = handedBack.byteAfterTheBackground;
+    result.fieldFlags = handedBack.fieldFlags;
+    result.bytesAfterTheFieldFlags = handedBack.bytesAfterTheFieldFlags;
     result.inventory = handedBack.party.inventory;
     result.switches = handedBack.switches;
     if (handedBack.veldtFormation) {
@@ -250,6 +255,30 @@ std::string differences(const WriteBackResult& port, const WriteBackResult& gues
     const std::vector<PartyCell> theirs = partyImage(guest.cells);
     for (std::size_t i = 0; i < ours.size(); ++i) {
         addLine(out, partyCellName(ours[i].at).c_str(), ours[i].value, theirs[i].value);
+    }
+    const std::array<std::uint8_t, kRecordSize> ourPast = recordBytes(port.pastTheRecords.recordForNoRecord);
+    const std::array<std::uint8_t, kRecordSize> theirPast = recordBytes(guest.pastTheRecords.recordForNoRecord);
+    for (std::size_t i = 0; i < ourPast.size(); ++i) {
+        const std::string field = "the record past the records byte " + std::to_string(i);
+        addLine(out, field.c_str(), ourPast[i], theirPast[i]);
+    }
+    addLine(out, "the record below the first's weapon", static_cast<int>(port.pastTheRecords.weaponBelowTheFirst),
+            static_cast<int>(guest.pastTheRecords.weaponBelowTheFirst));
+    addLine(out, "the record below the first's maximum HP high byte", port.pastTheRecords.maxHpHighByteBelowTheFirst,
+            guest.pastTheRecords.maxHpHighByteBelowTheFirst);
+    addLine(out, "the record below the first's maximum MP high byte", port.pastTheRecords.maxMpHighByteBelowTheFirst,
+            guest.pastTheRecords.maxMpHighByteBelowTheFirst);
+    addLine(out, "the byte after the background", port.byteAfterTheBackground, guest.byteAfterTheBackground);
+    addLine(out, "the field's battle flags", port.fieldFlags.bits, guest.fieldFlags.bits);
+    for (std::size_t i = 0; i < port.bytesAfterTheFieldFlags.size(); ++i) {
+        const std::string field = "byte " + std::to_string(i) + " after the field's battle flags";
+        addLine(out, field.c_str(), port.bytesAfterTheFieldFlags[i], guest.bytesAfterTheFieldFlags[i]);
+    }
+    if (port.fieldDirectPage && guest.fieldDirectPage) {
+        for (std::size_t cell = 0; cell < battle::kFieldDirectPageCells; ++cell) {
+            const std::string field = "the field's direct page cell " + std::to_string(cell);
+            addLine(out, field.c_str(), (*port.fieldDirectPage)[cell], (*guest.fieldDirectPage)[cell]);
+        }
     }
     for (std::size_t slot = 0; slot < port.inventory.size(); ++slot) {
         const std::string field = "saved inventory slot " + std::to_string(slot);
@@ -502,6 +531,7 @@ EndingScenario drawWinScenario(std::mt19937& rng) {
         member.present = true;
         member.actor = actor;
         member.record = record;
+        member.recordIndex = battle::RecordIndex::ofRecord(*member.record);
         const auto ownBit = static_cast<std::uint16_t>(1u << (static_cast<int>(actor) & 0x0F));
         member.equipsAs.lo = static_cast<std::uint8_t>(ownBit & 0xFF);
         member.equipsAs.hi = static_cast<std::uint8_t>(ownBit >> 8);
@@ -564,8 +594,9 @@ EndingScenario drawWinScenario(std::mt19937& rng) {
 
     state.formation = static_cast<FormationId>(rng() % kFormationIds);
     state.startingFormation = oneIn(rng, 4) ? static_cast<FormationId>(rng() % 1024) : state.formation;
-    state.onTheVeldt = oneIn(rng, 4);
-    state.keepFieldMusic = oneIn(rng, 4);
+    const bool onTheVeldt = oneIn(rng, 4);
+    const bool keepFieldMusic = oneIn(rng, 4);
+    state.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/false, onTheVeldt, keepFieldMusic);
     state.noVictoryFanfare = oneIn(rng, 8);
     state.background = static_cast<BattleBackgroundId>(upTo(rng, kBackgrounds - 1));
     if (oneIn(rng, 10)) {

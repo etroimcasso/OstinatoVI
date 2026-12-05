@@ -69,8 +69,9 @@ namespace ostinato::battle {
 
 // --- the player's message speed ---------------------------------------------------------------
 
-// The message speed a new game starts with, and the slowest the config menu offers. The setting
-// picks how long a message stays up (messageHoldFrames, data/battle_gfx_tables.h).
+// The message speed a new game starts with, and the slowest the config menu offers. The party's
+// setting (game::Configuration::messageSpeed, 0 to 7) picks how long each message stays up
+// (messageHoldFrames, data/battle_gfx_tables.h), read as each message is shown.
 inline constexpr std::uint8_t kNewGameMessageSpeed = 2;
 inline constexpr std::uint8_t kSlowestMessageSpeed = 5;
 
@@ -84,12 +85,11 @@ inline constexpr int kCelebrationFanfareFrames = 2;
 
 // --- what the presentation reads --------------------------------------------------------------
 
-// What the presentation needs beyond the battle: the game text, the dialog font's widths (to
-// center a name), and the player's message speed.
+// What the presentation needs beyond the battle: the game text and the dialog font's widths (to
+// center a name). The message speed is the party's (BattleState::party).
 struct BattlePresentationContext {
     const TextCorpus& text;
     const ostinato::text::FontMetrics& metrics;
-    std::uint8_t messageSpeed = kNewGameMessageSpeed;  // 0 to kSlowestMessageSpeed
 };
 
 // --- the window at the top of the screen ------------------------------------------------------

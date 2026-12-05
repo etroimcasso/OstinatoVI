@@ -111,7 +111,8 @@ AiScenario DamageOracle::readAiScenario(battle::BattlerSlot actor) {
             battler.actor = (member & kTopBit) != 0 ? std::nullopt
                                                     : std::optional<CharacterPropId>(static_cast<CharacterPropId>(member));
             const std::uint8_t record = readByte(kRecordIndex + at);
-            battler.record = (record & kTopBit) != 0 ? std::nullopt : std::optional<std::size_t>(record);
+            battler.recordIndex = battle::RecordIndex::fromByte(record);
+            battler.record = record < game::kCharacterRecords ? std::optional<std::size_t>(record) : std::nullopt;
             // A party member held in Seize is out of reach; who holds it the reach check does not read.
             if ((notSeized & 1u << slot.position()) == 0) {
                 battler.seizedBy = battle::BattlerSlot::monster(0);
@@ -213,13 +214,8 @@ AiScenario DamageOracle::readAiScenario(battle::BattlerSlot actor) {
         event == 0 ? std::nullopt : std::optional<battle::EndOfBattleEvent>(static_cast<battle::EndOfBattleEvent>(event / 2));
     state.party.currentParty = readByte(kPartyPlayed);
     for (std::size_t record = 0; record < game::kCharacterRecords; ++record) {
-        const std::uint8_t value = readByte(kPartyBytes + static_cast<std::uint32_t>(record));
         state.party.membership[record] =
-            game::PartyMembership{.party = static_cast<std::uint8_t>(value & kPartyNumberBits),
-                                  .slot = static_cast<std::uint8_t>(value >> kPartySlotShift & kPartySlotBits),
-                                  .backRow = (value & kPartyRowBit) != 0,
-                                  .enabled = (value & kRecordEnabledBit) != 0,
-                                  .visible = (value & kRecordShownBit) != 0};
+            game::PartyMembership::fromByte(readByte(kPartyBytes + static_cast<std::uint32_t>(record)));
     }
 
     state.counterattackRunning = (readByte(kBattleFlags) & kCounterattackRunningBit) != 0;

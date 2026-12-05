@@ -157,8 +157,9 @@ std::optional<assets::IngestedContent> readCartridge() {
 
 // --- the battle ----------------------------------------------------------------------------------
 
-game::Party partyOf(std::span<const CharacterPropId> actors, const TextCorpus& text) {
+game::Party partyOf(std::span<const CharacterPropId> actors, const TextCorpus& text, std::uint8_t messageSpeed) {
     game::Party party;
+    party.config.messageSpeed = messageSpeed;
     for (std::size_t i = 0; i < actors.size(); ++i) {
         game::CharacterRecord& record = party.characters[i];
         record = game::startingRecord(actors[i]);
@@ -199,7 +200,7 @@ struct Fight {
                                   .background = background,
                                   .itemsObtainedTail = powerOnItemsObtainedTail(content),
                                   .noDanceBackground = *content.noDanceBackground},
-              partyOf(actors, content.text), {}, content.text, content.monsterSprites, executor),
+              partyOf(actors, content.text, messageSpeed), {}, content.text, content.monsterSprites, executor),
           player(messageHoldFrames(messageSpeed)) {}
 
     void tick(const battle::BattlePresentationContext& context) {
@@ -490,8 +491,8 @@ struct Run {
     std::uint8_t messageSpeed = battle::kNewGameMessageSpeed;
 };
 
-battle::BattlePresentationContext contextFor(const Run& run, const assets::IngestedContent& content) {
-    return {.text = content.text, .metrics = content.dialogFont.metrics, .messageSpeed = run.messageSpeed};
+battle::BattlePresentationContext contextFor(const assets::IngestedContent& content) {
+    return {.text = content.text, .metrics = content.dialogFont.metrics};
 }
 
 // Fight each formation to its end and write its moments to `directory`. The renderer composes off
@@ -519,7 +520,7 @@ int runCapture(const Run& run, const assets::IngestedContent& content, const std
         retropp::Renderer renderer{device, nullptr};
         preview::BattleSheets sheets = uploadFixedSheets(renderer, content);
         Uploaded uploaded;
-        const battle::BattlePresentationContext context = contextFor(run, content);
+        const battle::BattlePresentationContext context = contextFor(content);
         for (const FormationId formation : run.formations) {
             Fight fight{formation, run.background, run.party, content, run.messageSpeed};
             const battle::BattleState start = fight.sim.state();
@@ -560,7 +561,7 @@ int runWindow(const Run& run, const assets::IngestedContent& content) {
     retropp::SdlPlatform platform;
     retropp::Renderer renderer{platform.device(), platform.sdlWindow()};
 
-    const battle::BattlePresentationContext context = contextFor(run, content);
+    const battle::BattlePresentationContext context = contextFor(content);
     preview::BattleSheets sheets = uploadFixedSheets(renderer, content);
     Uploaded uploaded;
     std::size_t current = 0;

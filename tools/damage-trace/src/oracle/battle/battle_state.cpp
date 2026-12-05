@@ -52,8 +52,6 @@ constexpr std::uint8_t kFilled = 0xFF;
 constexpr std::uint8_t kUnusableItem = 0x80;
 constexpr std::uint8_t kNoHandHoldsIt = 0xFF;
 constexpr std::size_t kRecordTargeting = 2;
-// The empty party slot's record offset, left by the fill (InitParty :7848-7850 skips the slot).
-constexpr std::uint16_t kNoRecord = 0xFFFF;
 // LoadBattleProp toggles the top four bits of the formation's first byte as it copies it (:7975-7977).
 constexpr std::uint8_t kFormationFirstByteToggled = 0xF0;
 // $3205,x: bit 7 the battler may act after a Jump (set :264-266, cleared :1797-1799, read :2789, :5758);
@@ -74,22 +72,6 @@ constexpr std::uint8_t kBackAttackFlagBit = 0x20;
 constexpr std::uint8_t kMimickingBit = 0x40;
 // A party slot's place in the monsters' index list (kMonsterIndex), $1FF9-$2000: no monster stands there.
 constexpr std::uint32_t kPartySlotsMonsterIndexBytes = 8;
-// The tables of two bytes a battler the start loads from a party member's record (LoadCharProp
-// :6602-6661, UpdateEquipBattle :6745-6828): the to-update flags, HP, MP and their maxima, the statuses
-// to set, the level and speed, vigor, stamina and magic power, evade and magic block, the equipment's
-// statuses, the run factor, the monster flags' undead and human bits, the relic effects, the hands'
-// power, hit rate, spell, element and effects, defense, the statuses blocked, the elements, the block
-// effects and graphics, the hands' items and the relics; and the gauge's start and its rate, worked
-// from the speed (InitGauge :6228-6303, CalcSpeed :1539-1578).
-constexpr std::array<std::uint32_t, 33> kLoadedThroughTheRecord{
-    kWorkRam + 0x3204, kWorkRam + 0x3BF4, kWorkRam + 0x3C08, kWorkRam + 0x3C1C, kWorkRam + 0x3C30,
-    kWorkRam + 0x3DD4, kWorkRam + 0x3DE8, kWorkRam + 0x3B18, kWorkRam + 0x3B2C, kWorkRam + 0x3B40,
-    kWorkRam + 0x3B54, kWorkRam + 0x3C6C, kWorkRam + 0x3D70, kWorkRam + 0x3C94, kWorkRam + 0x3C44,
-    kWorkRam + 0x3B68, kWorkRam + 0x3B7C, kWorkRam + 0x3D34, kWorkRam + 0x3B90, kWorkRam + 0x3BA4,
-    kWorkRam + 0x3BB8, kWorkRam + 0x331C, kWorkRam + 0x3330, kWorkRam + 0x3BCC, kWorkRam + 0x3BE0,
-    kWorkRam + 0x3CBC, kWorkRam + 0x3CA8, kWorkRam + 0x3CD0, kWorkRam + 0x3CE4, kWorkRam + 0x3C58,
-    kWorkRam + 0x3EE4, kWorkRam + 0x3218, kWorkRam + 0x3AC8};
-
 // What the equipment refresh writes for an empty party slot at a final-battle stage after the first,
 // where the slot's flag is the start's fill: UpdateEquipBattle's bytes and words (:6746-6832),
 // FixImmuneStatus's (:6359-6380) and UpdateImmuneStatus's (:6386-6433), at twice the slot, the Genji
@@ -112,42 +94,19 @@ constexpr std::array<std::uint32_t, 14> kRefreshedWords{
     kWorkRam + 0x3BA4, kWorkRam + 0x3BB8, kWorkRam + 0x331C, kWorkRam + 0x3BCC, kWorkRam + 0x3BE0,
     kWorkRam + 0x3CBC, kWorkRam + 0x3CA8, kWorkRam + 0x3CD0, kWorkRam + 0x3CE4};
 
-// A boost as a record's maximum HP or MP word holds it in its top two bits (MaxHPMPTbl :6708-6712):
-// 0 none, 1 a quarter more, 2 a half more, 3 an eighth more.
-std::uint16_t boostBits(battle::MaxBoost boost) {
-    switch (boost) {
-        case battle::MaxBoost::None:
-            return 0;
-        case battle::MaxBoost::Plus25Percent:
-            return 1;
-        case battle::MaxBoost::Plus50Percent:
-            return 2;
-        case battle::MaxBoost::Plus12Point5Percent:
-            return 3;
-    }
-    return 0;
-}
-
 // The records InitInventory makes as a battle starts, in its order (:13914-13941): each shield hand and then
-// each weapon hand, the last party slot first, then the inventory from its last slot down. `visit` is handed
-// each record's first cell, the record as the cartridge holds it, and whether the targeting it carries is
-// known: a record made for no item carries the one the record before it left (LoadItemProp :13987-13994),
-// and an empty party slot's hands, read through the fill's $FFFF record offset from bank $7F
-// (:13918-13934, kCellsNotCompared), leave it unknown until a record for an item is made. An empty slot's
-// hands are handed as no record, and an inventory slot holding an item is not handed at all. Returns the
-// targeting the last record leaves, nothing when it is unknown.
+// each weapon hand, the last party slot first — an empty slot's hands too, made through its record offset from
+// the record past the party's records — then the inventory from its last slot down. `visit` is handed each
+// record's first cell and the record as the cartridge holds it: a record made for no item carries the
+// targeting the record before it left (LoadItemProp :13987-13994), the start's fill before any. An inventory
+// slot holding an item is not handed at all.
 template <typename Visit>
-std::optional<std::uint8_t> walkInventoryRecords(const battle::BattleState& state, Visit&& visit) {
-    std::optional<std::uint8_t> targeting = kFilled;
+void walkInventoryRecords(const battle::BattleState& state, Visit&& visit) {
+    std::uint8_t targeting = kFilled;
     for (const auto* hands : {&state.inventory.shieldHands, &state.inventory.weaponHands}) {
         const std::uint32_t first = hands == &state.inventory.shieldHands ? kShieldHands : kWeaponHands;
         for (int position = battle::kPartySlots - 1; position >= 0; --position) {
             const std::uint32_t at = first + static_cast<std::uint32_t>(position) * kHandItemSize;
-            if (!state.at(battle::BattlerSlot::character(position)).actor) {
-                targeting.reset();
-                visit(at, std::span<const std::uint8_t>{}, false);
-                continue;
-            }
             // A hand whose weapon broke keeps the weapon's own targeting (AttackerEffect_0e :10210-10218),
             // which the load left there and the next record takes.
             const battle::BattleItem& hand = (*hands)[static_cast<std::size_t>(position)];
@@ -155,9 +114,9 @@ std::optional<std::uint8_t> walkInventoryRecords(const battle::BattleState& stat
             if (hand.item != ItemId::EMPTY || hand.brokenFrom) {
                 targeting = record[kRecordTargeting];
             } else {
-                record[kRecordTargeting] = targeting.value_or(0);
+                record[kRecordTargeting] = targeting;
             }
-            visit(at, std::span<const std::uint8_t>{record}, targeting.has_value());
+            visit(at, std::span<const std::uint8_t>{record});
         }
     }
     for (std::size_t slot = game::kInventorySlots; slot-- > 0;) {
@@ -167,17 +126,12 @@ std::optional<std::uint8_t> walkInventoryRecords(const battle::BattleState& stat
             continue;
         }
         const std::array<std::uint8_t, kRecordBytes> empty{static_cast<std::uint8_t>(ItemId::EMPTY), kUnusableItem,
-                                                          targeting.value_or(0), item.quantity, kNoHandHoldsIt};
-        visit(kInventoryRecords + static_cast<std::uint32_t>(slot) * kRecordBytes, std::span<const std::uint8_t>{empty},
-              targeting.has_value());
+                                                          targeting, item.quantity, kNoHandHoldsIt};
+        visit(kInventoryRecords + static_cast<std::uint32_t>(slot) * kRecordBytes, std::span<const std::uint8_t>{empty});
     }
-    return targeting;
 }
 }  // namespace
 
-bool DamageOracle::lastRecordsTargetingUnknown(const battle::BattleState& state) {
-    return !walkInventoryRecords(state, [](std::uint32_t, std::span<const std::uint8_t>, bool) {}).has_value();
-}
 
 void DamageOracle::layAsTheCartridgeHoldsIt(std::uint32_t at, std::span<const std::uint8_t> bytes) {
     writeCells(retropp::MemoryRegion{.at = at, .size = static_cast<std::uint32_t>(bytes.size())}, bytes,
@@ -227,47 +181,20 @@ void DamageOracle::leaveOutAsCarriedToNothing(std::uint32_t at, std::uint32_t co
 }
 
 void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& state) {
-    // The hands, then the inventory, in the order InitInventory loads them (walkInventoryRecords()): an
-    // empty party slot's hands left out, and the targeting of a record made for no item left out while it
-    // is unknown.
-    walkInventoryRecords(state, [&](std::uint32_t at, std::span<const std::uint8_t> record, bool targetingKnown) {
-        if (record.empty()) {
-            leaveOut(at, kHandItemSize);
-            return;
-        }
+    // The hands, then the inventory, in the order InitInventory loads them (walkInventoryRecords()).
+    walkInventoryRecords(state, [&](std::uint32_t at, std::span<const std::uint8_t> record) {
         layAsTheCartridgeHoldsIt(at, record);
-        if (!targetingKnown) {
-            leaveOut(at + kRecordTargeting, 1);
-        }
     });
-    // The targeting the last record made for an item left, which a record made for no item carries: the
-    // port's, unless the start read an empty party slot's hands and made no record for an item after them.
+    // The targeting the last record made for an item left, which a record made for no item carries.
     const std::optional<Targeting>& last = state.inventory.lastRecordTargeting;
     layByteAsTheCartridgeHoldsIt(kLastRecordTargeting, last ? last->bits : kNoRecordMadeYet);
-    if (lastRecordsTargetingUnknown(state)) {
-        leaveOut(kLastRecordTargeting, 1);
-    }
 
     for (int position = 0; position < battle::kPartySlots; ++position) {
         const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
         const battle::Battler& member = state.at(slot);
         const std::uint32_t at = slotIndex(slot);
         if (!member.actor) {
-            layWordAsTheCartridgeHoldsIt(kRecordOffset + at, kNoRecord);
-        }
-        // A seated member's record keeps the boosts its equipment gives in the top two bits of its
-        // maximum HP and MP, written there by the start's equipment sums (UpdateEquip :2349-2362,
-        // CheckHPBoost :2456-2472).
-        if (member.actor && member.record) {
-            const game::CharacterRecord& record = state.party.characters[*member.record];
-            const battle::DerivedStats derived = battle::deriveEquipment(record);
-            const std::uint32_t base = kCharacterRecords + static_cast<std::uint32_t>(*member.record) * kRecordSize;
-            layWordAsTheCartridgeHoldsIt(base + kRecordMaxHp,
-                                         static_cast<std::uint16_t>((record.maxHp & kMaximumBits) |
-                                                                    boostBits(derived.hpBoost) << kBoostShift));
-            layWordAsTheCartridgeHoldsIt(base + kRecordMaxMp,
-                                         static_cast<std::uint16_t>((record.maxMp & kMaximumBits) |
-                                                                    boostBits(derived.mpBoost) << kBoostShift));
+            layWordAsTheCartridgeHoldsIt(kRecordOffset + at, kNoRecordOffset);
         }
         if (!member.controlling) {
             leaveOut(kControlMenus + static_cast<std::uint32_t>(position) * kControlMenuSize, kControlMenuSize);
@@ -366,12 +293,19 @@ void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& st
                                                 (state.backAttack ? kBackAttackFlagBit : 0) |
                                                 (state.mimicking ? kMimickingBit : 0) |
                                                 (state.menusDisabled ? kMenusClosedBit : 0)));
-    // The field's flags at $11E4: bit 0 Gau may come back after the battle, which the start clears when he
-    // cannot (InitParty :7775-7785) and anything but a front attack clears (InitBattleType :7588-7589);
-    // bit 1 the Veldt; bit 3 the field's music plays on.
-    layByteAsTheCartridgeHoldsIt(kFieldFlags, static_cast<std::uint8_t>((state.gauMayAppear ? kGauMayAppearBit : 0) |
-                                                                        (state.onTheVeldt ? kOnTheVeldtBit : 0) |
-                                                                        (state.keepFieldMusic ? kFieldMusicPlaysOnBit : 0)));
+    // The field's flags at $11E4, whole: bit 0 Gau may come back after the battle, which the start clears when
+    // he cannot (InitParty :7775-7785) and anything but a front attack clears (InitBattleType :7588-7589); bit 1
+    // the Veldt; bit 3 the field's music plays on. A spell order of 6 or 7 writes spell numbers over it, over the
+    // byte before it (the background word's high byte) and the seven after it, and over cells of the field's
+    // saved direct page (InitSpellList :14101-14121): each page cell the battle has written is laid.
+    layByteAsTheCartridgeHoldsIt(kByteAfterTheBackgroundCell, state.byteAfterTheBackground);
+    layByteAsTheCartridgeHoldsIt(kFieldFlags, state.fieldFlags.bits);
+    layAsTheCartridgeHoldsIt(kBytesAfterTheFieldFlagsCell, state.bytesAfterTheFieldFlags);
+    for (std::size_t cell = 0; cell < battle::kFieldDirectPageCells; ++cell) {
+        if (const auto byte = state.fieldDirectPage.cells[cell]) {
+            layByteAsTheCartridgeHoldsIt(kFieldDirectPageCopy + static_cast<std::uint32_t>(cell), *byte);
+        }
+    }
     // Counterattacks are on while $341A is not zero (:12530-12531); every command starts it at $FF
     // (ExecCmd :3106-3109) and a counterattack's end clears it (:9753).
     layByteAsTheCartridgeHoldsIt(kCountersEnabled, state.scratch.countersEnabled ? kFilled : 0);
@@ -385,20 +319,17 @@ void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& st
     // The windows' wallpaper, the byte above the fourth party slot's equipment flag, which a status
     // change's sixteen-bit increment of that flag carries into (RemoveStatus_18 :11423-11432).
     layByteAsTheCartridgeHoldsIt(kMenuWindowDesign, state.menuWindowDesign);
-    // The configuration and the play time at the last save, which every start reads, a final-battle
-    // stage's included, and nothing in a battle writes: by the bits the battle holds, the rest left out.
-    const battle::BattleConfig& config = state.config;
-    layByteAsTheCartridgeHoldsIt(kBattleSettings, static_cast<std::uint8_t>((config.waitMode ? kWaitModeBit : 0) |
-                                                                           (config.speedSetting & kSpeedBits)));
-    leaveOutBits(kBattleSettings, static_cast<std::uint8_t>(~(kWaitModeBit | kSpeedBits)));
-    layByteAsTheCartridgeHoldsIt(kGaugeSetting,
-                                 static_cast<std::uint8_t>((config.gaugeShown ? 0 : kGaugeHiddenBit) |
-                                                           (static_cast<std::uint8_t>(config.wallpaper) & kWallpaperBits)));
-    leaveOutBits(kGaugeSetting, static_cast<std::uint8_t>(~(kGaugeHiddenBit | kWallpaperBits)));
-    layByteAsTheCartridgeHoldsIt(kSpellOrder, static_cast<std::uint8_t>(config.magicOrder & kSpellOrderBits));
-    leaveOutBits(kSpellOrder, static_cast<std::uint8_t>(~kSpellOrderBits));
+    // The configuration's ten settings bytes, which every start reads, a final-battle stage's included, and a
+    // win's learning can write: the party's, whole. Then the play time at the last save: the start reads its
+    // hours and minutes (InitSpellList :14189-14191), and a removal from the party writes its seconds for a
+    // seat whose record index is Kefka's graphics byte (RemoveChar :11880-11883).
+    for (std::uint32_t at = 0; at < kConfigurationSettingsBytes; ++at) {
+        layByteAsTheCartridgeHoldsIt(kConfiguration + at,
+                                     game::byteOf(state.party.config, static_cast<game::ConfigurationByte>(at)));
+    }
     layByteAsTheCartridgeHoldsIt(kSaveHours, state.party.playTimeAtLastSave.hours);
     layByteAsTheCartridgeHoldsIt(kSaveMinutes, state.party.playTimeAtLastSave.minutes);
+    layByteAsTheCartridgeHoldsIt(kSaveSeconds, state.party.playTimeAtLastSave.seconds);
     // The byte above the random numbers' position, which the Chain Saw's roll reads (Rand :12378-12384,
     // from ToolsEffect_03 :7127) and nothing in a battle writes: the scenario's, at every step. The port
     // holds the entries it picks (BattleState::chainSawRollEntries).
@@ -447,30 +378,15 @@ void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& st
     layBattleAsTheCartridgeHoldsIt(state);
     layActionsAsTheCartridgeHoldsIt(state);
 
-    // A party member seated with no record: the start finds none for its actor (InitParty :7848-7910),
-    // so its record offset keeps the fill's $FFFF and everything loaded through it comes from bank $7F —
-    // its HP, MP, statuses and level (LoadCharProp :6602-6661), what its equipment gives
-    // (UpdateEquipBattle :6745-6828), its hands (InitInventory :13919-13929), its commands (InitCmdList
-    // :13701-13708) and its esper (ValidateSpellList :14217-14218). No field determines any of it.
+    // A party member seated with no record: the start finds none for its actor (InitParty :7848-7910), so its
+    // record offset keeps the fill's $FFFF and everything loaded through it comes from the record past the
+    // records in bank $7F (battle::PastTheRecords::recordForNoRecord), which the battlers' cells above lay.
     for (int position = 0; position < battle::kPartySlots; ++position) {
         const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
         const battle::Battler& member = state.at(slot);
-        if (!member.actor || member.record) {
-            continue;
+        if (member.actor && !member.record) {
+            layWordAsTheCartridgeHoldsIt(kRecordOffset + slotIndex(slot), kNoRecordOffset);
         }
-        const std::uint32_t at = slotIndex(slot);
-        const auto offset = static_cast<std::uint32_t>(position);
-        layWordAsTheCartridgeHoldsIt(kRecordOffset + at, kNoRecord);
-        for (const std::uint32_t table : kLoadedThroughTheRecord) {
-            leaveOut(table + at, 2);
-        }
-        leaveOut(kShieldHands + offset * kHandItemSize, kHandItemSize);
-        leaveOut(kWeaponHands + offset * kHandItemSize, kHandItemSize);
-        leaveOut(kCommandMenus + offset * kCommandMenuSize, kCommandMenuSize);
-        leaveOut(kSpellLists + offset * kSpellListSize, kSpellListSize);
-        leaveOut(kEsperIndex + at, 2);
-        leaveOut(kGenjiGlove + offset, 1);
-        leaveOut(kSpellCount + at, 1);
     }
 
     // An empty party slot at a final-battle stage after the first: the start leaves its flag at the fill's
@@ -520,30 +436,28 @@ void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& st
     }
 }
 
-void DamageOracle::writeBattleState(const battle::BattleState& state, const PartyCells& boosts) {
+void DamageOracle::writeBattleState(const battle::BattleState& state) {
     writeAttackCells(DamageScenario{.state = state});
     writeAiCells(AiScenario{.state = state});
     writeAiScriptCells(state);
-    PartyCells cells = boosts;
-    cells.party = state.party;
-    writeEndingScenario(EndingScenario{.cells = cells, .state = state});
+    writeEndingScenario(EndingScenario{.cells = PartyCells{.party = state.party}, .state = state});
     writeStateAsTheCartridgeHoldsIt(state);
 }
 
-DamageOracle::LaidState DamageOracle::layState(const battle::BattleState& state, const PartyCells& boosts,
+DamageOracle::LaidState DamageOracle::layState(const battle::BattleState& state,
                                                const BattleCells* cartridge) {
     LaidState laid;
     capture_ = &laid;
     positionsFrom_ = cartridge;
-    writeBattleState(state, boosts);
+    writeBattleState(state);
     positionsFrom_ = nullptr;
     capture_ = nullptr;
     return laid;
 }
 
-std::string DamageOracle::compareBattleState(const battle::BattleState& state, const PartyCells& boosts,
+std::string DamageOracle::compareBattleState(const battle::BattleState& state,
                                              const BattleCells& cartridge) {
-    const LaidState laid = layState(state, boosts, &cartridge);
+    const LaidState laid = layState(state, &cartridge);
     std::string lines;
     char text[112];
     for (const auto& [cell, bits] : laid.disagreements) {
@@ -568,9 +482,9 @@ std::string DamageOracle::compareBattleState(const battle::BattleState& state, c
     return lines;
 }
 
-std::string DamageOracle::uncoveredWrites(const battle::BattleState& state, const PartyCells& boosts,
+std::string DamageOracle::uncoveredWrites(const battle::BattleState& state,
                                           const std::set<std::uint32_t>& written, const BattleCells* cartridge) {
-    const LaidState laid = layState(state, boosts, cartridge);
+    const LaidState laid = layState(state, cartridge);
     std::string lines;
     char text[80];
     for (const std::uint32_t cell : written) {
@@ -588,10 +502,10 @@ std::string DamageOracle::uncoveredWrites(const battle::BattleState& state, cons
     return lines;
 }
 
-std::string DamageOracle::carriedReads(const battle::BattleState& state, const PartyCells& boosts,
+std::string DamageOracle::carriedReads(const battle::BattleState& state,
                                        const std::vector<UnwrittenRead>& reads, const BattleCells* cartridge,
                                        CarriedFrom from) {
-    const LaidState laid = layState(state, boosts, cartridge);
+    const LaidState laid = layState(state, cartridge);
     std::set<std::uint32_t> named;
     std::string lines;
     char text[80];

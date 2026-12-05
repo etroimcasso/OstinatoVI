@@ -205,6 +205,7 @@ TEST(AiRunOracleTest, RecruitingGauOnBothSides) {
     AiScenario s = aiBattle();
     s.actor = kEdgar;
     s.state.at(kEdgar).record = 11;
+    s.state.at(kEdgar).recordIndex = battle::RecordIndex::ofRecord(*s.state.at(kEdgar).record);
     s.state.party.currentParty = 2;
     s.state.party.membership[11] = {.party = 0, .slot = 0, .backRow = true};
     const trace::AiCommandResult result = checkedCommand(s, battle::AiEffectAction{.effect = AiEffect::RecruitGau});

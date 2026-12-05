@@ -22,7 +22,7 @@ constexpr int kFiftyPercentOf256 = 128;
 // An esper's stat bonus raises a stat to at most this.
 constexpr int kStatBonusMax = 128;
 
-using BonusRule = void (*)(LevelUpGains&, game::CharacterRecord&);
+using BonusRule = void (*)(LevelUpGains&, const StatBonusTargets&);
 
 // The gain raised by `fraction`/256 of itself, rounded down but never by less than 1.
 int raisedByFraction(int gain, int fraction) {
@@ -31,27 +31,27 @@ int raisedByFraction(int gain, int fraction) {
 }
 
 template <int Fraction>
-void raiseHpGain(LevelUpGains& gains, game::CharacterRecord&) {
+void raiseHpGain(LevelUpGains& gains, const StatBonusTargets&) {
     gains.hp = raisedByFraction(gains.hp, Fraction);
 }
 
 template <int Fraction>
-void raiseMpGain(LevelUpGains& gains, game::CharacterRecord&) {
+void raiseMpGain(LevelUpGains& gains, const StatBonusTargets&) {
     gains.mp = raisedByFraction(gains.mp, Fraction);
 }
 
 // "+100%": the HP gain doubled, with no least amount.
-void doubleHpGain(LevelUpGains& gains, game::CharacterRecord&) {
+void doubleHpGain(LevelUpGains& gains, const StatBonusTargets&) {
     gains.hp *= 2;
 }
 
-void noLevelUpBonus(LevelUpGains&, game::CharacterRecord&) {}
+void noLevelUpBonus(LevelUpGains&, const StatBonusTargets&) {}
 
 // The stat raised by `By` within its byte, then held to at most kStatBonusMax: a stat of 255 raised
 // by 1, or 254 by 2, comes round to 0, and 255 by 2 to 1, each below the limit and kept.
-template <std::uint8_t game::CharacterRecord::*Stat, int By>
-void raiseStat(LevelUpGains&, game::CharacterRecord& record) {
-    std::uint8_t& stat = record.*Stat;
+template <std::uint8_t* StatBonusTargets::*Stat, int By>
+void raiseStat(LevelUpGains&, const StatBonusTargets& targets) {
+    std::uint8_t& stat = *(targets.*Stat);
     const auto raised = static_cast<std::uint8_t>(stat + By);
     stat = static_cast<std::uint8_t>(std::min<int>(raised, kStatBonusMax));
 }
@@ -72,14 +72,14 @@ constexpr std::array<EsperBonusRule, 17> kEsperBonusRules{{
     {EsperBonus::HP_100, doubleHpGain},
     {EsperBonus::LV_30, noLevelUpBonus},
     {EsperBonus::LV_50, noLevelUpBonus},
-    {EsperBonus::STRENGTH_1, raiseStat<&game::CharacterRecord::vigor, 1>},
-    {EsperBonus::STRENGTH_2, raiseStat<&game::CharacterRecord::vigor, 2>},
-    {EsperBonus::SPEED_1, raiseStat<&game::CharacterRecord::speed, 1>},
-    {EsperBonus::SPEED_2, raiseStat<&game::CharacterRecord::speed, 2>},
-    {EsperBonus::STAMINA_1, raiseStat<&game::CharacterRecord::stamina, 1>},
-    {EsperBonus::STAMINA_2, raiseStat<&game::CharacterRecord::stamina, 2>},
-    {EsperBonus::MAGPWR_1, raiseStat<&game::CharacterRecord::magicPower, 1>},
-    {EsperBonus::MAGPWR_2, raiseStat<&game::CharacterRecord::magicPower, 2>},
+    {EsperBonus::STRENGTH_1, raiseStat<&StatBonusTargets::vigor, 1>},
+    {EsperBonus::STRENGTH_2, raiseStat<&StatBonusTargets::vigor, 2>},
+    {EsperBonus::SPEED_1, raiseStat<&StatBonusTargets::speed, 1>},
+    {EsperBonus::SPEED_2, raiseStat<&StatBonusTargets::speed, 2>},
+    {EsperBonus::STAMINA_1, raiseStat<&StatBonusTargets::stamina, 1>},
+    {EsperBonus::STAMINA_2, raiseStat<&StatBonusTargets::stamina, 2>},
+    {EsperBonus::MAGPWR_1, raiseStat<&StatBonusTargets::magicPower, 1>},
+    {EsperBonus::MAGPWR_2, raiseStat<&StatBonusTargets::magicPower, 2>},
 }};
 
 static_assert([] {
@@ -93,21 +93,41 @@ static_assert([] {
 
 }  // namespace
 
-void applyEsperBonus(EsperBonus bonus, LevelUpGains& gains, game::CharacterRecord& record) {
-    if (bonus == EsperBonus::NONE) {
-        return;
-    }
-    const auto index = static_cast<std::size_t>(bonus);
-    assert(index < kEsperBonusRules.size() && "an esper's bonus is one of the seventeen or NONE");
-    kEsperBonusRules[index].rule(gains, record);
+StatBonusTargets ownStatBonusTargets(game::CharacterRecord& record) {
+    return StatBonusTargets{
+        .vigor = &record.vigor, .speed = &record.speed, .stamina = &record.stamina, .magicPower = &record.magicPower};
 }
 
-void levelUp(game::CharacterRecord& record, GameVersion version) {
+StatBonusTargets statBonusTargetsPastTheRecords(game::CharacterRecord& pastTheRecords, game::CharacterRecord& firstRecord) {
+    return StatBonusTargets{.vigor = &pastTheRecords.vigor,
+                            .speed = &firstRecord.vigor,
+                            .stamina = &firstRecord.speed,
+                            .magicPower = &firstRecord.stamina};
+}
+
+void applyEsperBonus(EsperBonus bonus, LevelUpGains& gains, const StatBonusTargets& stats) {
+    const auto index = static_cast<std::size_t>(bonus);
+    if (index >= kEsperBonusRules.size()) {
+        return;
+    }
+    kEsperBonusRules[index].rule(gains, stats);
+}
+
+void applyEsperBonus(EsperBonus bonus, LevelUpGains& gains, game::CharacterRecord& record) {
+    applyEsperBonus(bonus, gains, ownStatBonusTargets(record));
+}
+
+void levelUp(game::CharacterRecord& record, GameVersion version, std::span<const EsperProperties, kEsperNumbers> espers) {
+    levelUp(record, version, espers, ownStatBonusTargets(record));
+}
+
+void levelUp(game::CharacterRecord& record, GameVersion version, std::span<const EsperProperties, kEsperNumbers> espers,
+             const StatBonusTargets& stats) {
     assert(record.level < kMaxLevel && "the game never levels up a character at 99");
     ++record.level;
     LevelUpGains gains{.hp = levelUpHp(record.level), .mp = levelUpMp(version, record.level)};
-    if (record.esper) {
-        applyEsperBonus(getEsperProperties(*record.esper).bonus, gains, record);
+    if (record.esper.isEquipped()) {
+        applyEsperBonus(espers[record.esper.number()].bonus, gains, stats);
     }
     record.maxHp = static_cast<std::uint16_t>(std::min(record.maxHp + gains.hp, game::kMaxHp));
     record.maxMp = static_cast<std::uint16_t>(std::min(record.maxMp + gains.mp, game::kMaxMp));

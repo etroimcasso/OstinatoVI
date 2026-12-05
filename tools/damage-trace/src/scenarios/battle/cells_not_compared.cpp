@@ -253,12 +253,6 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
     {.at = kWorkRam + 0x0100, .count = 0x100,
      .why = "the stack of a battle called from the machine's reset, the oracle's: return addresses and saved "
             "registers; the battle program names no cell of the page"},
-    // --- beyond the battle's cells ---------------------------------------------------------------
-    // An empty party slot's record offset is $FFFF, left by the start's fill: InitInventory reads its
-    // shield and weapon through it, sixteen bits wide, from bank $7F (:13919-13920, :13928-13929).
-    {.at = 0x7F161E, .count = 3,
-     .why = "an empty party slot's hands, read through its record offset $FFFF from bank $7F "
-            "(InitInventory :13919-13920, :13928-13929); the slot's hand records are not compared"},
 };
 
 // The stack and the interrupts' jump code, where the field calls the battle program from; and the

@@ -15,7 +15,7 @@ The rules, and the line of the original each is read from, are in
 | File | Holds |
 |---|---|
 | `src/battle/command_executor.h` | `CommandExecutor` |
-| `src/battle/system_commands.h` | the battle's own actions: `damageOverTime()`, `spellWithoutCaster()`, `statusTimersExpire()`, `partyEscapes()`, `seizeDrain()`, `formationChange()`, `setMonsterVisibility()`, `scan()` |
+| `src/battle/system_commands.h` | the battle's own actions: `damageOverTime()`, `spellWithoutCaster()`, `statusTimersExpire()`, `partyEscapes()`, `seizeDrain()`, `formationChange()`, `setMonsterVisibility()`, `scan()`; `ownActionOf()`, the own action a picked command action stands for |
 | `src/battle/automatic_actions.h` | `chooseAutomaticAction()`, `chooseOwnCommand()`, `choosesItsOwnAttack()`, `chooseMonsterAction()`, `chooseDanceStep()`, `chooseRageAttack()`, `chooseRandomEsper()` |
 | `src/battle/action_queue.h` | the `Action` kinds, among them `FormationChange`, `MonsterDialogAction`, `MonsterVisibilityAction` with `MonsterVisibilityMode`, `ScanAction`, `MonsterAnimationAction`, `BattleVariableAction`, `BattleSwitchAction` and `AiEffectAction` |
 | `src/battle/commands.h` | `runCommand()`, the bodies' loaders — `initAttacker()`, `attackerLevel()`, `loadWeaponAttack()`, `plainCommandAttack()`, `fightAttack()`, `setRage()` — and `commandForAttack()`, `isSpear()`, `itemStatuses()`, `kBattleEventTerraMagicScene`, `kTimeUpdatesBeforeDesperation` |
@@ -221,7 +221,10 @@ These three make a second command inside the first, into the same script.
 
 ## The battle's own actions
 
-The battle core queues these itself, or a monster's AI asks for them; `execute()` runs each one.
+The battle core queues these itself, or a monster's AI asks for them; `execute()` runs each one. Three
+of them also come as a command action a party member's random pick queues
+([below](#automatic-actions)): `ownActionOf()` reads the `FormationChange`, `SpellWithoutCaster` or
+`AiEffectAction` from the action's bytes, and `execute()` runs it through the same body.
 Most make an attack from the plain hit with no command's rules, shown as `kNothingShown`, so the
 hooks work out their damage and statuses like any other attack's. Each runs under its own command
 number in `attack.queuedCommand` — `kDamageOverTimeCommand`, `kSpellWithoutCasterCommand`,
@@ -264,12 +267,35 @@ A party member whose turn comes with nothing chosen acts on its own (`chooseAuto
 4. Anyone else — berserk, confused, charmed, a zombie, in the colosseum — picks one of its own
    commands (`chooseOwnCommand()`).
 
-`chooseOwnCommand()` offers each of the four commands unless the row is empty, a confused party
-member could not use it (`kConfusedAllowedCommands`), or the berserk rules forbid it
-(`kBerserkAllowedCommands`, for the berserk and for a zombie who is neither confused, charmed nor in
-the colosseum). A command that picks its attack at random drops out when it has none: Magic or Lore
-while Muted or with nothing to cast, Morph below 16 supply, Bushido without a Bushido weapon. One
-more Fight is always offered, so Fight comes up more often than the others.
+`chooseOwnCommand()` offers each of the four rows unless its byte has bit 7 (an empty row, or any other
+removed one), the confused test does not let it through, or the berserk rules apply (the berserk, and a
+zombie who is neither confused, charmed nor in the colosseum) and the berserk test does not. The two
+tests read `BattleState::randomPickRun` (`confusedPickAllows()` and `berserkPickAllows()`,
+[data-layer/battle-commands.md](../data-layer/battle-commands.md#command-membership-masks)): for the
+menu's commands they answer as `kConfusedAllowedCommands` and `kBerserkAllowedCommands` do, and for a
+row past them they read the bytes the cartridge keeps after its two tables. A command that picks its
+attack at random drops out when it has none: Magic or Lore while Muted or with nothing to cast, Morph
+below 16 supply, Bushido without a Bushido weapon. One more Fight is always offered, so Fight comes up
+more often than the others.
+
+Past the menu's commands, the cartridge's run lets three of the battle's own commands through the
+confused test: the formation change (`kFormationChangeCommand`), the spell with no caster
+(`kSpellWithoutCasterCommand`) and the AI's effect (`kAiEffectCommand`), and of them only the AI's
+effect through the berserk test too. Such a pick makes attack 0, has no targets, takes no advance wait
+and is not aimed. `CommandExecutor::execute()` runs it through the body of the action it stands for,
+which `ownActionOf()` reads from the command action's attack byte and targets: formation 0 with nothing
+restored, spell 0 cast on the first party slot as its own, or the picker's own timer back to 0.
+
+```cpp
+const CommandAction picked = chooseOwnCommand(state, slot);  // tests the rows over state.randomPickRun
+if (const std::optional<Action> own = ownActionOf(picked)) {
+    // a FormationChange, a SpellWithoutCaster or an AiEffectAction read from picked's bytes;
+    // CommandExecutor::execute() runs it through that action's body
+}
+```
+
+The confused test also lets through twenty bytes past the command table's rows, and the berserk test
+nine of them; a pick of one reaches a jump through the command table past its end.
 
 An X-Magic pick casts two spells: a Magic with a second spell, then the X-Magic. A Lore that comes out
 as Roulette is made as the Roulette command (`kRouletteCommand`), which takes no advance wait and is
@@ -612,6 +638,8 @@ An attack shown as `kNothingShown` (Mimic's command, whose animation is empty) s
 | What a battle's own action does | its function in `src/battle/system_commands.cpp` |
 | Which action kind runs which function | `CommandExecutor::execute()` in `src/battle/command_executor.cpp` |
 | What a party member picks on its own | `chooseOwnCommand()` and its choosers in `src/battle/automatic_actions.cpp` |
+| Which rows the random pick lets through | `confusedPickAllows()` and `berserkPickAllows()` in `src/data/battle_tables.cpp`, over `BattleState::randomPickRun` |
+| What a picked own command reads from its bytes | `ownActionOf()` and its three readers in `src/battle/system_commands.cpp` |
 | The dance step odds | `kDanceStepThresholds` (shipped data); the ladder is `chooseDanceStep()` |
 | When a monster picks its own attack | `choosesItsOwnAttack()` in `src/battle/automatic_actions.cpp` |
 | What happens to an item left in hand after an action | `putAwayItemsObtained()` in `src/battle/battle_inventory.cpp` |

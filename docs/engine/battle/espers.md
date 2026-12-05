@@ -21,7 +21,7 @@ The rules, and the line of the original each is read from, are in
 | File | Holds |
 |---|---|
 | `src/battle/spell_learning.h` | `addSpellProgress()`, `learnFromEsper()` |
-| `src/battle/leveling.h` | `levelUp()`, `applyEsperBonus()`, `LevelUpGains` |
+| `src/battle/leveling.h` | `levelUp()`, `applyEsperBonus()`, `LevelUpGains`, `StatBonusTargets`, `ownStatBonusTargets()`, `statBonusTargetsPastTheRecords()` |
 | `src/battle/leveling.cpp` | the percentages and the stat limit as named constants, one rule per bonus and the table that picks one by the bonus |
 | `src/game/character_record.h` | `SpellProgress::kSpellJustLearned` and `kSpellLearned`; `kMaxHp`, `kMaxMp` |
 | `src/data/esper_properties.h` | `getEsperProperties()`: each esper's five spells with their learn rates, and its bonus |
@@ -104,6 +104,22 @@ battle::applyEsperBonus(EsperBonus::HP_30, gains, record);
 | `STAMINA_1`, `STAMINA_2` | stamina +1 or +2 within its byte, at most 128 |
 | `MAGPWR_1`, `MAGPWR_2` | magic power +1 or +2 within its byte, at most 128 |
 | `LV_30`, `LV_50`, `NONE` | nothing |
+
+A stat bonus raises the stat of the `StatBonusTargets` it is given. A record the party holds raises its
+own (`ownStatBonusTargets()`, what the record forms of `applyEsperBonus()` and `levelUp()` use). A seated
+character no record holds levels up through the record past the party's records
+(`battle/past_the_records.h`), whose stats past vigor lie where the party's first record's do: its vigor
+bonus raises its own vigor, and its speed, stamina and magic power bonuses raise the first record's
+vigor, speed and stamina.
+
+```cpp
+game::CharacterRecord& past = state.pastTheRecords.recordForNoRecord;
+battle::levelUp(past, state.version, state.esperProperties,
+                battle::statBonusTargetsPastTheRecords(past, state.party.characters[0]));
+// Ramuh's STAMINA_1: state.party.characters[0].speed + 1
+```
+
+A won battle's level-ups (`reachEarnedLevels()`, `battle/battle_end.h`) choose the targets themselves.
 
 ## Checking against the cartridge
 

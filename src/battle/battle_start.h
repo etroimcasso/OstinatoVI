@@ -22,14 +22,20 @@
 // The rules, and the line in the original each comes from, are in docs/contracts/battle_core.md.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "battle/action_executor.h"
 #include "battle/battle_state.h"
+#include "battle/field_battle_flags.h"
+#include "battle/field_direct_page.h"
 #include "battle/items_obtained.h"
+#include "battle/past_the_records.h"
+#include "data/character.h"
 #include "data/formations.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
@@ -60,9 +66,19 @@ struct BattleStart {
     FormationRef formation;
     BattleBackgroundId background{};
 
-    bool gauMayAppear = false;      // on the Veldt, Gau may come back after this battle
-    bool onTheVeldt = false;        // Leap works
-    bool keepFieldMusic = false;    // the field's music plays on through the battle
+    // The byte after the background: the high byte of the field's background word, which the field writes 0
+    // for every battle it asks for but one an event starts as a random battle, which keeps the last battle's
+    // (BattleResult::byteAfterTheBackground). No battle reads it. 0 by default.
+    std::uint8_t byteAfterTheBackground = 0;
+
+    // The field's battle flags (battle/field_battle_flags.h): Gau may turn up, the Veldt, the field's music.
+    FieldBattleFlags fieldFlags;
+
+    // The seven bytes after the field's battle flags, which no program reads and no program clears: a spell
+    // order of 6 or 7 can write spell numbers over them, and they keep what the last battle left
+    // (BattleResult::bytesAfterTheFieldFlags) until the console is switched off. Zeros by default, as a
+    // console just switched on holds them.
+    std::array<std::uint8_t, kBytesAfterTheFieldFlags> bytesAfterTheFieldFlags{};
 
     // The characters the party can field now: whether Gau and Shadow are among them.
     bool gauRecruited = false;
@@ -73,7 +89,6 @@ struct BattleStart {
     // The final battle: the character records in the order the player lined them up to step in.
     std::vector<std::size_t> finalBattleOrder;
 
-    BattleConfig config;
     GameVersion version = GameVersion::US_1_1;
 
     // The play clock's frames (1-60) when the battle starts: it decides where the battle's random
@@ -104,6 +119,32 @@ struct BattleStart {
     // takes it from assets::IngestedContent::noDanceBackground. FIELD_WOB by default, the byte FF3 1.1
     // (U) holds there.
     BattleBackgroundId noDanceBackground{};
+
+    // What lies past the party's records (battle/past_the_records.h): what the last battle handed back
+    // (BattleResult::pastTheRecords), or what the field holds there. Zeros by default.
+    PastTheRecords pastTheRecords;
+
+    // The party's z-level on the field as it calls the battle, and the byte the field leaves in the cell
+    // below the first character record. A seat whose record index is none is refreshed at the start through
+    // the record below the first, which these two and the cartridge's call sites decide
+    // (recordBelowTheFirstAtTheStart()). 0 by default.
+    std::uint8_t partyZLevel = 0;
+    std::uint8_t actorBelowTheRecords = 0;
+
+    // The character properties the battle reads for every actor byte (data/character.h): the table's own and
+    // zeros past it by default. A battle started from the cartridge takes
+    // assets::IngestedContent::characterProperties.
+    std::span<const CharacterBaseStats, kActorBytes> characterProperties = compiledCharacterProperties();
+
+    // The esper properties the battle reads for every esper number (data/esper_properties.h), the command
+    // properties for every command byte (data/battle_commands.h), the spell-order run for every setting and
+    // the random pick's run for every command byte it tests (data/battle_tables.h): the compiled tables and
+    // zeros past them by default. A battle started from the cartridge takes
+    // assets::IngestedContent::esperProperties, commandProperties, magicOrderRun and randomPickRun.
+    std::span<const EsperProperties, kEsperNumbers> esperProperties = compiledEsperProperties();
+    std::span<const BattleCommandProperties, kCommandBytes> commandProperties = compiledBattleCommandProperties();
+    MagicOrderRun magicOrderRun = compiledMagicOrderRun();
+    RandomPickRun randomPickRun = compiledRandomPickRun();
 };
 
 // What the game keeps from a battle.
@@ -130,6 +171,22 @@ struct BattleResult {
     // bit of a place the battle did not touch as it came in: the next battle starts with them
     // (BattleStart::itemsObtainedTail).
     ItemsObtainedTail itemsObtainedTail = kEmptyItemsObtainedTail;
+
+    // What lies past the party's records as the battle leaves it: the next battle starts from it
+    // (BattleStart::pastTheRecords).
+    PastTheRecords pastTheRecords;
+
+    // The byte after the background, the field's battle flags and the seven bytes after them, as the battle
+    // leaves them: a spell order of 6 or 7 can write spell numbers over them (battle/spell_lists.h). The
+    // field writes the first two again before every battle it asks for but one an event starts as a random
+    // battle, which starts from all nine as handed back here.
+    std::uint8_t byteAfterTheBackground = 0;
+    FieldBattleFlags fieldFlags;
+    std::array<std::uint8_t, kBytesAfterTheFieldFlags> bytesAfterTheFieldFlags{};
+
+    // The cells of the field's direct page the battle wrote (battle/field_direct_page.h), for the field to
+    // put into its page as it returns.
+    FieldDirectPageWrites fieldDirectPage;
 };
 
 // The battle the field asks for, ready for its first frame.

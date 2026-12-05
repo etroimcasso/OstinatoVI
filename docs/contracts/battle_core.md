@@ -132,7 +132,7 @@ Each update adds the battler's **ATB rate**. When that fills it (`:2763-2809`):
 ### The ATB rate
 
 `recalcAtbRate()` (`CalcSpeed`): let *c* be **32 under Slow, 84 under Haste, 64 otherwise** (Slow is
-tested first, `:1541-1549`). *c* is also the battler's status-timer step. Let *s* = speed + 20; a
+tested first, `:1541-1549`). *c* is also the battler's status-timer step. Let *s* = (speed + 20) mod 256; a
 monster's *s* is first scaled by the battle-speed setting, *s* × (255 − 24 × setting) / 256, rounded
 down (`:1560-1563`). The rate is (*s* × ⌊1.5*c*⌋) / 16, rounded down (`:1565-1568`).
 
@@ -145,8 +145,11 @@ down (`:1560-1563`). The rate is (*s* × ⌊1.5*c*⌋) / 16, rounded down (`:156
 
 At speed 40 a character's empty gauge (counter `$0100`) fills on its 182nd update, 364 frames.
 
-In the original, speed + 20 is a byte addition. The highest speed any monster has is 99 and a
-character's stays far below 236, so the sum never wraps; the port adds in an `int`.
+Speed + 20 is a byte addition (`lda $3b19,x; adc #$14` in the narrow accumulator, the carry clear,
+`:1551-1552`): a speed of 236 or more comes round, 255 to 19. A monster's speed is at most 99 and a
+record's stats stop at 128, but a seated character whose record index names a place past the records
+reads its speed there — an inventory item id for Kefka's and Gestahl's graphics bytes — and can hold
+any byte.
 
 The rate is worked out again at a battler's next action, not the moment its speed changes: every
 action leaves a pending speed update (`:261-263`), applied after the action (`:1361-1363`).
@@ -677,6 +680,15 @@ leaves pending.
    Veldt; Dance goes with no dance known; Magic and X-Magic go with no spell and no esper.
 4. Each row keeps the command, shown usable, and its targeting; an empty row has neither.
 5. A party member with no Magic, X-Magic or Lore has **no MP** (`:13797-13803`).
+
+**Which command properties a reader reads.** The cartridge holds thirty-two rows of command properties, and a
+reader whose command byte can pass them reads on past them. Such a reader reads the cartridge's own rows
+(`BattleState::commandProperties`, the cartridge's table and the bytes after it read in place): the command list's
+rows read any byte under 128 (`InitCmdList :13701-13711`), and so does the menu's Imp check (`UpdateCmdList
+:13590-13597`). A reader the cartridge bounds under the table reads the compiled rows, which hold the table as the
+cartridge does: an attack's targeting is read only for one of the menu's thirty commands (`InitTarget :6460-6461`
+returns for `$1E` and up before the table is read; `initTargeting()`). A summon reads the attack table the same way:
+its row, the esper's number plus `$36`, stays inside the compiled table's 256 rows.
 
 ### Spell lists
 

@@ -138,10 +138,17 @@ bonus × 2, Y = the record, `$fc/$fd` the HP gain and `$fe/$ff` the MP gain.
 | `$0f` MAGPWR_1, `$10` MAGPWR_2 | `_0f/_10 :15915-15916` | magic power, `$161d` |
 | the stat tail | `:15929-15940` | `txa; lsr2` leaves bit 0 of the bonus in the carry: **odd (the `_1`s) adds 1, even (the `_2`s) adds 2** (`inc; bcs; inc`); **129 or more becomes 128** (`cmp #$81; bcc; lda #$80`) |
 
-The stat handlers fall through one into the next, each `iny` moving Y to the next stat.
+The stat handlers fall through one into the next, each `iny` moving Y to the next stat. Y is the leveled
+record's offset (`txy`, `:15779`), sixteen bits wide. For a seated character no record holds the offset is
+the fill's `$FFFF`: vigor's `$161a,x` carries into bank `$7F`, the record past the records' vigor, but each
+`iny` past it comes round to `$0000`-`$0002`, so speed, stamina and magic power raise `$161a`-`$161c`, the
+first record's vigor, speed and stamina.
 
 The port: `applyEsperBonus()` dispatches through a 17-row table indexed by the bonus, one rule per row,
-each named for what it does. The fractions are the named constants `kTenPercentOf256`,
+each named for what it does. A stat rule raises the stat of the `StatBonusTargets` it is given: a record's
+own (`ownStatBonusTargets()`), or for the record past the records its vigor and the first record's vigor,
+speed and stamina (`statBonusTargetsPastTheRecords()`), which a level up of a seat no record holds takes
+(`reachEarnedLevels()`). The fractions are the named constants `kTenPercentOf256`,
 `kThirtyPercentOf256` and `kFiftyPercentOf256`; the stat limit is `kStatBonusMax` (128).
 
 The esper table carries HP_10 twice, HP_30, HP_50, MP_10, MP_30, MP_50, STRENGTH_1, STRENGTH_2 twice,

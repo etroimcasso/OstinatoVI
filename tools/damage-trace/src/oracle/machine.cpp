@@ -198,19 +198,63 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
                       .isa = retropp::Isa::Wdc65816});
     updateSram_ = machine_.bindRoutine<Call>(kUpdateSram, byteWide);
     decompCutsceneProg_ = machine_.bindRoutine<Call>(kDecompCutsceneProg, byteWide);
-    battleMain_ = machine_.bindRoutine<Call>(retropp::snes::rtl(kBattleExt), byteWide);
-    initRam_ = machine_.bindRoutine<Call>(kInitRam, byteWide);
-    initBattle_ = machine_.bindRoutine<Call>(kInitBattle, byteWide);
-    battleLoop_ = machine_.bindRoutine<Call>(kBattleLoop, byteWide);
+    fieldCall_ = machine_.bindRoutine<Call>(kBattleExt, byteWide);
     gaugeFull_ = machine_.bindRoutine<Call>(kGaugeFull, byteWide);
     updateBattleTime_ = machine_.bindRoutine<Call>(retropp::snes::rtl(kUpdateBattleTimeExt), byteWide);
     // A whole battle's steps end at the loop's head and at TerminateBattle's return, each answering in
-    // place of the code there with the stack pointer the step left.
+    // place of the code there with the stack pointer the step left, and returning from the stack pointer
+    // leaveTheStep() gives.
     const auto stepEnd = [this](bool closed) {
-        return retropp::routine(retropp::RoutineBinding{.inputs = {retropp::snes::S}},
-                                [this, closed](std::uint16_t stackPointer) { stepEnded(stackPointer, closed); });
+        return retropp::routine(retropp::RoutineBinding{.inputs = {retropp::snes::S}, .output = retropp::snes::S},
+                                [this, closed](std::uint16_t stackPointer) -> std::uint16_t {
+                                    stepEnded(stackPointer, closed);
+                                    return leaveTheStep(stackPointer);
+                                });
     };
     machine_.registerEscapes(retropp::escapes(
+        // The field's call of the battle, made at Battle_ext: an RTL stands in for its first instruction, popping
+        // the way into the field's code or the loop's head from the stack enterTheBattle() seats. The core asks
+        // what stands at an escape once its answer has run, so the escape stays armed through its answer and is
+        // disarmed at the instruction the RTL lands on, before ExecBattle's own call reaches Battle_ext.
+        retropp::GuestEscape{.key = kFieldCallKey,
+                             .at = retropp::snes::rtl(kBattleExt),
+                             .replaces = retropp::routine(
+                                 retropp::RoutineBinding{.inputs = {retropp::snes::S}, .output = retropp::snes::S},
+                                 [this](std::uint16_t stackPointer) -> std::uint16_t {
+                                     return enterTheBattle(stackPointer);
+                                 }),
+                             .armed = false},
+        retropp::GuestEscape{.key = kFieldCodeEnteredKey,
+                             .at = kExecBattleAfterItsCalls,
+                             .handler =
+                                 [this](retropp::Vm&, std::uint32_t) {
+                                     machine_.escapes()[kFieldCallKey].armed(false);
+                                     machine_.escapes()[kFieldCodeEnteredKey].armed(false);
+                                 },
+                             .armed = false},
+        retropp::GuestEscape{.key = kBattleProgramBeginsKey,
+                             .at = kBattleMain,
+                             .handler =
+                                 [this](retropp::Vm&, std::uint32_t) {
+                                     machine_.escapes()[kBattleProgramBeginsKey].armed(false);
+                                     if (fieldStack_) {
+                                         fieldStack_->inTheField = false;
+                                     }
+                                 },
+                             .armed = false},
+        retropp::GuestEscape{.key = kLoopResumedKey,
+                             .at = kBattleLoopAfterItsFirst,
+                             .handler =
+                                 [this](retropp::Vm&, std::uint32_t) {
+                                     machine_.escapes()[kFieldCallKey].armed(false);
+                                     machine_.escapes()[kLoopResumedKey].armed(false);
+                                     if (fieldStack_ && fieldStack_->loopStack) {
+                                         const auto top = static_cast<std::uint32_t>(*fieldStack_->loopStack);
+                                         machine_.write(retropp::MemoryRegion{.at = kWorkRam + top - 2, .size = 3},
+                                                        fieldStack_->underTheResume);
+                                     }
+                                 },
+                             .armed = false},
         retropp::GuestEscape{.key = kLoopFrameWaitKey,
                              .at = kLoopFrameWait,
                              .handler = [this](retropp::Vm&, std::uint32_t) { reachedTheFrameWait(); },
@@ -225,6 +269,30 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
         retropp::GuestEscape{.key = kMagicEventUndodgeableKey,
                              .at = kMagicEventUndodgeable,
                              .handler = [this](retropp::Vm&, std::uint32_t) { magicEventUndodgeableNext(); },
+                             .armed = false}));
+    // A whole battle stops where it reads a table past its end: each index about to be taken is read from its
+    // cells, and where it lands past the table the jump after it ends the step in place of the jump, returning
+    // from the stack pointer leaveTheStep() gives.
+    const auto stopHere = [this] {
+        return retropp::routine(retropp::RoutineBinding{.inputs = {retropp::snes::S}, .output = retropp::snes::S},
+                                [this](std::uint16_t stackPointer) -> std::uint16_t {
+                                    return stopPastATable(stackPointer);
+                                });
+    };
+    const auto observe = [this](PastATable where, const char* stopKey) {
+        return [this, where, stopKey](retropp::Vm&, std::uint32_t) { indexAboutToBeTaken(where, stopKey); };
+    };
+    machine_.registerEscapes(retropp::escapes(
+        retropp::GuestEscape{.key = kLevelUpBonusIndexKey, .at = kLevelUpBonusIndex,
+                             .handler = observe(PastATable::LevelUpBonus, kLevelUpBonusJumpKey), .armed = false},
+        retropp::GuestEscape{.key = kLevelUpBonusJumpKey, .at = kLevelUpBonusJump, .replaces = stopHere(),
+                             .armed = false},
+        retropp::GuestEscape{.key = kCommandIndexKey, .at = kCommandIndex,
+                             .handler = observe(PastATable::Command, kCommandJumpKey), .armed = false},
+        retropp::GuestEscape{.key = kCommandJumpKey, .at = kCommandCall, .replaces = stopHere(), .armed = false},
+        retropp::GuestEscape{.key = kAttacksCommandIndexKey, .at = kAttacksCommandIndex,
+                             .handler = observe(PastATable::Command, kAttacksCommandJumpKey), .armed = false},
+        retropp::GuestEscape{.key = kAttacksCommandJumpKey, .at = kAttacksCommandJump, .replaces = stopHere(),
                              .armed = false}));
 
     // While a reward routine runs, the graphics program's entry answers here: the command in the

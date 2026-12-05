@@ -1,0 +1,94 @@
+// The bytes a battle reads and writes past the party's sixteen character records, and the record it reads
+// below the first.
+//
+// A party slot no record holds keeps a record offset that reaches past the party's records: a character a
+// scripted battle seats though no record holds them, and a slot nobody fills, take their HP, MP, statuses,
+// commands, esper and hands from the record that lies one byte before the first record, carried into work
+// RAM's second bank (PastTheRecords::recordForNoRecord), and hand them back to it. The equipment refresh of
+// such a slot goes through the slot's record index instead (battle/record_index.h), which for an index of
+// none reaches the record below the first (RecordBelowTheFirst): its weapon and the high bytes of its maxima
+// lie past the records in the second bank too.
+//
+// In the shipped game these bytes are other programs' memory: the field's first map layer's tiles in the
+// second bank, and in the first the stack the battle runs on and one byte the field's map load leaves.
+//
+// A battle starts from what BattleStart::pastTheRecords holds, keeps it in BattleState::pastTheRecords while
+// it runs, and hands it back in BattleResult::pastTheRecords for the next battle to start from:
+//
+//     BattleStart start;
+//     start.pastTheRecords = lastResult.pastTheRecords;  // or what the field holds there
+//     BattleState state = startBattle(start, party, switches, text, sprites, executor);
+//     ...
+//     BattleResult result = writeBack(state);
+//     // result.pastTheRecords.recordForNoRecord.hp: a seat no record holds, its HP at the battle's end
+//
+// A BattleStart written by hand keeps the zeros a console just switched on holds there.
+#pragma once
+
+#include <cstdint>
+
+#include "game/character_record.h"
+#include "ostinato/game_version.h"
+#include "ostinato/item_id.h"
+
+namespace ostinato::battle {
+
+// A record whose every byte is zero, as a console just switched on holds past the party's records: actor 0,
+// level 0, the commands, esper and equipment each the byte 0 names (Fight, Ramuh, the Dirk).
+game::CharacterRecord zeroedRecord();
+
+// The bytes of work RAM's second bank a battle reads and writes past the party's records.
+struct PastTheRecords {
+    // The record a party slot no record holds is read and written through: the 37 bytes after the field's
+    // last record ($7F:15FF-$7F:1623). A seated character with no record takes its HP, MP, both maxima and
+    // their boosts, level, statuses, commands, esper and hands from it and hands its status, HP and MP back
+    // to it; an empty slot's two hand records are made from its shield and weapon. Zeros by default
+    // (zeroedRecord()).
+    game::CharacterRecord recordForNoRecord = zeroedRecord();
+
+    // Three bytes of the record below the first (RecordBelowTheFirst) that its sixteen-bit index carries into
+    // this bank: its weapon ($7F:15FA), and the high bytes of its maximum HP and maximum MP ($7F:15E7,
+    // $7F:15EB), whose top two bits its equipment refresh replaces with the boost its relics give.
+    ItemId weaponBelowTheFirst = ItemId::DIRK;
+    std::uint8_t maxHpHighByteBelowTheFirst = 0;
+    std::uint8_t maxMpHighByteBelowTheFirst = 0;
+
+    bool operator==(const PastTheRecords&) const = default;
+};
+
+// The record below the first record ($7E:15DB-$7E:15FF), as the equipment refresh of a party slot whose
+// record index is none reads it. Each field is the byte the refresh reads as it; the weapon and the maxima's
+// high bytes lie past the bank (PastTheRecords).
+//
+// In the shipped game the bytes are the stack the battle runs on and one byte below it, so each holds what
+// the running program left there when the refresh reads it (recordBelowTheFirstAtTheStart()).
+struct RecordBelowTheFirst {
+    // The record's actor ($15DB): any byte, read as a place in the character properties, past the
+    // sixty-four records the table holds for a byte of 64 and up (data/character.h).
+    std::uint8_t actor = 0;
+    std::uint8_t vigor = 0;       // $15F5
+    std::uint8_t speed = 0;       // $15F6
+    std::uint8_t stamina = 0;     // $15F7
+    std::uint8_t magicPower = 0;  // $15F8
+    std::uint8_t status1 = 0;     // $15EF, the first status byte, whose Imp the refresh reads
+    ItemId shield = ItemId::DIRK;  // $15FB
+    ItemId helmet = ItemId::DIRK;  // $15FC
+    ItemId armor = ItemId::DIRK;   // $15FD
+    ItemId relic1 = ItemId::DIRK;  // $15FE
+    ItemId relic2 = ItemId::DIRK;  // $15FF
+
+    bool operator==(const RecordBelowTheFirst&) const = default;
+};
+
+// The record below the first as a battle's start reads it, the field having called the battle with the
+// party at `partyZLevel`: its actor is the byte the field leaves below the first record
+// (`actorBelowTheRecords`), and the rest is what the field's call of the battle and the battle's start lay
+// on the stack by the time the refresh reads it — the field's frame (the return of its call of the battle,
+// its status, data bank and direct page), the return of the field's call into the battle program, the
+// battle's own status, and the returns of its calls of the start and of the refresh. The calls' places
+// are the cartridge's (RomAsset's call-site regions). Throws std::runtime_error for a version whose call
+// sites have no known place (the Japanese cartridge).
+RecordBelowTheFirst recordBelowTheFirstAtTheStart(std::uint8_t actorBelowTheRecords, std::uint8_t partyZLevel,
+                                                  GameVersion version);
+
+}  // namespace ostinato::battle

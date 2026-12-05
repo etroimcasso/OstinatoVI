@@ -1403,15 +1403,18 @@ whatever it is (`:15300-15306`). A later final-battle stage's start reloads the 
 the empty slot's refresh stores the weapon hand's item at `$7F:161E` and the shield hand's at `$7F:161F`
 (`UpdateCharProp` `:5610-5618`).
 
-**Where the port keeps it.** It does not. `loadBattleInventory()` in `src/battle/battle_inventory.cpp`
-gives an empty slot nothing in either hand and makes no record for it, so
-`BattleInventory::lastRecordTargeting` is what the records made for items leave. When nothing is held at
-all, it is none, and a record for no item carries `$FF`. The map's bytes are the field's, which a battle
-does not see. `tests/oracle/test_battle_whole_oracle.cpp`
-(`BattleWholeOracleTest.AColosseumWinForNoPrizeWithNothingHeldLeavesTheEmptySlotsTargetingOut`,
-`BattleWholeOracleTest.AnEmptySlotsHandRecordsReachNothing`) runs it against the cartridge. Those tests run
-on a machine parked at the reset code, where both bytes are 0, so there the slot's hands are item 0, the
-Dirk, and the targeting it leaves is `$41`.
+**Where the port keeps it.** The two bytes are the weapon and shield of the record past the party's
+records, `PastTheRecords::recordForNoRecord` (`src/battle/past_the_records.h`), which a battle starts from
+`BattleStart::pastTheRecords` and hands back in `BattleResult::pastTheRecords`. `loadBattleInventory()` in
+`src/battle/battle_inventory.cpp` makes every slot's hands through `BattleState::recordOf()`, which for an
+empty slot is that record, so the slot's two records and the targeting they leave are the original's. A
+`BattleStart` written by hand holds zeros there: the Dirk in both hands, whose targeting is `$41`.
+`tests/test_party_setup.cpp`
+(`BattleInventory.AnEmptySlotsHandsAreTheRecordPastTheRecordsWeaponAndShield`) and
+`tests/oracle/test_battle_whole_oracle.cpp`
+(`BattleWholeOracleTest.AColosseumWinForNoPrizeCarriesTheEmptySlotsHandsTargeting`,
+`BattleWholeOracleTest.AnEmptySlotsHandRecordsAreTheRecordPastTheRecordsItems`) check it, the last two
+against the cartridge with the same bytes laid there.
 
 **If you want to change it.** Handing `loadBattleInventory()` the two bytes the field's map holds there, and
 making the empty slot's two hand records from them in the cartridge's order, carries their targeting as

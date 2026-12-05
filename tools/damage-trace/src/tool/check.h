@@ -55,6 +55,8 @@ struct Sweep {
     // After the draws, each row of `reach` they left at zero is drawn for with `aim` and the draw checked
     // and counted as the others are; a brief check aims at none.
     SweepAim aim = nullptr;
+    // Rows counted and printed beside `reach` that the draws need not reach: the places a draw stops at.
+    ReachRows stops = nullptr;
 };
 
 // Every routine the oracle runs, by the name --only takes, in the order --check runs them.

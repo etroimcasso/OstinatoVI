@@ -153,6 +153,24 @@ TEST(AtbRate, MonstersAreScaledByTheSpeedSetting) {
     EXPECT_EQ(state.at(kHero).atbRate, 360);  // the party is not scaled
 }
 
+TEST(AtbRate, SpeedAndItsTwentyAreAddedInAByte) {
+    // :1551-1552: `lda $3b19,x; adc #$14` in the narrow accumulator, so a speed of 236 or more comes round.
+    // Speed 235: 255 * 96 >> 4 = 1530; 236: 0; 255: 19 * 96 >> 4 = 114. A monster at setting 0 scales the
+    // byte: (19 * 255) >> 8 = 18, then * 96 >> 4 = 108.
+    const std::pair<std::uint8_t, std::uint16_t> party[] = {{235, 1530}, {236, 0}, {255, 114}};
+    for (const auto& [speed, rate] : party) {
+        BattleState state = makeBattle();
+        state.at(kHero).speed = speed;
+        battle::recalcAtbRate(state, kHero);
+        EXPECT_EQ(state.at(kHero).atbRate, rate) << "speed " << int(speed);
+    }
+    BattleState state = makeBattle();
+    state.config.speedSetting = 0;
+    state.at(kMonster).speed = 255;
+    battle::recalcAtbRate(state, kMonster);
+    EXPECT_EQ(state.at(kMonster).atbRate, 108);
+}
+
 // --- the gauge ----------------------------------------------------------------------------------
 
 TEST(AtbGaugeFill, AMonsterFillsAfter182UpdatesAndJoinsTheAdvanceWaitLine) {

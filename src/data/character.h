@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 
@@ -63,5 +64,21 @@ const CharacterBaseStats& getCharacterBaseStats(CharacterPropId id);
 
 // The full 64-entry table (index order), for iteration and full-corpus tests.
 std::span<const CharacterBaseStatsEntry> characterBaseStats();
+
+// The character properties a battle reads for each actor byte, 0 to 255. The battle reaches an actor's
+// properties as the record that many records past the table's start, so an actor byte of 64 or more reads
+// whatever twenty-two bytes the cartridge holds that far on, past the table's sixty-four records. A
+// record whose actor byte is past them reaches those: the record below the first record, an inventory
+// item id read as an actor, an empty record's $FF.
+inline constexpr std::size_t kActorBytes = 256;
+using CharacterPropertiesByActor = std::array<CharacterBaseStats, kActorBytes>;
+
+// The table's sixty-four records, and zeros for every actor byte past them: what a battle started with no
+// cartridge reads. A cartridge's own are read with characterPropertiesFrom().
+std::span<const CharacterBaseStats, kActorBytes> compiledCharacterProperties();
+
+// The properties of every actor byte, from the cartridge's bytes at the table's start on: each actor's
+// twenty-two bytes, that many records past the start. `fromTheTable` holds at least kActorBytes records.
+CharacterPropertiesByActor characterPropertiesFrom(std::span<const std::uint8_t> fromTheTable);
 
 }  // namespace ostinato

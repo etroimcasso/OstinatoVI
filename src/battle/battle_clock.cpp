@@ -293,7 +293,8 @@ void recalcAtbRate(BattleState& state, BattlerSlot slot) {
         step = kHasteTimerStep;
     }
     battler.statusTimerStep = step;
-    int speed = battler.speed + kSpeedBase;
+    // The speed and its 20 are added in a byte: a speed of 236 or more comes round.
+    int speed = static_cast<std::uint8_t>(battler.speed + kSpeedBase);
     if (slot.isMonster()) {
         speed = (speed * state.config.monsterSpeedFactor()) >> 8;
     }
