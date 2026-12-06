@@ -75,7 +75,7 @@ bool closesMenu(const battle::BattleRequest& request, int position) {
 
 bool scriptStopsTime(const std::vector<std::uint8_t>& queue) {
     for (std::size_t at = 0; at + 1 < queue.size() && queue[at] != kEndOfScript; at += cells::kQueueCommandSize) {
-        if ((queue[at] == kBattleEventCommand && eventStopsTime(queue[at + 1])) || queue[at] == kFinalBattleScrollCommand) {
+        if (queue[at] == kBattleEventCommand && eventStopsTime(queue[at + 1])) {
             return true;
         }
     }

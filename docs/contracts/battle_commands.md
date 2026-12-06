@@ -787,22 +787,44 @@ the seizer is missing (`$b2.7` cleared); shown as Mimic; at the seized (`ExecAtt
 
 ### A formation change
 
-`Cmd_20 :13206-13244`. The formation is `$b8`-`$b9` with bit 15 meaning "back to full HP and MP"
-(`$3a47.7` is set when it is clear); bit 15 is stripped before `LoadBattleProp`, so the
+`Cmd_20 :13206-13244`. The formation is `$b8`-`$b9` with bit 15 meaning "back to full HP and MP".
+`$3a47` bit 7 is set when bit 15 is clear (`:13210-13214`: an `asl`, then the inverted bit rotated in
+by a `ror`, which puts bits 6-0 back where they were) and stays until the next change; `LoadMonsterProp`
+reads it (`:7370-7371`). Nothing else writes `$3a47`, so a battle starts with the zero fill there
+(`InitBattle :6056-6060`): back to full. Bit 15 is stripped before `LoadBattleProp`, so the
 random-of-four bit is never seen, while the conditional battles still replace the formation. Every
-monster slot starts over (`:13219-13228`): its battle flags and triggers cleared, no monster in it,
-the start's recalculations pending (`$ffbc`). Then `InitMonsters`: each slot's monster loaded; with
-"keep" the HP and MP loads are skipped (`LoadMonsterProp :7370-7384`), so the new monster has the HP,
-max HP, MP and max MP its slot held, and its stamina follows that max HP. A slot's statuses and the
-monsters marked dead or fled (`$3a3a`) are not touched. `UpdateStatus`, `AfterAction1`,
-`AfterAction2`, `UpdateDead`, `InitStatus`, `ChooseBattleType`; the monsters are placed for the new
-battle type (`InitMonsterPos btlgfx:2838-2857`, from `GfxCmd_12`); the change is shown
-(`FormationChanges`), and the monsters still fighting become the monsters standing.
+monster slot starts over (`:13218-13228`): both bytes of its battle flags cleared (the word at `$3aa8,x`,
+`$3aa0` and `$3aa1` of the slot: on the field, the menus, held, queued, and every stance — its actions
+going back in line, the gauge emptying after an action, the back row, a damage-over-time action
+waiting, instant-death protection, Def, the advance-wait skip), both bytes of its triggers cleared
+(`$3e4c`, `$3e4d`), no monster in it, the start's recalculations pending (`$ffbc`). Then `InitMonsters`:
+the byte of the slots a monster was loaded into (`$3a73`) is shifted up one place before each slot's
+load and counted up for each monster loaded (`:7689`, `:7705`), so it ends as the new formation's slots
+with what it held before moved up six places — after a change, bits 6 and 7 are the old formation's
+first two slots. Each slot's monster is loaded; with "keep" the HP and MP loads are skipped
+(`LoadMonsterProp :7370-7384`), so the new monster has the HP, max HP, MP and max MP its slot held, and
+its stamina follows that max HP. The load ORs the new monster's second and third innate status bytes
+into the slot's equipment word (`$3c6c,x`, `LoadRageProp :7536-7538`), which the change does not clear:
+the new monster keeps the old one's there as well (`docs/Bugs.md`), and the word's statuses under the
+mask `$ee78`, and Float, stay ones it cannot be given (`UpdateImmuneStatus :6388-6421`). A slot's statuses and the monsters marked dead
+or fled (`$3a3a`) are not touched. `UpdateStatus`, `AfterAction1`, `AfterAction2`, `UpdateDead`,
+`InitStatus`, `ChooseBattleType`; the monsters are placed for the new battle type (`InitMonsterPos
+btlgfx:2838-2857`, from `GfxCmd_12`); the change is shown (`FormationChanges`), and the monsters still
+fighting become the monsters standing. The script's second byte is `$201e` (`:13239-13240`), the graphics
+program's own monsters shown, which the graphics program overwrites with its copy before it reads the
+byte (`GfxCmd_12 btlgfx:22125-22127`); the battle program reads `$201e` nowhere else and never writes it.
+
+| What the change keeps or sets | Cartridge | Port |
+|---|---|---|
+| The slots a monster was loaded into | `$3a73` | `BattleState::monsterSlotsLoaded` |
+| Where the new monsters' HP and MP come from | `$3a47` bit 7 | `BattleState::monsterHp` |
+| The statuses a slot's equipment word keeps | `$3c6c,x` | `Battler::equipmentStatuses` |
 
 ### Monsters leaving and coming back
 
-`Cmd_24 :13061-13083`: the mode is `$b8`, the monsters `$b9` (only slots that hold a monster,
-`$3a73`), the entrance `$b6`. Per monster (`MonsterDeathTbl`):
+`Cmd_24 :13061-13083`: the mode is `$b8`, the monsters `$b9` (only slots a monster was loaded into,
+`$3a73`, read over slots 0-5: bits 6 and 7, which a formation change fills, name no slot, so the port's
+"a slot holding a monster" is the same test), the entrance `$b6`. Per monster (`MonsterDeathTbl`):
 
 | Mode | Handler | What happens |
 |---|---|---|

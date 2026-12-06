@@ -204,13 +204,6 @@ BattleResult writeBack(const BattleState& state);
 // formation becomes itself or one of the three after it.
 FormationId chooseFormation(BattleState& state, FormationRef asked);
 
-// Where a newly loaded monster's HP and MP come from: its own record (full), or the slot it is
-// loaded into, which keeps the HP and MP of the monster it held before.
-enum class MonsterHp : std::uint8_t {
-    FromRecord,
-    KeptFromSlot,
-};
-
 // Put monster `id` in `slot`: its stats, items, immunities, innate statuses, AI script and name
 // group, first strike, and a vigor of 56 to 63. Its stamina follows its max HP, whichever `hp`
 // gives it.
@@ -237,13 +230,16 @@ void applyBattleType(BattleState& state, const FormationAux& aux);
 // Where every gauge starts.
 void fillStartingGauges(BattleState& state);
 
-// Fight `formation` from here on, mid-battle: the monsters in their slots are replaced by the new
-// formation's (a conditional battle the switches turn on replaces it, as at the start). Then the
-// statuses waiting to be put on take effect, the fallen are dealt with, the battle settles, the
-// battle type is chosen again and the monsters are placed for it; the monsters still fighting
-// become the monsters standing. The party is left as it is, a slot's current statuses are not
-// cleared, and a slot whose monster had fallen stays fallen. With MonsterHp::KeptFromSlot each new
-// monster keeps the HP and MP its slot had.
+// Fight `formation` from here on, mid-battle: every monster slot is cleared — off the field, out of
+// every stance, no monster in it — and the new formation's monsters are loaded into their slots (a
+// conditional battle the switches turn on replaces it, as at the start), the slots loaded before moving
+// up six places in BattleState::monsterSlotsLoaded. Then the statuses waiting to be put on take effect,
+// the fallen are dealt with, the battle settles, the battle type is chosen again and the monsters are
+// placed for it; the monsters still fighting become the monsters standing. The party is left as it is,
+// a slot's current statuses and the statuses its equipment word keeps are not cleared (a new monster
+// keeps the innate statuses of the one before it there, its own added), and a slot whose monster had
+// fallen stays fallen. With MonsterHp::KeptFromSlot each new monster keeps the HP and MP its slot had;
+// `hp` stays in BattleState::monsterHp until the next change.
 void changeFormation(BattleState& state, ActionExecutor& executor, FormationId formation, MonsterHp hp,
                      const TextCorpus& text, const MonsterSprites& sprites);
 

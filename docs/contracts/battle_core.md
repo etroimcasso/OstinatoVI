@@ -875,7 +875,12 @@ colosseum and the Veldt look at it.
 
 Every monster slot is present or not by the formation (`:7675-7682`). The slots are then loaded
 from the last to the first (`:7686-7708`): a slot with a monster loads it; in a colosseum match
-every slot whose monster number is below 256 loads the opponent instead.
+every slot whose monster number is below 256 loads the opponent instead. The byte of the slots a
+monster was loaded into (`$3a73`, `BattleState::monsterSlotsLoaded`) is shifted up one place before
+each slot and counted up for each monster loaded (`:7689`, `:7705`): bit k for slot k, from the start's
+zero fill (`InitBattle :6056-6060`). The monsters' HP and MP come from their records at a start: the
+bit that keeps a slot's (`$3a47` bit 7, `BattleState::monsterHp`) holds the zero fill until a formation
+change sets it (`docs/contracts/battle_commands.md` § A formation change).
 
 `loadMonster()` (`LoadMonsterProp` `:7307-7436`) gives a monster, from its record:
 

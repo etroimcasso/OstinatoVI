@@ -174,6 +174,7 @@ AiScenario drawAiScenario(std::mt19937& rng) {
             }
         } else if (!oneIn(rng, 4)) {
             battler.monster = static_cast<MonsterId>(rng() % kMonsterCount);
+            state.monsterSlotsLoaded = static_cast<std::uint8_t>(state.monsterSlotsLoaded | 1u << slot.position());
         }
         battler.status = drawnStatuses(rng);
         battler.hp = oneIn(rng, 2) ? hpAroundStep(rng) : static_cast<std::uint16_t>(upTo(rng, kPartyMaxHp));

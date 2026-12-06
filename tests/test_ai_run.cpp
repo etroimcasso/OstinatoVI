@@ -75,6 +75,7 @@ BattleState battle() {
     for (const BattlerSlot slot : {kMonster, kOtherMonster}) {
         state.at(slot).present = true;
         state.at(slot).monster = MonsterId::LOBO;
+        state.monsterSlotsLoaded = static_cast<std::uint8_t>(state.monsterSlotsLoaded | 1u << slot.position());
     }
     state.alive = BattlerSet::of(kTerra) | BattlerSet::of(kLocke) | BattlerSet::of(kMonster) | BattlerSet::of(kOtherMonster);
     state.rng = battle::BattleRng(7);
@@ -479,12 +480,13 @@ TEST(AiCounterTest, ACharmedBattlerIsRestricted) {
 }
 
 TEST(AiCounterTest, MonstersDeadLiftsTheRestrictionForItsBlock) {
-    // The third slot holds a monster that is no longer alive, so the test holds.
+    // The third slot was loaded with a monster that is no longer alive, so the test holds.
     const std::array steps{AiStep::attack(AttackId::FIRE), AiStep::endIf(),
                            AiStep::ifMonstersDead(AiMonsters::of(AiTargetSelector::MONSTER_SLOT_3)),
                            AiStep::attack(AttackId::ICE), AiStep::end()};
     BattleState state = battle();
     state.at(BattlerSlot::monster(2)).monster = MonsterId::LOBO;
+    state.monsterSlotsLoaded = static_cast<std::uint8_t>(state.monsterSlotsLoaded | 1u << 2);
     state.diedAwaitingCounter.add(kMonster);
     giveCounter(state, steps);
     battle::ActionExecutor executor;

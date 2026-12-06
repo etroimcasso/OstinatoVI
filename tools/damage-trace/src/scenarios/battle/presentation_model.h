@@ -17,8 +17,9 @@
 // fanfare plays; the port's side gives them to the Wait script the Celebration part asks for, which takes
 // no place among the scripts either. When the fanfare plays the celebration then takes the fanfare's two
 // frames with the clock called, then battle event 1's script frames with time stopped, in its place among
-// the scripts; the port's side gives the same frames to the script holding event 1. A script holding the
-// final battle's scroll stops time, as one playing a battle event does.
+// the scripts; the port's side gives the same frames to the script holding event 1. A script that follows
+// the final battle's scroll command ($0C) stops time, as one playing a battle event does; a formation
+// change's script with no scroll before it leaves time running.
 #pragma once
 
 #include <cstddef>
@@ -69,8 +70,10 @@ struct PresentationModel {
 
     // The frames of the battle's `index`th script (from 0): 1 to kLongestScript of them, the clock called
     // on none when `stopsTime` — a script that plays a battle event other than Gau's and Wrexsoul's
-    // (GfxCmd_0f btlgfx_main.asm:38200-38216), one holding the final battle's scroll (BtlGfx_0c :135 to
-    // GfxCmd_12's :22104), and the celebration — and on every one otherwise.
+    // (GfxCmd_0f btlgfx_main.asm:38200-38216), one that follows the final battle's scroll command
+    // (BtlGfx_0c :135 to GfxCmd_12's :22104), and the celebration — and on every one otherwise. The stop
+    // holds for the whole of a script after the scroll, though GfxCmd_12 starts time again before the
+    // monsters' exit and entry.
     [[nodiscard]] std::vector<Frame> scriptFrames(std::size_t index, bool stopsTime) const;
 
     // The celebration's menus closing, the clock called on each frame (BtlGfx_08 btlgfx_main.asm:246),

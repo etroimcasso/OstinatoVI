@@ -996,6 +996,37 @@ each new monster's script afresh.
 
 ---
 
+## A new monster keeps the innate statuses of the one before it in its slot's equipment word
+
+**What happens.** A monster's second and third innate status bytes go into its
+slot's equipment word as it is loaded, the word a party member's equipment
+statuses live in. When a battle changes formation the word is not cleared, so
+each new monster's are added to those of the monster that held the slot before
+it. The word's Silence, Berserk, Confuse, Sap, Regen, Slow, Haste, Shell,
+Protect, Reflect and Float cannot be put on the battler, so a new monster cannot
+be given any of those its slot's earlier monsters had innately.
+
+**Where the original does it.** `LoadRageProp`
+(`battle/battle_main.asm:7536-7538`) ORs `MonsterProp+28`, the status 2 and 3
+bytes, into `$3c6c,y`; `Cmd_20` (`:13218-13228`) clears only `$3aa8`, `$3e54`,
+`$2001` and `$320c` before loading the new monsters; `UpdateImmuneStatus`
+(`:6388-6421`), from `InitStatus` after the load, takes the word's statuses
+under the mask `$ee78`, and Float, out of the statuses the battler can be given.
+
+**Where the port keeps it.** `loadMonsterTraits()` in
+`src/battle/battle_start.cpp` adds the monster's bytes to
+`Battler::equipmentStatuses`, `changeFormation()` leaves the field as it is,
+and `refreshStatusImmunity()` in `src/battle/party_setup.cpp` takes the word's
+statuses out of `inflictableStatuses`. `tests/test_system_commands.cpp`
+(`FormationChange.ANewMonsterKeepsTheStatusesItsSlotsEquipmentWordHeld`) pins
+it, and the whole battle's comparison lays the word for every battler.
+
+**If you want to change it.** Clearing a monster slot's `equipmentStatuses` in
+`changeFormation()` before the new monsters are loaded gives each new monster
+its own statuses alone.
+
+---
+
 ## Thirteen items obtained bring three more that were never obtained
 
 **What happens.** A battle's start empties the first 13 of the 16 places for items the party comes

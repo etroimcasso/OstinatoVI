@@ -960,6 +960,9 @@ private:
         // The graphics program has stopped the party's running (w7e629a): from the celebration ($08) to
         // the battle's close, and from the final battle's scroll ($0C) to the next stage's first frame wait.
         bool runningStopped = false;
+        // The final battle's scroll ($0C) has been asked for since the loop's last frame wait: battle time
+        // stops for the script that follows it (BtlGfx_0c :135 to GfxCmd_12's :22104).
+        bool scrolling = false;
         std::vector<std::uint16_t> facings;  // the facings written each frame (wholeBattle())
         std::vector<StepCellWrite> cartridgeWrites;  // BattleScenario::cartridgeWrites
     };

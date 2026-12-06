@@ -290,8 +290,9 @@ void loadMonster(BattleState& state, ActionExecutor& executor, BattlerSlot slot,
 
 namespace {
 
-void loadMonsters(BattleState& state, ActionExecutor& executor, const TextCorpus& text,
-                  MonsterHp hp = MonsterHp::FromRecord) {
+// Loads the formation's monsters into their slots, from the last slot to the first, each with the HP and
+// MP `state.monsterHp` names, and marks each slot loaded in `state.monsterSlotsLoaded`.
+void loadMonsters(BattleState& state, ActionExecutor& executor, const TextCorpus& text) {
     const Formation& formation = getFormation(state.formation);
     for (int position = kMonsterSlots - 1; position >= 0; --position) {
         state.at(BattlerSlot::monster(position)).present = formation.isPresent(static_cast<std::size_t>(position));
@@ -308,7 +309,8 @@ void loadMonsters(BattleState& state, ActionExecutor& executor, const TextCorpus
             monster = formation.monsterId(at);
         }
         if (monster) {
-            loadMonster(state, executor, BattlerSlot::monster(position), *monster, text, hp);
+            loadMonster(state, executor, BattlerSlot::monster(position), *monster, text, state.monsterHp);
+            state.monsterSlotsLoaded = static_cast<std::uint8_t>(state.monsterSlotsLoaded | (1u << at));
         }
     }
 }
@@ -431,8 +433,8 @@ void fillStartingGauges(BattleState& state) {
 void changeFormation(BattleState& state, ActionExecutor& executor, FormationId formation, MonsterHp hp,
                      const TextCorpus& text, const MonsterSprites& sprites) {
     state.formation = chooseFormation(state, FormationRef::of(formation));
-    // Every monster slot starts over: off the field, nothing pending but the start's
-    // recalculations, no monster in it yet.
+    // Every monster slot starts over: off the field and out of every stance (both bytes of flags
+    // cleared), nothing pending but the start's recalculations, no monster in it yet.
     for (int position = kMonsterSlots - 1; position >= 0; --position) {
         Battler& battler = state.at(BattlerSlot::monster(position));
         battler.present = false;
@@ -443,6 +445,13 @@ void changeFormation(BattleState& state, ActionExecutor& executor, FormationId f
         battler.actionQueued = false;
         battler.heldByControl = false;
         battler.menuMayOpen = false;
+        battler.requeuePending = false;
+        battler.emptyGaugeAfterAction = false;
+        battler.backRow = false;
+        battler.dotActionPending = false;
+        battler.instantDeathProtected = false;
+        battler.defending = false;
+        battler.skipAdvanceWait = false;
         battler.triggers = {};
         battler.monster.reset();
         battler.pendingUpdates = PendingUpdates{.enabledMagic = true,
@@ -454,7 +463,10 @@ void changeFormation(BattleState& state, ActionExecutor& executor, FormationId f
         battler.airAnchored = false;
         battler.mayActAfterJump = true;
     }
-    loadMonsters(state, executor, text, hp);
+    state.monsterHp = hp;
+    // The slots loaded so far move up six places; the new formation's are marked below them.
+    state.monsterSlotsLoaded = static_cast<std::uint8_t>(state.monsterSlotsLoaded << 6);
+    loadMonsters(state, executor, text);
     executor.applyStatusChanges(state);
     checkTheFallen(state, executor);
     settleAfterAction(state, executor);

@@ -281,7 +281,7 @@ it in the block are aimed at them.
 | `ai::LevelAtLeast`, `ai::LevelBelow` | the target's level is at least, or below, the value; below also holds when the target names no one |
 | `ai::OneKindOfMonster` | the list of monster names holds one name or none |
 | `ai::MonstersAlive` | every monster named is alive |
-| `ai::MonstersDead` | every monster named is in its slot and not alive |
+| `ai::MonstersDead` | every monster named was loaded into its slot (`BattleState::monsterSlotsLoaded`, whose bits 6 and 7 are the old formation's first two slots after a formation change) and is not alive |
 | `ai::PartyAtLeast`, `ai::MonstersAtMost` | at least that many party members, or at most that many enemies, are still fighting |
 | `ai::TargetValid` | the target names anyone |
 | `ai::GauNotRecruited` | Gau has not joined the party |

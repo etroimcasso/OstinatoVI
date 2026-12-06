@@ -176,15 +176,18 @@ struct PortBattle {
 [[nodiscard]] PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text,
                                     const MonsterSprites& sprites);
 
-// The script command that scrolls the final battle's background between its stages (InitBattle
-// :6185-6193, GfxCmd_12 btlgfx_main.asm:22118).
+// The script command that changes the monsters shown to the formation's (GfxCmd_12
+// btlgfx_main.asm:22118-22167), queued by a formation change (Cmd_20 :13241-13244) and by the final
+// battle's next stage (InitBattle :6185-6193). Every one lays the new monsters out (:22146-22149); one
+// whose first byte has bit 7 starts battle time again first (:22121-22124).
 inline constexpr std::uint8_t kFinalBattleScrollCommand = 0x12;
 
 // Whether a script stops battle time for all its frames, read from the cartridge's script queue
 // ($7E:2D6E, four bytes a command, $FF at the end) or from the port's script: it plays a battle event
-// other than Gau's ($1B) and Wrexsoul's ($1F), or, on the cartridge's side, holds the final battle's
-// scroll ($12). portBattle() knows the port's scroll script as the one asked for after
-// ScrollFinalBattleBackground.
+// other than Gau's ($1B) and Wrexsoul's ($1F). A script that follows the final battle's scroll command
+// ($0C, BtlGfx_0c btlgfx_main.asm:135) stops time as well, which neither form of the script shows: each
+// side of the comparison knows it from the scroll asked for — kScrollFinalBattle on the cartridge's side,
+// ScrollFinalBattleBackground on the port's — until the loop's next frame wait.
 [[nodiscard]] bool scriptStopsTime(const std::vector<std::uint8_t>& queue);
 [[nodiscard]] bool scriptStopsTime(const battle::RunBattleScript& script);
 

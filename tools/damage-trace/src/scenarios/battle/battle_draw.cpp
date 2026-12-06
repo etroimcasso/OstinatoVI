@@ -95,7 +95,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 31> kReachRows{{
+constexpr std::array<std::string_view, 32> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -127,6 +127,7 @@ constexpr std::array<std::string_view, 31> kReachRows{{
     "the random pick letting the AI's effect through",
     "the random pick dropping a row past the menu's commands",
     "the random pick skipping a removed row",
+    "a formation change a script's step ran",
 }};
 
 enum ReachRow : std::size_t {
@@ -161,6 +162,7 @@ enum ReachRow : std::size_t {
     kPickLetsTheAiEffectThroughRow,
     kPickDropsARowPastTheMenusRow,
     kPickSkipsARemovedRow,
+    kScriptFormationChangeRow,
 };
 
 // The battle's own commands the random pick can let through, each with its row.
@@ -169,6 +171,14 @@ constexpr std::array<std::pair<BattleCommandId, ReachRow>, 3> kOwnCommandsThePic
     {battle::kSpellWithoutCasterCommand, kPickLetsTheSpellWithNoCasterThroughRow},
     {battle::kAiEffectCommand, kPickLetsTheAiEffectThroughRow},
 }};
+
+// Bytes past the menu's commands a pick aim writes into its record's rows: one the confused test drops (bit 2 of
+// BerserkCmdTbl's first byte, $41), and two with bit 7, which the pick skips before either test: $85, whose bit in the
+// bytes past the tables is clear, and $84, whose bit is set ($1D bit 4, RandCmdIDTbl's ninth byte), so only the skip
+// keeps it out.
+constexpr auto kDroppedByTheConfusedTest = static_cast<BattleCommandId>(0x22);
+constexpr auto kRemovedRow = static_cast<BattleCommandId>(0x85);
+constexpr auto kRemovedRowThePastBytesWouldLetThrough = static_cast<BattleCommandId>(0x84);
 
 // The seat rows by the kind of place a seat's record index names (battle::RefreshRecordPlace's alternatives, in
 // their order).
@@ -378,6 +388,33 @@ bool seatWithNoRecord(StartScenario& start, const std::vector<CastSeat>& seats, 
     return true;
 }
 
+// The start made one of the formations a monster's script changes from, drawn, with no colosseum and no final battle.
+// False when there is none.
+bool startAtAScriptedChange(StartScenario& start, std::mt19937& rng) {
+    const std::vector<int>& formations = fieldFormationsWhoseScriptsChangeTheFormation();
+    if (formations.empty()) {
+        return false;
+    }
+    start.start.formation = FormationRef::of(static_cast<FormationId>(formations[rng() % formations.size()]));
+    start.start.colosseum.reset();
+    start.start.finalBattleOrder.clear();
+    giveTheCastRecords(start);
+    return true;
+}
+
+// The four command rows a random-pick aim writes into its record; nothing for another aim.
+std::optional<std::array<BattleCommandId, 4>> pickRows(BattleAim aim) {
+    switch (aim) {
+        case BattleAim::PickLetsTheFormationChangeThrough: return rowsOf(battle::kFormationChangeCommand);
+        case BattleAim::PickLetsTheSpellWithNoCasterThrough: return rowsOf(battle::kSpellWithoutCasterCommand);
+        case BattleAim::PickLetsTheAiEffectThrough: return rowsOf(battle::kAiEffectCommand);
+        case BattleAim::PickDropsARowPastTheMenusCommands:
+            return everyRow(kDroppedByTheConfusedTest, kDroppedByTheConfusedTest);
+        case BattleAim::PickSkipsARemovedRow: return everyRow(kRemovedRowThePastBytesWouldLetThrough, kRemovedRow);
+        default: return std::nullopt;
+    }
+}
+
 // One battle drawn whole from `rng`, given what `aim` needs.
 BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                         BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge, BattleAim aim) {
@@ -397,6 +434,8 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         scenario.start.start.shadowAvailable = true;
         scenario.start.switches.clear(game::kShadowStaysSwitch);
     }
+    // A formation a monster's script changes from.
+    const bool scriptedChange = aim == BattleAim::FormationChangeByAScript && startAtAScriptedChange(scenario.start, rng);
     const bool colosseum = scenario.start.start.colosseum.has_value();
 
     // A dancer and a rager each have one to choose from.
@@ -419,12 +458,13 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     }
     // A battle aimed at a win: every member Berserk and the monsters weaker.
     const bool finalBattle = scenario.start.start.formation.raw == FormationRef::of(kFinalBattleFormations[0]).raw;
-    const bool aimedAtAWin = shadowBattle || shadowWithNoRecord ||
+    const bool aimedAtAWin = shadowBattle || shadowWithNoRecord || scriptedChange ||
                              (aim == BattleAim::GauTurnsUp && scenario.start.start.fieldFlags.gauMayAppear()) ||
                              (aim == BattleAim::FinalStageScrolledOn && finalBattle);
-    // The record a dance or Terra's event is aimed through.
+    // The record a dance, the random pick or Terra's event is aimed through.
+    const std::optional<std::array<BattleCommandId, 4>> aimedRows = pickRows(aim);
     std::optional<std::size_t> aimedRecord;
-    if (aim == BattleAim::Dancing) {
+    if (aim == BattleAim::Dancing || aimedRows) {
         aimedRecord = firstPlayed(party);
     } else if (aim == BattleAim::TerrasMagicEvent && !colosseum) {
         aimedRecord = bringIntoTheParty(party, CharacterPropId::TERRA);
@@ -467,6 +507,11 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         } else if (parts[r] == MemberPart::Muddled && oneIn(rng, kRageOrDanceOneIn)) {
             slotTaken = BattleCommandId::DANCE;
         }
+    }
+
+    // The random pick's rows, written whole into the record it is aimed through.
+    if (aimedRows && aimedRecord && parts[*aimedRecord] == MemberPart::Muddled) {
+        party.characters[*aimedRecord].commands = *aimedRows;
     }
 
     // A Muddled member picks a command among ConfusedCmdTbl's, Tools one of them, and Tools a tool the party
@@ -590,6 +635,12 @@ std::string_view aimName(BattleAim aim) {
         case BattleAim::SeatThroughInventoryItemIds: return kReachRows[kSeatThroughInventoryItemIdsRow];
         case BattleAim::SeatThroughTheRecordBelowTheFirst: return kReachRows[kSeatThroughTheRecordBelowTheFirstRow];
         case BattleAim::ShadowWithNoRecordWalksOff: return kReachRows[kSeatTakenFromThePartyRow];
+        case BattleAim::FormationChangeByAScript: return kReachRows[kScriptFormationChangeRow];
+        case BattleAim::PickLetsTheFormationChangeThrough: return kReachRows[kPickLetsTheFormationChangeThroughRow];
+        case BattleAim::PickLetsTheSpellWithNoCasterThrough: return kReachRows[kPickLetsTheSpellWithNoCasterThroughRow];
+        case BattleAim::PickLetsTheAiEffectThrough: return kReachRows[kPickLetsTheAiEffectThroughRow];
+        case BattleAim::PickDropsARowPastTheMenusCommands: return kReachRows[kPickDropsARowPastTheMenusRow];
+        case BattleAim::PickSkipsARemovedRow: return kReachRows[kPickSkipsARemovedRow];
     }
     return "nothing";
 }
@@ -598,7 +649,10 @@ std::optional<BattleAim> aimFor(std::string_view row) {
     for (const BattleAim aim : {BattleAim::Dancing, BattleAim::GauTurnsUp, BattleAim::ShadowWalksOff,
                                 BattleAim::FinalStageScrolledOn, BattleAim::MorphTimerRevert,
                                 BattleAim::SeatThroughARecord, BattleAim::SeatThroughInventoryItemIds,
-                                BattleAim::SeatThroughTheRecordBelowTheFirst, BattleAim::ShadowWithNoRecordWalksOff}) {
+                                BattleAim::SeatThroughTheRecordBelowTheFirst, BattleAim::ShadowWithNoRecordWalksOff,
+                                BattleAim::FormationChangeByAScript, BattleAim::PickLetsTheFormationChangeThrough,
+                                BattleAim::PickLetsTheSpellWithNoCasterThrough, BattleAim::PickLetsTheAiEffectThrough,
+                                BattleAim::PickDropsARowPastTheMenusCommands, BattleAim::PickSkipsARemovedRow}) {
         if (aimName(aim) == row) {
             return aim;
         }
@@ -712,6 +766,20 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     };
     if (topSlotHeldBy(battle::MonsterDialogAction{})) reach(kTopSlotDialogRow);
     if (topSlotHeldBy(battle::AiEffectAction{})) reach(kTopSlotEffectRow);
+    // A formation change a monster's script queued (its ChangeBattle step, battle/ai.cpp): a FormationChange in one
+    // of the lists the top action slot reads, at a step.
+    const auto holdsAFormationChange = [](const std::deque<battle::Action>& list) {
+        return std::any_of(list.begin(), list.end(),
+                           [](const battle::Action& action) { return std::holds_alternative<battle::FormationChange>(action); });
+    };
+    if (std::any_of(portSteps.begin(), portSteps.end(), [&](const battle::BattleState& state) {
+            return holdsAFormationChange(state.immediateActions) ||
+                   std::any_of(state.battlers.begin(), state.battlers.end(), [&](const battle::Battler& battler) {
+                       return holdsAFormationChange(battler.actions) || holdsAFormationChange(battler.counterActions);
+                   });
+        })) {
+        reach(kScriptFormationChangeRow);
+    }
     // The random pick's rows, from the port's steps. A party member's list of actions holding one of the battle's own
     // commands as a command action: only the pick makes one. And a pick made with a row past the menu's commands its
     // tests drop, or with a removed row other than an empty one: a member who picks its own commands, with no dance,

@@ -614,7 +614,11 @@ An attack shown as `kNothingShown` (Mimic's command, whose animation is empty) s
   so a battler poisoned again later in the battle takes the higher damage at once.
 - **A formation change keeps more than HP.** Without `restoreMonsters`, each new monster takes the
   HP and MP its slot held, and its stamina follows that max HP. Either way the slots keep their
-  statuses, and a slot whose monster had fallen stays fallen.
+  statuses and the statuses their equipment word keeps (the old monster's innate ones among them,
+  which block the new monster as they blocked the old), and a slot whose monster had fallen stays
+  fallen. The slots
+  loaded before move up six places in `BattleState::monsterSlotsLoaded`, where a monster script's
+  monsters-dead test reads them ([start.md](start.md#a-formation-change-mid-battle)).
 - **Scan's messages arrive as their own scripts.** Each is a `RunBattleScript` request pushed during
   `execute()`; the battle waits only on the action's own script, which comes last.
 - **The Roulette command skips the advance wait.** It is added with `addAction()`, not

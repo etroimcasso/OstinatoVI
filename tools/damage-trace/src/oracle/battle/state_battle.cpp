@@ -118,6 +118,8 @@ void DamageOracle::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& sta
     // clear.
     layByteAsTheCartridgeHoldsIt(kAimFlags, static_cast<std::uint8_t>((state.gauJoining ? kGauJoiningBit : 0) |
                                                                       (state.endTurnAfterAction ? kEndTurnBit : 0)));
+    layByteAsTheCartridgeHoldsIt(kMonsterHpSource,
+                                 state.monsterHp == battle::MonsterHp::KeptFromSlot ? kNotRestoredBit : std::uint8_t{0});
     layWordAsTheCartridgeHoldsIt(kJoining, maskOf(state.joiningAfterAction));
     // The battler acting, and the one counterattacking: with none, bit 7 is set (ExecAction's sec; ror
     // :195-196, :12411-12412) and the other bits are the rotate's leavings, the slot last kept halved. The

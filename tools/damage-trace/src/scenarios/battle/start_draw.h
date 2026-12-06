@@ -29,6 +29,10 @@ void giveTheCastRecords(StartScenario& scenario);
 // The field's formations (every one below the colosseum's) that turn a scripted setup on, by number.
 [[nodiscard]] const std::vector<int>& fieldFormationsWithAScriptedSetup();
 
+// The field's formations holding a monster whose script, on its turn or as a counterattack, has a step that
+// changes the formation (ai::ChangeBattle), by number.
+[[nodiscard]] const std::vector<int>& fieldFormationsWhoseScriptsChangeTheFormation();
+
 // One battle start drawn whole from `rng`: sixteen drawn records with commands the game holds, any
 // items in their hands and relics, sparse statuses, any inventory, settings and battle switches, and
 // one of twelve kinds of start, each set up to reach what it is named for — a colosseum match; the

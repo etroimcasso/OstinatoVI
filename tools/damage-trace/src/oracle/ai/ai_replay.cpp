@@ -195,6 +195,7 @@ AiScenario DamageOracle::readAiScenario(battle::BattlerSlot actor) {
     state.pincerSides[1] = BattleSlotMask(readByte(kPincerSecondSide));
 
     state.alive = setOf(readWord(kAlive));
+    state.monsterSlotsLoaded = readByte(kMonstersHeld);
     state.allyCount = readByte(kAllyCount);
     state.enemyCount = readByte(kEnemyCount);
     state.battleCounter = readWord(kBattleTimer);

@@ -318,17 +318,31 @@ when a Rage ends.
 
 `changeFormation(state, executor, formation, hp, text, sprites)` fights another formation from
 here on. A conditional battle the switches turn on replaces it, as at the start. Every monster slot
-starts over — off the field, no monster in it, the start's recalculations pending — and the new
-formation's monsters are loaded with `hp` (above). The statuses waiting to be set take effect, the
-fallen are dealt with, the battle settles, `refreshAliveSets()` counts who is fighting, status
-immunity is worked out, the battle type is chosen again and the monsters are placed for it; the
-monsters still fighting become the monsters standing. The party and its places are left as they
-are, no slot's statuses are cleared, and a slot whose monster had fallen stays fallen.
+starts over — off the field, out of every stance (its actions going back in line, the gauge emptying
+after an action, the back row, a damage-over-time action waiting, instant-death protection, Def, the
+advance-wait skip), its triggers cleared, no monster in it, the start's recalculations pending — and
+the new formation's monsters are loaded with `hp` (above), which stays in `state.monsterHp` until the
+next change. `state.monsterSlotsLoaded`, the slots a monster was loaded into (bit k for slot k), moves
+up six places before the new formation's slots are marked in it, so after a change its bits 6 and 7
+are the old formation's first two slots; a monster script's test for its monsters being dead reads the
+byte whole. The statuses waiting to be set take effect, the fallen are dealt with, the battle settles,
+`refreshAliveSets()` counts who is fighting, status immunity is worked out, the battle type is chosen
+again and the monsters are placed for it; the monsters still fighting become the monsters standing.
+The party and its places are left as they are, no slot's statuses are cleared, and a slot whose
+monster had fallen stays fallen. A slot's `equipmentStatuses` are not cleared either: the new
+monster's innate statuses are added to the old one's, and the old one's that the immunity refresh
+reads (`refreshStatusImmunity()`) cannot be given to the new monster.
 
 ```cpp
 changeFormation(state, executor, FormationId::LOBO_X2_MARSHAL, MonsterHp::FromRecord,
                 cartridge.text, cartridge.monsterSprites);
+state.monsterSlotsLoaded;  // the new formation's slots; the old byte's slots 0 and 1 in bits 6 and 7
+state.monsterHp;           // MonsterHp::FromRecord until the next change
 ```
+
+A state built by hand that puts monsters in their slots sets `monsterSlotsLoaded` for them too, as
+the start does: the monsters-dead test reads the byte, not the slots. `MonsterHp` is declared in
+`battle/battle_state.h`, beside the state that holds it.
 
 The battle's own `FormationChange` action calls it and shows the change ([commands.md](commands.md)).
 

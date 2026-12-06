@@ -13,6 +13,7 @@
 #include <variant>
 #include <vector>
 
+#include "battle/ai_conditions.h"
 #include "battle/battle_core.h"
 #include "battle/battle_inventory.h"
 #include "battle/battle_start.h"
@@ -580,6 +581,109 @@ TEST(FormationChange, WithoutRestoringEachNewMonsterKeepsItsSlotsHpAndMp) {
     EXPECT_EQ(kept.mp, 3);
     EXPECT_EQ(kept.maxMp, 4);
     EXPECT_EQ(kept.stamina, 16);  // 16 + max HP / 512, from the kept max HP
+}
+
+// The slots a formation's monsters are loaded into, bit k for monster slot k.
+std::uint8_t slotsHolding(FormationId id) {
+    const Formation& formation = getFormation(id);
+    std::uint8_t slots = 0;
+    for (int position = 0; position < battle::kMonsterSlots; ++position) {
+        if (!formation.slotEmpty(static_cast<std::size_t>(position))) {
+            slots = static_cast<std::uint8_t>(slots | 1u << position);
+        }
+    }
+    return slots;
+}
+
+void changeTo(BattleState& state, battle::ActionExecutor& executor, FormationId formation, bool restore) {
+    BattleScriptBuilder script;
+    battle::formationChange(state, executor, script,
+                            battle::FormationChange{.formation = formation, .restoreMonsters = restore},
+                            blankMonsterNames(), noMonsterSprites());
+}
+
+TEST(FormationChange, TheLoadedSlotsMoveUpSixPlacesAndTheNewFormationsAreMarkedBelowThem) {
+    // InitMonsters :7686-7708 (asl $3a73 per slot, inc for a monster loaded), run again by Cmd_20 :13230.
+    battle::NullExecutor executor;
+    BattleState state = loboBattle(executor);
+    EXPECT_EQ(state.monsterSlotsLoaded, slotsHolding(FormationId::LOBO));
+    changeTo(state, executor, FormationId::LOBO, true);
+    // Formation 0 holds slot 0 alone: the start's bit 0 moves to bit 6, and the change marks slot 0 again.
+    EXPECT_EQ(state.monsterSlotsLoaded, 0x41);
+    changeTo(state, executor, FormationId::LOBO_X2_MARSHAL, true);
+    EXPECT_EQ(state.monsterSlotsLoaded,
+              static_cast<std::uint8_t>(0x41 << 6 | slotsHolding(FormationId::LOBO_X2_MARSHAL)));
+}
+
+TEST(FormationChange, AMonstersDeadTestReadsTheLoadedSlotsTheChangeMovedUp) {
+    // AICond_12 :4827-4837: the slots loaded and not alive, tested against the script's mask whole.
+    battle::NullExecutor executor;
+    BattleState state = loboBattle(executor);
+    changeTo(state, executor, FormationId::LOBO, true);
+    state.alive.monsters = BattleSlotMask{};
+    battle::AiRun run;
+    const ai::MonstersDead sixthBit{AiMonsters{BattleSlotMask{0x40}}};
+    EXPECT_TRUE(battle::aiCondition(state, kMonster, sixthBit, run))
+        << "bit 6 is the start's slot 0, loaded and not alive";
+    const ai::MonstersDead seventhBit{AiMonsters{BattleSlotMask{0x80}}};
+    EXPECT_FALSE(battle::aiCondition(state, kMonster, seventhBit, run));
+}
+
+TEST(FormationChange, EveryMonsterSlotLeavesEveryStance) {
+    // Cmd_20 :13219-13220 zeroes the word at $3AA8,x: $3AA0,x and $3AA1,x both.
+    battle::NullExecutor executor;
+    BattleState state = loboBattle(executor);
+    for (int position = 0; position < battle::kMonsterSlots; ++position) {
+        Battler& battler = state.at(BattlerSlot::monster(position));
+        battler.requeuePending = true;
+        battler.emptyGaugeAfterAction = true;
+        battler.backRow = true;
+        battler.dotActionPending = true;
+        battler.instantDeathProtected = true;
+        battler.defending = true;
+        battler.skipAdvanceWait = true;
+    }
+    changeTo(state, executor, FormationId::LOBO_X2_MARSHAL, true);
+    for (int position = 0; position < battle::kMonsterSlots; ++position) {
+        const Battler& battler = state.at(BattlerSlot::monster(position));
+        EXPECT_FALSE(battler.requeuePending) << position;
+        EXPECT_FALSE(battler.emptyGaugeAfterAction) << position;
+        EXPECT_FALSE(battler.backRow) << position;
+        EXPECT_FALSE(battler.dotActionPending) << position;
+        EXPECT_FALSE(battler.defending) << position;
+        EXPECT_FALSE(battler.skipAdvanceWait) << position;
+        // A loaded monster's instant-death protection is set again from its immunities (FixImmuneStatus
+        // :6361-6371); an empty slot's stays clear.
+        if (getFormation(FormationId::LOBO_X2_MARSHAL).slotEmpty(static_cast<std::size_t>(position))) {
+            EXPECT_FALSE(battler.instantDeathProtected) << position;
+        }
+    }
+}
+
+TEST(FormationChange, WhereTheMonstersHpComesFromStaysUntilTheNextChange) {
+    // Cmd_20 :13210-13214 sets $3A47 bit 7 from the change's restore bit, which LoadMonsterProp reads
+    // (:7370-7371); nothing else writes it.
+    battle::NullExecutor executor;
+    BattleState state = loboBattle(executor);
+    EXPECT_EQ(state.monsterHp, battle::MonsterHp::FromRecord);
+    changeTo(state, executor, FormationId::LOBO, false);
+    EXPECT_EQ(state.monsterHp, battle::MonsterHp::KeptFromSlot);
+    changeTo(state, executor, FormationId::LOBO, true);
+    EXPECT_EQ(state.monsterHp, battle::MonsterHp::FromRecord);
+}
+
+TEST(FormationChange, ANewMonsterKeepsTheStatusesItsSlotsEquipmentWordHeld) {
+    // LoadRageProp :7536-7538 ORs the new monster's second and third status bytes into $3C6C,x, which
+    // Cmd_20 does not clear (docs/Bugs.md).
+    battle::NullExecutor executor;
+    BattleState state = loboBattle(executor);
+    state.at(kMonster).equipmentStatuses.set(StatusId::HASTE);
+    state.at(kMonster).equipmentStatuses.set(StatusId::SHELL);
+    changeTo(state, executor, FormationId::LOBO, true);
+    EXPECT_TRUE(state.at(kMonster).equipmentStatuses.has(StatusId::HASTE));
+    EXPECT_TRUE(state.at(kMonster).equipmentStatuses.has(StatusId::SHELL));
+    EXPECT_FALSE(state.at(kMonster).inflictableStatuses.has(StatusId::HASTE))
+        << "a status the word keeps cannot be inflicted (UpdateImmuneStatus :6413-6421)";
 }
 
 // --- the executor ---------------------------------------------------------------------------------

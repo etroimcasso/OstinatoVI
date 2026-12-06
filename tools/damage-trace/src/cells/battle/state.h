@@ -89,6 +89,11 @@ inline constexpr std::uint8_t kRunningDisabledBit = 0x01;
 // $3A46 (kAimFlags) bit 2: Gau has just turned up on the Veldt (GauAppears :12014-12015), cleared by the
 // loop step that drops the party's choices for him (:81-84).
 inline constexpr std::uint8_t kGauJoiningBit = 0x04;
+// Where the monsters a formation change loads take their HP and MP from, the byte above $3A46: bit 7 set
+// when they keep their slots' (Cmd_20 :13210-13214, read by LoadMonsterProp :7370-7371); bits 6-0 the
+// start's zero fill, which the change moves up and back down in place.
+inline constexpr std::uint32_t kMonsterHpSource = kWorkRam + 0x3A47;
+inline constexpr std::uint8_t kNotRestoredBit = 0x80;
 // The battlers to be on the field once the action is over (UpdateDead :12293-12297).
 inline constexpr std::uint32_t kJoining = kWorkRam + 0x2F4E;
 // The battler acting and the battler counterattacking, $FF none (:289, :12461).

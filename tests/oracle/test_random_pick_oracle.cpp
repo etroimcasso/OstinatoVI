@@ -45,6 +45,8 @@ namespace ostinato::test {
 namespace {
 
 using trace::DamageOracle;
+using trace::everyRow;
+using trace::rowsOf;
 namespace cells = trace::cells;
 
 // The sweep's drawn battles each case looks through for one that suits it.
@@ -175,16 +177,6 @@ protected:
 
 std::vector<std::uint8_t>* RandomPickOracleTest::image_ = nullptr;
 assets::IngestedContent* RandomPickOracleTest::content_ = nullptr;
-
-constexpr std::array<BattleCommandId, 4> rowsOf(BattleCommandId first, BattleCommandId second = BattleCommandId::NONE) {
-    return {first, second, BattleCommandId::NONE, BattleCommandId::NONE};
-}
-
-// Every row `row` but the first, which is `first`: a row the tests should drop, held four times, is four candidates
-// in five at every pick if it is let through.
-constexpr std::array<BattleCommandId, 4> everyRow(BattleCommandId row, BattleCommandId first) {
-    return {first, row, row, row};
-}
 
 // Whether the sweep's reach table counts `row` for a battle checked whole.
 bool reaches(const trace::BattleScenario& scenario, const trace::BattleCheck& check, std::string_view row) {

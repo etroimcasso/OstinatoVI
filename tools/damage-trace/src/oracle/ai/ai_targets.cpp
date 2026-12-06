@@ -104,14 +104,8 @@ void DamageOracle::writeAiCells(const AiScenario& scenario) {
     writeByte(kReachKeepsAway, state.awayFromTheFieldUnreachable ? kAwayUnreachable : 0);
     writeWord(kAwayFromTheField, maskOf(state.awayFromTheField));
 
-    std::uint8_t held = 0;
-    for (int position = 0; position < battle::kMonsterSlots; ++position) {
-        if (state.at(battle::BattlerSlot::monster(position)).monster) {
-            held = static_cast<std::uint8_t>(held | 1u << position);
-        }
-    }
     writeWord(kAlive, maskOf(state.alive));
-    writeByte(kMonstersHeld, held);
+    writeByte(kMonstersHeld, state.monsterSlotsLoaded);
     writeByte(kAllyCount, static_cast<std::uint8_t>(state.allyCount));
     writeByte(kEnemyCount, static_cast<std::uint8_t>(state.enemyCount));
     writeWord(kBattleTimer, state.battleCounter);

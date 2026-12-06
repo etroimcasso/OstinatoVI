@@ -181,8 +181,10 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
     // read before its frame runs, and in a stepped battle the loop's head answers from here on.
     if (run.atFrameWait && call.command == kOneFrame) {
         run.atFrameWait = false;
-        // The final battle's next stage: the scroll has played, and the party may run again (:22102).
+        // The final battle's next stage: the scroll has played, battle time runs again (:22104) and the party
+        // may run again (:22102).
         run.runningStopped = false;
+        run.scrolling = false;
         if (run.result.steps.empty()) {
             // The start's own read-set: everything it read before writing, up to its first frame wait.
             run.result.unwrittenReads = unwrittenReads();
@@ -224,11 +226,11 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
     if (call.command == kPlayBattleScript) {
         run.result.scripts[graphicsCalls_.size() - 1] = scriptAsItStands(call);
         const std::vector<std::uint8_t> queue = machine_.read(retropp::MemoryRegion{.at = kQueue, .size = kScriptQueueSpan});
-        for (const Frame frame : run.model.scriptFrames(run.scripts++, scriptStopsTime(queue))) {
+        for (const Frame frame : run.model.scriptFrames(run.scripts++, scriptStopsTime(queue) || run.scrolling)) {
             runFrame(frame);
         }
-        // The final battle's next stage: the scroll lays out its monsters (GfxCmd_12 :22142-22157) and the
-        // stage's graphics are readied as the opening readies them (_c10076 from :22093).
+        // A formation change, the final battle's next stage among them: the script lays out the new
+        // formation's monsters (GfxCmd_12 :22146-22149).
         if (queue.front() == kFinalBattleScrollCommand) {
             layTheMonsters();
         }
@@ -253,10 +255,11 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
         }
         return;
     }
-    // The final battle's scroll (BtlGfx_0c :120-149) stops the party's running until the next stage's
-    // scroll has played (:137, :22102).
+    // The final battle's scroll (BtlGfx_0c :120-149) stops battle time for the script that follows it
+    // (:135 to :22104) and the party's running until the next stage's scroll has played (:137, :22102).
     if (call.command == kScrollFinalBattle) {
         run.runningStopped = true;
+        run.scrolling = true;
     }
 }
 

@@ -101,8 +101,8 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
     // --- the graphics program's cells ------------------------------------------------------------
     {.at = kWorkRam + 0x200D, .count = 18,
      .why = "the monsters' names, their counts and the battlers shown, written for the graphics program "
-            "(UpdateMonsterGfxBuf :15223-15230) and read by the battle program only as a formation changes, "
-            "after it writes them (:13239)"},
+            "(UpdateMonsterGfxBuf :15223-15230); $201D-$201E, the characters and monsters shown, are the graphics "
+            "program's own, of which the battle program reads $201E alone, at a formation change (:13239)"},
     {.at = kWorkRam + 0x2022, .count = 12,
      .why = "the gauges, Morph gauges and condemned numbers the graphics program shows, written from the battlers "
             "(UpdateCharGfxBuf :15153-15159)"},
@@ -199,9 +199,6 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
     {.at = kWorkRam + 0x3A28, .count = 14,
      .why = "the script command, the AI's command, the targets, the script's block and the numerals' count: the "
             "action in flight's"},
-    {.at = kWorkRam + 0x3A47,
-     .why = "the top byte of $3A46: bit 7 set by a scene change (Cmd_20 :13210-13214) for the next formation's "
-            "load; the rest named by no instruction"},
     {.at = kWorkRam + 0x3A48, .count = 2, .why = "the targets an attack missed, the attack's"},
     {.at = kWorkRam + 0x3A4C,
      .why = "the cost the next attack takes, which every action sets (InitPlayerAction :408-409) and the attack "

@@ -229,6 +229,34 @@ TEST(BattleWholeModelTest, AScriptsFramesComeFromItsPlace) {
     }
 }
 
+// A script read from the cartridge's queue stops battle time when it plays a battle event other than
+// Gau's and Wrexsoul's (GfxCmd_0f btlgfx_main.asm:38203-38216). A formation change's script ($12) does
+// not: its waits call the clock unless the final battle's scroll command came before it, which the queue
+// does not hold.
+TEST(BattleWholeModelTest, AQueueStopsTimeForABattleEventAndNotForAFormationChange) {
+    // The queue's commands (four bytes each, $FF after the last): a battle event (Cmd_23 :13023) and
+    // the events that leave time running.
+    constexpr std::uint8_t kBattleEventCommand = 0x0F;
+    constexpr std::uint8_t kEndOfQueue = 0xFF;
+    constexpr std::uint8_t kGauEvent = 0x1B;
+    constexpr std::uint8_t kWrexsoulEvent = 0x1F;
+    constexpr std::uint8_t kAnyOtherEvent = 0x05;
+    const std::uint8_t change = trace::kFinalBattleScrollCommand;
+
+    EXPECT_FALSE(trace::scriptStopsTime(std::vector<std::uint8_t>{change, 0x00, 0x00, 0x00, kEndOfQueue}));
+    EXPECT_FALSE(trace::scriptStopsTime(std::vector<std::uint8_t>{change, 0x80, 0x00, 0x00, kEndOfQueue}))
+        << "the restart's bit in the first byte stops nothing";
+    EXPECT_TRUE(trace::scriptStopsTime(std::vector<std::uint8_t>{kBattleEventCommand, kAnyOtherEvent, 0x00, 0x00,
+                                                                 kEndOfQueue}));
+    EXPECT_FALSE(trace::scriptStopsTime(std::vector<std::uint8_t>{kBattleEventCommand, kGauEvent, 0x00, 0x00,
+                                                                  kEndOfQueue}));
+    EXPECT_FALSE(trace::scriptStopsTime(std::vector<std::uint8_t>{kBattleEventCommand, kWrexsoulEvent, 0x00, 0x00,
+                                                                  kEndOfQueue}));
+    EXPECT_TRUE(trace::scriptStopsTime(std::vector<std::uint8_t>{change, 0x00, 0x00, 0x00, kBattleEventCommand,
+                                                                 kAnyOtherEvent, 0x00, 0x00, kEndOfQueue}))
+        << "an event after a formation change in the same queue";
+}
+
 // The first fight, from its written scenario, driven a loop step at a time and called once as the field
 // calls it: the same graphics calls in the same order, the same steps' cells, and the same cells at the
 // end; every step left the stack as it found it.

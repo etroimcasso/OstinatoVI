@@ -15,7 +15,7 @@ changing the code.
 |---|---|
 | `src/battle/battle_sim.h` | `BattleSim`, `BattleInput`: a whole battle from a frame tick |
 | `src/battle/battle_core.h` | `tickBattleTime()`, `stepBattle()`, `recalcAtbRate()`, `refreshAliveSets()`, `refreshRunDifficulty()`, `checkTheFallen()`, `settleAfterAction()` |
-| `src/battle/battle_state.h` | `BattleState`, `Battler`, `AtbGauge`, `PendingUpdates`, `BattlerTriggers`, `BattleConfig`, `BattleOutcome` and its parts |
+| `src/battle/battle_state.h` | `BattleState`, `Battler`, `AtbGauge`, `PendingUpdates`, `BattlerTriggers`, `BattleConfig`, `MonsterHp`, `BattleOutcome` and its parts |
 | `src/battle/battler_set.h` | `BattlerSlot`, `BattlerSet` |
 | `src/battle/action_queue.h` | `Action` and its alternatives, `BattlerQueue` |
 | `src/battle/actions.h` | adding and removing actions, MP cost, advance wait |
@@ -151,8 +151,9 @@ alive, joining, leaving, standing and fallen, the battle's flags, the story fact
 the action's report (`scratch`), Mimic's memory (`mimic`), the player's finished commands waiting
 to come in (`chosenActions`), the requests, and the outcome. It also holds the battle's copy of the
 party (`party`) and of the battle switches (`switches`), the battle inventory, what the party knows,
-the formation and the one the battle began with, the colosseum match, Doom Gaze's slot and the
-characters Possess has taken ([start.md](start.md)). What the commands use up or learn is there too:
+the formation and the one the battle began with, the monster slots a monster was loaded into
+(`monsterSlotsLoaded`) and where the monsters being loaded take their HP from (`monsterHp`), the
+colosseum match, Doom Gaze's slot and the characters Possess has taken ([start.md](start.md)). What the commands use up or learn is there too:
 the desperation attacks used, the lores Strago saw, the last rager and the Golem's HP; and so are
 the monsters a monster's AI has hidden from aiming and which way each battler faces, which aiming
 reads ([targeting.md](targeting.md)).

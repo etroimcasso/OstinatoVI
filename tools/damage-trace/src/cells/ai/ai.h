@@ -24,9 +24,11 @@ inline constexpr std::uint32_t kActor = kWorkRam + 0x3ED8;
 inline constexpr std::uint16_t kNoMonster = 0xFFFF;
 // Per battler, at twice the battler's index: its own timer (a word).
 inline constexpr std::uint32_t kOwnTimer = kWorkRam + 0x3DC0;
-// The battle's: the battlers alive (the party's byte, then the monsters'), the monster slots that
-// hold a monster, the monsters and party members fighting against the party, the battle's timer (a
-// word), the battle's variables followed by the battle switches, the names listed, the formation.
+// The battle's: the battlers alive (the party's byte, then the monsters'), the monster slots a monster
+// was loaded into (InitMonsters :7686-7708: bit k for slot k, what the byte held before moved up six
+// places, so after a formation change bits 6-7 are the old formation's first two slots), the monsters
+// and party members fighting against the party, the battle's timer (a word), the battle's variables
+// followed by the battle switches, the names listed, the formation.
 inline constexpr std::uint32_t kAlive = kWorkRam + 0x3A74;
 inline constexpr std::uint32_t kMonstersHeld = kWorkRam + 0x3A73;
 inline constexpr std::uint32_t kEnemyCount = kWorkRam + 0x3A77;

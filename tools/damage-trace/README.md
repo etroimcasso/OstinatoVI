@@ -751,12 +751,17 @@ model's frames for the `Wait` script the `Celebration` part asks for, which take
 scripts and is shown as nothing. When the fanfare plays (`$2F49` bit 1 clear, `:248-250`) the celebration
 then takes the fanfare's two frames (`:257-258`) with the clock called, then a script's frames with time
 stopped, in its place among the scripts, for battle event 1 (`:273`, `:38208`); on the port's side the
-script holding battle event 1 takes the same frames. A script holding the final battle's scroll (`$12`,
-`:6185-6193`; on the port's side the script asked for after `ScrollFinalBattleBackground`) stops time as a
-battle event does: the scroll's command stops it (`btlgfx_main.asm:135`) and the scroll's end starts it
-again (`:22104`), so the next stage's first frame wait is the first frame with the clock. When it has
-played, the oracle lays what the scroll lays for the next stage, as the opening does (`layTheMonsters()`:
-the monsters standing, the monsters that can be aimed at, the pincer's sides). On the port's side a
+script holding battle event 1 takes the same frames. The script that follows the final battle's scroll
+command (`$0C`, `BtlGfx_0c`, asked for between the stages; on the port's side the script asked for after
+`ScrollFinalBattleBackground`) stops time as a battle event does: the scroll's command stops it
+(`btlgfx_main.asm:135`) and the scroll's end starts it again (`:22104`), so the next stage's first frame
+wait is the first frame with the clock. Each side knows the scroll from the request or call that asks for
+it, up to the loop's next frame wait, never from the script: the script that changes the monsters shown
+(`$12`) is the same for a formation change (`Cmd_20`, `battle_main.asm:13241-13244`), whose frames keep the
+clock, as for the final battle's next stage (`:6185-6193`). The model holds the stop for the whole of a
+script after the scroll, though `GfxCmd_12` starts time again before the monsters' exit and entry. When a
+`$12` script has played, the oracle lays what it lays for the new formation, as the opening does
+(`layTheMonsters()`: the monsters standing, the monsters that can be aimed at, the pincer's sides). On the port's side a
 frame is one `BattleSim::tick`: the opening's frames and all but a script's last are ticks with
 `presentationIdle` false, and `timeRunning` is the frame's clock; `portBattle()` ticks on through every
 frame of the battle's end and records a loop step only while the battle has no outcome. The party runs
@@ -801,8 +806,8 @@ the byte the start drew above it (`Rand` `:12378-12384` with the index registers
 `ToolsEffect_03` `:7127`; `docs/Bugs.md`). `drawBattleScenario()` is the same draw's battle alone.
 
 Four rows of the reach table hang on the cartridge's own roll or on a chain no odds make likely, so one
-battle in ten is aimed at each of them (`BattleAim`). One more, a morph timer's Revert, is drawn for only
-after the draws, when they left its row at zero (`aimFor(row)` names the aim for a row, none for a row the
+battle in ten is aimed at each of them (`BattleAim`). The rest of the aims below, Terra's aside, are drawn
+for only after the draws, when they left their rows at zero (`aimFor(row)` names the aim for a row, none for a row the
 draws reach on their own). `drawAimedBattleScenario(rng, text, sprites, aim)` draws a battle given what its
 aim needs and runs the port's battle over it (`portBattle()`); while that battle misses the aim it draws
 again whole, every draw from the same generator in order, at most `kAimTries` (128) times, and the first
@@ -817,6 +822,12 @@ other, so a row the port reaches and the cartridge does not is a difference.
 | a final stage scrolled on | every member Berserk and the monsters' HP cut to 100 at most, in a start at the final battle's first stage (a start of another kind is a try spent) |
 | Terra's Magic and her event (the proofs' alone) | Terra's record in the party played and standing, Muddled, holding Magic and Fire with the MP for it, and battle switch 65 set |
 | a morph timer's Revert | a morph laid on the first member seated (`MorphLaid`), its meter 1 to 16 time updates long at a speed of 256, from a supply of 200 |
+| a seat no record holds, refreshed through a record, the inventory's item ids or the record below the first | a field formation whose scripted setup seats a character through that kind of place, drawn, with no colosseum and no final battle, and the record the start's drawing gave that character emptied (unless a record of the party played holds them: a try spent) |
+| a seat no record holds, taken from the party | the same with a setup seating Shadow, free to walk off as for Shadow walking off, every member Berserk and the monsters' HP cut to 100 at most |
+| a formation change a script's step ran | a field formation holding a monster whose script has a step that changes the formation (`fieldFormationsWhoseScriptsChangeTheFormation()`), drawn, with no colosseum and no final battle, every member Berserk and the monsters' HP cut to 100 at most |
+| the random pick letting the formation change, the spell with no caster or the AI's effect through | the first record of the party played Muddled, with no Umaro and no Chain Saw, its command rows the command and three empty rows (`rowsOf()`) |
+| the random pick dropping a row past the menu's commands | the same, its four rows `$22`, which the confused test drops (`everyRow()`) |
+| the random pick skipping a removed row | the same, its rows `$85` then `$84` three times: both have bit 7, and `$84`'s bit in the bytes past the tables is set, so only the skip keeps it out |
 
 A character's record is brought into the party played by swapping its place with the first record played,
 so each character stays in one record and a scripted setup still finds its cast. `battleReached()` names
@@ -834,7 +845,9 @@ from the port's steps: a party member's list of actions holding the formation ch
 caster or the AI's effect as a command action, which only the pick makes; and a pick — a member who picks
 its own commands, with no dance, rage or Magitek armor choosing for it, whose list is empty at a step and
 holds a command action at the next — made with a row past the menu's commands its tests drop, or with a
-removed row other than an empty one. After the table the sweep prints, for each
+removed row other than an empty one. One more is a formation change a monster's script queued (its
+`ChangeBattle` step): a `FormationChange` in one of the lists the top action slot reads, at a step. After
+the table the sweep prints, for each
 aim, how many draws were aimed at it and how many missed; a row at zero with no misses beside it is one no
 draw was aimed at.
 
@@ -1253,8 +1266,8 @@ routines' addresses in namespace `routines`.
 | `ai/ai_commands.{h,cpp}` | `portAiCommand()`; `drawAiCommandCase()` |
 | `ai/own_actions.{h,cpp}`, `own_actions_shared.h` | `portOwnAction()`; `drawOwnActionCase()` |
 | `battle/start.{h,cpp}` | `StartScenario`, `StartResult` and `StartCheck`; `portStart()` |
-| `battle/start_draw.{h,cpp}` | `drawStartScenario()`, `giveTheCastRecords()`, and the reach table: `startReachRows()` and `startReached()` |
-| `battle/battle_draw.{h,cpp}` | `drawBattle()`, `drawBattleScenario()`, the aimed draws (`BattleAim`, `drawAimedBattleScenario()`), and the reach table: `battleReachRows()` and `battleReached()` |
+| `battle/start_draw.{h,cpp}` | `drawStartScenario()`, `giveTheCastRecords()`, the field formations a scripted setup turns on and those whose monsters' scripts change the formation (`fieldFormationsWithAScriptedSetup()`, `fieldFormationsWhoseScriptsChangeTheFormation()`), and the reach table: `startReachRows()` and `startReached()` |
+| `battle/battle_draw.{h,cpp}` | `drawBattle()`, `drawBattleScenario()`, the aimed draws (`BattleAim`, `drawAimedBattleScenario()`), a record's command rows (`rowsOf()`, `everyRow()`), and the reach table: `battleReachRows()` and `battleReached()` |
 | `battle/presentation_model.{h,cpp}` | `PresentationModel` and `Frame`: the opening's and each script's frames, and the party's running; `measuredPresentationModel()` and `drawPresentationModel()` |
 | `battle/whole_battle.{h,cpp}` | `BattleScenario`, `FirstStepLaid`, `CartridgeStep`, `WholeBattleResult`, `PortBattle` and `BattleCheck`; `portBattle()`, `layFirstStep()`, `scriptStopsTime()`, `requestShown()` and `callShown()` |
 | `battle/script_shown.{h,cpp}` | `ScriptCommandRead`; `scriptShown()`, a script one line per queue command as both sides show it, and the fourth byte's rule, `fourthByteIsTheAttacks()` and `fourthByte()` |

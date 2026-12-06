@@ -318,6 +318,7 @@ AiScenario drawAiRunScenario(std::mt19937& rng, std::uint16_t script, battle::Ba
     battler.present = true;
     if (actor.isMonster() && !battler.monster) {
         battler.monster = static_cast<MonsterId>(rng() % kMonsterCount);
+        state.monsterSlotsLoaded = static_cast<std::uint8_t>(state.monsterSlotsLoaded | 1u << actor.position());
     }
     if (oneIn(rng, 2)) {
         battler.advanceWait = static_cast<std::uint8_t>(upTo(rng, 20));

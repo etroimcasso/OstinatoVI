@@ -357,7 +357,11 @@ struct Battler {
     std::uint8_t magicBlockFactor = 0;
 
     StatusSet status;
-    StatusSet equipmentStatuses;    // statuses its equipment keeps on it
+    // Statuses its equipment keeps on it; a monster's are its second and third innate status bytes, which its
+    // slot keeps through a formation change, the next monster's added to them. Silence, Berserk, Confuse, Sap,
+    // Regen, Slow, Haste, Shell, Protect, Reflect and Float among them cannot be put on it
+    // (refreshStatusImmunity()).
+    StatusSet equipmentStatuses;
     StatusSet inflictableStatuses = kAllStatuses;  // the statuses that can be put on it
     bool instantDeathProtected = false;  // immune to instant death (equipment that blocks Dead)
     bool backRow = false;
@@ -488,6 +492,13 @@ struct Battler {
 inline constexpr std::size_t kMonsterNameLines = 4;
 
 // The four ways a battle can be laid out.
+// Where a newly loaded monster's HP and MP come from: its own record (full), or the slot it is
+// loaded into, which keeps the HP and MP of the monster it held before.
+enum class MonsterHp : std::uint8_t {
+    FromRecord,
+    KeptFromSlot,
+};
+
 enum class BattleType : std::uint8_t {
     Front,
     Back,
@@ -783,6 +794,14 @@ struct BattleState {
     std::optional<MonsterId> colosseumOpponent;
     BattleType battleType = BattleType::Front;
     FormationId formation{};               // the formation being fought
+    // The monster slots a monster was loaded into, bit k for monster slot k. A start loads into an empty
+    // byte; a formation change moves what the byte held up six places first, so after a change bits 6 and
+    // 7 are the first two slots of the formation before. The monsters-dead test of a monster's script reads
+    // it whole (ai_conditions.cpp).
+    std::uint8_t monsterSlotsLoaded = 0;
+    // Where the monsters being loaded take their HP and MP from: their records at a start, and at a
+    // formation change whatever the change asked for, which stays until the next one.
+    MonsterHp monsterHp = MonsterHp::FromRecord;
     // The formation the battle began with. In the final battle it stays the first stage's.
     FormationId startingFormation{};
     BattleBackgroundId background{};

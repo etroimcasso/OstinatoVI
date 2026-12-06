@@ -17,6 +17,7 @@
 #include "assets/rom_reader.h"
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
+#include "data/ai_scripts.h"
 #include "data/battle_tables.h"
 #include "data/char_ai.h"
 #include "data/formations.h"
@@ -351,6 +352,27 @@ PartyCells drawParty(std::mt19937& rng) {
 }  // namespace
 
 const std::vector<int>& fieldFormationsWithAScriptedSetup() { return setupFormations(); }
+
+const std::vector<int>& fieldFormationsWhoseScriptsChangeTheFormation() {
+    static const std::vector<int> ids = formationsWhere([](FormationId id) {
+        const Formation& formation = getFormation(id);
+        for (std::size_t slot = 0; slot < static_cast<std::size_t>(battle::kMonsterSlots); ++slot) {
+            if (formation.slotEmpty(slot) ||
+                static_cast<std::size_t>(formation.monsterId(slot)) >= aiScripts().size()) {
+                continue;
+            }
+            const AiScript& script = aiScript(formation.monsterId(slot));
+            for (const std::span<const AiStep> steps : {script.turn, script.counter}) {
+                if (std::any_of(steps.begin(), steps.end(),
+                                [](const AiStep& step) { return step.as<ai::ChangeBattle>() != nullptr; })) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    });
+    return ids;
+}
 
 void giveTheCastRecords(StartScenario& scenario) {
     game::Party& party = scenario.cells.party;

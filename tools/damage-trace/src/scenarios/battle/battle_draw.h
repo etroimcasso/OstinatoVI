@@ -11,6 +11,7 @@
 //     if (!terra.reached) { /* no try of kAimTries reached it: terra.scenario is the last drawn */ }
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <random>
@@ -23,6 +24,7 @@
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
 #include "ostinato/battle_background_id.h"
+#include "ostinato/battle_command_id.h"
 
 #include "scenarios/battle/whole_battle.h"
 
@@ -45,7 +47,27 @@ enum class BattleAim : std::uint8_t {
     SeatThroughInventoryItemIds,
     SeatThroughTheRecordBelowTheFirst,
     ShadowWithNoRecordWalksOff,
+    FormationChangeByAScript,  // a start at a formation one of whose monsters' scripts changes the formation
+    // The random pick, through the first record of the party played, Muddled, its four command rows written whole:
+    // the pick letting each of the battle's own commands it can through, dropping a row past the menu's commands, and
+    // skipping a removed row other than an empty one.
+    PickLetsTheFormationChangeThrough,
+    PickLetsTheSpellWithNoCasterThrough,
+    PickLetsTheAiEffectThrough,
+    PickDropsARowPastTheMenusCommands,
+    PickSkipsARemovedRow,
 };
+
+// A record's four command rows: `first`, `second` and two empty rows.
+constexpr std::array<BattleCommandId, 4> rowsOf(BattleCommandId first, BattleCommandId second = BattleCommandId::NONE) {
+    return {first, second, BattleCommandId::NONE, BattleCommandId::NONE};
+}
+
+// Every row `row` but the first, which is `first`: a row the pick's tests should drop, held four times, is four
+// candidates in five at every pick if it is let through.
+constexpr std::array<BattleCommandId, 4> everyRow(BattleCommandId row, BattleCommandId first) {
+    return {first, row, row, row};
+}
 
 // The most times an aimed battle is drawn again before the last one drawn is taken as it is.
 inline constexpr int kAimTries = 128;
@@ -98,7 +120,14 @@ struct AimedBattle {
 //     that kind of place (drawn among them), and the record the start's drawing gave that character emptied
 //     (its actor $FF), unless a record of the party played holds them (a try spent);
 //   - Shadow with no record walking off: the same with a setup seating Shadow, free to walk off as for Shadow
-//     walking off, every member Berserk and the monsters' HP cut further.
+//     walking off, every member Berserk and the monsters' HP cut further;
+//   - a script's formation change: the start made one of the formations a monster's script changes from
+//     (fieldFormationsWhoseScriptsChangeTheFormation()), drawn, with no colosseum and no final battle, every member
+//     Berserk and the monsters' HP cut further;
+//   - the random pick's rows: the first record of the party played Muddled, with no Umaro and no Chain Saw, its four
+//     command rows written whole — rowsOf() each of the formation change, the spell with no caster and the AI's
+//     effect for the pick letting it through; everyRow() of the row the confused test drops (the menu's $22) for a
+//     row dropped; everyRow() of a removed row ($84) with another removed row ($85) first for a row skipped.
 // BattleAim::None draws once.
 [[nodiscard]] AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text,
                                                   const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
@@ -146,8 +175,9 @@ struct LoopStep {
 // story chose — a Chain Saw's roll read past the RNG table, the top action slot held by a script's
 // dialog or effect, a morph timer's Revert, the party's escape made by the battle's escape job or set
 // off by a member, a seat no record holds refreshed through each kind of place its record index names, such
-// a seat taken from the party, and the random pick letting each of the battle's own commands it can through,
-// dropping a row past the menu's commands and skipping a removed row other than an empty one.
+// a seat taken from the party, the random pick letting each of the battle's own commands it can through,
+// dropping a row past the menu's commands and skipping a removed row other than an empty one, and a formation
+// change a script's step ran.
 [[nodiscard]] std::span<const std::string_view> battleReachRows();
 
 // The rows of a battle the cartridge stopped where it jumps through a table past its end, one per place a battle

@@ -66,7 +66,7 @@ struct CellsLeftAsTheMachineHasThem {
     const char* why = "";
     bool startOnly = false;
 };
-inline constexpr std::array<CellsLeftAsTheMachineHasThem, 19> kCellsLeftAsTheMachineHasThem{{
+inline constexpr std::array<CellsLeftAsTheMachineHasThem, 20> kCellsLeftAsTheMachineHasThem{{
     {.at = 0x7E01FE, .count = 2, .why = "the return landing the engine plants for the call, read by its last rts"},
     {.at = 0x7E01EE, .count = 8,
      .why = "the return landing the engine plants for a graphics command the oracle runs inside a call, read by "
@@ -136,6 +136,10 @@ inline constexpr std::array<CellsLeftAsTheMachineHasThem, 19> kCellsLeftAsTheMac
      .why = "the high byte of the count of the monsters' names, read and stored back by the count's sixteen-bit "
             "step (UpdateMonsterGfxBuf :15221, :15227), which never carries into it; the flags the step sets are "
             "set again by the next instruction's cmp (:15228)"},
+    {.at = 0x7E201E,
+     .why = "the graphics program's monsters shown (btlgfx_main.asm:2204, :2519, :2552, :22048, :22140, :22166), "
+            "which a formation change reads into the scene change's second byte (:13239) and the graphics program "
+            "overwrites with the mask itself before it reads the byte (GfxCmd_12 :22125-22127)"},
 }};
 
 // Whether `cell` is one of kCellsLeftAsTheMachineHasThem; in a whole battle's step, the rows not

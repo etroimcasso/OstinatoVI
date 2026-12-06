@@ -59,21 +59,24 @@ void DamageOracle::layBattlersAsTheCartridgeHoldsIt(const battle::BattleState& s
         layWordAsTheCartridgeHoldsIt(kNameShownAs + at,
                                      battler.nameGroup ? static_cast<std::uint16_t>(*battler.nameGroup) : kNoName);
 
-        // A battler with no party member in it wears nothing: its relic and equipment cells hold the
-        // start's zero fill (InitBattle :6056-6060), which no field determines.
+        // The statuses a battler's equipment word keeps on it: a party member's equipment's (UpdateEquipBattle
+        // :6774-6776); a monster's second and third innate status bytes, ORed in as it is loaded (LoadRageProp
+        // :7536-7538) and kept by its slot through a formation change, the next monster's ORed over them; an
+        // empty slot's the start's zero fill (InitBattle :6056-6060). Float, which an item grants and a
+        // monster's flying flag stands for as the third status byte's first bit, stays in that bit of the
+        // cell (UpdateEquipBattle :6775-6776), where the immunities read it as Float (UpdateImmuneStatus
+        // :6390-6394).
+        const std::uint8_t status3 =
+            static_cast<std::uint8_t>((battler.equipmentStatuses.bytes[kStatus3Byte] & ~kFloatAsStatus3Bit) |
+                                      (battler.equipmentStatuses.has(StatusId::FLOAT) ? kFloatAsStatus3Bit : 0));
+        layByteAsTheCartridgeHoldsIt(kEquipmentStatus23 + at, battler.equipmentStatuses.bytes[kStatus2Byte]);
+        layByteAsTheCartridgeHoldsIt(kEquipmentStatus23 + at + 1, status3);
+        // A battler with no party member in it wears no relic: its relic cells hold the start's zero fill,
+        // which no field determines.
         if (battler.actor) {
-            layByteAsTheCartridgeHoldsIt(kEquipmentStatus23 + at, battler.equipmentStatuses.bytes[kStatus2Byte]);
-            // Float, which an item grants as its third status byte's first bit, stays in that bit of
-            // the cell (UpdateEquipBattle :6775-6776), where the immunities read it as Float
-            // (UpdateImmuneStatus :6390-6394).
-            const std::uint8_t status3 =
-                static_cast<std::uint8_t>((battler.equipmentStatuses.bytes[kStatus3Byte] & ~kFloatAsStatus3Bit) |
-                                          (battler.equipmentStatuses.has(StatusId::FLOAT) ? kFloatAsStatus3Bit : 0));
-            layByteAsTheCartridgeHoldsIt(kEquipmentStatus23 + at + 1, status3);
             layByteAsTheCartridgeHoldsIt(kRelics + at, static_cast<std::uint8_t>(battler.relics[0]));
             layByteAsTheCartridgeHoldsIt(kRelics + at + 1, static_cast<std::uint8_t>(battler.relics[1]));
         } else {
-            leaveOut(kEquipmentStatus23 + at, 2);
             leaveOut(kRelics + at, 2);
         }
     }
