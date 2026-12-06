@@ -35,6 +35,7 @@
 #include "cells/damage/per_target.h"
 #include "scenarios/common/bytes.h"
 #include "scenarios/common/graphics_commands.h"
+#include "scenarios/common/report_text.h"
 
 namespace ostinato::trace {
 
@@ -245,6 +246,38 @@ void layFirstStep(battle::BattleState& state, const FirstStepLaid& laid) {
     }
 }
 
+std::string differences(const battle::PartyLooks& port, const battle::PartyLooks& guest) {
+    // A slot with no sheet loaded reads as the graphics byte of no graphics.
+    constexpr int kNoSheet = 0xFF;
+    const auto sheet = [](const battle::PartyMemberLook& look) {
+        return look.sheetLoaded ? static_cast<int>(*look.sheetLoaded) : kNoSheet;
+    };
+    std::string out;
+    for (std::size_t slot = 0; slot < port.members.size(); ++slot) {
+        const std::string of = "party slot " + std::to_string(slot) + "'s ";
+        detail::addLine(out, (of + "sheet loaded").c_str(), sheet(port.members[slot]), sheet(guest.members[slot]));
+        detail::addLine(out, (of + "Clear look").c_str(), port.members[slot].clearLook, guest.members[slot].clearLook);
+        detail::addLine(out, (of + "vanish fade left").c_str(), port.members[slot].vanishFadeLeft,
+                guest.members[slot].vanishFadeLeft);
+    }
+    detail::addLine(out, "a vanish fade under way", port.vanishFading, guest.vanishFading);
+    detail::addLine(out, "the slot the next look refresh is for", port.nextLookSlot, guest.nextLookSlot);
+    detail::addLine(out, "the slot whose vanish fade counts next", port.fadeTurn, guest.fadeTurn);
+    return out;
+}
+
+namespace {
+
+// Whether `script` holds the formation change that scrolls the final battle's background on.
+bool scrollsTheBackgroundOn(const battle::RunBattleScript& script) {
+    return std::any_of(script.commands.begin(), script.commands.end(), [](const battle::BattleScriptCommand& command) {
+        const auto* change = std::get_if<battle::FormationChanges>(&command);
+        return change != nullptr && change->scrollBackground;
+    });
+}
+
+}  // namespace
+
 CharacterBattleSheets characterSheetsOf(const assets::HiRomImage& cartridge) {
     const auto spriteSheets = romRegion(RomAsset::MAP_SPRITE_GFX, Language::EN);
     const auto palettes = romRegion(RomAsset::BATTLE_CHAR_PAL, Language::EN);
@@ -267,6 +300,10 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
     struct Playing {
         Frame frame;
         bool theBattlesOwn = false;
+        // The script's last frame, the party's sheets loaded again once it has played: the formation change
+        // that scrolls the final battle's background on (GfxCmd_12 btlgfx_main.asm:22121-22124, _c19275
+        // :22093).
+        bool loadsThePartysSheetsAfter = false;
     };
     std::deque<Playing> playing;
     std::size_t scripts = 0;
@@ -287,8 +324,9 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                 looks.members = {};
                 looks.vanishFading = false;
                 looks.nextLookSlot = 0;
-                looks.fadeTurn = 0;
                 battle::loadPartySheets(looks, sim.state(), sheets);
+                // The opening steps the load's count back one before its rounds (InitCharGfx :8493).
+                looks.fadeTurn = 0;
                 for (int slot = 0; slot < battle::kPartySlots; ++slot) {
                     battle::countVanishFade(looks);
                     battle::refreshPartyMemberLook(looks, sim.state(), sheets);
@@ -296,11 +334,10 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                 battle::refreshPartyMemberLook(looks, sim.state(), sheets);
             } else if (std::holds_alternative<battle::ScrollFinalBattleBackground>(request)) {
                 scrolling = true;
-                // The scroll cuts every vanish fade's count, and the next stage loads the sheets again.
+                // The scroll cuts every vanish fade's count.
                 for (battle::PartyMemberLook& look : looks.members) {
                     look.vanishFadeLeft = 0;
                 }
-                battle::loadPartySheets(looks, sim.state(), sheets);
             } else if (const auto* script = std::get_if<battle::RunBattleScript>(&request)) {
                 const battle::BattleState& state = sim.state();
                 const bool celebrating =
@@ -327,8 +364,18 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                         }
                     }
                     const bool stopsTime = scriptStopsTime(*script) || scrolling;
+                    const std::size_t before = playing.size();
                     for (const Frame frame : scenario.model.scriptFrames(scripts++, stopsTime)) {
                         playing.push_back(Playing{.frame = frame});
+                    }
+                    // The formation change that scrolls the background on loads the party's sheets again as
+                    // it ends: after its last frame, or at once when the model gives it none.
+                    if (scrollsTheBackgroundOn(*script)) {
+                        if (playing.size() > before) {
+                            playing.back().loadsThePartysSheetsAfter = true;
+                        } else {
+                            battle::loadPartySheets(looks, sim.state(), sheets);
+                        }
                     }
                 }
             }
@@ -388,6 +435,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         Frame played{.clockCalled = true};
         bool idle = true;
         bool theBattlesOwn = false;
+        bool loadsThePartysSheetsAfter = false;
         if (playing.empty()) {
             // The loop's frame wait. Once the battle has its outcome the loop takes no step: every tick
             // after it plays the end's frames.
@@ -402,6 +450,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                 if (looks.pastTheRecordsFromTheSheet) {
                     port.steps.back().pastTheRecords = *looks.pastTheRecordsFromTheSheet;
                 }
+                port.looks.push_back(looks);
                 port.stepFrames.push_back(port.frames);
                 port.stepRequests.push_back(port.requests.size());
                 theBattlesOwn = true;
@@ -409,11 +458,15 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         } else {
             played = playing.front().frame;
             theBattlesOwn = playing.front().theBattlesOwn;
+            loadsThePartysSheetsAfter = playing.front().loadsThePartysSheetsAfter;
             playing.pop_front();
             // The script's last frame is the one the battle goes on from.
             idle = playing.empty();
         }
         playFrame(played, idle, theBattlesOwn);
+        if (loadsThePartysSheetsAfter) {
+            battle::loadPartySheets(looks, sim.state(), sheets);
+        }
     }
     port.result = sim.result();
     if (port.result) {

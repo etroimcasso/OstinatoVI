@@ -197,6 +197,7 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
             machine_.read(retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(step.cells.size())});
         std::copy(cells.begin(), cells.end(), step.cells.begin());
         step.pastTheRecords = pastTheRecordsAsTheyStand();
+        step.looks = looksAsTheyStand();
         step.frame = run.result.frames;
         step.firstCall = graphicsCalls_.size() - 1;
         run.result.steps.push_back(std::move(step));

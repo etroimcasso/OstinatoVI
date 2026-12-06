@@ -273,12 +273,7 @@ fallen frame); Sleep → `$0a`; Confuse → `$25`; Chant → 9; Poison → `$0a`
 a poisoned member stands wounded. The waiting pose is the one its command's ready stance sets
 (`commandWaitingPose`), cleared by the step back and by a pose reset.
 
-Each party member has its own pose counter, started at 0, 2, 4 and 6 for slots 0 to 3
-(`InitCharGfxMain :8418-8426`) and counted up once a frame as the member is drawn (`:7538`). The
-pose's step is the counter shifted right by three, masked to 0-3 (`:7472-7487`): a pose takes its
-next step every eight frames, the slots staggered by two frames. (An animation can make a member
-step every four frames, `w7e61d0`; nothing this presentation plays sets it.) Step 0 of the idle
-action is frame 17, not mirrored.
+Each party member has its own pose counter, set to 0, 2, 4 and 6 for slots 0 to 3 by every load of the party's sheets (`InitCharGfxMain :8418-8426`) — the opening's (`InitCharGfx :8490`) and the final battle's move to its next stage (`InitCharGfxFinalBattle :8481-8483`) — and counted up once a frame as the member is drawn (`:7538`). The pose's step is the counter shifted right by three, masked to 0-3 (`:7472-7487`): a pose takes its next step every eight frames, the slots staggered by two frames. (An animation can make a member step every four frames, `w7e61d0`; nothing this presentation plays sets it.) Step 0 of the idle action is frame 17, not mirrored.
 
 ### Its feet
 

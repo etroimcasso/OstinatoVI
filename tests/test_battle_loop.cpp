@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <variant>
 
 #include "battle/actions.h"
@@ -250,6 +251,22 @@ TEST(Turn, AJumpLeavesTheFieldThenLands) {
     ASSERT_EQ(executor.executed.size(), 1u);
     EXPECT_EQ(std::get<CommandAction>(executor.executed[0].action).command, BattleCommandId::JUMP);
     EXPECT_FALSE(state.awayFromTheField.has(kHero));
+}
+
+TEST(Turn, AJumpsLeapTellsThePresentationThePartysStatuses) {
+    // The leap hides the jumper and copies the party's statuses at once (:5770-5773).
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    readyToAct(state, kHero, CommandAction{.command = BattleCommandId::JUMP});
+    stepUntilIdle(state, executor);
+    ASSERT_TRUE(state.advanceWaitQueue.contains(kHero));
+    state.at(kFriend).status.set(StatusId::IMP);  // changed outside any action
+    state.statusesForThePresentation = {};
+    stepUntilIdle(state, executor);
+    ASSERT_TRUE(executor.executed.empty());
+    ASSERT_TRUE(state.at(kHero).status.has(StatusId::HIDE));
+    EXPECT_TRUE(state.statusesForThePresentation[0].has(StatusId::HIDE));
+    EXPECT_TRUE(state.statusesForThePresentation[1].has(StatusId::IMP));
 }
 
 TEST(Turn, AnImpFightsWithCommandsAnImpCannotUse) {
@@ -571,6 +588,28 @@ TEST(AfterAction, AKilledMonsterFallsAndLeavesTheField) {
     battle::stepBattle(state, executor);
     EXPECT_FALSE(state.alive.has(kMonster));
     EXPECT_EQ(state.enemyCount, 1);
+}
+
+TEST(AfterAction, TheChecksEndByTellingThePresentationThePartysStatuses) {
+    // AfterAction1 ends in UpdateCharGfxBuf (:1116, :15256-15275): the four party members' statuses as the
+    // checks leave them.
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    state.at(kHero).status.set(StatusId::MORPH);
+    state.at(kFriend).status.set(StatusId::DEAD);
+    state.at(kFriend).status.set(StatusId::RERAISE);
+    battle::checkTheFallen(state, executor);
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        EXPECT_EQ(state.statusesForThePresentation[static_cast<std::size_t>(position)],
+                  state.at(BattlerSlot::character(position)).status)
+            << position;
+    }
+    EXPECT_TRUE(state.statusesForThePresentation[0].has(StatusId::MORPH));
+    EXPECT_FALSE(state.statusesForThePresentation[1].has(StatusId::RERAISE)) << "copied after Reraise is used up";
+
+    // A status that changes after the checks is not told until the next.
+    state.at(kHero).status.set(StatusId::IMP);
+    EXPECT_FALSE(state.statusesForThePresentation[0].has(StatusId::IMP));
 }
 
 TEST(AfterAction, AMonsterWithACounterLeftStaysStanding) {

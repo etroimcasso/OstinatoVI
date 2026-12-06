@@ -117,8 +117,9 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
     {.at = kWorkRam + 0x2E75, .count = 3,
      .why = "the quantity and the fifth byte of the record LoadItemProp makes, each written for every record before "
             "it is copied (:13916, :13937, :15302, :15522, :16180; :13990, :14033), and the byte after it"},
-    {.at = kWorkRam + 0x2E78, .count = 0x30,
-     .why = "the party's HP, MP and statuses for the graphics program, written from the battlers (:15262)"},
+    {.at = kWorkRam + 0x2E78, .count = 0x20,
+     .why = "the party's HP, MP and their maxima for the graphics program's windows, written from the battlers "
+            "(UpdateCharGfxBuf :15261-15268); the port has no party windows to hand them to yet"},
     {.at = kWorkRam + 0x2EA8, .count = 4, .why = "the start's fill; named by no instruction of the battle program"},
     {.at = kWorkRam + 0x2EAE, .count = 0x81,
      .why = "the party's graphics, names and rows for the graphics program (:6745, :7603, :7887-7895) and the "

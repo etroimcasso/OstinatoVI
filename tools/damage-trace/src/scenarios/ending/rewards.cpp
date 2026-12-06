@@ -18,7 +18,6 @@
 
 #include "battle/battle_end.h"
 #include "battle/battle_inventory.h"
-#include "battle/max_boost.h"
 #include "battle/battle_script.h"
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
@@ -399,8 +398,8 @@ PartyCells drawPartyCells(std::mt19937& rng) {
         for (ItemId* slot : equipment) {
             *slot = oneIn(rng, 3) ? ItemId::EMPTY : drawItem(rng);
         }
-        record.maxHpBoost = battle::boostInARecordsMaximum(static_cast<std::uint8_t>(upTo(rng, 3)));
-        record.maxMpBoost = battle::boostInARecordsMaximum(static_cast<std::uint8_t>(upTo(rng, 3)));
+        record.maxHpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(upTo(rng, 3)));
+        record.maxMpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(upTo(rng, 3)));
         party.membership[r] = game::PartyMembership{.party = static_cast<std::uint8_t>(upTo(rng, 3)),
                                                     .slot = static_cast<std::uint8_t>(upTo(rng, 3)),
                                                     .backRow = oneIn(rng, 2),

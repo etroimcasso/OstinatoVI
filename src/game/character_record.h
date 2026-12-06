@@ -258,6 +258,13 @@ enum class RecordByte : std::uint8_t {
     Relic2 = 36,
 };
 
+// The boost a record keeps in the top two bits of its maximum HP and maximum MP: the two bits as a number,
+// 0 none, 1 25%, 2 50%, 3 12.5%. Bits above the two are ignored.
+MaxBoost boostInARecordsMaximum(std::uint8_t topBits);
+
+// The two bits a record keeps for `boost`, the other way round.
+std::uint8_t topBitsOfARecordsMaximum(MaxBoost boost);
+
 // A record as the kRecordBytes bytes the game keeps it in, and the record such bytes hold.
 //
 //     const std::array<std::uint8_t, game::kRecordBytes> bytes = game::recordBytes(party.characters[0]);

@@ -447,6 +447,9 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
     start.pastTheRecords.weaponBelowTheFirst = static_cast<ItemId>(byte(past));
     start.pastTheRecords.maxHpHighByteBelowTheFirst = byte(past);
     start.pastTheRecords.maxMpHighByteBelowTheFirst = byte(past);
+    for (std::uint8_t& upperPlaneByte : start.pastTheRecords.upperPlanesOfTheEquipmentRows) {
+        upperPlaneByte = byte(past);
+    }
 
     start.background = static_cast<BattleBackgroundId>(rng() % kBackgrounds);
     const bool onTheVeldt = oneIn(rng, 4);

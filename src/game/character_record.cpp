@@ -9,7 +9,6 @@
 #include <optional>
 #include <span>
 
-#include "battle/max_boost.h"
 #include "data/character.h"
 
 namespace ostinato::game {
@@ -37,16 +36,24 @@ std::optional<CharacterGfxId> defaultGraphics(CharacterPropId actor) {
 
 constexpr std::size_t at(RecordByte field) { return static_cast<std::size_t>(field); }
 
+// The two bits a record keeps for each boost, as CalcMaxHPMP reads them through MaxHPMPTbl
+// (battle/battle_main.asm:6669-6712) and CheckHPBoost writes them (:2456-2472).
+constexpr std::uint8_t kNoBoostBits = 0;
+constexpr std::uint8_t kPlus25PercentBits = 1;
+constexpr std::uint8_t kPlus50PercentBits = 2;
+constexpr std::uint8_t kPlus12Point5PercentBits = 3;
+constexpr std::uint8_t kBoostBitsMask = 0x03;
+
 // A maximum's word: fourteen bits of maximum under the two bits of its boost.
 constexpr int kBoostShift = 14;
 constexpr std::uint16_t kMaximumBits = 0x3FFF;
 
 std::uint16_t maximumWord(std::uint16_t maximum, MaxBoost boost) {
-    return static_cast<std::uint16_t>((maximum & kMaximumBits) | battle::topBitsOfARecordsMaximum(boost) << kBoostShift);
+    return static_cast<std::uint16_t>((maximum & kMaximumBits) | topBitsOfARecordsMaximum(boost) << kBoostShift);
 }
 
 MaxBoost boostIn(std::uint16_t maximumWord) {
-    return battle::boostInARecordsMaximum(static_cast<std::uint8_t>(maximumWord >> kBoostShift));
+    return boostInARecordsMaximum(static_cast<std::uint8_t>(maximumWord >> kBoostShift));
 }
 
 // The experience takes three bytes, and of a record's four status bytes the bytes keep the first and the
@@ -81,6 +88,25 @@ CharacterRecord startingRecord(CharacterPropId actor) {
     record.relic1 = base.relic1;
     record.relic2 = base.relic2;
     return record;
+}
+
+MaxBoost boostInARecordsMaximum(std::uint8_t topBits) {
+    switch (topBits & kBoostBitsMask) {
+        case kPlus25PercentBits: return MaxBoost::Plus25Percent;
+        case kPlus50PercentBits: return MaxBoost::Plus50Percent;
+        case kPlus12Point5PercentBits: return MaxBoost::Plus12Point5Percent;
+        default: return MaxBoost::None;
+    }
+}
+
+std::uint8_t topBitsOfARecordsMaximum(MaxBoost boost) {
+    switch (boost) {
+        case MaxBoost::None: return kNoBoostBits;
+        case MaxBoost::Plus25Percent: return kPlus25PercentBits;
+        case MaxBoost::Plus50Percent: return kPlus50PercentBits;
+        case MaxBoost::Plus12Point5Percent: return kPlus12Point5PercentBits;
+    }
+    return kNoBoostBits;
 }
 
 std::array<std::uint8_t, kRecordBytes> recordBytes(const CharacterRecord& record) {

@@ -84,6 +84,28 @@ static_assert(byteOfTheRecordForNoRecord(0).tile == kFrame21Tile7 &&
                   byteOfTheRecordForNoRecord(game::kRecordBytes - 1).tile == kFrame22Tile1,
               "the record for no record must begin in frame 21's last tile and end in frame 22's second");
 
+// A tile's upper two bit planes begin halfway through it, and each pair of planes holds its two planes'
+// bytes side by side, a row after a row (assets/tile_planes.h): a row's lower planes are the tile's bytes
+// 2r and 2r + 1, and its upper planes bytes 16 + 2r and 17 + 2r.
+constexpr std::size_t kUpperPlanesOffsetInATile = kTileBytes / 2;
+constexpr std::size_t kBytesToARowOfAPair = 2;
+
+// The upper planes of the equipment rows: the bytes the tile's upper planes hold for the rows whose lower
+// planes are the record for no record's helmet, armor and two relics, from the helmet on.
+constexpr SheetByte upperPlaneByteOfTheEquipmentRows(std::size_t byte) {
+    const SheetByte helmet = byteOfTheRecordForNoRecord(static_cast<std::size_t>(game::RecordByte::Helmet));
+    return SheetByte{.tile = helmet.tile, .byte = kUpperPlanesOffsetInATile + helmet.byte + byte};
+}
+
+// The helmet and the armor are one pixel row's lower planes, the two relics the next row's.
+constexpr std::size_t kEquipmentRows = 2;
+
+static_assert(upperPlaneByteOfTheEquipmentRows(0).tile == kFrame22Tile1 &&
+                  upperPlaneByteOfTheEquipmentRows(0).byte == kUpperPlanesOffsetInATile &&
+                  kUpperPlaneBytesOfTheEquipmentRows == kEquipmentRows * kBytesToARowOfAPair,
+              "the upper planes of the equipment rows must be the upper planes of the first two rows of frame "
+              "22's second tile");
+
 // The byte of the three tiles at `place`, to read or to write as `Tiles` is const or not.
 template <typename Tiles>
 auto& byteAt(Tiles& tiles, SheetByte place) {
@@ -93,13 +115,6 @@ auto& byteAt(Tiles& tiles, SheetByte place) {
     }
     return place.tile == kFrame22Tile0 ? tiles.frame22Tile0[place.byte] : tiles.frame22Tile1[place.byte];
 }
-
-// --- the Clear look --------------------------------------------------------------------------------
-
-// A tile's second pair of bit planes begins halfway through it, and each pair holds its two planes'
-// bytes side by side, a row after a row (assets/tile_planes.h).
-constexpr std::size_t kSecondPlanePair = kTileBytes / 2;
-constexpr std::size_t kBytesToARowOfAPair = 2;
 
 }  // namespace
 
@@ -128,8 +143,8 @@ void clearLookRewrite(std::span<std::uint8_t, kTileBytes> tile) {
     for (std::size_t row = 0; row < static_cast<std::size_t>(assets::kTilePx); ++row) {
         std::uint8_t& first = tile[kBytesToARowOfAPair * row];
         std::uint8_t& second = tile[kBytesToARowOfAPair * row + 1];
-        std::uint8_t& third = tile[kSecondPlanePair + kBytesToARowOfAPair * row];
-        std::uint8_t& fourth = tile[kSecondPlanePair + kBytesToARowOfAPair * row + 1];
+        std::uint8_t& third = tile[kUpperPlanesOffsetInATile + kBytesToARowOfAPair * row];
+        std::uint8_t& fourth = tile[kUpperPlanesOffsetInATile + kBytesToARowOfAPair * row + 1];
         first = static_cast<std::uint8_t>(first & ~(second | third | fourth));
         second = 0;
         third = 0;
@@ -148,12 +163,16 @@ PastTheRecords pastTheRecordsIn(const FirstSlotSheetTiles& tiles) {
     for (std::size_t place = 0; place < record.size(); ++place) {
         record[place] = byteAt(tiles, byteOfTheRecordForNoRecord(place));
     }
-    return PastTheRecords{
+    PastTheRecords past{
         .recordForNoRecord = game::recordFromBytes(record),
         .weaponBelowTheFirst = static_cast<ItemId>(byteAt(tiles, byteBelowTheFirst(game::RecordByte::Weapon))),
         .maxHpHighByteBelowTheFirst = byteAt(tiles, byteBelowTheFirst(game::RecordByte::MaxHpHighByte)),
         .maxMpHighByteBelowTheFirst = byteAt(tiles, byteBelowTheFirst(game::RecordByte::MaxMpHighByte)),
     };
+    for (std::size_t byte = 0; byte < past.upperPlanesOfTheEquipmentRows.size(); ++byte) {
+        past.upperPlanesOfTheEquipmentRows[byte] = byteAt(tiles, upperPlaneByteOfTheEquipmentRows(byte));
+    }
+    return past;
 }
 
 void writePastTheRecordsInto(FirstSlotSheetTiles& tiles, const PastTheRecords& past) {
@@ -164,6 +183,9 @@ void writePastTheRecordsInto(FirstSlotSheetTiles& tiles, const PastTheRecords& p
     byteAt(tiles, byteBelowTheFirst(game::RecordByte::Weapon)) = static_cast<std::uint8_t>(past.weaponBelowTheFirst);
     byteAt(tiles, byteBelowTheFirst(game::RecordByte::MaxHpHighByte)) = past.maxHpHighByteBelowTheFirst;
     byteAt(tiles, byteBelowTheFirst(game::RecordByte::MaxMpHighByte)) = past.maxMpHighByteBelowTheFirst;
+    for (std::size_t byte = 0; byte < past.upperPlanesOfTheEquipmentRows.size(); ++byte) {
+        byteAt(tiles, upperPlaneByteOfTheEquipmentRows(byte)) = past.upperPlanesOfTheEquipmentRows[byte];
+    }
 }
 
 }  // namespace ostinato::battle

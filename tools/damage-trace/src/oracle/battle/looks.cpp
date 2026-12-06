@@ -9,6 +9,8 @@
 #include "retropp/memory_region.h"
 
 #include "battle/battler_set.h"
+#include "battle/party_looks.h"
+#include "ostinato/character_gfx_id.h"
 
 #include "cells/battle/looks.h"
 #include "oracle/routines.h"
@@ -56,6 +58,26 @@ void DamageOracle::countTheVanishFade() {
 void DamageOracle::refreshALook() {
     copyStatusesForGraphics_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
     refreshALook_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+}
+
+battle::PartyLooks DamageOracle::looksAsTheyStand() {
+    // The graphics byte of a member with no graphics, for which no sheet is loaded (LoadCharGfx :8512-8514).
+    constexpr std::uint8_t kNoGraphics = 0xFF;
+    constexpr std::uint8_t kSlotBits = battle::kPartySlots - 1;
+    battle::PartyLooks looks;
+    for (std::uint32_t slot = 0; slot < battle::kPartySlots; ++slot) {
+        battle::PartyMemberLook& look = looks.members[slot];
+        const std::uint8_t loaded = readByte(kSheetLoaded + slot);
+        if (loaded != kNoGraphics) {
+            look.sheetLoaded = static_cast<CharacterGfxId>(loaded);
+        }
+        look.clearLook = readByte(kClearLook + slot) != 0;
+        look.vanishFadeLeft = readByte(kVanishFadeLeft + kCharacterGraphicsData * slot);
+    }
+    looks.vanishFading = readByte(kVanishFading) != 0;
+    looks.nextLookSlot = static_cast<std::uint8_t>(readByte(kNextLookSlot) & kSlotBits);
+    looks.fadeTurn = static_cast<std::uint8_t>((readByte(kLooksFrameCounter) + 1) & kSlotBits);
+    return looks;
 }
 
 }  // namespace ostinato::trace

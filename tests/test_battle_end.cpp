@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <initializer_list>
 #include <cstdint>
@@ -20,6 +21,7 @@
 #include "battle/battle_inventory.h"
 #include "battle/battle_start.h"
 #include "battle/items_obtained.h"
+#include "battle/past_the_records.h"
 #include "battle/record_index.h"
 #include "battle/spell_lists.h"
 #include "data/battle_magic_points.h"
@@ -563,6 +565,18 @@ TEST(WriteBack, AMemberNoRecordHoldsHandsItsStatusHpAndMpBackToTheRecordPastTheR
     EXPECT_EQ(result.pastTheRecords.recordForNoRecord.hp, 777);
     EXPECT_EQ(result.pastTheRecords.recordForNoRecord.mp, 55);
     EXPECT_EQ(result.pastTheRecords.recordForNoRecord.status, StatusSet::of(StatusId::POISON, StatusId::FLOAT));
+}
+
+TEST(WriteBack, TheBytesPastTheRecordsAreHandedBackWhole) {
+    // The battle writes $7F:1630-$7F:1633 nowhere: what the start holds there is what it hands back.
+    BattleState state = battleWithParty({CharacterPropId::LOCKE});
+    state.pastTheRecords.weaponBelowTheFirst = ItemId::MITHRILKNIFE;
+    state.pastTheRecords.upperPlanesOfTheEquipmentRows = {0x12, 0x34, 0x56, 0x78};
+    state.outcome = battle::BattleWon{};
+    const battle::BattleResult result = battle::writeBack(state);
+    EXPECT_EQ(result.pastTheRecords, state.pastTheRecords);
+    EXPECT_EQ(result.pastTheRecords.upperPlanesOfTheEquipmentRows,
+              (std::array<std::uint8_t, battle::kUpperPlaneBytesOfTheEquipmentRows>{0x12, 0x34, 0x56, 0x78}));
 }
 
 TEST(WriteBack, AMemberNoRecordHoldsIsRemovedThroughTheirRecordIndex) {

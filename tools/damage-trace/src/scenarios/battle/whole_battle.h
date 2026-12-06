@@ -23,6 +23,7 @@
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
+#include "battle/party_looks.h"
 #include "battle/past_the_records.h"
 #include "data/character_battle_sheet.h"
 #include "data/monster_sprites.h"
@@ -88,6 +89,10 @@ struct CartridgeStep {
     BattleCells cells{};
     // The bytes past the party's records, in the second bank of work RAM, read with the cells.
     battle::PastTheRecords pastTheRecords;
+    // The party's looks as the graphics program's cells hold them (cells/battle/looks.h), read with the
+    // cells: each slot's sheet loaded, Clear look and vanish count, the fade under way and the two turns. The
+    // first slot's tiles are not read into it; the bytes past the records are their compared part.
+    battle::PartyLooks looks;
     std::uint64_t frame = 0;     // the frames run before this one
     std::size_t firstCall = 0;   // this step's frame wait among WholeBattleResult::calls
     // Every cell of $7E:0000-3FFF the battle program wrote from the step before's frame wait to this one.
@@ -160,6 +165,8 @@ struct WholeBattleResult {
 // frame runs, and every request in order.
 struct PortBattle {
     std::vector<battle::BattleState> steps;
+    // The party's looks at each step's frame wait, before the frame's fade turn and look refresh.
+    std::vector<battle::PartyLooks> looks;
     std::vector<std::uint64_t> stepFrames;
     // Each step's first request among `requests`: the requests made from its frame wait on.
     std::vector<std::size_t> stepRequests;
@@ -222,6 +229,11 @@ inline constexpr std::uint8_t kNextStageBit = 0x80;
 // for — shows as the cartridge's one call ($08) shows: "celebration".
 [[nodiscard]] std::vector<std::string> requestsShown(std::span<const battle::BattleRequest> requests, bool won,
                                                      const TextCorpus& text);
+
+// Every line where the party's looks part: a slot's sheet loaded, its Clear look or its vanish count, the
+// fade under way, the slot the next look refresh is for and the slot whose fade counts next. The first
+// slot's tiles are left to the bytes past the records.
+[[nodiscard]] std::string differences(const battle::PartyLooks& port, const battle::PartyLooks& guest);
 
 // A whole battle checked: every line where the cartridge's and the port's part, empty when they agree.
 struct BattleCheck {

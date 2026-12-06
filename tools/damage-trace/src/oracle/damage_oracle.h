@@ -62,6 +62,7 @@
 #include "battle/battle_script.h"
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
+#include "battle/party_looks.h"
 #include "battle/battler_set.h"
 #include "battle/damage.h"
 #include "battle/items_obtained.h"
@@ -696,6 +697,12 @@ private:
     // The statuses copied for the graphics program and one party slot's look refreshed, as a one-frame
     // command does both (BtlGfx_01 :396-398).
     void refreshALook();
+    // The party's looks as the graphics program's cells hold them: each slot's sheet loaded ($7B6C, none for
+    // the graphics byte of no graphics), Clear look ($7B70) and vanish count ($61CD), the fade under way
+    // ($7B6A), the slot the next look refresh is for ($7B78's low two bits) and the slot whose vanish fade
+    // counts next (the one after the frame counter's low two bits, UpdateCharPal :6441-6445). The first
+    // slot's tiles are left as PartyLooks starts them.
+    [[nodiscard]] battle::PartyLooks looksAsTheyStand();
     // The loop's frame wait is next: its graphics call reads the step's cells.
     void reachedTheFrameWait();
     // CreateAction's copy of the targets is next (kCreateActionTargetsCopy): its reads of $B8-$B9 and its

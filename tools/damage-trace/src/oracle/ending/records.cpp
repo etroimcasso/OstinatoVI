@@ -17,7 +17,6 @@
 
 #include "battle/battle_state.h"
 #include "battle/leveling.h"
-#include "battle/max_boost.h"
 #include "battle/spell_learning.h"
 #include "data/esper_properties.h"
 #include "game/character_record.h"
@@ -64,8 +63,8 @@ LevelUpResult DamageOracle::readLevelUpResult(std::size_t recordIndex) {
     return LevelUpResult{.level = readByte(at + kRecordLevel),
                          .maxHp = static_cast<std::uint16_t>(maxHp & kMaximumBits),
                          .maxMp = static_cast<std::uint16_t>(maxMp & kMaximumBits),
-                         .hpBoost = battle::boostInARecordsMaximum(static_cast<std::uint8_t>(maxHp >> kBoostShift)),
-                         .mpBoost = battle::boostInARecordsMaximum(static_cast<std::uint8_t>(maxMp >> kBoostShift)),
+                         .hpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(maxHp >> kBoostShift)),
+                         .mpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(maxMp >> kBoostShift)),
                          .vigor = readByte(at + kRecordVigor),
                          .speed = readByte(at + kRecordSpeed),
                          .stamina = readByte(at + kRecordStamina),
@@ -156,9 +155,9 @@ std::string DamageOracle::replayRecordCall(const TracedCall& call, const TracedR
             return static_cast<std::uint16_t>(field(offset) | field(offset + 1) << 8);
         };
         s.record.maxHp = static_cast<std::uint16_t>(word(kRecordMaxHp) & kMaximumBits);
-        s.record.maxHpBoost = battle::boostInARecordsMaximum(static_cast<std::uint8_t>(word(kRecordMaxHp) >> kBoostShift));
+        s.record.maxHpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(word(kRecordMaxHp) >> kBoostShift));
         s.record.maxMp = static_cast<std::uint16_t>(word(kRecordMaxMp) & kMaximumBits);
-        s.record.maxMpBoost = battle::boostInARecordsMaximum(static_cast<std::uint8_t>(word(kRecordMaxMp) >> kBoostShift));
+        s.record.maxMpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(word(kRecordMaxMp) >> kBoostShift));
         s.record.vigor = field(kRecordVigor);
         s.record.speed = field(kRecordSpeed);
         s.record.stamina = field(kRecordStamina);

@@ -48,8 +48,9 @@ void giveTheCastRecords(StartScenario& scenario);
 // to 255 otherwise, with the Chain Saw's entries it picks on `cartridge` (setByteAboveRngPosition()),
 // drawn from a generator of its own so the rest of the draw is what it would be without it, as are the
 // party's z-level and the byte below the first record (any byte each), the saved play time's seconds (0
-// to 59), the bytes past the party's records (battle::PastTheRecords: the record past the records and
-// the record below the first's weapon and maxima high bytes, any byte each), and the field's cells after the
+// to 59), the bytes past the party's records (battle::PastTheRecords: the record past the records, the
+// record below the first's weapon and maxima high bytes and the four upper-plane bytes of the equipment rows,
+// any byte each), and the field's cells after the
 // background (the byte after it, the five bits of the field's battle flags no program reads and the seven bytes
 // after the flags, any byte each). The spell order is any of its eight values. The battle takes
 // `noDanceBackground`, the cartridge's own

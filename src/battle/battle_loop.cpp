@@ -153,6 +153,14 @@ void survivesInTheAir(Battler& battler) {
 
 }  // namespace
 
+// UpdateCharGfxBuf's status words (:15269-15272): the four party slots', whoever sits in them.
+void copyStatusesForThePresentation(BattleState& state) {
+    for (int position = 0; position < kPartySlots; ++position) {
+        state.statusesForThePresentation[static_cast<std::size_t>(position)] =
+            state.at(BattlerSlot::character(position)).status;
+    }
+}
+
 void checkTheFallen(BattleState& state, ActionExecutor& executor) {
     forEachSlotLastFirst([&](BattlerSlot slot) {
         Battler& battler = state.at(slot);
@@ -189,6 +197,8 @@ void checkTheFallen(BattleState& state, ActionExecutor& executor) {
         }
     });
     forEachSlotLastFirst([&](BattlerSlot slot) { executor.clearControl(state, slot); });
+    // The checks end by telling the presentation the party's statuses (:1116).
+    copyStatusesForThePresentation(state);
 }
 
 namespace {
@@ -659,6 +669,8 @@ void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot 
         }
         state.awayFromTheField.add(slot);
         battler.status.set(StatusId::HIDE);
+        // The leap tells the presentation the party's statuses at once (:5770-5773).
+        copyStatusesForThePresentation(state);
     } else if (slot.isMonster()) {
         return;
     }

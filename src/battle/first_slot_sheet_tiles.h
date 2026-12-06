@@ -5,7 +5,9 @@
 // hold it loaded. Forty of the sheet's bytes, in three of its tiles — the last tile of the member's
 // frame 21 and the first two of frame 22 — are the bytes the battle takes for a record. So whatever loads
 // or redraws the first member's sheet changes what the battle reads there, and what the battle writes
-// there shows in the member's sprite.
+// there shows in the member's sprite. Four more bytes of the third tile go with them
+// (PastTheRecords::upperPlanesOfTheEquipmentRows): the battle carries them for the Clear look's redraw,
+// which reads them.
 //
 // FirstSlotSheetTiles holds the three tiles as they stand. A load of the sheet lays them from the
 // cartridge, the Clear look redraws them, and the battle's bytes are read out of them and written into
@@ -42,7 +44,9 @@ struct FirstSlotSheetTiles {
     // The first tile of frame 22: the record for no record's bytes 1 to 32, its graphics to its shield.
     TileBytes frame22Tile0{};
     // The second tile of frame 22. Its first four bytes are the record for no record's bytes 33 to 36: its
-    // helmet, its armor and its two relics. The battle reads and writes no other byte of it.
+    // helmet, its armor and its two relics, the lower two bit planes of the tile's first two pixel rows. Its
+    // bytes 16 to 19 are those rows' upper two planes, PastTheRecords::upperPlanesOfTheEquipmentRows, which
+    // the battle carries and never reads. No other byte of it is the battle's.
     TileBytes frame22Tile1{};
 
     bool operator==(const FirstSlotSheetTiles&) const = default;
@@ -51,7 +55,8 @@ struct FirstSlotSheetTiles {
 // Where the party's records begin in the first party slot's sheet, in bytes from the sheet's first: the
 // place of the records in the memory the battle reaches them in. The record for no record begins one byte
 // before it and the record below the first one record before it, which gives each of the battle's forty
-// bytes a tile of the sheet and a byte of that tile.
+// bytes a tile of the sheet and a byte of that tile. The four upper-plane bytes lie in the tile that holds
+// the record for no record's helmet, half a tile on from it.
 inline constexpr std::size_t kRecordsOffsetInTheFirstSlotsSheet = 0x1600;
 
 // The three tiles as a load of `graphics`' sheet lays them: each is the sheet tile its frame names, read
@@ -68,10 +73,11 @@ void clearLookRewrite(std::span<std::uint8_t, kTileBytes> tile);
 // into them is redrawn with the rest.
 void clearLookRewrite(FirstSlotSheetTiles& tiles);
 
-// The battle's bytes as the three tiles hold them.
+// The battle's bytes as the three tiles hold them, the four upper-plane bytes with them.
 PastTheRecords pastTheRecordsIn(const FirstSlotSheetTiles& tiles);
 
-// The battle's bytes written into the three tiles at their places. Every other byte of the tiles is left.
+// The battle's bytes, the four upper-plane bytes with them, written into the three tiles at their places.
+// Every other byte of the tiles is left.
 void writePastTheRecordsInto(FirstSlotSheetTiles& tiles, const PastTheRecords& past);
 
 }  // namespace ostinato::battle

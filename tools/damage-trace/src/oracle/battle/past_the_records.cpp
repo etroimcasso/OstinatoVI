@@ -32,6 +32,9 @@ void DamageOracle::writePastTheRecords(const battle::PastTheRecords& past) {
     lay(kWeaponBelowTheFirst, static_cast<std::uint8_t>(past.weaponBelowTheFirst));
     lay(kMaxHpHighByteBelowTheFirst, past.maxHpHighByteBelowTheFirst);
     lay(kMaxMpHighByteBelowTheFirst, past.maxMpHighByteBelowTheFirst);
+    for (std::uint32_t byte = 0; byte < past.upperPlanesOfTheEquipmentRows.size(); ++byte) {
+        lay(kUpperPlanesOfTheEquipmentRows + byte, past.upperPlanesOfTheEquipmentRows[byte]);
+    }
     for (std::uint32_t at = kRecordForNoRecord; at < kRecordForNoRecord + kRecordSize; ++at) {
         laidBeyond_.insert(at);
     }
@@ -45,6 +48,9 @@ battle::PastTheRecords DamageOracle::readPastTheRecords() {
     for (const std::uint32_t at : {kWeaponBelowTheFirst, kMaxHpHighByteBelowTheFirst, kMaxMpHighByteBelowTheFirst}) {
         laidBeyond_.insert(at);
     }
+    for (std::uint32_t byte = 0; byte < battle::kUpperPlaneBytesOfTheEquipmentRows; ++byte) {
+        laidBeyond_.insert(kUpperPlanesOfTheEquipmentRows + byte);
+    }
     return pastTheRecordsAsTheyStand();
 }
 
@@ -56,6 +62,9 @@ battle::PastTheRecords DamageOracle::pastTheRecordsAsTheyStand() {
     past.weaponBelowTheFirst = static_cast<ItemId>(readByte(kWeaponBelowTheFirst));
     past.maxHpHighByteBelowTheFirst = readByte(kMaxHpHighByteBelowTheFirst);
     past.maxMpHighByteBelowTheFirst = readByte(kMaxMpHighByteBelowTheFirst);
+    for (std::uint32_t byte = 0; byte < past.upperPlanesOfTheEquipmentRows.size(); ++byte) {
+        past.upperPlanesOfTheEquipmentRows[byte] = readByte(kUpperPlanesOfTheEquipmentRows + byte);
+    }
     return past;
 }
 

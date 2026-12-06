@@ -41,7 +41,10 @@
 #include "battle/battle_script.h"
 #include "battle/battle_state.h"
 #include "battle/commands.h"
+#include "battle/first_slot_sheet_tiles.h"
 #include "battle/items_obtained.h"
+#include "battle/party_looks.h"
+#include "battle/past_the_records.h"
 #include "cells/battle/state.h"
 #include "data/item_properties.h"
 #include "cells/damage/per_target.h"
@@ -50,6 +53,7 @@
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_command_id.h"
+#include "ostinato/character_gfx_id.h"
 #include "ostinato/equipped_esper.h"
 #include "machine/machine_state.h"
 #include "oracle/damage_oracle.h"
@@ -1596,6 +1600,299 @@ TEST_F(BattleWholeOracleTest, ShadowWithNoRecordWalkingOffGivesUpTheRecordPastTh
         EXPECT_EQ(check.port.result->pastTheRecords.recordForNoRecord.esper, EquippedEsper::none());
         EXPECT_EQ(check.cartridge.kept.pastTheRecords.recordForNoRecord.esper, EquippedEsper::none());
         EXPECT_NE(drawn.scenario.start.start.pastTheRecords.recordForNoRecord.esper, EquippedEsper::none());
+    });
+}
+
+// --- the party's looks ------------------------------------------------------------------------------
+//
+// Each case draws a battle aimed at one look (trace::BattleAim), runs it on both sides to its end with the
+// party's looks compared at every step beside the battle's cells, and reads what the listing says of the
+// look at the step it shows: in the port's looks, in the graphics program's cells and, for the first party
+// slot, in the bytes past the party's records, which are three tiles of that slot's sheet.
+
+const battle::BattlerSlot kFirstPartySlot = battle::BattlerSlot::character(0);
+
+// The bytes past the party's records as a load of `graphics`' sheet leaves them (LoadCharGfx
+// btlgfx_main.asm:8540-8562): the sheet's tile 67 and two tiles of zeros.
+battle::PastTheRecords leftByALoadOf(const CharacterBattleSheets& sheets, CharacterGfxId graphics) {
+    return battle::pastTheRecordsIn(battle::sheetTilesTheBattleWrites(sheets, graphics));
+}
+
+// The first step from `from` on whose port looks `hold`, or nothing.
+std::optional<std::size_t> firstLooksWhere(const trace::PortBattle& port, std::size_t from,
+                                           const std::function<bool(const battle::PartyLooks&)>& hold) {
+    for (std::size_t step = from; step < port.looks.size(); ++step) {
+        if (hold(port.looks[step])) {
+            return step;
+        }
+    }
+    return std::nullopt;
+}
+
+// A battle aimed at `aim`, drawn from the sweep's seed until the port's battle over it reaches the aim.
+std::optional<trace::BattleScenario> aimedAt(trace::BattleAim aim, const assets::IngestedContent& content,
+                                             const assets::HiRomImage& cartridge) {
+    std::mt19937 rng{trace::kSweepSeed};
+    const trace::AimedBattle drawn = trace::drawAimedBattleScenario(rng, content.text, content.monsterSprites,
+                                                                    *content.noDanceBackground, cartridge, aim);
+    if (!drawn.reached) {
+        ADD_FAILURE() << "no battle of " << trace::kAimTries << " aimed at " << trace::aimName(aim) << " reached it";
+        return std::nullopt;
+    }
+    return drawn.scenario;
+}
+
+// A member who starts a battle in Clear — the record's first status byte, set with the start's statuses and
+// copied for the graphics program by the start's checks (battle_main.asm:6640-6641, :6128-6129) — has the
+// look taken by the opening's first refresh (InitCharGfx btlgfx_main.asm:8492-8501, _c12f79 :6745-6762). The
+// first slot's sheet is redrawn in place (_c13106 :6920-6933), so at the first loop step the bytes past the
+// records are its three tiles redrawn — three ways.
+TEST_F(BattleWholeOracleTest, AFirstMemberInClearHasItsSheetRedrawnAtTheOpening) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const std::optional<trace::BattleScenario> scenario =
+            aimedAt(trace::BattleAim::FirstMemberInClearAtTheOpening, content(), oracle.cartridge());
+        ASSERT_TRUE(scenario.has_value());
+        const trace::BattleCheck check = checkedWhole(oracle, *scenario);
+        ASSERT_FALSE(check.port.steps.empty());
+        const battle::PartyMemberLook& look = check.port.looks.front().members[0];
+        ASSERT_TRUE(look.sheetLoaded.has_value());
+        EXPECT_TRUE(look.clearLook);
+        EXPECT_TRUE(check.cartridge.steps.front().looks.members[0].clearLook);
+        battle::FirstSlotSheetTiles tiles =
+            battle::sheetTilesTheBattleWrites(trace::characterSheetsOf(oracle.cartridge()), *look.sheetLoaded);
+        battle::clearLookRewrite(tiles);
+        const battle::PastTheRecords redrawn = battle::pastTheRecordsIn(tiles);
+        EXPECT_EQ(check.port.steps.front().pastTheRecords, redrawn);
+        EXPECT_EQ(check.cartridge.steps.front().pastTheRecords, redrawn);
+    });
+}
+
+// The first step at which the port's first slot holds `sheet`'s graphics loaded, and the first after it at
+// which it holds the member's own again.
+struct SheetAndBack {
+    std::size_t loaded = 0;
+    std::size_t back = 0;
+    CharacterGfxId own{};
+};
+std::optional<SheetAndBack> sheetAndBack(const trace::PortBattle& port, CharacterGfxId sheet) {
+    const std::optional<std::size_t> loaded = firstLooksWhere(
+        port, 0, [&](const battle::PartyLooks& looks) { return looks.members[0].sheetLoaded == sheet; });
+    if (!loaded) {
+        return std::nullopt;
+    }
+    for (std::size_t step = *loaded; step < port.looks.size(); ++step) {
+        const std::optional<CharacterGfxId>& own = port.steps[step].at(kFirstPartySlot).graphics;
+        if (own && port.looks[step].members[0].sheetLoaded == own) {
+            return SheetAndBack{.loaded = *loaded, .back = step, .own = *own};
+        }
+    }
+    return std::nullopt;
+}
+
+// A status set outside an action — here a morph laid at the first step — is copied for the graphics program at
+// the next action's end (UpdateCharGfxBuf battle_main.asm:15269-15272, from AfterAction1 :1116), and the first
+// slot's next refresh then loads Esper Terra's sheet (_c12f79 btlgfx_main.asm:6713-6722). When the meter runs
+// out, the Revert's own end copies the statuses again and the refresh loads the member's own sheet (:6737-6744).
+// At the first step each sheet is loaded, the bytes past the records are that sheet's — three ways.
+TEST_F(BattleWholeOracleTest, AMorphedFirstMembersSheetIsEsperTerrasFromAnActionsEndAndItsOwnAgainAfterTheRevert) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const std::optional<trace::BattleScenario> scenario =
+            aimedAt(trace::BattleAim::FirstMembersSheetEsperTerrasAndBack, content(), oracle.cartridge());
+        ASSERT_TRUE(scenario.has_value());
+        const trace::BattleCheck check = checkedWhole(oracle, *scenario);
+        const trace::PortBattle& port = check.port;
+        const std::optional<SheetAndBack> steps = sheetAndBack(port, CharacterGfxId::ESPER_TERRA);
+        ASSERT_TRUE(steps.has_value());
+        // Laid at the first step, the morph stands in the member's statuses and not yet in the copy.
+        EXPECT_TRUE(port.steps.front().at(kFirstPartySlot).status.has(StatusId::MORPH));
+        EXPECT_FALSE(port.steps.front().statusesForThePresentation[0].has(StatusId::MORPH));
+        EXPECT_NE(port.looks.front().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+        EXPECT_TRUE(port.steps[steps->loaded].statusesForThePresentation[0].has(StatusId::MORPH));
+        EXPECT_EQ(check.cartridge.steps[steps->loaded].looks.members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+        EXPECT_EQ(check.cartridge.steps[steps->back].looks.members[0].sheetLoaded, steps->own);
+        const CharacterBattleSheets sheets = trace::characterSheetsOf(oracle.cartridge());
+        if (!port.looks[steps->loaded].members[0].clearLook) {
+            const battle::PastTheRecords espers = leftByALoadOf(sheets, CharacterGfxId::ESPER_TERRA);
+            EXPECT_EQ(port.steps[steps->loaded].pastTheRecords, espers);
+            EXPECT_EQ(check.cartridge.steps[steps->loaded].pastTheRecords, espers);
+        }
+        if (!port.looks[steps->back].members[0].clearLook) {
+            const battle::PastTheRecords own = leftByALoadOf(sheets, steps->own);
+            EXPECT_EQ(port.steps[steps->back].pastTheRecords, own);
+            EXPECT_EQ(check.cartridge.steps[steps->back].pastTheRecords, own);
+        }
+    });
+}
+
+// An imp is drawn from the imp's sheet (_c12f79 btlgfx_main.asm:6725-6734); the Imp spell cast on an imp cures
+// them, and after that action's end the refresh loads the member's own sheet (:6737-6744) — three ways.
+TEST_F(BattleWholeOracleTest, AnImpInTheFirstSlotIsDrawnFromTheImpsSheetUntilItIsCured) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const std::optional<trace::BattleScenario> scenario =
+            aimedAt(trace::BattleAim::FirstMembersSheetTheImpsAndBack, content(), oracle.cartridge());
+        ASSERT_TRUE(scenario.has_value());
+        const trace::BattleCheck check = checkedWhole(oracle, *scenario);
+        const trace::PortBattle& port = check.port;
+        const std::optional<SheetAndBack> steps = sheetAndBack(port, CharacterGfxId::IMP);
+        ASSERT_TRUE(steps.has_value());
+        EXPECT_TRUE(port.steps[steps->loaded].statusesForThePresentation[0].has(StatusId::IMP));
+        EXPECT_FALSE(port.steps[steps->back].statusesForThePresentation[0].has(StatusId::IMP));
+        EXPECT_EQ(check.cartridge.steps[steps->loaded].looks.members[0].sheetLoaded, CharacterGfxId::IMP);
+        EXPECT_EQ(check.cartridge.steps[steps->back].looks.members[0].sheetLoaded, steps->own);
+        const CharacterBattleSheets sheets = trace::characterSheetsOf(oracle.cartridge());
+        if (!port.looks[steps->back].members[0].clearLook) {
+            const battle::PastTheRecords own = leftByALoadOf(sheets, steps->own);
+            EXPECT_EQ(port.steps[steps->back].pastTheRecords, own);
+            EXPECT_EQ(check.cartridge.steps[steps->back].pastTheRecords, own);
+        }
+    });
+}
+
+// One vanish fade runs at a time: a member in Clear whose look is not yet taken waits while another's fade is
+// under way (_c12f79 btlgfx_main.asm:6751-6755), and takes it on a turn of its own once that fade has counted
+// out (UpdateCharPal :6454-6459) — three ways, the second member's look being the graphics program's own cells.
+TEST_F(BattleWholeOracleTest, ASecondMembersClearLookWaitsForTheFirstsFade) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const std::optional<trace::BattleScenario> scenario =
+            aimedAt(trace::BattleAim::SecondMembersClearWaits, content(), oracle.cartridge());
+        ASSERT_TRUE(scenario.has_value());
+        const trace::BattleCheck check = checkedWhole(oracle, *scenario);
+        const trace::PortBattle& port = check.port;
+        ASSERT_FALSE(port.looks.empty());
+        // The opening gives the first slot the look and starts its fade; the second is told of Clear and waits.
+        const battle::PartyLooks& opened = port.looks.front();
+        ASSERT_TRUE(opened.members[0].clearLook);
+        ASSERT_TRUE(opened.vanishFading);
+        std::optional<std::size_t> second;
+        for (std::size_t slot = 1; slot < opened.members.size() && !second; ++slot) {
+            if (port.steps.front().statusesForThePresentation[slot].has(StatusId::INVISIBLE)) {
+                second = slot;
+            }
+        }
+        ASSERT_TRUE(second.has_value());
+        EXPECT_FALSE(opened.members[*second].clearLook);
+        EXPECT_FALSE(check.cartridge.steps.front().looks.members[*second].clearLook);
+        EXPECT_TRUE(check.cartridge.steps.front().looks.vanishFading);
+        const std::optional<std::size_t> taken = firstLooksWhere(
+            port, 0, [&](const battle::PartyLooks& looks) { return looks.members[*second].clearLook; });
+        ASSERT_TRUE(taken.has_value());
+        EXPECT_EQ(port.looks[*taken].members[0].vanishFadeLeft, 0) << "the first's fade has counted out";
+        EXPECT_TRUE(check.cartridge.steps[*taken].looks.members[*second].clearLook);
+        EXPECT_EQ(check.cartridge.steps[*taken].looks.members[*second].vanishFadeLeft,
+                  port.looks[*taken].members[*second].vanishFadeLeft);
+    });
+}
+
+// A character a scripted setup seats in the first party slot with no record has no graphics, and the opening
+// loads no sheet for them (LoadCharGfx btlgfx_main.asm:8512-8514): the bytes past the records stay what the
+// field left. Morphed, they are drawn from Esper Terra's sheet (_c12f79 :6713-6722), whose load lays its three
+// tiles over those bytes — three ways.
+TEST_F(BattleWholeOracleTest, AFirstSeatNoRecordHoldsHasEsperTerrasSheetLaidOverTheFieldsBytesUnderMorph) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const std::optional<trace::BattleScenario> scenario =
+            aimedAt(trace::BattleAim::NoRecordFirstSeatUnderMorph, content(), oracle.cartridge());
+        ASSERT_TRUE(scenario.has_value());
+        const trace::BattleCheck check = checkedWhole(oracle, *scenario);
+        const trace::PortBattle& port = check.port;
+        ASSERT_FALSE(port.steps.empty());
+        const battle::Battler& seat = port.steps.front().at(kFirstPartySlot);
+        ASSERT_TRUE(seat.actor.has_value());
+        ASSERT_FALSE(seat.record.has_value());
+        EXPECT_EQ(seat.graphics, std::nullopt);
+        const std::optional<std::size_t> loaded = firstLooksWhere(port, 0, [](const battle::PartyLooks& looks) {
+            return looks.members[0].sheetLoaded == CharacterGfxId::ESPER_TERRA;
+        });
+        ASSERT_TRUE(loaded.has_value());
+        EXPECT_EQ(check.cartridge.steps[*loaded].looks.members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+        const battle::PastTheRecords espers =
+            leftByALoadOf(trace::characterSheetsOf(oracle.cartridge()), CharacterGfxId::ESPER_TERRA);
+        // A seat the start itself morphs has the sheet from the opening. One morphed later has it from an
+        // action's end on: until then the bytes are the field's, or the imp's sheet's for a seat whose record
+        // makes it an imp, and not Esper Terra's.
+        if (*loaded > 0) {
+            EXPECT_EQ(check.cartridge.steps.front().looks.members[0].sheetLoaded,
+                      port.looks.front().members[0].sheetLoaded);
+            EXPECT_NE(port.steps.front().pastTheRecords, espers);
+        }
+        if (!port.looks[*loaded].members[0].clearLook) {
+            EXPECT_EQ(port.steps[*loaded].pastTheRecords, espers);
+            EXPECT_EQ(check.cartridge.steps[*loaded].pastTheRecords, espers);
+        }
+    });
+}
+
+// A seat no record holds beside a first party member with graphics: the opening's load of the first member's
+// sheet lays that sheet's three tiles over the bytes past the records (InitCharGfxMain btlgfx_main.asm:8236-8257),
+// the record such a seat is read and written through. At the first loop step the bytes are the sheet's, and at
+// a win's end the seat's HP and MP are written back into them (UpdateSRAM battle_main.asm:12107-12119) — three
+// ways.
+TEST_F(BattleWholeOracleTest, ASeatNoRecordHoldsIsWrittenBackIntoTheFirstMembersSheetAtAWin) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const CharacterBattleSheets sheets = trace::characterSheetsOf(oracle.cartridge());
+        // The aim's draws, to the first whose first party slot is a member with graphics beside the seat.
+        std::mt19937 rng{trace::kSweepSeed};
+        std::optional<trace::BattleScenario> scenario;
+        std::optional<battle::BattlerSlot> seat;
+        for (int tried = 0; tried < trace::kAimTries && !scenario; ++tried) {
+            const trace::AimedBattle drawn =
+                trace::drawAimedBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                               oracle.cartridge(), trace::BattleAim::WinWithASeatNoRecordHolds);
+            if (!drawn.reached) {
+                continue;
+            }
+            const battle::BattleState started =
+                trace::portStart(drawn.scenario.start, content().text, content().monsterSprites);
+            if (!started.at(kFirstPartySlot).graphics) {
+                continue;
+            }
+            for (int position = 1; position < battle::kPartySlots && !seat; ++position) {
+                const battle::Battler& member = started.at(battle::BattlerSlot::character(position));
+                if (member.actor && !member.record) {
+                    seat = battle::BattlerSlot::character(position);
+                }
+            }
+            if (seat) {
+                scenario = drawn.scenario;
+            }
+        }
+        ASSERT_TRUE(scenario.has_value()) << "no aimed battle seats a member with graphics first beside the seat";
+        const trace::BattleCheck check = checkedWhole(oracle, *scenario);
+        const trace::PortBattle& port = check.port;
+        ASSERT_FALSE(port.steps.empty());
+        const std::optional<CharacterGfxId>& loaded = port.looks.front().members[0].sheetLoaded;
+        ASSERT_TRUE(loaded.has_value());
+        if (!port.looks.front().members[0].clearLook) {
+            const battle::PastTheRecords sheet = leftByALoadOf(sheets, *loaded);
+            EXPECT_EQ(port.steps.front().pastTheRecords, sheet);
+            EXPECT_EQ(check.cartridge.steps.front().pastTheRecords, sheet);
+            EXPECT_NE(scenario->start.start.pastTheRecords, sheet);
+        }
+        ASSERT_TRUE(port.result.has_value());
+        ASSERT_TRUE(port.closed.has_value());
+        ASSERT_TRUE(std::holds_alternative<battle::BattleWon>(port.result->outcome));
+        const battle::Battler& closed = port.closed->at(*seat);
+        EXPECT_EQ(port.result->pastTheRecords.recordForNoRecord.hp, closed.hp);
+        EXPECT_EQ(port.result->pastTheRecords.recordForNoRecord.mp, closed.mp);
+        EXPECT_EQ(check.cartridge.kept.pastTheRecords.recordForNoRecord.hp, closed.hp);
+        EXPECT_EQ(check.cartridge.kept.pastTheRecords.recordForNoRecord.mp, closed.mp);
     });
 }
 

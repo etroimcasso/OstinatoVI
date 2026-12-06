@@ -56,6 +56,16 @@ inline constexpr std::uint32_t kRecordForNoRecord = kSecondBank + 0x15FF;
 inline constexpr std::uint32_t kWeaponBelowTheFirst = kSecondBank + 0x15FA;
 inline constexpr std::uint32_t kMaxHpHighByteBelowTheFirst = kSecondBank + 0x15E7;
 inline constexpr std::uint32_t kMaxMpHighByteBelowTheFirst = kSecondBank + 0x15EB;
+// Four bytes the battle program neither reads nor writes, sixteen past the record for no record's helmet
+// ($7F:1620): in the first party slot's sheet, the upper bit planes of the rows that helmet, armor and the two
+// relics are the lower planes of, which the Clear look's redraw reads and zeroes (btlgfx_main.asm:6920-6930)
+// and a load of the sheet zeroes (battle::PastTheRecords::upperPlanesOfTheEquipmentRows).
+inline constexpr std::uint32_t kUpperPlanesOfTheEquipmentRows = kSecondBank + 0x1630;
+// $2E98 + 2 × slot and $2EA0 + 2 × slot: each party slot's statuses as the battle last copied them for the
+// graphics program, the first two bytes and the last two (UpdateCharGfxBuf :15269-15272, from :1116 and
+// :5773). battle::BattleState::statusesForThePresentation.
+inline constexpr std::uint32_t kStatusesForTheGraphics12 = kWorkRam + 0x2E98;
+inline constexpr std::uint32_t kStatusesForTheGraphics34 = kWorkRam + 0x2EA0;
 // The level of the last attack made (InitBattle sets 20, :6130-6131). A party member's equipment refresh
 // leaves the shield hand's hit rate there until an attack sets a level (UpdateEquip :2301-2304,
 // CalcEquipEffect :2640-2641).

@@ -269,6 +269,15 @@ TEST(BattleStart, AHandNothingWroteHoldsTheStartsFill) {
     EXPECT_EQ(emptySeat.shieldHand.item, battle::kHandItemFilled);
 }
 
+// The start neither reads nor writes $7F:1630-$7F:1633: the battle holds what the start holds there.
+TEST(BattleStart, TheUpperPlanesOfTheEquipmentRowsAreCarriedIntoTheBattle) {
+    battle::BattleStart start = startFor(FormationId::LOBO);
+    start.pastTheRecords.upperPlanesOfTheEquipmentRows = {0x12, 0x34, 0x56, 0x78};
+    battle::NullExecutor executor;
+    const BattleState state = battle::startBattle(start, threeMembers(), {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(state.pastTheRecords.upperPlanesOfTheEquipmentRows, start.pastTheRecords.upperPlanesOfTheEquipmentRows);
+}
+
 // A seat no record holds has no graphics: the battle writes a member's graphics only where a record holds its
 // actor (InitParty :7872-7887), so the seat keeps the start's fill ($FF), as a seat no one sits in does.
 TEST(BattleStart, ASeatNoRecordHoldsHasNoGraphics) {

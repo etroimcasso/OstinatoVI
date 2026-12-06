@@ -56,6 +56,15 @@ enum class BattleAim : std::uint8_t {
     PickLetsTheAiEffectThrough,
     PickDropsARowPastTheMenusCommands,
     PickSkipsARemovedRow,
+    // The party's looks (battle/party_looks.h), each through the first party slot, whose sheet holds the bytes
+    // the battle reads past the party's records, or a second slot beside it.
+    FirstMemberInClearAtTheOpening,       // the first slot's record in Clear, so the opening takes the look
+    FirstMembersSheetEsperTerrasAndBack,  // a morph laid on the first slot, told at an action's end, then run out
+    FirstMembersSheetTheImpsAndBack,      // the first slot's record an imp, Muddled and casting Imp
+    SecondMembersClearWaits,              // the first slot's record and the next seated one's both in Clear
+    NoRecordFirstSeatUnderMorph,          // a setup seating a character no record holds in the first slot, morphed
+    LaterStageEmptySlotWithTheFirstSeated,  // a later final-battle stage, the first slot seated and another empty
+    WinWithASeatNoRecordHolds,            // a won battle with a seat no record holds
 };
 
 // A record's four command rows: `first`, `second` and two empty rows.
@@ -127,7 +136,20 @@ struct AimedBattle {
 //   - the random pick's rows: the first record of the party played Muddled, with no Umaro and no Chain Saw, its four
 //     command rows written whole — rowsOf() each of the formation change, the spell with no caster and the AI's
 //     effect for the pick letting it through; everyRow() of the row the confused test drops (the menu's $22) for a
-//     row dropped; everyRow() of a removed row ($84) with another removed row ($85) first for a row skipped.
+//     row dropped; everyRow() of a removed row ($84) with another removed row ($85) first for a row skipped;
+//   - the first member's Clear look at the opening: the record the start seats in the first party slot in Clear;
+//   - the first member's sheet Esper Terra's and back: a morph laid on the member in the first party slot, its
+//     meter a drawn number of time updates of 1 to 255, long enough for an action to end before it runs out;
+//   - the first member's sheet the imp's and back: the record the start seats in the first party slot an imp,
+//     Muddled, holding Magic, the Imp spell and the MP for it (a record whose character learns no spells, and
+//     the colosseum, are tries spent);
+//   - a second member's Clear waiting: the records the start seats in the first party slot and in the next slot
+//     seated both in Clear;
+//   - a first seat no record holds under Morph: the start made a field formation whose scripted setup seats a
+//     character in the first party slot, that character's record emptied, and the long morph laid on the slot;
+//   - a later stage's empty slot with the first slot seated: as a final stage scrolled on;
+//   - a win with a seat no record holds: the start made a field formation whose scripted setup seats a
+//     character, that character's record emptied, every member Berserk and the monsters' HP cut further.
 // BattleAim::None draws once.
 [[nodiscard]] AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text,
                                                   const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
@@ -176,8 +198,11 @@ struct LoopStep {
 // dialog or effect, a morph timer's Revert, the party's escape made by the battle's escape job or set
 // off by a member, a seat no record holds refreshed through each kind of place its record index names, such
 // a seat taken from the party, the random pick letting each of the battle's own commands it can through,
-// dropping a row past the menu's commands and skipping a removed row other than an empty one, and a formation
-// change a script's step ran.
+// dropping a row past the menu's commands and skipping a removed row other than an empty one, a formation
+// change a script's step ran, and the party's looks: the first member's Clear look taken at the opening, its
+// sheet Esper Terra's and back, its sheet the imp's and back, a second member's Clear look waiting on the
+// first's fade, a first seat no record holds under Morph, a later final-battle stage with the first slot
+// seated and another empty, and a win with a seat no record holds.
 [[nodiscard]] std::span<const std::string_view> battleReachRows();
 
 // The rows of a battle the cartridge stopped where it jumps through a table past its end, one per place a battle

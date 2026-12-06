@@ -1,20 +1,23 @@
 // What the player sees of a battle over time: the battle's requests played out frame by frame.
 //
 // The battle asks for things to be shown (battle/battle_requests.h); the presentation plays them
-// and tells the battle when it may take its next step. Each frame the host ticks the battle, hands
-// its requests to the presentation, ticks the presentation, and gives the battle what the
-// presentation reports:
+// and tells the battle when it may take its next step. Each frame the host ticks the presentation
+// with the requests the battle has made, then ticks the battle with what the presentation reports:
 //
 //     BattlePresentationState shown;
 //     const BattlePresentationContext context{.text = cartridge.text,
 //                                             .metrics = cartridge.dialogFont.metrics,
 //                                             .sheets = cartridge.characterSheets};
-//     while (!battle.result()) {
+//     while (!shown.sceneClosed) {
+//         tickBattlePresentation(shown, battle.state(), battle.takeRequests(), context, confirmPressed);
 //         BattleInput input = battleInput(shown);
 //         input.playerActions = menu.finishedActions();
 //         battle.tick(input);
-//         tickBattlePresentation(shown, battle.state(), battle.takeRequests(), context, confirmPressed);
 //     }
+//
+// The presentation's tick comes first in a frame. The first frame opens the scene before the battle
+// takes its first step, so that step reads what the first party member's sheet left past the party's
+// records; and a script the battle asks for in its tick starts playing on the next frame.
 //
 // The state holds what is on screen and nothing about how it is drawn: the message in the window
 // at the top and how much of it has appeared, the damage numerals and how far each has bounced,
@@ -88,6 +91,10 @@ inline constexpr int kSpecialAttackNameFrames = 32;
 // battle time running on each. The menus' closing frame comes before them, in a Wait script of its own
 // (kCelebrationMenuCloseFrames in battle/battle_end.h).
 inline constexpr int kCelebrationFanfareFrames = 2;
+
+// What a load of the party's sheets starts each party member's pose counter at: the slots two counts
+// apart, so their poses step two frames apart.
+inline constexpr std::array<std::uint8_t, kPartySlots> kPoseCountersAtALoad{0, 2, 4, 6};
 
 // --- what the presentation reads --------------------------------------------------------------
 
@@ -224,8 +231,10 @@ struct BattlePresentationState {
 
     // The pose each party member waits in before acting, set by its ready stance.
     std::array<std::optional<std::uint8_t>, kPartySlots> waitingPoses{};
-    // Each party member's pose counter: a pose takes its next step every eight counts.
-    std::array<std::uint8_t, kPartySlots> poseCounters{0, 2, 4, 6};
+    // Each party member's pose counter: a pose takes its next step every eight counts. A load of the
+    // party's sheets — the scene's opening, and the formation change that scrolls the final battle on
+    // to its next stage — starts them again from kPoseCountersAtALoad.
+    std::array<std::uint8_t, kPartySlots> poseCounters = kPoseCountersAtALoad;
     // The sheet each party member is drawn from and its Clear look (battle/party_looks.h).
     PartyLooks looks;
 
@@ -242,9 +251,10 @@ void tickBattlePresentation(BattlePresentationState& shown, const BattleState& b
                             std::span<const BattleRequest> requests, const BattlePresentationContext& context,
                             bool confirmPressed);
 
-// What the presentation tells the battle for its next frame: whether time runs, whether nothing is
-// playing, and what the first party member's sheet left past the party's records this frame
-// (PartyLooks::pastTheRecordsFromTheSheet). The player's actions are the menu's to add.
+// What the presentation tells the battle for its tick of this frame, once the presentation has
+// ticked: whether time runs, whether nothing is playing, and what the first party member's sheet left
+// past the party's records this frame (PartyLooks::pastTheRecordsFromTheSheet). The player's actions
+// are the menu's to add.
 BattleInput battleInput(const BattlePresentationState& shown);
 
 // Whether the message shown is waiting for the player to confirm it.

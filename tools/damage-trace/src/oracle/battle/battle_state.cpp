@@ -195,6 +195,13 @@ void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& st
         if (!member.actor) {
             layWordAsTheCartridgeHoldsIt(kRecordOffset + at, kNoRecordOffset);
         }
+        // The member's statuses as the battle last copied them for the graphics program (UpdateCharGfxBuf
+        // :15269-15272).
+        const StatusSet& told = state.statusesForThePresentation[static_cast<std::size_t>(position)];
+        layByteAsTheCartridgeHoldsIt(kStatusesForTheGraphics12 + at, told.bytes[0]);
+        layByteAsTheCartridgeHoldsIt(kStatusesForTheGraphics12 + at + 1, told.bytes[1]);
+        layByteAsTheCartridgeHoldsIt(kStatusesForTheGraphics34 + at, told.bytes[2]);
+        layByteAsTheCartridgeHoldsIt(kStatusesForTheGraphics34 + at + 1, told.bytes[3]);
         if (!member.controlling) {
             leaveOut(kControlMenus + static_cast<std::uint32_t>(position) * kControlMenuSize, kControlMenuSize);
         } else {

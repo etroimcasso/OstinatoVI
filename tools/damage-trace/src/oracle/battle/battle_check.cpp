@@ -227,6 +227,7 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
         lastAttackFromAnEmptySlot_ = lastAttackFromAnEmptySlot[step];
         lines += named(at, compareBattleState(ours, theirs.cells));
         lines += named(at + ", past the party's records", differences(ours.pastTheRecords, theirs.pastTheRecords));
+        lines += named(at + ", the party's looks", differences(port.looks[step], theirs.looks));
         lines += named(at + ", write-set gate", uncoveredWrites(ours, theirs.writes, &theirs.cells));
         if (step > 0) {
             // The carried reads are held by the step before's state, laid as that step is.

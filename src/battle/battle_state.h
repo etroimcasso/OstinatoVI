@@ -908,6 +908,11 @@ struct BattleState {
     // What lies past the party's records (battle/past_the_records.h), from BattleStart::pastTheRecords, as the
     // battle has read and written it so far.
     PastTheRecords pastTheRecords;
+    // Each party member's statuses as the battle last told its presentation them: copied from the members'
+    // statuses after every action's checks and as a jumper leaves the ground (copyStatusesForThePresentation(),
+    // battle/battle_core.h). A status that changes at any other moment shows here from the next copy on. The
+    // party's looks read these (battle/party_looks.h).
+    std::array<StatusSet, kPartySlots> statusesForThePresentation{};
     // The character properties the battle reads for every actor byte, from BattleStart::characterProperties.
     std::span<const CharacterBaseStats, kActorBytes> characterProperties = compiledCharacterProperties();
     // The esper properties the battle reads for every esper number, from BattleStart::esperProperties.

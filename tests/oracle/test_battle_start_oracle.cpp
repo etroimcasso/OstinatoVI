@@ -31,7 +31,6 @@
 #include "battle/action_queue.h"
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
-#include "battle/max_boost.h"
 #include "battle/past_the_records.h"
 #include "battle/record_index.h"
 #include "data/battle_tables.h"
@@ -724,7 +723,7 @@ TEST_F(BattleStartOracleTest, CyanWithNoRecordIsRefreshedThroughRecord2) {
         cells::kCharacterRecords + static_cast<std::uint32_t>(kCyansRecord * cells::kRecordSize + cells::kRecordMaxHp + 1);
     const auto boostBits = static_cast<std::uint8_t>(check.cartridge.cells[maxHpHighByte - kWorkRam] & ~kBelowTheBoost);
     EXPECT_NE(boostBits, 0);
-    EXPECT_EQ(battle::topBitsOfARecordsMaximum(check.port.party.characters[kCyansRecord].maxHpBoost),
+    EXPECT_EQ(game::topBitsOfARecordsMaximum(check.port.party.characters[kCyansRecord].maxHpBoost),
               boostBits >> kBoostShiftInTheHighByte);
 }
 

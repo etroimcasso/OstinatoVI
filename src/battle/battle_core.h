@@ -68,4 +68,9 @@ void refreshRunDifficulty(BattleState& state);
 void checkTheFallen(BattleState& state, ActionExecutor& executor);
 void settleAfterAction(BattleState& state, ActionExecutor& executor);
 
+// Tell the presentation the party's statuses as they stand: copy each party member's statuses into
+// BattleState::statusesForThePresentation. checkTheFallen() ends with it, and a Jump's leap runs it once the
+// jumper is hidden.
+void copyStatusesForThePresentation(BattleState& state);
+
 }  // namespace ostinato::battle

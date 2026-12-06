@@ -21,7 +21,6 @@
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 #include "battle/items_obtained.h"
-#include "battle/max_boost.h"
 #include "battle/rewards.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"

@@ -289,12 +289,12 @@ TEST_F(BattlePreviewTest, LoboIsFoughtToAWinThroughThePresentation) {
     bool faded = false;
     int frames = 0;
     for (; frames < 10 * 60 * 60 && !shown.sceneClosed; ++frames) {
-        battle::BattleInput input = battle::battleInput(shown);
-        input.playerActions = std::exchange(answers, {});
-        sim.tick(input);
         const std::vector<battle::BattleRequest> requests = sim.takeRequests();
         answers = player.answer(requests, sim.state());
         battle::tickBattlePresentation(shown, sim.state(), requests, context, player.confirms(shown));
+        battle::BattleInput input = battle::battleInput(shown);
+        input.playerActions = std::exchange(answers, {});
+        sim.tick(input);
         for (const std::optional<battle::ShownNumeral>& numeral : shown.singleNumerals) {
             if (numeral && numeral->target == lobo && numeral->frame == 0 && !numeral->miss) {
                 damageShownOverLobo += numeral->amount;
@@ -340,6 +340,9 @@ TEST_F(BattlePreviewTest, TheWrapUpsWaitIsThirtyTwoTicksOfBattleTime) {
         return sim.state().ending && static_cast<int>(sim.state().ending->next) > static_cast<int>(part);
     };
     for (int tick = 0; tick < 10 * 60 * 60 && !shown.sceneClosed; ++tick) {
+        const std::vector<battle::BattleRequest> requests = sim.takeRequests();
+        answers = player.answer(requests, sim.state());
+        battle::tickBattlePresentation(shown, sim.state(), requests, context, player.confirms(shown));
         battle::BattleInput input = battle::battleInput(shown);
         input.playerActions = std::exchange(answers, {});
         if (menusClosed && !handsPutAway && input.timeRunning) {
@@ -352,9 +355,6 @@ TEST_F(BattlePreviewTest, TheWrapUpsWaitIsThirtyTwoTicksOfBattleTime) {
         if (!handsPutAway && played(battle::BattleEndPart::PutAway)) {
             handsPutAway = tick;
         }
-        const std::vector<battle::BattleRequest> requests = sim.takeRequests();
-        answers = player.answer(requests, sim.state());
-        battle::tickBattlePresentation(shown, sim.state(), requests, context, player.confirms(shown));
     }
     ASSERT_TRUE(sim.result().has_value());
     ASSERT_TRUE(menusClosed && handsPutAway);

@@ -14,6 +14,7 @@
 
 #include "assets/cartridge.h"
 #include "battle/action_executor.h"
+#include "battle/battle_core.h"
 #include "battle/battle_end.h"
 #include "battle/battle_sim.h"
 #include "battle/battle_start.h"
@@ -45,6 +46,19 @@ struct EndPlayingExecutor : ActionExecutor {
     }
 };
 
+// An end that asks for one two-frame script the first time it is played on, and is never done: a script
+// asked for from inside the battle's own step.
+struct ScriptAskingExecutor : ActionExecutor {
+    bool asked = false;
+    bool continueBattleEnd(BattleState& state, const BattleOutcome&) override {
+        if (!asked) {
+            state.requests.push_back(RunBattleScript{.commands = {Wait{.frames = 2}}});
+            asked = true;
+        }
+        return false;
+    }
+};
+
 class BattlePresentationTest : public ::testing::Test {
 protected:
     static void SetUpTestSuite() { cartridge_ = new test::IngestedCartridge{test::ingestVanilla()}; }
@@ -60,7 +74,8 @@ protected:
     }
 
     // A battle with Lobo, the party Terra, Locke and Edgar, its scene opened.
-    void startLobo() {
+    void startLobo() { startLobo(executor_); }
+    void startLobo(ActionExecutor& executor) {
         shown_ = BattlePresentationState{};
         game::Party party;
         const CharacterPropId actors[]{CharacterPropId::TERRA, CharacterPropId::LOCKE, CharacterPropId::EDGAR};
@@ -70,7 +85,7 @@ protected:
         }
         party.currentParty = 1;
         sim_.emplace(BattleStart{.formation = FormationRef::of(FormationId::LOBO)}, party, game::BattleSwitches{},
-                     content_->text, content_->monsterSprites, executor_);
+                     content_->text, content_->monsterSprites, executor);
         tick({OpenBattleScene{}});
     }
 
@@ -114,6 +129,17 @@ protected:
     PartyLooks& looks() { return shown_.looks; }
     Battler& member(int position) { return state().at(BattlerSlot::character(position)); }
 
+    // A status put on, or taken off, the member in party slot `position`, with the presentation told of it as
+    // the checks after an action tell it.
+    void giveStatus(int position, StatusId status) {
+        member(position).status.set(status);
+        copyStatusesForThePresentation(state());
+    }
+    void takeStatus(int position, StatusId status) {
+        member(position).status.clear(status);
+        copyStatusesForThePresentation(state());
+    }
+
     // The look refresh of the member in party slot `position`, its turn come.
     void refreshLookOf(int position) {
         looks().nextLookSlot = static_cast<std::uint8_t>(position);
@@ -127,10 +153,11 @@ protected:
         tick({OpenBattleScene{}, RunBattleScript{.commands = {Wait{.frames = 1}}}});
     }
 
-    // One frame of the battle and its presentation together, as a host runs them.
+    // One frame of the battle and its presentation together, as a host runs them: the presentation with
+    // the requests the battle has made, then the battle with what the presentation reports.
     void frame() {
-        sim_->tick(battleInput(shown_));
         tickBattlePresentation(shown_, state(), sim_->takeRequests(), context(), false);
+        sim_->tick(battleInput(shown_));
     }
 
     // The battle's end begun by hand with `outcome`: Terra (party slot 0) in Morph with `counter` left on
@@ -175,6 +202,7 @@ protected:
     static test::IngestedCartridge* cartridge_;
     const assets::IngestedContent* content_ = nullptr;
     EndPlayingExecutor executor_;
+    ScriptAskingExecutor scriptAsking_;
     std::optional<BattleSim> sim_;
     BattlePresentationState shown_;
 };
@@ -695,7 +723,7 @@ TEST_F(BattlePresentationTest, TheOpeningLoadsEverySheetAndRefreshesFiveLooks) {
     // InitCharGfxMain :8236-8257 loads the four sheets; InitCharGfx :8492-8501 then counts a fade turn and
     // refreshes a look for each slot in order, and the opening's own frame command refreshes one more (:382,
     // :398): slots 0, 1, 2, 3 and 0, which leaves the turn with slot 1.
-    member(1).status.set(StatusId::IMP);
+    giveStatus(1, StatusId::IMP);
     openOnAScriptsFrame();
     EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::TERRA);
     EXPECT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::IMP);
@@ -708,7 +736,7 @@ TEST_F(BattlePresentationTest, TheOpeningLoadsEverySheetAndRefreshesFiveLooks) {
 TEST_F(BattlePresentationTest, AMemberInClearAtTheOpeningTakesTheLookOnItsFirstTurnAndIsPassedOverOnItsSecond) {
     // Slot 0's first refresh redraws its sheet and starts its fade at 30 (:6755-6762); the three fade turns
     // after it are the other slots'; its second refresh finds the fade running and changes nothing (:6706-6707).
-    member(0).status.set(StatusId::INVISIBLE);
+    giveStatus(0, StatusId::INVISIBLE);
     openOnAScriptsFrame();
     EXPECT_TRUE(looks().members[0].clearLook);
     EXPECT_EQ(looks().members[0].vanishFadeLeft, kVanishFadeStart);
@@ -736,10 +764,36 @@ TEST_F(BattlePresentationTest, AFrameTheBattleWaitsOnRefreshesOneLookInTurn) {
     EXPECT_EQ(looks().nextLookSlot, 3);
     tick();
     EXPECT_EQ(looks().nextLookSlot, 0);
-    member(0).status.set(StatusId::MORPH);
+    giveStatus(0, StatusId::MORPH);
     tick();
     EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
     EXPECT_EQ(looks().nextLookSlot, 1);
+}
+
+TEST_F(BattlePresentationTest, ALookFollowsTheStatusesTheBattleLastToldThePresentation) {
+    // _c12f79 reads the statuses as UpdateCharGfxBuf last copied them (battle_main.asm:15256-15275, through
+    // _c10df3 :1934-1939) — at an action's end (:1116) and a Jump's leap (:5773) — not as they stand.
+    member(0).status.set(StatusId::MORPH);
+    refreshLookOf(0);
+    EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::TERRA) << "nothing has told the presentation of Morph";
+    copyStatusesForThePresentation(state());
+    refreshLookOf(0);
+    EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+}
+
+TEST_F(BattlePresentationTest, AnImpCuredAfterAnActionsChecksKeepsTheImpsSheetUntilTheNext) {
+    // A battler joining the field has Imp cleared at its command's tail (_c2147a battle_main.asm:3200-3205,
+    // at :3123), after the action's copy (:3117): the imp's sheet stays until the next action's end.
+    member(1).status.set(StatusId::IMP);
+    copyStatusesForThePresentation(state());
+    refreshLookOf(1);
+    ASSERT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::IMP);
+    member(1).status.clear(StatusId::IMP);
+    refreshLookOf(1);
+    EXPECT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::IMP);
+    copyStatusesForThePresentation(state());
+    refreshLookOf(1);
+    EXPECT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::LOCKE);
 }
 
 TEST_F(BattlePresentationTest, AScriptsOwnFramesRefreshNoLook) {
@@ -793,25 +847,25 @@ TEST_F(BattlePresentationTest, TheDeathFadesFramesRefreshNoLook) {
 
 TEST_F(BattlePresentationTest, AMorphedMembersSheetIsEsperTerrasUntilMorphEnds) {
     // :6713-6724, then :6737-6744 once Morph is gone.
-    member(0).status.set(StatusId::MORPH);
+    giveStatus(0, StatusId::MORPH);
     refreshLookOf(0);
     EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
     EXPECT_EQ(looks().nextLookSlot, 1);
-    member(0).status.clear(StatusId::MORPH);
+    takeStatus(0, StatusId::MORPH);
     refreshLookOf(0);
     EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::TERRA);
 }
 
 TEST_F(BattlePresentationTest, AnImpsSheetIsTheImpsUntilItIsCuredAndMorphOutranksImp) {
     // :6725-6736; Morph is tested first (:6713-6715).
-    member(1).status.set(StatusId::IMP);
+    giveStatus(1, StatusId::IMP);
     refreshLookOf(1);
     EXPECT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::IMP);
-    member(1).status.set(StatusId::MORPH);
+    giveStatus(1, StatusId::MORPH);
     refreshLookOf(1);
     EXPECT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::ESPER_TERRA);
-    member(1).status.clear(StatusId::MORPH);
-    member(1).status.clear(StatusId::IMP);
+    takeStatus(1, StatusId::MORPH);
+    takeStatus(1, StatusId::IMP);
     refreshLookOf(1);
     EXPECT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::LOCKE);
 }
@@ -822,10 +876,10 @@ TEST_F(BattlePresentationTest, AMemberWithNoGraphicsLoadsNothingButEsperTerraUnd
     member(2).graphics.reset();
     refreshLookOf(2);
     EXPECT_EQ(looks().members[2].sheetLoaded, std::nullopt);
-    member(2).status.set(StatusId::MORPH);
+    giveStatus(2, StatusId::MORPH);
     refreshLookOf(2);
     EXPECT_EQ(looks().members[2].sheetLoaded, CharacterGfxId::ESPER_TERRA);
-    member(2).status.clear(StatusId::MORPH);
+    takeStatus(2, StatusId::MORPH);
     refreshLookOf(2);
     EXPECT_EQ(looks().members[2].sheetLoaded, std::nullopt);
 }
@@ -842,7 +896,7 @@ TEST_F(BattlePresentationTest, WhetherThePartyCanRunNowChangesNoLook) {
     // running, which a pincer or a monster that cannot be run from also sets.
     ASSERT_FALSE(getFormationAux(state().formation).runningDisabled());
     state().cannotRun = true;
-    member(0).status.set(StatusId::MORPH);
+    giveStatus(0, StatusId::MORPH);
     refreshLookOf(0);
     EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
 }
@@ -855,9 +909,9 @@ TEST_F(BattlePresentationTest, WhereTheFormationTurnsRunningOffNoStatusChangesAL
                                     [](const FormationAuxEntry& entry) { return entry.record.runningDisabled(); });
     ASSERT_NE(found, formationAux().end());
     state().formation = found->id;
-    member(0).status.set(StatusId::MORPH);
-    member(0).status.set(StatusId::IMP);
-    member(0).status.set(StatusId::INVISIBLE);
+    giveStatus(0, StatusId::MORPH);
+    giveStatus(0, StatusId::IMP);
+    giveStatus(0, StatusId::INVISIBLE);
     refreshLookOf(0);
     EXPECT_EQ(looks().members[0], (PartyMemberLook{.sheetLoaded = CharacterGfxId::TERRA}));
     EXPECT_FALSE(looks().vanishFading);
@@ -872,7 +926,7 @@ TEST_F(BattlePresentationTest, WhereTheFormationTurnsRunningOffNoStatusChangesAL
 
 TEST_F(BattlePresentationTest, ClearRedrawsTheSheetAndStartsTheFadeWhenNoFadeIsUnderWay) {
     // :6745-6762.
-    member(1).status.set(StatusId::INVISIBLE);
+    giveStatus(1, StatusId::INVISIBLE);
     refreshLookOf(1);
     EXPECT_EQ(looks().members[1],
               (PartyMemberLook{.sheetLoaded = CharacterGfxId::LOCKE, .clearLook = true, .vanishFadeLeft = kVanishFadeStart}));
@@ -881,8 +935,8 @@ TEST_F(BattlePresentationTest, ClearRedrawsTheSheetAndStartsTheFadeWhenNoFadeIsU
 
 TEST_F(BattlePresentationTest, ASecondMembersClearWaitsForTheFirstsFadeToEnd) {
     // :6752-6754: one fade at a time.
-    member(1).status.set(StatusId::INVISIBLE);
-    member(2).status.set(StatusId::INVISIBLE);
+    giveStatus(1, StatusId::INVISIBLE);
+    giveStatus(2, StatusId::INVISIBLE);
     refreshLookOf(1);
     refreshLookOf(2);
     EXPECT_FALSE(looks().members[2].clearLook);
@@ -936,7 +990,7 @@ TEST_F(BattlePresentationTest, ALookIsNotRefreshedWhileItsFadeRunsButItsTurnPass
     // :6706-6707, then :6784.
     looks().members[0].vanishFadeLeft = 2;
     looks().vanishFading = true;
-    member(0).status.set(StatusId::MORPH);
+    giveStatus(0, StatusId::MORPH);
     refreshLookOf(0);
     EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::TERRA);
     EXPECT_EQ(looks().nextLookSlot, 1);
@@ -946,8 +1000,8 @@ TEST_F(BattlePresentationTest, ALoadDropsTheClearLookAndClearTakesItAgainInTheSa
     // :6728-6735 loads the imp's sheet and clears the look; :6745-6762 then finds the look off and no fade
     // under way.
     looks().members[1].clearLook = true;
-    member(1).status.set(StatusId::INVISIBLE);
-    member(1).status.set(StatusId::IMP);
+    giveStatus(1, StatusId::INVISIBLE);
+    giveStatus(1, StatusId::IMP);
     refreshLookOf(1);
     EXPECT_EQ(looks().members[1],
               (PartyMemberLook{.sheetLoaded = CharacterGfxId::IMP, .clearLook = true, .vanishFadeLeft = kVanishFadeStart}));
@@ -972,11 +1026,11 @@ TEST_F(BattlePresentationTest, WhenClearEndsTheSheetIsLoadedAgainUnderAFade) {
 TEST_F(BattlePresentationTest, ALoadOfTheFirstMembersSheetLaysItsThreeTiles) {
     // LoadCharGfx :8540-8562 lays every tile of the sheet, the three the battle writes into among them.
     EXPECT_EQ(looks().firstSlotTiles, sheetTilesTheBattleWrites(sheets(), CharacterGfxId::TERRA));
-    member(0).status.set(StatusId::MORPH);
+    giveStatus(0, StatusId::MORPH);
     refreshLookOf(0);
     EXPECT_EQ(looks().firstSlotTiles, sheetTilesTheBattleWrites(sheets(), CharacterGfxId::ESPER_TERRA));
     // Another member's load lays none of them.
-    member(1).status.set(StatusId::IMP);
+    giveStatus(1, StatusId::IMP);
     refreshLookOf(1);
     EXPECT_EQ(looks().firstSlotTiles, sheetTilesTheBattleWrites(sheets(), CharacterGfxId::ESPER_TERRA));
 }
@@ -992,7 +1046,7 @@ TEST_F(BattlePresentationTest, TheFirstMembersTilesTakeInWhatTheBattleWroteAndCl
     play({Wait{.frames = 2}});
     EXPECT_EQ(looks().firstSlotTiles, expected);
 
-    member(0).status.set(StatusId::INVISIBLE);
+    giveStatus(0, StatusId::INVISIBLE);
     looks().nextLookSlot = 0;
     tick();
     tick();  // the first frame with no script: slot 0's turn
@@ -1013,26 +1067,67 @@ TEST_F(BattlePresentationTest, AFirstMemberWithNoGraphicsLeavesTheTilesAsTheBatt
 }
 
 TEST_F(BattlePresentationTest, TheFinalBattlesNextStageLoadsTheSheetsAgainAndLeavesTheLooks) {
-    // _c10076 :155-174 runs InitCharGfxMain alone (InitCharGfxFinalBattle :8481-8483): the sheets from each
-    // member's graphics as they stand, and no look refreshed, no turn moved, no Clear look taken off.
+    // The script command that scrolls the background on (GfxCmd_12 :22118-22124, _c19275 :22038-22104) ends
+    // by running InitCharGfxMain alone (_c10076 :165 at :22093, InitCharGfxFinalBattle :8481-8483): the sheets
+    // from each member's graphics as they stand, and no look refreshed, no Clear look taken off, the look
+    // refresh's turn left where it was. The load clears the frame counter (:8418-8419), which the fade's turns
+    // follow: the next fade turn is the slot after the counter's, the second (UpdateCharPal :6441-6445).
     looks().members[0].sheetLoaded = CharacterGfxId::ESPER_TERRA;
     looks().members[1] = {.sheetLoaded = CharacterGfxId::IMP, .clearLook = true};
     looks().nextLookSlot = 3;
     looks().fadeTurn = 2;
+    // The scroll's own request loads nothing (BtlGfx_0c :120-149), and neither does a formation change that
+    // scrolls nothing (:22121-22124).
     tick({ScrollFinalBattleBackground{}, RunBattleScript{.commands = {Wait{.frames = 1}}}});
+    EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+    play({FormationChanges{.scrollBackground = false, .monsters = shown_.monstersShown}});
+    EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+    looks().fadeTurn = 2;
+    play({FormationChanges{.scrollBackground = true, .monsters = shown_.monstersShown}});
     EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::TERRA);
     EXPECT_EQ(looks().members[1], (PartyMemberLook{.sheetLoaded = CharacterGfxId::LOCKE, .clearLook = true}));
     EXPECT_EQ(looks().members[2].sheetLoaded, CharacterGfxId::EDGAR);
     EXPECT_FALSE(looks().vanishFading);
     EXPECT_EQ(looks().nextLookSlot, 3);
-    EXPECT_EQ(looks().fadeTurn, 3);  // the frame's own count, slot 2's turn
+    EXPECT_EQ(looks().fadeTurn, 1);
     EXPECT_EQ(looks().firstSlotTiles, sheetTilesTheBattleWrites(sheets(), CharacterGfxId::TERRA));
+}
+
+TEST_F(BattlePresentationTest, ALoadOfThePartysSheetsGivesTheNextFadeTurnToTheSecondSlot) {
+    // InitCharGfxMain :8418-8419 clears the frame counter on every load, and a fade turn is the slot after
+    // the counter's low two bits (UpdateCharPal :6441-6445).
+    for (const std::uint8_t turn : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}, std::uint8_t{3}}) {
+        looks().fadeTurn = turn;
+        loadPartySheets(looks(), state(), sheets());
+        EXPECT_EQ(looks().fadeTurn, 1) << static_cast<int>(turn);
+    }
+}
+
+TEST_F(BattlePresentationTest, TheFinalBattlesNextStageStartsThePoseCountersAgain) {
+    // InitCharGfxMain :8420-8426 sets the four members' counters to 0, 2, 4 and 6 on every load of the
+    // sheets, the next stage's among them; each then counts the frame, as on the opening's.
+    for (int frames = 0; frames < 5; ++frames) {
+        tick();
+    }
+    tick({ScrollFinalBattleBackground{}});
+    ASSERT_NE(shown_.poseCounters, (std::array<std::uint8_t, kPartySlots>{0, 2, 4, 6}));
+    play({FormationChanges{.scrollBackground = true, .monsters = shown_.monstersShown}});
+    EXPECT_EQ(shown_.poseCounters, (std::array<std::uint8_t, kPartySlots>{0, 2, 4, 6}));
+    tick();
+    EXPECT_EQ(shown_.poseCounters, (std::array<std::uint8_t, kPartySlots>{1, 3, 5, 7}));
+
+    // The opening's load starts them the same way.
+    for (int frames = 0; frames < 3; ++frames) {
+        tick();
+    }
+    tick({OpenBattleScene{}});
+    EXPECT_EQ(shown_.poseCounters, (std::array<std::uint8_t, kPartySlots>{1, 3, 5, 7}));
 }
 
 TEST_F(BattlePresentationTest, AFadeCutByTheFinalBattlesScrollLeavesClearLooksLockedForTheRestOfTheBattle) {
     // The scroll zeroes the four slots' vanish counts with the rest of $6178-$6235 (BtlGfx_0c :144-148) and
     // not the fade's lock, which only a count reaching zero frees (UpdateCharPal :6454-6459).
-    member(1).status.set(StatusId::INVISIBLE);
+    giveStatus(1, StatusId::INVISIBLE);
     refreshLookOf(1);
     ASSERT_EQ(looks().members[1].vanishFadeLeft, kVanishFadeStart);
     ASSERT_TRUE(looks().vanishFading);
@@ -1046,15 +1141,15 @@ TEST_F(BattlePresentationTest, AFadeCutByTheFinalBattlesScrollLeavesClearLooksLo
         tick();
     }
     EXPECT_TRUE(looks().vanishFading);
-    member(1).status.clear(StatusId::INVISIBLE);
-    member(2).status.set(StatusId::INVISIBLE);
+    takeStatus(1, StatusId::INVISIBLE);
+    giveStatus(2, StatusId::INVISIBLE);
     refreshLookOf(1);
     refreshLookOf(2);
     EXPECT_TRUE(looks().members[1].clearLook);
     EXPECT_FALSE(looks().members[2].clearLook);
 
     // A load still drops the look (:6744).
-    member(1).status.set(StatusId::IMP);
+    giveStatus(1, StatusId::IMP);
     refreshLookOf(1);
     EXPECT_EQ(looks().members[1], (PartyMemberLook{.sheetLoaded = CharacterGfxId::IMP}));
 }
@@ -1070,14 +1165,14 @@ TEST_F(BattlePresentationTest, ALoadOrARedrawOfTheFirstMembersSheetHandsItsBytes
     tick();
     EXPECT_EQ(looks().pastTheRecordsFromTheSheet, std::nullopt);
     EXPECT_EQ(battleInput(shown_).pastTheRecords, std::nullopt);
-    member(1).status.set(StatusId::IMP);
+    giveStatus(1, StatusId::IMP);
     looks().nextLookSlot = 1;
     tick();
     ASSERT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::IMP);
     EXPECT_EQ(battleInput(shown_).pastTheRecords, std::nullopt);
 
     // The first member's Clear redraw hands the redrawn bytes on.
-    member(0).status.set(StatusId::INVISIBLE);
+    giveStatus(0, StatusId::INVISIBLE);
     looks().nextLookSlot = 0;
     tick();
     ASSERT_TRUE(looks().members[0].clearLook);
@@ -1086,15 +1181,47 @@ TEST_F(BattlePresentationTest, ALoadOrARedrawOfTheFirstMembersSheetHandsItsBytes
 }
 
 TEST_F(BattlePresentationTest, AHostsFrameCarriesTheSheetsBytesIntoTheBattle) {
-    // Esper Terra's sheet loaded for the first member on one frame is what the battle holds on the next.
-    member(0).status.set(StatusId::MORPH);
+    // Esper Terra's sheet loaded for the first member in a frame's presentation tick is what the battle
+    // holds once the same frame's battle tick has run: the graphics program's frame comes before the loop's
+    // body (battle_main.asm:72-74).
+    sim_->takeRequests();
+    giveStatus(0, StatusId::MORPH);
     looks().nextLookSlot = 0;
-    tick();
     const PastTheRecords left = pastTheRecordsIn(sheetTilesTheBattleWrites(sheets(), CharacterGfxId::ESPER_TERRA));
     ASSERT_NE(left, PastTheRecords{});
     ASSERT_NE(state().pastTheRecords, left);
     frame();
+    ASSERT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
     EXPECT_EQ(state().pastTheRecords, left);
+}
+
+// --- a host's frame (battle_main.asm:64-74, BtlGfx_00 btlgfx_main.asm:379-384, BtlGfx_01 :392-409) --------
+
+TEST_F(BattlePresentationTest, TheFirstFramesStepReadsWhatTheOpeningLeftPastTheRecords) {
+    // The opening loads the party's sheets and refreshes five looks inside the battle's start
+    // (battle_main.asm:64); the loop's first frame command refreshes a sixth (:72-73, BtlGfx_01 :398), and
+    // the loop's first step comes after both (:74).
+    shown_ = BattlePresentationState{};
+    ASSERT_EQ(member(0).graphics, CharacterGfxId::TERRA);
+    state().pastTheRecords.recordForNoRecord.level = 9;
+    const PastTheRecords left = pastTheRecordsIn(sheetTilesTheBattleWrites(sheets(), CharacterGfxId::TERRA));
+    ASSERT_NE(state().pastTheRecords, left);
+    frame();
+    EXPECT_EQ(state().pastTheRecords, left);
+    EXPECT_EQ(looks().nextLookSlot, 2);
+}
+
+TEST_F(BattlePresentationTest, AScriptTheBattlesStepAsksForPlaysFromTheNextFrame) {
+    // A script's first frame is the vblank after the step that asked for it (BtlGfx_01 :395, WaitFrame :428).
+    startLobo(scriptAsking_);
+    sim_->takeRequests();
+    state().outcome = BattleWon{};
+    frame();
+    ASSERT_TRUE(scriptAsking_.asked);
+    EXPECT_TRUE(battleInput(shown_).presentationIdle);
+    EXPECT_TRUE(shown_.scripts.empty());
+    frame();
+    EXPECT_FALSE(battleInput(shown_).presentationIdle);
 }
 
 // --- what the battle is told -------------------------------------------------------------------

@@ -263,6 +263,10 @@ std::string differences(const battle::PastTheRecords& port, const battle::PastTh
             guest.maxHpHighByteBelowTheFirst);
     addLine(out, "the record below the first's maximum MP high byte", port.maxMpHighByteBelowTheFirst,
             guest.maxMpHighByteBelowTheFirst);
+    for (std::size_t i = 0; i < port.upperPlanesOfTheEquipmentRows.size(); ++i) {
+        const std::string field = "the upper planes of the equipment rows byte " + std::to_string(i);
+        addLine(out, field.c_str(), port.upperPlanesOfTheEquipmentRows[i], guest.upperPlanesOfTheEquipmentRows[i]);
+    }
     return out;
 }
 

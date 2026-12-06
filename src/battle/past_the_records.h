@@ -25,6 +25,8 @@
 // A BattleStart written by hand keeps the zeros a console just switched on holds there.
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 
 #include "game/character_record.h"
@@ -37,7 +39,11 @@ namespace ostinato::battle {
 // level 0, the commands, esper and equipment each the byte 0 names (Fight, Ramuh, the Dirk).
 game::CharacterRecord zeroedRecord();
 
-// The bytes of work RAM's second bank a battle reads and writes past the party's records.
+// How many bytes PastTheRecords::upperPlanesOfTheEquipmentRows holds: two bit planes of two pixel rows.
+inline constexpr std::size_t kUpperPlaneBytesOfTheEquipmentRows = 4;
+
+// The bytes of work RAM's second bank a battle reads and writes past the party's records, and four more
+// beside them that the first party member's sprite sheet reads.
 struct PastTheRecords {
     // The record a party slot no record holds is read and written through: the 37 bytes after the field's
     // last record ($7F:15FF-$7F:1623). A seated character with no record takes its HP, MP, both maxima and
@@ -52,6 +58,16 @@ struct PastTheRecords {
     ItemId weaponBelowTheFirst = ItemId::DIRK;
     std::uint8_t maxHpHighByteBelowTheFirst = 0;
     std::uint8_t maxMpHighByteBelowTheFirst = 0;
+
+    // Four more bytes of the bank, sixteen past the record for no record's helmet ($7F:1630-$7F:1633). In
+    // the first party member's sprite sheet they are the two upper bit planes of the two pixel rows whose
+    // lower planes are that record's helmet and armor, and its two relics
+    // (battle/first_slot_sheet_tiles.h). The battle neither reads nor writes them; it carries them. A
+    // redraw of the first member's sheet for the Clear look takes out of the helmet every bit set in the
+    // first two, and out of the first relic every bit set in the last two, and zeroes all four; a load of
+    // that sheet zeroes them. In the shipped game they hold the field's map tiles until that first load or
+    // redraw. Zeros by default.
+    std::array<std::uint8_t, kUpperPlaneBytesOfTheEquipmentRows> upperPlanesOfTheEquipmentRows{};
 
     bool operator==(const PastTheRecords&) const = default;
 };

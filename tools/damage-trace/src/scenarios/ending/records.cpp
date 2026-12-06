@@ -9,7 +9,6 @@
 
 #include "battle/battle_state.h"
 #include "battle/leveling.h"
-#include "battle/max_boost.h"
 #include "battle/spell_learning.h"
 #include "game/character_record.h"
 #include "ostinato/character_prop_id.h"
@@ -57,8 +56,8 @@ std::string differences(const LevelUpResult& port, const LevelUpResult& guest) {
     addLine(out, "level", port.level, guest.level);
     addLine(out, "maximum HP", port.maxHp, guest.maxHp);
     addLine(out, "maximum MP", port.maxMp, guest.maxMp);
-    addLine(out, "HP boost", battle::topBitsOfARecordsMaximum(port.hpBoost), battle::topBitsOfARecordsMaximum(guest.hpBoost));
-    addLine(out, "MP boost", battle::topBitsOfARecordsMaximum(port.mpBoost), battle::topBitsOfARecordsMaximum(guest.mpBoost));
+    addLine(out, "HP boost", game::topBitsOfARecordsMaximum(port.hpBoost), game::topBitsOfARecordsMaximum(guest.hpBoost));
+    addLine(out, "MP boost", game::topBitsOfARecordsMaximum(port.mpBoost), game::topBitsOfARecordsMaximum(guest.mpBoost));
     addLine(out, "vigor", port.vigor, guest.vigor);
     addLine(out, "speed", port.speed, guest.speed);
     addLine(out, "stamina", port.stamina, guest.stamina);
@@ -106,8 +105,8 @@ RecordScenario drawLevelUpScenario(std::mt19937& rng) {
                                           : oneIn(rng, 3) ? 126 + upTo(rng, 2)
                                                           : upTo(rng, 128));
     }
-    record.maxHpBoost = battle::boostInARecordsMaximum(static_cast<std::uint8_t>(upTo(rng, 3)));
-    record.maxMpBoost = battle::boostInARecordsMaximum(static_cast<std::uint8_t>(upTo(rng, 3)));
+    record.maxHpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(upTo(rng, 3)));
+    record.maxMpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(upTo(rng, 3)));
     if (!oneIn(rng, 5)) {
         record.esper = EquippedEsper::fromByte(static_cast<std::uint8_t>(rng() % kEspers));
     }
@@ -145,8 +144,8 @@ std::string describe(const RecordScenario& s) {
     const game::CharacterRecord& r = s.record;
     return "record " + std::to_string(s.recordIndex) + " actor " + std::to_string(static_cast<int>(s.actor)) +
            " level " + std::to_string(r.level) + " max hp " + std::to_string(r.maxHp) + " max mp " +
-           std::to_string(r.maxMp) + " boosts " + std::to_string(battle::topBitsOfARecordsMaximum(r.maxHpBoost)) + "/" +
-           std::to_string(battle::topBitsOfARecordsMaximum(r.maxMpBoost)) +
+           std::to_string(r.maxMp) + " boosts " + std::to_string(game::topBitsOfARecordsMaximum(r.maxHpBoost)) + "/" +
+           std::to_string(game::topBitsOfARecordsMaximum(r.maxMpBoost)) +
            " stats " + std::to_string(r.vigor) + "/" + std::to_string(r.speed) + "/" + std::to_string(r.stamina) + "/" +
            std::to_string(r.magicPower) + " esper " + std::to_string(r.esper.byte()) + " magic points " +
            std::to_string(s.magicPoints);

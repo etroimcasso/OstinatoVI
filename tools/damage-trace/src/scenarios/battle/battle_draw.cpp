@@ -25,6 +25,7 @@
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 #include "battle/commands.h"
+#include "battle/party_looks.h"
 #include "battle/record_index.h"
 #include "data/attack_properties.h"
 #include "data/battle_commands.h"
@@ -35,6 +36,7 @@
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_command_id.h"
+#include "ostinato/character_gfx_id.h"
 #include "ostinato/character_prop_id.h"
 #include "ostinato/formation_ref.h"
 #include "ostinato/item_id.h"
@@ -83,6 +85,13 @@ constexpr AttackId kTerrasSpell = AttackId::FIRE;
 constexpr std::uint16_t kMorphSpeed = 0x0100;
 constexpr std::uint16_t kMorphUpdatesMost = 16;
 constexpr std::uint8_t kMorphSupply = 200;
+// A battle aimed at the first member's sheet under Morph: the meter is the same speed times 1 to
+// kLongMorphUpdatesMost time updates, the most a meter holds at that speed, so that an action can end, and
+// tell the presentation of the morph, before it runs out.
+constexpr std::uint16_t kLongMorphUpdatesMost = 255;
+// The spell a battle aimed at the imp's sheet teaches the first member and gives them the MP for: cast on an
+// imp it cures them, and an imp can cast it.
+constexpr AttackId kTheImpSpell = AttackId::IMP;
 
 // The part a seated member who is not Umaro and not in the colosseum takes. A Berserk or Muddled member
 // holds Rage among their commands one time in three, and a Muddled one Dance one time in three more, so
@@ -95,7 +104,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 32> kReachRows{{
+constexpr std::array<std::string_view, 39> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -128,6 +137,13 @@ constexpr std::array<std::string_view, 32> kReachRows{{
     "the random pick dropping a row past the menu's commands",
     "the random pick skipping a removed row",
     "a formation change a script's step ran",
+    "the first member's Clear look taken at the opening",
+    "the first member's sheet Esper Terra's and back",
+    "the first member's sheet the imp's and back",
+    "a second member's Clear look waiting on the first's fade",
+    "a first seat no record holds, under Morph",
+    "a later stage's empty slot with the first slot seated",
+    "a win with a seat no record holds",
 }};
 
 enum ReachRow : std::size_t {
@@ -163,6 +179,13 @@ enum ReachRow : std::size_t {
     kPickDropsARowPastTheMenusRow,
     kPickSkipsARemovedRow,
     kScriptFormationChangeRow,
+    kFirstMembersClearAtTheOpeningRow,
+    kFirstMembersSheetEsperTerrasAndBackRow,
+    kFirstMembersSheetTheImpsAndBackRow,
+    kSecondMembersClearWaitsRow,
+    kNoRecordFirstSeatUnderMorphRow,
+    kLaterStageEmptySlotWithTheFirstSeatedRow,
+    kWinWithASeatNoRecordHoldsRow,
 };
 
 // The battle's own commands the random pick can let through, each with its row.
@@ -262,18 +285,25 @@ std::optional<std::size_t> bringIntoTheParty(game::Party& party, CharacterPropId
     return record;
 }
 
+// `caster`, one of the characters who learn spells, given Magic, `spell` and the MP to cast it.
+void giveASpell(game::Party& party, game::CharacterRecord& caster, AttackId spell, std::mt19937& rng) {
+    if (std::find(caster.commands.begin(), caster.commands.end(), BattleCommandId::MAGIC) == caster.commands.end()) {
+        caster.commands[rng() % caster.commands.size()] = BattleCommandId::MAGIC;
+    }
+    caster.status.clear(StatusId::MAGITEK);
+    party.spells[static_cast<std::size_t>(caster.actor)].progress[static_cast<std::size_t>(spell)] =
+        game::SpellProgress::kSpellLearned;
+    const std::uint16_t cost = getAttackProperties(spell).mpCost;
+    caster.mp = std::max(caster.mp, cost);
+    caster.maxMp = std::max(caster.maxMp, caster.mp);
+}
+
 // Terra given Magic and a spell she can pay for.
 void giveTerraHerSpell(game::Party& party, game::CharacterRecord& terra, std::mt19937& rng) {
-    if (std::find(terra.commands.begin(), terra.commands.end(), BattleCommandId::MAGIC) == terra.commands.end()) {
-        terra.commands[rng() % terra.commands.size()] = BattleCommandId::MAGIC;
-    }
-    terra.status.clear(StatusId::MAGITEK);
-    party.spells[static_cast<std::size_t>(CharacterPropId::TERRA)].progress[static_cast<std::size_t>(kTerrasSpell)] =
-        game::SpellProgress::kSpellLearned;
-    const std::uint16_t cost = getAttackProperties(kTerrasSpell).mpCost;
-    terra.mp = std::max(terra.mp, cost);
-    terra.maxMp = std::max(terra.maxMp, terra.mp);
+    giveASpell(party, terra, kTerrasSpell, rng);
 }
+
+bool learnsSpells(CharacterPropId actor) { return static_cast<std::size_t>(actor) < game::kSpellLearners; }
 
 // The first record of `parts` taking the Muddled part, other than `aimed`, given Tools in a slot holding
 // neither Rage nor Dance (a slot drawn from `rng`), and the party a Chain Saw as the only tool it owns: the
@@ -334,23 +364,39 @@ struct CastSeat {
     CharacterPropId actor;
 };
 
-// Every field formation and cast character whose seat, with no record, is refreshed through a place of `kind`; or,
-// for `shadow`, whose cast character is Shadow.
-std::vector<CastSeat> castSeats(std::optional<std::size_t> kind, bool shadow) {
+// Every field formation and cast character of a scripted setup that `wanted` takes, asked with the party slot
+// the setup seats the character in and the cast slot itself.
+template <typename Wanted>
+std::vector<CastSeat> castSeatsWhere(Wanted wanted) {
     std::vector<CastSeat> seats;
     for (const int id : fieldFormationsWithAScriptedSetup()) {
         const auto formation = static_cast<FormationId>(id);
-        for (const CharAiSlot& cast : charAiSetup(static_cast<CharAiId>(getFormationAux(formation).characterAiIndex())).slots) {
-            if (cast.isEmpty()) {
-                continue;
-            }
-            const CharacterPropId actor = cast.character.characterProperties();
-            if ((shadow && actor == CharacterPropId::SHADOW) || (kind && placeKindOf(cast) == *kind)) {
-                seats.push_back(CastSeat{.formation = formation, .actor = actor});
+        const auto& slots = charAiSetup(static_cast<CharAiId>(getFormationAux(formation).characterAiIndex())).slots;
+        for (std::size_t slot = 0; slot < slots.size(); ++slot) {
+            const CharAiSlot& cast = slots[slot];
+            if (!cast.isEmpty() && wanted(slot, cast)) {
+                seats.push_back(CastSeat{.formation = formation, .actor = cast.character.characterProperties()});
             }
         }
     }
     return seats;
+}
+
+// Every field formation and cast character whose seat, with no record, is refreshed through a place of `kind`; or,
+// for `shadow`, whose cast character is Shadow.
+std::vector<CastSeat> castSeats(std::optional<std::size_t> kind, bool shadow) {
+    return castSeatsWhere([&](std::size_t, const CharAiSlot& cast) {
+        return (shadow && cast.character.characterProperties() == CharacterPropId::SHADOW) ||
+               (kind && placeKindOf(cast) == *kind);
+    });
+}
+
+// Every field formation and cast character a scripted setup seats, and the ones it seats in the first party slot.
+std::vector<CastSeat> everyCastSeat() {
+    return castSeatsWhere([](std::size_t, const CharAiSlot&) { return true; });
+}
+std::vector<CastSeat> castSeatsInTheFirstSlot() {
+    return castSeatsWhere([](std::size_t slot, const CharAiSlot&) { return slot == 0; });
 }
 
 // The kind of place an aim at a seat no record holds is for, and whether it is Shadow's.
@@ -434,6 +480,13 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         scenario.start.start.shadowAvailable = true;
         scenario.start.switches.clear(game::kShadowStaysSwitch);
     }
+    // The looks' seats no record holds: one in the first party slot, to be morphed, and one anywhere, in a
+    // battle aimed at a win.
+    if (aim == BattleAim::NoRecordFirstSeatUnderMorph) {
+        seatWithNoRecord(scenario.start, castSeatsInTheFirstSlot(), rng);
+    }
+    const bool winWithNoRecord =
+        aim == BattleAim::WinWithASeatNoRecordHolds && seatWithNoRecord(scenario.start, everyCastSeat(), rng);
     // A formation a monster's script changes from.
     const bool scriptedChange = aim == BattleAim::FormationChangeByAScript && startAtAScriptedChange(scenario.start, rng);
     const bool colosseum = scenario.start.start.colosseum.has_value();
@@ -458,9 +511,30 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     }
     // A battle aimed at a win: every member Berserk and the monsters weaker.
     const bool finalBattle = scenario.start.start.formation.raw == FormationRef::of(kFinalBattleFormations[0]).raw;
-    const bool aimedAtAWin = shadowBattle || shadowWithNoRecord || scriptedChange ||
+    const bool aimedAtAWin = shadowBattle || shadowWithNoRecord || scriptedChange || winWithNoRecord ||
                              (aim == BattleAim::GauTurnsUp && scenario.start.start.fieldFlags.gauMayAppear()) ||
-                             (aim == BattleAim::FinalStageScrolledOn && finalBattle);
+                             ((aim == BattleAim::FinalStageScrolledOn ||
+                               aim == BattleAim::LaterStageEmptySlotWithTheFirstSeated) &&
+                              finalBattle);
+    // The looks that come from a record's statuses: the record seated in the first party slot as the battle
+    // starts, and the record in the next slot seated, in Clear or an imp from the start.
+    std::optional<std::size_t> firstSeatsRecord;
+    std::optional<std::size_t> secondSeatsRecord;
+    if (aim == BattleAim::FirstMemberInClearAtTheOpening || aim == BattleAim::SecondMembersClearWaits ||
+        aim == BattleAim::FirstMembersSheetTheImpsAndBack) {
+        const battle::BattleState seating = portStart(scenario.start, text, sprites);
+        firstSeatsRecord = seating.at(battle::BattlerSlot::character(0)).record;
+        for (int position = 1; position < battle::kPartySlots && !secondSeatsRecord; ++position) {
+            secondSeatsRecord = seating.at(battle::BattlerSlot::character(position)).record;
+        }
+    }
+    if (firstSeatsRecord &&
+        (aim == BattleAim::FirstMemberInClearAtTheOpening || aim == BattleAim::SecondMembersClearWaits)) {
+        party.characters[*firstSeatsRecord].status.set(StatusId::INVISIBLE);
+    }
+    if (firstSeatsRecord && secondSeatsRecord && aim == BattleAim::SecondMembersClearWaits) {
+        party.characters[*secondSeatsRecord].status.set(StatusId::INVISIBLE);
+    }
     // The record a dance, the random pick or Terra's event is aimed through.
     const std::optional<std::array<BattleCommandId, 4>> aimedRows = pickRows(aim);
     std::optional<std::size_t> aimedRecord;
@@ -471,6 +545,11 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         if (aimedRecord) {
             scenario.start.switches.set(game::kTerraMagicSceneSwitch);
         }
+    } else if (aim == BattleAim::FirstMembersSheetTheImpsAndBack && !colosseum && firstSeatsRecord &&
+               learnsSpells(party.characters[*firstSeatsRecord].actor)) {
+        // The first member an imp from the start, Muddled, casting the spell that cures an imp.
+        aimedRecord = firstSeatsRecord;
+        party.characters[*firstSeatsRecord].status.set(StatusId::IMP);
     }
 
     // Each record of the party played: its HP, Umaro or Shadow, and the part it takes if it is seated.
@@ -502,6 +581,8 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
             std::replace(record.commands.begin(), record.commands.end(), BattleCommandId::RAGE, BattleCommandId::FIGHT);
         } else if (r == aimedRecord && aim == BattleAim::TerrasMagicEvent) {
             giveTerraHerSpell(party, record, rng);
+        } else if (r == aimedRecord && aim == BattleAim::FirstMembersSheetTheImpsAndBack) {
+            giveASpell(party, record, kTheImpSpell, rng);
         } else if (parts[r] != MemberPart::Waiting && oneIn(rng, kRageOrDanceOneIn)) {
             slotTaken = BattleCommandId::RAGE;
         } else if (parts[r] == MemberPart::Muddled && oneIn(rng, kRageOrDanceOneIn)) {
@@ -559,6 +640,17 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
                 party.morphSupply = kMorphSupply;
                 break;
             }
+        }
+    }
+
+    // A morph laid on the member in the first party slot, its meter long enough for an action to end first.
+    if (aim == BattleAim::FirstMembersSheetEsperTerrasAndBack || aim == BattleAim::NoRecordFirstSeatUnderMorph) {
+        const battle::BattlerSlot first = battle::BattlerSlot::character(0);
+        if (started.at(first).actor) {
+            const auto updates = static_cast<std::uint16_t>(1 + rng() % kLongMorphUpdatesMost);
+            scenario.firstStep.morph =
+                MorphLaid{.member = first, .counter = static_cast<std::uint16_t>(updates * kMorphSpeed), .speed = kMorphSpeed};
+            party.morphSupply = kMorphSupply;
         }
     }
 
@@ -643,6 +735,14 @@ std::string_view aimName(BattleAim aim) {
         case BattleAim::PickLetsTheAiEffectThrough: return kReachRows[kPickLetsTheAiEffectThroughRow];
         case BattleAim::PickDropsARowPastTheMenusCommands: return kReachRows[kPickDropsARowPastTheMenusRow];
         case BattleAim::PickSkipsARemovedRow: return kReachRows[kPickSkipsARemovedRow];
+        case BattleAim::FirstMemberInClearAtTheOpening: return kReachRows[kFirstMembersClearAtTheOpeningRow];
+        case BattleAim::FirstMembersSheetEsperTerrasAndBack: return kReachRows[kFirstMembersSheetEsperTerrasAndBackRow];
+        case BattleAim::FirstMembersSheetTheImpsAndBack: return kReachRows[kFirstMembersSheetTheImpsAndBackRow];
+        case BattleAim::SecondMembersClearWaits: return kReachRows[kSecondMembersClearWaitsRow];
+        case BattleAim::NoRecordFirstSeatUnderMorph: return kReachRows[kNoRecordFirstSeatUnderMorphRow];
+        case BattleAim::LaterStageEmptySlotWithTheFirstSeated:
+            return kReachRows[kLaterStageEmptySlotWithTheFirstSeatedRow];
+        case BattleAim::WinWithASeatNoRecordHolds: return kReachRows[kWinWithASeatNoRecordHoldsRow];
     }
     return "nothing";
 }
@@ -654,7 +754,13 @@ std::optional<BattleAim> aimFor(std::string_view row) {
                                 BattleAim::SeatThroughTheRecordBelowTheFirst, BattleAim::ShadowWithNoRecordWalksOff,
                                 BattleAim::FormationChangeByAScript, BattleAim::PickLetsTheFormationChangeThrough,
                                 BattleAim::PickLetsTheSpellWithNoCasterThrough, BattleAim::PickLetsTheAiEffectThrough,
-                                BattleAim::PickDropsARowPastTheMenusCommands, BattleAim::PickSkipsARemovedRow}) {
+                                BattleAim::PickDropsARowPastTheMenusCommands, BattleAim::PickSkipsARemovedRow,
+                                BattleAim::FirstMemberInClearAtTheOpening,
+                                BattleAim::FirstMembersSheetEsperTerrasAndBack,
+                                BattleAim::FirstMembersSheetTheImpsAndBack, BattleAim::SecondMembersClearWaits,
+                                BattleAim::NoRecordFirstSeatUnderMorph,
+                                BattleAim::LaterStageEmptySlotWithTheFirstSeated,
+                                BattleAim::WinWithASeatNoRecordHolds}) {
         if (aimName(aim) == row) {
             return aim;
         }
@@ -694,6 +800,7 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     const std::span<const battle::BattleState> portSteps = std::span(port.steps).first(compared);
     const std::size_t requestsMade = stopped ? port.stepRequests[compared - 1] : port.requests.size();
     const std::span<const battle::BattleRequest> portRequests = std::span(port.requests).first(requestsMade);
+    const std::span<const battle::PartyLooks> portLooks = std::span(port.looks).first(compared);
     const battle::BattleState& first = portSteps.front();
     bool waiting = false;
     for (int position = 0; position < battle::kPartySlots; ++position) {
@@ -841,6 +948,59 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
             break;
         }
     }
+    // The party's looks, from the port's looks at each step. The first member's Clear look as the opening leaves
+    // it; its sheet Esper Terra's, or the imp's, at a step and its own graphics' at a later one; a member told of
+    // Clear and not yet in the look while the first's fade runs, and in it at a later step; and a first seat no
+    // record holds with Esper Terra's sheet loaded for it.
+    const battle::BattlerSlot firstSlot = battle::BattlerSlot::character(0);
+    if (portLooks.front().members[0].clearLook) reach(kFirstMembersClearAtTheOpeningRow);
+    const auto sheetAndBack = [&](CharacterGfxId sheet) {
+        bool loaded = false;
+        for (std::size_t step = 0; step < portSteps.size(); ++step) {
+            const std::optional<CharacterGfxId>& now = portLooks[step].members[0].sheetLoaded;
+            const std::optional<CharacterGfxId>& own = portSteps[step].at(firstSlot).graphics;
+            if (now == sheet) {
+                loaded = true;
+            } else if (loaded && own && now == own) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (sheetAndBack(CharacterGfxId::ESPER_TERRA)) reach(kFirstMembersSheetEsperTerrasAndBackRow);
+    if (sheetAndBack(CharacterGfxId::IMP)) reach(kFirstMembersSheetTheImpsAndBackRow);
+    std::array<bool, battle::kPartySlots> waitedOnTheFirst{};
+    bool aSecondWaited = false;
+    for (std::size_t step = 0; step < portSteps.size(); ++step) {
+        const battle::PartyLooks& looks = portLooks[step];
+        for (std::size_t slot = 1; slot < looks.members.size(); ++slot) {
+            const bool toldOfClear = portSteps[step].statusesForThePresentation[slot].has(StatusId::INVISIBLE);
+            if (toldOfClear && !looks.members[slot].clearLook && looks.vanishFading &&
+                looks.members[0].vanishFadeLeft != 0) {
+                waitedOnTheFirst[slot] = true;
+            }
+            aSecondWaited = aSecondWaited || (waitedOnTheFirst[slot] && looks.members[slot].clearLook);
+        }
+    }
+    if (aSecondWaited) reach(kSecondMembersClearWaitsRow);
+    if (first.at(firstSlot).actor && !first.at(firstSlot).record &&
+        std::any_of(portLooks.begin(), portLooks.end(), [](const battle::PartyLooks& looks) {
+            return looks.members[0].sheetLoaded == CharacterGfxId::ESPER_TERRA;
+        })) {
+        reach(kNoRecordFirstSeatUnderMorphRow);
+    }
+    // A later stage of the final battle with the first party slot seated and another empty: the stage's start
+    // refreshes the empty slot through the record below the first, in the first slot's sheet.
+    if (std::any_of(portSteps.begin(), portSteps.end(), [&](const battle::BattleState& state) {
+            bool anEmptySlot = false;
+            for (int position = 1; position < battle::kPartySlots; ++position) {
+                anEmptySlot = anEmptySlot || !state.at(battle::BattlerSlot::character(position)).actor;
+            }
+            return state.finalBattleChain && state.formation != state.startingFormation &&
+                   state.at(firstSlot).actor.has_value() && anEmptySlot;
+        })) {
+        reach(kLaterStageEmptySlotWithTheFirstSeatedRow);
+    }
     // The party's escape, read from the cartridge's slots: a slot whose word becomes the escape's between two
     // steps, its attack the escape job's offset or a party slot's.
     bool byTheJob = false;
@@ -884,6 +1044,15 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     const battle::BattleOutcome& outcome = port.result->outcome;
     if (std::holds_alternative<battle::BattleWon>(outcome)) {
         reach(kWonRow);
+        // A win with a seat no record holds: what the game keeps of that seat is written through the record
+        // for no record, in the first slot's sheet.
+        for (int position = 0; position < battle::kPartySlots; ++position) {
+            const battle::Battler& member = first.at(battle::BattlerSlot::character(position));
+            if (member.actor && !member.record) {
+                reach(kWinWithASeatNoRecordHoldsRow);
+                break;
+            }
+        }
         // The fanfare off by the formation's flag, or because Shadow has just left.
         const battle::BattleState& last = port.closed ? *port.closed : port.steps.back();
         if (getFormationAux(last.formation).fanfareDisabled() || last.noVictoryFanfare) {

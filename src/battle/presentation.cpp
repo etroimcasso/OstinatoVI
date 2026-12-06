@@ -461,6 +461,14 @@ void beginSingleNumeral(BattlePresentationState& shown) {
 
 // --- one script command -----------------------------------------------------------------------
 
+// The party's sheets loaded, and what the load starts again beside the looks: each member's pose counter
+// (InitCharGfxMain :8420-8426).
+void loadThePartysSheets(BattlePresentationState& shown, const BattleState& battle,
+                         const CharacterBattleSheets& sheets) {
+    loadPartySheets(shown.looks, battle, sheets);
+    shown.poseCounters = kPoseCountersAtALoad;
+}
+
 // Whether `event` is a won battle's celebration: battle event 1, asked for by the battle's end once its
 // menus have closed and the fanfare has started (BtlGfx_08 btlgfx_main.asm:243-274).
 bool celebrates(const BattleEventPlays& event, const BattleState& battle) {
@@ -499,6 +507,12 @@ bool startCommand(BattlePresentationState& shown, const BattleScriptCommand& com
                 return false;
             } else if constexpr (std::is_same_v<T, FormationChanges>) {
                 shown.monstersShown = c.monsters.monstersOnly();
+                // The change that scrolls the background on is the final battle's move to its next stage:
+                // it ends by loading the party's sheets again, leaving their looks (GfxCmd_12
+                // btlgfx_main.asm:22121-22124, _c19275 :22093, _c10076 :155-174).
+                if (c.scrollBackground) {
+                    loadThePartysSheets(shown, battle, context.sheets);
+                }
                 return false;
             } else if constexpr (std::is_same_v<T, MonstersEnterOrLeave>) {
                 if (!c.revived.empty()) {
@@ -673,12 +687,15 @@ void playDeaths(BattlePresentationState& shown, const BattleState& battle) {
 // and a look refresh for each party slot in order (InitCharGfx :8489-8502), and one more refresh, the
 // opening's own frame command's (BtlGfx_00 :382, BtlGfx_01 :398). The first slot's three tiles keep what
 // the battle has written into them until the load lays them.
-void openPartyLooks(PartyLooks& looks, const BattleState& battle, const CharacterBattleSheets& sheets) {
+void openPartyLooks(BattlePresentationState& shown, const BattleState& battle, const CharacterBattleSheets& sheets) {
+    PartyLooks& looks = shown.looks;
     looks.members = {};
     looks.vanishFading = false;
     looks.nextLookSlot = 0;
+    loadThePartysSheets(shown, battle, sheets);
+    // The opening steps the load's count back one before its rounds (:8493), so the four fade turns are the
+    // slots' in order from the first.
     looks.fadeTurn = 0;
-    loadPartySheets(looks, battle, sheets);
     for (int slot = 0; slot < kPartySlots; ++slot) {
         countVanishFade(looks);
         refreshPartyMemberLook(looks, battle, sheets);
@@ -760,16 +777,15 @@ void tickBattlePresentation(BattlePresentationState& shown, const BattleState& b
             shown.sceneOpen = true;
             shown.monstersShown = battle.monstersStanding.monstersOnly();
             shown.monsterNames = monsterNameList(battle);
-            openPartyLooks(shown.looks, battle, context.sheets);
+            openPartyLooks(shown, battle, context.sheets);
         } else if (std::holds_alternative<ScrollFinalBattleBackground>(request)) {
             // LEGACY VERBATIM (docs/Bugs.md): the scroll zeroes every vanish fade's count and leaves the
             // fade under way (BtlGfx_0c btlgfx_main.asm:144-148), so a fade it cuts never ends and no Clear
-            // look comes or goes for the rest of the battle.
+            // look comes or goes for the rest of the battle. The sheets are loaded again by the script
+            // command that follows (FormationChanges::scrollBackground).
             for (PartyMemberLook& look : shown.looks.members) {
                 look.vanishFadeLeft = 0;
             }
-            // The next stage loads the party's sheets again and leaves their looks (_c10076 :155-174).
-            loadPartySheets(shown.looks, battle, context.sheets);
         } else if (std::holds_alternative<RefreshMonsterNames>(request)) {
             shown.monsterNames = monsterNameList(battle);
         } else if (const auto* script = std::get_if<RunBattleScript>(&request)) {

@@ -203,14 +203,16 @@ struct Fight {
               partyOf(actors, content.text, messageSpeed), {}, content.text, content.monsterSprites, executor),
           player(messageHoldFrames(messageSpeed)) {}
 
+    // One frame: the presentation plays the requests the battle has made, the scripted player answering
+    // them, and then the battle ticks with what the presentation reports and the player's answers.
     void tick(const battle::BattlePresentationContext& context) {
-        battle::BattleInput input = battle::battleInput(shown);
-        input.playerActions = std::exchange(answers, {});
-        sim.tick(input);
         const std::vector<battle::BattleRequest> requests = sim.takeRequests();
         answers = player.answer(requests, sim.state());
         const bool confirm = player.confirms(shown);
         battle::tickBattlePresentation(shown, sim.state(), requests, context, confirm);
+        battle::BattleInput input = battle::battleInput(shown);
+        input.playerActions = std::exchange(answers, {});
+        sim.tick(input);
         ++frames;
     }
 

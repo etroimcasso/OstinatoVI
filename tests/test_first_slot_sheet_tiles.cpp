@@ -1,6 +1,6 @@
-// The three tiles of the first party member's sheet that a battle writes into: where each of the battle's
-// forty bytes lies in them, what a load of the sheet lays, the Clear look's redraw, and the way from the
-// battle's bytes to the tiles and back. Each expectation is the rule in btlgfx/btlgfx_main.asm, cited by
+// The three tiles of the first party member's sheet that a battle writes into: where each of the bytes the
+// battle keeps past the party's records lies in them, what a load of the sheet lays, the Clear look's
+// redraw, and the way from the battle's bytes to the tiles and back. Each expectation is the rule in btlgfx/btlgfx_main.asm, cited by
 // line. The hand-written tests need no cartridge; the last reads every party member's sheet from one.
 
 #include <gtest/gtest.h>
@@ -38,7 +38,20 @@ PastTheRecords aPastWithEveryByteDifferent() {
     return PastTheRecords{.recordForNoRecord = game::recordFromBytes(record),
                           .weaponBelowTheFirst = static_cast<ItemId>(0xA7),
                           .maxHpHighByteBelowTheFirst = 0xB1,
-                          .maxMpHighByteBelowTheFirst = 0xC2};
+                          .maxMpHighByteBelowTheFirst = 0xC2,
+                          .upperPlanesOfTheEquipmentRows = {0xD1, 0xD2, 0xD3, 0xD4}};
+}
+
+// Sprite sheets holding one sheet, `graphics`', whose tile 67 is bytes counting up from `firstTileByte` and
+// whose every other byte is $99.
+std::vector<std::uint8_t> spriteSheetsWithTile67(CharacterGfxId graphics, std::uint8_t firstTileByte) {
+    const SheetPlace place = characterSheet(graphics);
+    std::vector<std::uint8_t> spriteSheets(place.offset + (kSheetTileOfFrame21Tile7 + 1) * kTileBytes, 0x99);
+    for (std::size_t byte = 0; byte < kTileBytes; ++byte) {
+        spriteSheets[place.offset + kSheetTileOfFrame21Tile7 * kTileBytes + byte] =
+            static_cast<std::uint8_t>(firstTileByte + byte);
+    }
+    return spriteSheets;
 }
 
 FirstSlotSheetTiles tilesFilledWith(std::uint8_t byte) {
@@ -51,7 +64,7 @@ FirstSlotSheetTiles tilesFilledWith(std::uint8_t byte) {
 
 // --- the placement ----------------------------------------------------------------------------------
 
-TEST(FirstSlotSheetTiles, EachOfTheBattlesFortyBytesLiesAtItsPlace) {
+TEST(FirstSlotSheetTiles, EachOfTheBattlesBytesLiesAtItsPlace) {
     // The first slot's sheet is the bank's first 8192 bytes (_c2e422 :45253-45255) and the party's records
     // begin $1600 into the bank, so the sheet's tile 175 is $15E0-$15FF, tile 176 $1600-$161F and tile 177
     // $1620-$163F: frame 21's last tile and frame 22's first two (LoadCharGfx lays a frame's eight tiles in a
@@ -74,13 +87,34 @@ TEST(FirstSlotSheetTiles, EachOfTheBattlesFortyBytesLiesAtItsPlace) {
         EXPECT_EQ(tiles.frame22Tile1[place - 33], kFirstRecordByte + place) << place;
     }
 
-    // Forty bytes, and no other, are written.
+    // Forty-four bytes, and no other, are written: the forty the battle reads and writes, and the four
+    // upper-plane bytes of the second tile's first two rows.
     const auto written = [&](const TileBytes& tile) {
         return static_cast<int>(tile.size() - std::count(tile.begin(), tile.end(), kUntouched));
     };
     EXPECT_EQ(written(tiles.frame21Tile7), 4);
     EXPECT_EQ(written(tiles.frame22Tile0), 32);
-    EXPECT_EQ(written(tiles.frame22Tile1), 4);
+    EXPECT_EQ(written(tiles.frame22Tile1), 8);
+}
+
+TEST(FirstSlotSheetTiles, TheUpperPlanesOfTheEquipmentRowsAreTheSecondTilesBytesSixteenToNineteen) {
+    // Tile 177 is $7F:1620-$7F:163F. Its rows 0 and 1 are the record for no record's helmet, armor and two
+    // relics in their lower planes ($1620-$1623) and $7F:1630-$7F:1633 in their upper planes: a row's lower
+    // planes are the tile's bytes 2r and 2r + 1 and its upper planes bytes 16 + 2r and 17 + 2r (_c13106
+    // :6920-6930).
+    FirstSlotSheetTiles tiles;
+    PastTheRecords past;
+    past.upperPlanesOfTheEquipmentRows = {0xD1, 0xD2, 0xD3, 0xD4};
+    writePastTheRecordsInto(tiles, past);
+    EXPECT_EQ(tiles.frame22Tile1[16], 0xD1);
+    EXPECT_EQ(tiles.frame22Tile1[17], 0xD2);
+    EXPECT_EQ(tiles.frame22Tile1[18], 0xD3);
+    EXPECT_EQ(tiles.frame22Tile1[19], 0xD4);
+
+    tiles.frame22Tile1[16] = 0x0A;
+    tiles.frame22Tile1[19] = 0x0B;
+    EXPECT_EQ(pastTheRecordsIn(tiles).upperPlanesOfTheEquipmentRows,
+              (std::array<std::uint8_t, kUpperPlaneBytesOfTheEquipmentRows>{0x0A, 0xD2, 0xD3, 0x0B}));
 }
 
 TEST(FirstSlotSheetTiles, TheBattlesBytesComeBackOutOfTheTiles) {
@@ -98,13 +132,8 @@ TEST(FirstSlotSheetTiles, TheBattlesBytesComeBackOutOfTheTiles) {
 TEST(FirstSlotSheetTiles, ALoadLaysTheSheetsTileAndTwoTilesOfZeros) {
     // LoadCharGfx :8540-8562 through _c2c745's rows 21 and 22 (:42574-42575): frame 21's last tile is the
     // sheet's tile 67, and frame 22's first two name no tile and are zeroed (:8547-8555).
-    const SheetPlace place = characterSheet(CharacterGfxId::LOCKE);
-    std::vector<std::uint8_t> spriteSheets(place.offset + (kSheetTileOfFrame21Tile7 + 1) * kTileBytes, 0x99);
     constexpr std::uint8_t kFirstTileByte = 0xA0;
-    for (std::size_t byte = 0; byte < kTileBytes; ++byte) {
-        spriteSheets[place.offset + kSheetTileOfFrame21Tile7 * kTileBytes + byte] =
-            static_cast<std::uint8_t>(kFirstTileByte + byte);
-    }
+    const std::vector<std::uint8_t> spriteSheets = spriteSheetsWithTile67(CharacterGfxId::LOCKE, kFirstTileByte);
     const std::vector<std::uint8_t> palettes(32, 0);
     const CharacterBattleSheets sheets{spriteSheets, palettes};
 
@@ -124,6 +153,23 @@ TEST(FirstSlotSheetTiles, ALoadLaysTheSheetsTileAndTwoTilesOfZeros) {
     std::array<std::uint8_t, game::kRecordBytes> record{};
     record[0] = kFirstTileByte + 31;
     EXPECT_EQ(game::recordBytes(left.recordForNoRecord), record);
+}
+
+TEST(FirstSlotSheetTiles, ALoadZeroesTheUpperPlanesOfTheEquipmentRows) {
+    // Frame 22's second tile names no sheet tile and is zeroed whole (LoadCharGfx :8547-8555, _c2c745's row
+    // 22, :42575): what stood in its bytes 16 to 19 is gone.
+    const std::vector<std::uint8_t> spriteSheets = spriteSheetsWithTile67(CharacterGfxId::LOCKE, 0xA0);
+    const std::vector<std::uint8_t> palettes(32, 0);
+    const CharacterBattleSheets sheets{spriteSheets, palettes};
+    PastTheRecords past;
+    past.upperPlanesOfTheEquipmentRows = {0x11, 0x22, 0x33, 0x44};
+    FirstSlotSheetTiles tiles;
+    writePastTheRecordsInto(tiles, past);
+    ASSERT_EQ(pastTheRecordsIn(tiles).upperPlanesOfTheEquipmentRows, past.upperPlanesOfTheEquipmentRows);
+
+    tiles = sheetTilesTheBattleWrites(sheets, CharacterGfxId::LOCKE);
+    EXPECT_EQ(pastTheRecordsIn(tiles).upperPlanesOfTheEquipmentRows,
+              (std::array<std::uint8_t, kUpperPlaneBytesOfTheEquipmentRows>{}));
 }
 
 TEST(FirstSlotSheetTiles, WithNoSheetsALoadLaysTilesOfZeros) {
@@ -207,6 +253,29 @@ TEST(FirstSlotSheetTiles, TheSecondTilesRedrawReadsItsOwnThirdAndFourthPlanes) {
     EXPECT_EQ(tiles.frame22Tile1[2], 0xFE);
     EXPECT_EQ(tiles.frame22Tile1[16], 0);
     EXPECT_EQ(tiles.frame22Tile1[19], 0);
+}
+
+TEST(FirstSlotSheetTiles, TheClearLookTakesTheUpperPlanesOutOfTheHelmetAndTheFirstRelic) {
+    // _c13106 :6920-6933 over tile 177's rows 0 and 1: the helmet keeps the bits clear in the armor and in
+    // $7F:1630-$7F:1631, the first relic those clear in the second relic and in $7F:1632-$7F:1633, and the
+    // armor, the second relic and the four are zeroed.
+    PastTheRecords past;
+    past.recordForNoRecord.helmet = static_cast<ItemId>(0xFF);
+    past.recordForNoRecord.armor = static_cast<ItemId>(0x01);
+    past.recordForNoRecord.relic1 = static_cast<ItemId>(0xF0);
+    past.recordForNoRecord.relic2 = static_cast<ItemId>(0x10);
+    past.upperPlanesOfTheEquipmentRows = {0x80, 0x04, 0x20, 0x40};
+    FirstSlotSheetTiles tiles;
+    writePastTheRecordsInto(tiles, past);
+
+    clearLookRewrite(tiles);
+
+    const PastTheRecords left = pastTheRecordsIn(tiles);
+    EXPECT_EQ(static_cast<std::uint8_t>(left.recordForNoRecord.helmet), 0xFF & ~(0x01 | 0x80 | 0x04));
+    EXPECT_EQ(static_cast<std::uint8_t>(left.recordForNoRecord.armor), 0);
+    EXPECT_EQ(static_cast<std::uint8_t>(left.recordForNoRecord.relic1), 0xF0 & ~(0x10 | 0x20 | 0x40));
+    EXPECT_EQ(static_cast<std::uint8_t>(left.recordForNoRecord.relic2), 0);
+    EXPECT_EQ(left.upperPlanesOfTheEquipmentRows, (std::array<std::uint8_t, kUpperPlaneBytesOfTheEquipmentRows>{}));
 }
 
 // --- every sheet on the cartridge -------------------------------------------------------------------

@@ -345,7 +345,7 @@ std::uint8_t withTheBoost(std::uint8_t highByte, MaxBoost boost) {
     constexpr std::uint8_t kMaximumsBitsInTheHighByte = 0x3F;
     constexpr int kBoostBitsPlace = 6;
     return static_cast<std::uint8_t>((highByte & kMaximumsBitsInTheHighByte) |
-                                     topBitsOfARecordsMaximum(boost) << kBoostBitsPlace);
+                                     game::topBitsOfARecordsMaximum(boost) << kBoostBitsPlace);
 }
 
 // What an equipment refresh through `place` reads, as a record holding those bytes in the fields the refresh
