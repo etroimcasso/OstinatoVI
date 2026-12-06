@@ -489,7 +489,7 @@ bool startCommand(BattlePresentationState& shown, const BattleScriptCommand& com
             } else if constexpr (std::is_same_v<T, StepBack>) {
                 shown.waitingPoses = {};
                 return false;
-            } else if constexpr (std::is_same_v<T, Wait>) {
+            } else if constexpr (std::is_same_v<T, Wait> || std::is_same_v<T, BattleWait>) {
                 shown.pauseLeft = c.frames;
                 return c.frames > 0;
             } else if constexpr (std::is_same_v<T, PoseReset>) {
@@ -578,6 +578,10 @@ bool playCommandFrame(BattlePresentationState& shown, const BattleState& battle,
         return false;
     }
     if (shown.pauseLeft > 0) {
+        // Each frame of the battle's own wait is a frame the battle waits on (battle_main.asm:12076-12080).
+        if (std::holds_alternative<BattleWait>(shown.scripts.front()[shown.command])) {
+            refreshPartyMemberLook(shown.looks, battle, context.sheets);
+        }
         return --shown.pauseLeft == 0;
     }
     if (shown.waitingForNumerals) {
@@ -663,6 +667,25 @@ void playDeaths(BattlePresentationState& shown, const BattleState& battle) {
     shown.monstersShown = shown.monstersShown | battle.monstersStanding.monstersOnly();
 }
 
+// --- the party's looks ---------------------------------------------------------------------------
+
+// The looks as the scene opens: cleared (btlgfx _c2d3d5 :43450-43460), every sheet loaded, then a fade turn
+// and a look refresh for each party slot in order (InitCharGfx :8489-8502), and one more refresh, the
+// opening's own frame command's (BtlGfx_00 :382, BtlGfx_01 :398). The first slot's three tiles keep what
+// the battle has written into them until the load lays them.
+void openPartyLooks(PartyLooks& looks, const BattleState& battle, const CharacterBattleSheets& sheets) {
+    looks.members = {};
+    looks.vanishFading = false;
+    looks.nextLookSlot = 0;
+    looks.fadeTurn = 0;
+    loadPartySheets(looks, battle, sheets);
+    for (int slot = 0; slot < kPartySlots; ++slot) {
+        countVanishFade(looks);
+        refreshPartyMemberLook(looks, battle, sheets);
+    }
+    refreshPartyMemberLook(looks, battle, sheets);
+}
+
 }  // namespace
 
 // --- the text ----------------------------------------------------------------------------------
@@ -726,11 +749,27 @@ std::uint8_t partyMemberPose(const Battler& member, std::optional<std::uint8_t> 
 void tickBattlePresentation(BattlePresentationState& shown, const BattleState& battle,
                             std::span<const BattleRequest> requests, const BattlePresentationContext& context,
                             bool confirmPressed) {
+    // The first party member's tiles take in what the battle has written past the records since the last
+    // frame, last frame's bytes for the battle have been taken, and the vanish fade counts a frame.
+    shown.looks.pastTheRecordsFromTheSheet.reset();
+    writePastTheRecordsInto(shown.looks.firstSlotTiles, battle.pastTheRecords);
+    countVanishFade(shown.looks);
+
     for (const BattleRequest& request : requests) {
         if (std::holds_alternative<OpenBattleScene>(request)) {
             shown.sceneOpen = true;
             shown.monstersShown = battle.monstersStanding.monstersOnly();
             shown.monsterNames = monsterNameList(battle);
+            openPartyLooks(shown.looks, battle, context.sheets);
+        } else if (std::holds_alternative<ScrollFinalBattleBackground>(request)) {
+            // LEGACY VERBATIM (docs/Bugs.md): the scroll zeroes every vanish fade's count and leaves the
+            // fade under way (BtlGfx_0c btlgfx_main.asm:144-148), so a fade it cuts never ends and no Clear
+            // look comes or goes for the rest of the battle.
+            for (PartyMemberLook& look : shown.looks.members) {
+                look.vanishFadeLeft = 0;
+            }
+            // The next stage loads the party's sheets again and leaves their looks (_c10076 :155-174).
+            loadPartySheets(shown.looks, battle, context.sheets);
         } else if (std::holds_alternative<RefreshMonsterNames>(request)) {
             shown.monsterNames = monsterNameList(battle);
         } else if (const auto* script = std::get_if<RunBattleScript>(&request)) {
@@ -748,6 +787,12 @@ void tickBattlePresentation(BattlePresentationState& shown, const BattleState& b
     if (commandPlaying(shown) || !shown.scripts.empty()) {
         playScripts(shown, battle, context, confirmPressed);
     } else {
+        // A frame the battle waits on: one party member's look is refreshed, then the fallen monsters
+        // begin to fade (BtlGfx_01 :398-402). A fade's own frames refresh none (MonsterDeathAnim
+        // :22238, :22285).
+        if (shown.sceneOpen && !shown.sceneClosing && !shown.deathFade) {
+            refreshPartyMemberLook(shown.looks, battle, context.sheets);
+        }
         playDeaths(shown, battle);
     }
 
@@ -762,7 +807,10 @@ void tickBattlePresentation(BattlePresentationState& shown, const BattleState& b
 }
 
 BattleInput battleInput(const BattlePresentationState& shown) {
-    return BattleInput{.timeRunning = shown.timeRunning, .presentationIdle = shown.idle};
+    return BattleInput{.timeRunning = shown.timeRunning,
+                       .presentationIdle = shown.idle,
+                       .playerActions = {},
+                       .pastTheRecords = shown.looks.pastTheRecordsFromTheSheet};
 }
 
 bool awaitingKey(const BattlePresentationState& shown) {

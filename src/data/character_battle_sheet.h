@@ -21,11 +21,16 @@
 #include <cstdint>
 #include <span>
 
+#include "data/battle_gfx_tables.h"
 #include "data/cartridge_color.h"
 #include "ostinato/character_gfx_id.h"
 #include "text/font.h"
 
 namespace ostinato {
+
+// One tile of a sprite sheet as the cartridge stores it: four bit planes of eight rows
+// (assets/tile_planes.h).
+inline constexpr std::size_t kTileBytes = SheetTile::kTileBytes;
 
 // A standing frame's cell and the fallen frame's.
 inline constexpr int kCharacterFrameWidthPx = 16;
@@ -64,6 +69,11 @@ public:
     // The sheets for a party member drawn with `graphics`. Throws std::out_of_range when the
     // frames read past the sprite sheets.
     CharacterBattleSheet sheet(CharacterGfxId graphics) const;
+
+    // The bytes of one tile of `graphics`' sheet, as the cartridge stores them. A tile past the end
+    // of a short sheet reads on into the sheet after it. Throws std::out_of_range when the tile
+    // reads past the sprite sheets. PRECONDITION (asserted): `tile` is not blank.
+    std::span<const std::uint8_t, kTileBytes> tileBytes(CharacterGfxId graphics, SheetTile tile) const;
 
     // The twelve colors of `graphics`' battle palette. `greenSoldier` draws the soldier's sprites
     // in the green palette instead. Throws std::out_of_range when the palette is not in the bytes.

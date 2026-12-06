@@ -169,6 +169,42 @@ TEST(BattleSim, TimeRunsThroughAnAnimationWhileTheLoopWaits) {
     EXPECT_EQ(battle.state().rng.position(), rngBefore);
 }
 
+TEST(BattleSim, TheBytesTheFirstMembersSheetLeftAreTakenInBeforeTheStep) {
+    // The graphics program's frame comes before the loop's body (battle_main.asm:72-73, btlgfx_main.asm:392-409):
+    // what a load or a redraw of the first party member's sheet left past the records is what the step reads.
+    struct Watching : battle::NullExecutor {
+        std::optional<battle::PastTheRecords> seen;
+        std::vector<battle::BattleScriptCommand> execute(BattleState& state, std::optional<BattlerSlot>,
+                                                         const battle::Action&) override {
+            seen = state.pastTheRecords;
+            return {};
+        }
+    };
+    Watching executor;
+    BattleSim battle(startFor(FormationId::LOBO), threeMembers(), {}, noNames(), noSprites(), executor);
+    // An action for the loop's next step to run.
+    battle::addImmediateAction(battle.state(),
+                               battle::SpellWithoutCaster{.spell = AttackId::LIFE, .target = BattlerSlot::monster(0)});
+    battle::PastTheRecords left;
+    left.weaponBelowTheFirst = static_cast<ItemId>(0xA7);
+    left.recordForNoRecord.hp = 0x1234;
+    battle.tick(BattleInput{.pastTheRecords = left});
+    ASSERT_TRUE(executor.seen.has_value());
+    EXPECT_EQ(*executor.seen, left);
+    EXPECT_EQ(battle.state().pastTheRecords, left);
+
+    // A tick with none leaves the battle's own bytes.
+    battle.state().pastTheRecords.maxHpHighByteBelowTheFirst = 0x40;
+    battle.tick(BattleInput{});
+    EXPECT_EQ(battle.state().pastTheRecords.maxHpHighByteBelowTheFirst, 0x40);
+
+    // They are taken on a tick the loop does not step, too.
+    battle::PastTheRecords later;
+    later.maxMpHighByteBelowTheFirst = 0x80;
+    battle.tick(BattleInput{.presentationIdle = false, .pastTheRecords = later});
+    EXPECT_EQ(battle.state().pastTheRecords, later);
+}
+
 TEST(BattleSim, StoppedTimeHoldsTheGaugesButTheLoopStillSteps) {
     battle::NullExecutor executor;
     BattleSim battle(startFor(FormationId::LOBO), threeMembers(), {}, noNames(), noSprites(), executor);
@@ -274,13 +310,19 @@ struct EndingExecutor : HitsExecutor {
     }
 };
 
-// The frames a script holding one Wait and nothing else asks for; nothing for any other script.
+// The frames a script holding one wait and nothing else asks for, the graphics program's own or the
+// battle's; nothing for any other script.
 std::optional<int> waitFrames(const battle::RunBattleScript& script) {
     if (script.commands.size() != 1) {
         return std::nullopt;
     }
-    const auto* wait = std::get_if<battle::Wait>(&script.commands.front());
-    return wait != nullptr ? std::optional<int>{wait->frames} : std::nullopt;
+    if (const auto* wait = std::get_if<battle::Wait>(&script.commands.front())) {
+        return wait->frames;
+    }
+    if (const auto* wait = std::get_if<battle::BattleWait>(&script.commands.front())) {
+        return wait->frames;
+    }
+    return std::nullopt;
 }
 
 TEST(BattleSim, TheNextFinalBattleStageCountsOnFromThePlayClockTheEndLeft) {

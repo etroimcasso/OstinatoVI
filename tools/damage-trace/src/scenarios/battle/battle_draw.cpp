@@ -573,9 +573,10 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
 }
 
 // Whether the port's own battle over `scenario` reaches `aim`.
-bool portReaches(const BattleScenario& scenario, BattleAim aim, const TextCorpus& text, const MonsterSprites& sprites) {
+bool portReaches(const BattleScenario& scenario, BattleAim aim, const TextCorpus& text, const MonsterSprites& sprites,
+                 const CharacterBattleSheets& sheets) {
     BattleCheck check;
-    check.port = portBattle(scenario, text, sprites);
+    check.port = portBattle(scenario, text, sprites, sheets);
     if (aim == BattleAim::TerrasMagicEvent) {
         return std::any_of(check.port.requests.begin(), check.port.requests.end(), [](const battle::BattleRequest& request) {
             const auto* script = std::get_if<battle::RunBattleScript>(&request);
@@ -600,9 +601,10 @@ AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text, c
         drawn.scenario = drawOnce(rng, text, sprites, noDanceBackground, cartridge, aim);
         return drawn;
     }
+    const CharacterBattleSheets sheets = characterSheetsOf(cartridge);
     for (int tried = 0; tried < kAimTries; ++tried) {
         drawn.scenario = drawOnce(rng, text, sprites, noDanceBackground, cartridge, aim);
-        if (portReaches(drawn.scenario, aim, text, sprites)) {
+        if (portReaches(drawn.scenario, aim, text, sprites, sheets)) {
             drawn.reached = true;
             return drawn;
         }
@@ -906,7 +908,7 @@ LoopStep drawLoopStep(std::mt19937& rng, const TextCorpus& text, const MonsterSp
                       BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge) {
     while (true) {
         const BattleScenario scenario = drawBattleScenario(rng, text, sprites, noDanceBackground, cartridge);
-        PortBattle port = portBattle(scenario, text, sprites);
+        PortBattle port = portBattle(scenario, text, sprites, characterSheetsOf(cartridge));
         if (port.steps.empty()) {
             continue;
         }
@@ -925,7 +927,7 @@ std::optional<LoopStep> drawLaterFinalStageStep(std::mt19937& rng, const TextCor
         if (!drawn.reached) {
             continue;
         }
-        PortBattle port = portBattle(drawn.scenario, text, sprites);
+        PortBattle port = portBattle(drawn.scenario, text, sprites, characterSheetsOf(cartridge));
         std::vector<std::size_t> later;
         for (std::size_t step = 0; step < port.steps.size(); ++step) {
             const battle::BattleState& state = port.steps[step];

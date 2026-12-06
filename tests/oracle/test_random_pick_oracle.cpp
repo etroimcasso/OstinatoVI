@@ -131,7 +131,7 @@ protected:
     }
 
     static trace::PortBattle portRun(const trace::BattleScenario& scenario) {
-        return trace::portBattle(scenario, content().text, content().monsterSprites);
+        return trace::portBattle(scenario, content().text, content().monsterSprites, content().characterSheets);
     }
 
     // The first of the sweep's drawn battles with a member seated through a record and given `status`, whose rows

@@ -201,6 +201,13 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
     fieldCall_ = machine_.bindRoutine<Call>(kBattleExt, byteWide);
     gaugeFull_ = machine_.bindRoutine<Call>(kGaugeFull, byteWide);
     updateBattleTime_ = machine_.bindRoutine<Call>(retropp::snes::rtl(kUpdateBattleTimeExt), byteWide);
+    const retropp::RoutineBinding graphicsRoutine{
+        .inputs = {retropp::snes::C, retropp::snes::P, retropp::snes::DB, retropp::snes::D},
+        .isa = retropp::Isa::Wdc65816};
+    initCharGfxMain_ = machine_.bindRoutine<AbilitiesCall>(kInitCharGfxMain, graphicsRoutine);
+    updateCharPal_ = machine_.bindRoutine<AbilitiesCall>(kUpdateCharPal, graphicsRoutine);
+    refreshALook_ = machine_.bindRoutine<AbilitiesCall>(kRefreshALook, graphicsRoutine);
+    copyStatusesForGraphics_ = machine_.bindRoutine<AbilitiesCall>(kCopyStatusesForGraphics, graphicsRoutine);
     // A whole battle's steps end at the loop's head and at TerminateBattle's return, each answering in
     // place of the code there with the stack pointer the step left, and returning from the stack pointer
     // leaveTheStep() gives.

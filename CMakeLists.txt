@@ -84,12 +84,14 @@ add_library(ostinato-vi-lib STATIC
     src/battle/command_menu.cpp
     src/battle/commands.cpp
     src/battle/damage.cpp
+    src/battle/first_slot_sheet_tiles.cpp
     src/battle/item_attack.cpp
     src/battle/items_obtained.cpp
     src/battle/leveling.cpp
     src/battle/links.cpp
     src/battle/max_boost.cpp
     src/battle/morph.cpp
+    src/battle/party_looks.cpp
     src/battle/party_setup.cpp
     src/battle/past_the_records.cpp
     src/battle/player_intake.cpp
@@ -316,6 +318,7 @@ add_library(ostinato-damage-oracle STATIC
     tools/damage-trace/src/oracle/battle/stance.cpp
     tools/damage-trace/src/oracle/battle/equipment_change.cpp
     tools/damage-trace/src/oracle/battle/field_stack.cpp
+    tools/damage-trace/src/oracle/battle/looks.cpp
     tools/damage-trace/src/oracle/battle/past_the_records.cpp
     tools/damage-trace/src/oracle/battle/intake.cpp
     tools/damage-trace/src/oracle/battle/script_read.cpp
@@ -699,6 +702,7 @@ add_executable(ostinato-vi-battle-preview-tests
     tests/test_cartridge_routines.cpp
     tests/test_character_battle_sheet.cpp
     tests/test_color_gradient.cpp
+    tests/test_first_slot_sheet_tiles.cpp
     tests/test_monster_image.cpp
     tests/test_small_font.cpp
     tests/test_tile_planes.cpp
@@ -716,8 +720,8 @@ gtest_discover_tests(ostinato-vi-battle-preview-tests)
 # sixteen timer jobs; the lines battlers wait in and the actions they hold; and the battle loop
 # step by step — the order it serves the lines in, a battler's turn, counterattacks, what follows
 # each action, and the battle's end; a battle's start from a formation and the party, the player's
-# commands as they come in, what the game keeps, and a whole battle run from a frame tick. Own
-# binary so the other baselines stay frozen.
+# commands as they come in, what the game keeps, a character record as the bytes the game keeps it
+# in, and a whole battle run from a frame tick. Own binary so the other baselines stay frozen.
 add_executable(ostinato-vi-battle-core-tests
     tests/test_action_queue.cpp
     tests/test_battle_clock.cpp
@@ -725,6 +729,7 @@ add_executable(ostinato-vi-battle-core-tests
     tests/test_battle_sim.cpp
     tests/test_battle_start.cpp
     tests/test_battle_state.cpp
+    tests/test_character_record_bytes.cpp
     tests/test_configuration.cpp
     tests/test_party_setup.cpp
     tests/test_player_intake.cpp

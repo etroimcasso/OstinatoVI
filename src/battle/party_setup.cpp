@@ -314,7 +314,8 @@ void seat(BattleState& state, BattlerSlot slot, const Placement& placement) {
         battler.aiTakesTurns = true;
     }
     // The record index starts as the setup's graphics byte, or none, and a record that holds the actor
-    // replaces it (InitParty :7827-7833, :7875-7878).
+    // replaces it (InitParty :7827-7833, :7875-7878). The member's graphics are written from that record
+    // alone (:7880-7887): a seat no record holds keeps none.
     battler.recordIndex =
         placement.graphics ? RecordIndex::ofSetupGraphics(*placement.graphics) : RecordIndex::none();
     for (std::size_t index = game::kCharacterRecords; index-- > 0;) {

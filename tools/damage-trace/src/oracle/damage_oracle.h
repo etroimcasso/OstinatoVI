@@ -489,6 +489,8 @@ public:
     // are held by the gate on reads past the battle's cells.
     void writePastTheRecords(const battle::PastTheRecords& past);
     [[nodiscard]] battle::PastTheRecords readPastTheRecords();
+    // The same bytes read as they stand, leaving the read-set gate's view of them alone.
+    [[nodiscard]] battle::PastTheRecords pastTheRecordsAsTheyStand();
 
     // The start as the cells hold it, read the way writeStartScenario() writes one: for a machine
     // restored to the tick before a battle, or one a scenario was written into.
@@ -670,8 +672,30 @@ private:
     // A whole battle's answer: the frames its command takes, and at a loop step's frame wait the step's
     // cells read.
     void answerInWholeBattle(const GraphicsCall& call);
-    // One frame of a whole battle, as the interrupt's body and the frame wait run it.
-    void runFrame(Frame frame);
+    // Whose frame a frame of a whole battle is: the graphics program's own (WaitFrame
+    // btlgfx_main.asm:425-439), or a one-frame command the battle program asks for (BtlGfx_01 :392-409),
+    // on which one party slot's look is refreshed.
+    enum class FrameWait : std::uint8_t { TheGraphicsPrograms, TheBattles };
+    // One frame of a whole battle, as the interrupt's body and the frame wait run it: the vanish fade's
+    // turn and the counters, the look refresh of a frame that is the battle's, then the clock.
+    void runFrame(Frame frame, FrameWait wait = FrameWait::TheGraphicsPrograms);
+    // The party's looks as the opening leaves them, run by the cartridge's own routines: the looks' cells
+    // cleared as the graphics program's start clears them (_c2d3d5 :43450-43460), the statuses copied
+    // (InitBattleGfx :2257), the four sheets loaded and a fade turn and a look refresh for each party slot
+    // (InitCharGfx :8489-8502), then the copy and one more refresh (BtlGfx_00 :382, BtlGfx_01 :396-398).
+    void openTheLooks();
+    // The four sheets loaded again, as the final battle's next stage loads them (_c10076 :165,
+    // InitCharGfxFinalBattle :8481-8483).
+    void loadThePartysSheets();
+    // The four slots' vanish counts zeroed, as the final battle's scroll zeroes them with the rest of
+    // $6178-$6235 (BtlGfx_0c :144-148); the fade under way ($7B6A) is left.
+    void cutTheVanishFades();
+    // One frame of the vanish fade, as the interrupt counts it (UpdateCharPal at :1738, the frame counter
+    // stepped at :1774).
+    void countTheVanishFade();
+    // The statuses copied for the graphics program and one party slot's look refreshed, as a one-frame
+    // command does both (BtlGfx_01 :396-398).
+    void refreshALook();
     // The loop's frame wait is next: its graphics call reads the step's cells.
     void reachedTheFrameWait();
     // CreateAction's copy of the targets is next (kCreateActionTargetsCopy): its reads of $B8-$B9 and its
@@ -908,6 +932,12 @@ private:
     // _gaugefull, called by the ready stance's check, and the clock the graphics program calls.
     retropp::Routine<Call> gaugeFull_;
     retropp::Routine<Call> updateBattleTime_;
+    // The graphics program's routines for the party's sheets and looks, each entered with the accumulator
+    // narrow and clear and the index registers wide.
+    retropp::Routine<AbilitiesCall> initCharGfxMain_;
+    retropp::Routine<AbilitiesCall> updateCharPal_;
+    retropp::Routine<AbilitiesCall> refreshALook_;
+    retropp::Routine<AbilitiesCall> copyStatusesForGraphics_;
     // A battle being run on the field's stack (runOnTheFieldsStack()).
     struct FieldStackRun {
         // The stack pointer the call's own return is popped from: the step's end returns there.

@@ -105,6 +105,9 @@ struct WriteBackResult {
 // with the result's veldtFormation added.
 [[nodiscard]] WriteBackResult portWriteBack(const EndingScenario& scenario);
 [[nodiscard]] std::string differences(const WriteBackResult& port, const WriteBackResult& guest);
+// The bytes past the party's records where the two parted, one per line: the record for no record byte by
+// byte, and the record below the first's weapon and maxima's high bytes.
+[[nodiscard]] std::string differences(const battle::PastTheRecords& port, const battle::PastTheRecords& guest);
 
 // Every field where the two parted, one per line; empty when they agree. An inventory slot or a place
 // of the list whose item is empty on both sides agrees whatever else it holds.

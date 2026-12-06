@@ -172,6 +172,7 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
     WholeBattleRun& run = *whole_;
     if (call.command == kOpenBattleScene) {
         layTheOpening();
+        openTheLooks();
         for (const Frame frame : run.model.openingFrames()) {
             runFrame(frame);
         }
@@ -195,6 +196,7 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
         const std::vector<std::uint8_t> cells =
             machine_.read(retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(step.cells.size())});
         std::copy(cells.begin(), cells.end(), step.cells.begin());
+        step.pastTheRecords = pastTheRecordsAsTheyStand();
         step.frame = run.result.frames;
         step.firstCall = graphicsCalls_.size() - 1;
         run.result.steps.push_back(std::move(step));
@@ -214,13 +216,13 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
             writeByte(kEndOfBattleEventsOn, kEventsOnByte);
             writeByte(kEndOfBattleEvent, kEndTheBattleNow);
         }
-        runFrame(Frame{.clockCalled = true});
+        runFrame(Frame{.clockCalled = true}, FrameWait::TheBattles);
         return;
     }
     // The wrap-up's frame waits (:12076-12080): the same routine as the loop's, a frame with the clock
     // whoever asks (BtlGfx_01 btlgfx_main.asm:392-409).
     if (call.command == kOneFrame) {
-        runFrame(Frame{.clockCalled = true});
+        runFrame(Frame{.clockCalled = true}, FrameWait::TheBattles);
         return;
     }
     if (call.command == kPlayBattleScript) {
@@ -233,6 +235,12 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
         // formation's monsters (GfxCmd_12 :22146-22149).
         if (queue.front() == kFinalBattleScrollCommand) {
             layTheMonsters();
+            // The command whose first byte has bit 7 is the final battle's next stage (GfxCmd_12
+            // :22118-22124): it loads the party's sheets again (_c19275's :22093, _c10076 :165). A formation
+            // change inside a battle is the same command without the bit, and loads none.
+            if ((queue[1] & kNextStageBit) != 0) {
+                loadThePartysSheets();
+            }
         }
         return;
     }
@@ -260,14 +268,17 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
     if (call.command == kScrollFinalBattle) {
         run.runningStopped = true;
         run.scrolling = true;
+        // Its last lines zero $6178-$6235, the four slots' vanish counts among them (:144-148).
+        cutTheVanishFades();
     }
 }
 
-void DamageOracle::runFrame(Frame frame) {
+void DamageOracle::runFrame(Frame frame, FrameWait wait) {
     WholeBattleRun& run = *whole_;
     if (run.model.timerRunsOutAt == run.result.frames) {
         writeByte(kFieldTimerFlags, static_cast<std::uint8_t>(readByte(kFieldTimerFlags) | kCountdownRanOutBit));
     }
+    countTheVanishFade();
     // The interrupt's body (BattleNMI btlgfx_main.asm:1603-1617, :1751): the party running or not, the
     // frame counter steps, and the play clock's frames.
     const bool runningDisabled = (readByte(kFormationAudioFlags) & kRunningDisabledBit) != 0;
@@ -284,6 +295,11 @@ void DamageOracle::runFrame(Frame frame) {
         writeWord(kFacingRight, run.facings[std::min<std::size_t>(run.result.frames, run.facings.size() - 1)]);
     }
     ++run.result.frames;
+    // The battle's own frame refreshes a party slot's look once the frame has passed and before the clock
+    // (BtlGfx_01 :394-404).
+    if (wait == FrameWait::TheBattles) {
+        refreshALook();
+    }
     if (frame.clockCalled) {
         // The clock is the battle program's: its reads and writes are the battle's, not the answer's.
         const bool wasAnswering = std::exchange(answering_, false);

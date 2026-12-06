@@ -360,7 +360,9 @@ struct Battler {
     // equipment refresh and its removal from the party go through the place the index reaches; its other
     // loads go through `record`, or for none the record past the party's records.
     RecordIndex recordIndex;
-    CharacterGfxId graphics{};             // a party member: the sprite it is drawn with
+    // A party member: the sprite it is drawn with. None for a seat no record holds and for an empty seat: the
+    // battle gives a member graphics only where a record holds its actor.
+    std::optional<CharacterGfxId> graphics;
     std::uint8_t level = 0;
     std::uint16_t hp = 0;
     std::uint16_t maxHp = 0;

@@ -205,9 +205,11 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
         magicEventUndodgeablePending_ = false;
         return;
     }
+    // The graphics program's reads inside an answer are its own; its writes there are written cells to the
+    // battle program's reads after them.
     if (write) {
         gateWritten_.insert(cell);
-    } else if (!gateWritten_.contains(cell)) {
+    } else if (!answering_ && !gateWritten_.contains(cell)) {
         unwrittenReads_.emplace(cell, value);
     }
 }

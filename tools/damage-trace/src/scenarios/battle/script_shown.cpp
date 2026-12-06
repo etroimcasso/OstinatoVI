@@ -222,7 +222,7 @@ void addLines(std::vector<std::string>& lines, const battle::BattleScriptCommand
             } else if constexpr (std::is_same_v<T, battle::ReflectedAttackShown> ||
                                  std::is_same_v<T, battle::ScatteredHitsShown>) {
                 lines.push_back(shownText(c));
-            } else if constexpr (std::is_same_v<T, battle::Wait>) {
+            } else if constexpr (std::is_same_v<T, battle::Wait> || std::is_same_v<T, battle::BattleWait>) {
                 lines.push_back("wait " + std::to_string(c.frames));
             } else {
                 static_assert(!sizeof(T), "every kind of script command has a line");

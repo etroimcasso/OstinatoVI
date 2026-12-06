@@ -176,7 +176,7 @@ std::string DamageOracle::carriedTargetsCompared(const battle::BattleState& stat
 BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
     const TextCorpus& corpus = text();
     // The port's battle first: its facings are what the cartridge's frames are handed.
-    PortBattle portRun = portBattle(scenario, corpus, monsterSprites());
+    PortBattle portRun = portBattle(scenario, corpus, monsterSprites(), characterSheetsOf(cartridge_));
     WholeBattleResult cartridgeRun = wholeBattle(scenario, portRun.facings);
     BattleCheck check{.differences = {}, .cartridge = std::move(cartridgeRun), .port = std::move(portRun)};
     facingsHandedOver_ = true;
@@ -226,6 +226,7 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
                                           cartridgeShown(cartridge, cartridgeFrom, theirs.firstCall, corpus)));
         lastAttackFromAnEmptySlot_ = lastAttackFromAnEmptySlot[step];
         lines += named(at, compareBattleState(ours, theirs.cells));
+        lines += named(at + ", past the party's records", differences(ours.pastTheRecords, theirs.pastTheRecords));
         lines += named(at + ", write-set gate", uncoveredWrites(ours, theirs.writes, &theirs.cells));
         if (step > 0) {
             // The carried reads are held by the step before's state, laid as that step is.

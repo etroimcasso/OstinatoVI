@@ -69,7 +69,9 @@ TEST(WrapUp, ItClosesEveryMenuLastSlotFirstAndWaits32Frames) {
     }
     const auto& script = std::get<battle::RunBattleScript>(state.requests[4]);
     ASSERT_EQ(script.commands.size(), 1u);
-    EXPECT_EQ(std::get<battle::Wait>(script.commands[0]).frames, 32);
+    // The wait is the battle's own, thirty-two one-frame commands (:12076-12080).
+    ASSERT_TRUE(std::holds_alternative<battle::BattleWait>(script.commands[0]));
+    EXPECT_EQ(std::get<battle::BattleWait>(script.commands[0]).frames, 32);
     EXPECT_TRUE(state.menusDisabled);
     for (int position = 0; position < battle::kPartySlots; ++position) {
         EXPECT_EQ(state.at(BattlerSlot::character(position)).morphGauge, 0) << position;
@@ -146,6 +148,8 @@ std::vector<std::string> shown(const BattleState& state) {
             for (const battle::BattleScriptCommand& command : script->commands) {
                 if (const auto* wait = std::get_if<battle::Wait>(&command)) {
                     out.push_back("wait " + std::to_string(wait->frames));
+                } else if (const auto* own = std::get_if<battle::BattleWait>(&command)) {
+                    out.push_back("battle wait " + std::to_string(own->frames));
                 } else if (std::holds_alternative<battle::StepBack>(command)) {
                     out.push_back("step back");
                 } else if (const auto* event = std::get_if<battle::BattleEventPlays>(&command)) {
@@ -166,7 +170,7 @@ std::vector<std::string> shown(const BattleState& state) {
     return out;
 }
 
-const std::vector<std::string> kWrapUpShown{"close 3", "close 2", "close 1", "close 0", "wait 32"};
+const std::vector<std::string> kWrapUpShown{"close 3", "close 2", "close 1", "close 0", "battle wait 32"};
 
 std::vector<std::string> ended(battle::BattleOutcome outcome) {
     BattleState state;
@@ -319,7 +323,7 @@ TEST(Win, ItStepsBackCelebratesAndWrapsUpBeforeAnythingElse) {
     std::vector<std::string> all = win.play();
     const std::vector<std::string> opening{"step back", "close 0", "close 1", "close 2", "close 3",
                                            "wait 1",    "fanfare", "event 1", "close 3", "close 2",
-                                           "close 1",   "close 0", "wait 32"};
+                                           "close 1",   "close 0", "battle wait 32"};
     ASSERT_GE(all.size(), opening.size());
     EXPECT_EQ(std::vector<std::string>(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(opening.size())), opening);
 }

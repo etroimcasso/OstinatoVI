@@ -10,6 +10,7 @@
 #include <optional>
 #include <set>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -20,9 +21,14 @@
 #include "battle/battle_script.h"
 #include "battle/battle_sim.h"
 #include "battle/command_executor.h"
+#include "battle/first_slot_sheet_tiles.h"
+#include "battle/party_looks.h"
 #include "battle/party_setup.h"
 #include "data/formations.h"
+#include "data/rom_regions.h"
 #include "ostinato/battle_command_id.h"
+#include "ostinato/game_version.h"
+#include "ostinato/rom_asset.h"
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
 
@@ -46,15 +52,25 @@ bool eventStopsTime(std::uint8_t event) {
     return event != kGauEvent && event != kWrexsoulEvent;
 }
 
-// The frames a script holding one Wait and nothing else takes: the celebration's menus closing (BtlGfx_08
-// btlgfx_main.asm:246) and the wrap-up's, whose cartridge side is that many frame waits ($01,
-// :12076-12080). Nothing for any other script.
-std::optional<int> waitOnly(const battle::RunBattleScript& script) {
+// A script holding one wait and nothing else: its frames, and whose wait it is — the graphics program's own
+// (Wait: the celebration's menus closing, BtlGfx_08 btlgfx_main.asm:246) or the battle's (BattleWait: the
+// wrap-up's, whose cartridge side is that many frame waits, $01, battle_main.asm:12076-12080). Nothing for
+// any other script.
+struct OnlyAWait {
+    int frames = 0;
+    bool theBattlesOwn = false;
+};
+std::optional<OnlyAWait> waitOnly(const battle::RunBattleScript& script) {
     if (script.commands.size() != 1) {
         return std::nullopt;
     }
-    const auto* wait = std::get_if<battle::Wait>(&script.commands.front());
-    return wait != nullptr ? std::optional<int>{wait->frames} : std::nullopt;
+    if (const auto* wait = std::get_if<battle::Wait>(&script.commands.front())) {
+        return OnlyAWait{.frames = wait->frames, .theBattlesOwn = false};
+    }
+    if (const auto* wait = std::get_if<battle::BattleWait>(&script.commands.front())) {
+        return OnlyAWait{.frames = wait->frames, .theBattlesOwn = true};
+    }
+    return std::nullopt;
 }
 
 bool isVictoryEvent(const battle::BattleRequest& request) {
@@ -229,54 +245,90 @@ void layFirstStep(battle::BattleState& state, const FirstStepLaid& laid) {
     }
 }
 
-PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, const MonsterSprites& sprites) {
+CharacterBattleSheets characterSheetsOf(const assets::HiRomImage& cartridge) {
+    const auto spriteSheets = romRegion(RomAsset::MAP_SPRITE_GFX, Language::EN);
+    const auto palettes = romRegion(RomAsset::BATTLE_CHAR_PAL, Language::EN);
+    if (!spriteSheets || !palettes) {
+        throw std::runtime_error("the party's sprite sheets have no known place on this cartridge");
+    }
+    return CharacterBattleSheets{cartridge.read(*spriteSheets), cartridge.read(*palettes)};
+}
+
+PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, const MonsterSprites& sprites,
+                      const CharacterBattleSheets& sheets) {
     battle::BattleHooks hooks;
     battle::CommandExecutor executor{hooks, text, sprites};
     battle::BattleSim sim{scenario.start.start, scenario.start.cells.party, scenario.start.switches, text, sprites,
                           executor};
     PortBattle port;
     // The frames the presentation still has to play: the opening's, the scripts' and the wrap-up's wait. A
-    // tick with none left is the loop's frame wait.
-    std::deque<Frame> playing;
+    // tick with none left is the loop's frame wait. A frame of the battle's own wait refreshes a party
+    // member's look, as the loop's frame wait does; a frame of the graphics program's own refreshes none.
+    struct Playing {
+        Frame frame;
+        bool theBattlesOwn = false;
+    };
+    std::deque<Playing> playing;
     std::size_t scripts = 0;
     // The final battle's scroll asked for: the script that follows holds it, and the party does not run
     // until the next stage's first loop step.
     bool scrolling = false;
+    // The party's looks, kept as the presentation keeps them (battle::tickBattlePresentation): this run
+    // stands in for it.
+    battle::PartyLooks looks;
     const auto take = [&] {
         for (battle::BattleRequest& request : sim.takeRequests()) {
             if (std::holds_alternative<battle::OpenBattleScene>(request)) {
                 for (const Frame frame : scenario.model.openingFrames()) {
-                    playing.push_back(frame);
+                    playing.push_back(Playing{.frame = frame});
                 }
+                // The opening's looks: cleared, every sheet loaded, a fade turn and a look refresh for each
+                // party slot, and one refresh more.
+                looks.members = {};
+                looks.vanishFading = false;
+                looks.nextLookSlot = 0;
+                looks.fadeTurn = 0;
+                battle::loadPartySheets(looks, sim.state(), sheets);
+                for (int slot = 0; slot < battle::kPartySlots; ++slot) {
+                    battle::countVanishFade(looks);
+                    battle::refreshPartyMemberLook(looks, sim.state(), sheets);
+                }
+                battle::refreshPartyMemberLook(looks, sim.state(), sheets);
             } else if (std::holds_alternative<battle::ScrollFinalBattleBackground>(request)) {
                 scrolling = true;
+                // The scroll cuts every vanish fade's count, and the next stage loads the sheets again.
+                for (battle::PartyMemberLook& look : looks.members) {
+                    look.vanishFadeLeft = 0;
+                }
+                battle::loadPartySheets(looks, sim.state(), sheets);
             } else if (const auto* script = std::get_if<battle::RunBattleScript>(&request)) {
                 const battle::BattleState& state = sim.state();
                 const bool celebrating =
                     state.ending && state.outcome && std::holds_alternative<battle::BattleWon>(*state.outcome);
-                if (const std::optional<int> wait = waitOnly(*script)) {
+                if (const std::optional<OnlyAWait> wait = waitOnly(*script)) {
                     // A wait takes no place among the scripts, each of its frames with the clock. The
-                    // Celebration part's is the menus' closing, as many frames as the model gives them;
-                    // the wrap-up's is its own count.
-                    if (celebrating && state.ending->next == battle::BattleEndPart::CloseMenus) {
+                    // graphics program's own is the celebration's menus closing, as many frames as the
+                    // model gives them; the battle's own is the wrap-up's, its own count.
+                    if (!wait->theBattlesOwn) {
                         for (const Frame frame : scenario.model.celebrationMenuFrames()) {
-                            playing.push_back(frame);
+                            playing.push_back(Playing{.frame = frame});
                         }
                     } else {
                         port.wrapUpWaitFrom = port.frames + playing.size();
-                        playing.insert(playing.end(), static_cast<std::size_t>(*wait), Frame{.clockCalled = true});
+                        playing.insert(playing.end(), static_cast<std::size_t>(wait->frames),
+                                       Playing{.frame = Frame{.clockCalled = true}, .theBattlesOwn = true});
                     }
                 } else {
                     // A won battle's celebration with the fanfare: the fanfare's two frames, the clock
                     // called on each, before event 1's script.
                     if (celebrating && isVictoryEvent(request)) {
                         for (const Frame frame : scenario.model.celebrationFanfareFrames()) {
-                            playing.push_back(frame);
+                            playing.push_back(Playing{.frame = frame});
                         }
                     }
                     const bool stopsTime = scriptStopsTime(*script) || scrolling;
                     for (const Frame frame : scenario.model.scriptFrames(scripts++, stopsTime)) {
-                        playing.push_back(frame);
+                        playing.push_back(Playing{.frame = frame});
                     }
                 }
             }
@@ -299,16 +351,34 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                                 state.ending->next != battle::BattleEndPart::Celebration;
         state.partyRunning = scenario.model.partyRuns(
             port.frames, getFormationAux(state.formation).runningDisabled(), celebrated || scrolling, played);
+        // The interrupt counts the vanish fade on every frame. The first party member's tiles take in what
+        // the battle wrote past the records since the last frame, unless a load has laid them since the
+        // battle last ran: then the tiles are the newer, and the battle takes them at its next tick.
+        battle::countVanishFade(looks);
+        if (!looks.pastTheRecordsFromTheSheet) {
+            battle::writePastTheRecordsInto(looks.firstSlotTiles, state.pastTheRecords);
+        }
+    };
+    // One frame: the interrupt's part, the look refresh of a frame that is the battle's own, then the
+    // battle's tick, which first takes what the first member's sheet left past the records.
+    const auto playFrame = [&](Frame played, bool idle, bool theBattlesOwn) {
+        beginFrame(played);
+        if (theBattlesOwn) {
+            battle::refreshPartyMemberLook(looks, sim.state(), sheets);
+        }
+        sim.tick({.timeRunning = played.clockCalled,
+                  .presentationIdle = idle,
+                  .playerActions = {},
+                  .pastTheRecords = std::exchange(looks.pastTheRecordsFromTheSheet, std::nullopt)});
+        ++port.frames;
+        take();
     };
     // The opening plays out before the loop's first frame wait: none of its frames is the battle's.
     const std::size_t openingFrames = playing.size();
     for (std::size_t frame = 0; frame < openingFrames && !sim.result(); ++frame) {
-        const Frame played = playing.front();
+        const Frame played = playing.front().frame;
         playing.pop_front();
-        beginFrame(played);
-        sim.tick({.timeRunning = played.clockCalled, .presentationIdle = false, .playerActions = {}});
-        ++port.frames;
-        take();
+        playFrame(played, false, false);
     }
     while (!sim.result()) {
         if (port.frames >= scenario.frameCap) {
@@ -317,6 +387,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         }
         Frame played{.clockCalled = true};
         bool idle = true;
+        bool theBattlesOwn = false;
         if (playing.empty()) {
             // The loop's frame wait. Once the battle has its outcome the loop takes no step: every tick
             // after it plays the end's frames.
@@ -325,20 +396,24 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                     layFirstStep(sim.state(), scenario.firstStep);
                 }
                 scrolling = false;
+                // The step's state as the loop is about to read it: with what a load laid past the records
+                // since the battle's last tick, which the tick takes before anything else.
                 port.steps.push_back(sim.state());
+                if (looks.pastTheRecordsFromTheSheet) {
+                    port.steps.back().pastTheRecords = *looks.pastTheRecordsFromTheSheet;
+                }
                 port.stepFrames.push_back(port.frames);
                 port.stepRequests.push_back(port.requests.size());
+                theBattlesOwn = true;
             }
         } else {
-            played = playing.front();
+            played = playing.front().frame;
+            theBattlesOwn = playing.front().theBattlesOwn;
             playing.pop_front();
             // The script's last frame is the one the battle goes on from.
             idle = playing.empty();
         }
-        beginFrame(played);
-        sim.tick({.timeRunning = played.clockCalled, .presentationIdle = idle, .playerActions = {}});
-        ++port.frames;
-        take();
+        playFrame(played, idle, theBattlesOwn);
     }
     port.result = sim.result();
     if (port.result) {

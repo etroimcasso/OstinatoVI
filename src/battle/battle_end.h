@@ -33,7 +33,7 @@
 //   2. for party slots 3 to 0, the Morph meter shown is emptied and the slot's battle menu closes
 //      (a CloseBattleMenu request each);
 //   3. no battle menu may open again (BattleState::menusDisabled);
-//   4. 32 frames pass (a Wait script of kWrapUpWaitFrames), battle time running: a morph whose meter
+//   4. 32 frames pass (a BattleWait script of kWrapUpWaitFrames), battle time running: a morph whose meter
 //      runs out in them leaves the Morph supply at nothing;
 //   5. every party member with an item still in hand puts it with the items obtained, whether or
 //      not it was marked as holding one, so an item chosen for Item or Throw and never used comes

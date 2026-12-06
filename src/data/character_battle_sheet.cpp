@@ -1,6 +1,7 @@
 #include "data/character_battle_sheet.h"
 
 #include <algorithm>
+#include <cassert>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -41,20 +42,10 @@ CharacterBattleSheets::CharacterBattleSheets(std::span<const std::uint8_t> sprit
 bool CharacterBattleSheets::valid() const { return !spriteSheets_.empty() && !palettes_.empty(); }
 
 CharacterBattleSheet CharacterBattleSheets::sheet(CharacterGfxId graphics) const {
-    const SheetPlace place = characterSheet(graphics);
     CharacterBattleSheet out;
     out.standing = assets::blankImage(kCharacterFrameWidthPx,
                                       kCharacterFrameHeightPx * static_cast<int>(kCharacterFrameCount));
     out.fallen = assets::blankImage(kFallenFrameWidthPx, kFallenFrameHeightPx);
-
-    const auto tileAt = [&](SheetTile tile) {
-        const std::size_t at = place.offset + static_cast<std::size_t>(tile.raw);
-        if (at + SheetTile::kTileBytes > spriteSheets_.size()) {
-            throw std::out_of_range("a frame of graphics " + std::to_string(static_cast<int>(graphics)) +
-                                    " reads past the sprite sheets");
-        }
-        return spriteSheets_.subspan(at, SheetTile::kTileBytes);
-    };
 
     for (int frame = 0; frame < static_cast<int>(kCharacterFrameCount); ++frame) {
         const auto tiles = characterFrameTiles(frame);
@@ -65,7 +56,8 @@ CharacterBattleSheet CharacterBattleSheets::sheet(CharacterGfxId graphics) const
             if (tiles[t].isBlank()) {
                 continue;
             }
-            std::vector<std::uint8_t> bytes(tileAt(tiles[t]).begin(), tileAt(tiles[t]).end());
+            const std::span<const std::uint8_t, kTileBytes> stored = tileBytes(graphics, tiles[t]);
+            std::vector<std::uint8_t> bytes(stored.begin(), stored.end());
             if (mirroredLegs && t >= kFirstLegTile) {
                 for (std::uint8_t& byte : bytes) {
                     byte = mirroredByte(byte);
@@ -87,6 +79,17 @@ CharacterBattleSheet CharacterBattleSheets::sheet(CharacterGfxId graphics) const
         }
     }
     return out;
+}
+
+std::span<const std::uint8_t, kTileBytes> CharacterBattleSheets::tileBytes(CharacterGfxId graphics,
+                                                                             SheetTile tile) const {
+    assert(!tile.isBlank() && "a blank tile has no bytes in the sheet");
+    const std::size_t at = characterSheet(graphics).offset + static_cast<std::size_t>(tile.raw);
+    if (at + kTileBytes > spriteSheets_.size()) {
+        throw std::out_of_range("a tile of graphics " + std::to_string(static_cast<int>(graphics)) +
+                                " reads past the sprite sheets");
+    }
+    return spriteSheets_.subspan(at).first<kTileBytes>();
 }
 
 std::array<CartridgeColor, kCharacterPaletteColors> CharacterBattleSheets::paletteColors(

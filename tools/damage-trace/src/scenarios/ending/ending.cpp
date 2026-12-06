@@ -181,7 +181,7 @@ std::vector<EndingCall> portCalls(std::span<const battle::BattleRequest> request
             calls.push_back(EndingCall{.kind = EndingCall::Kind::ItemObtained, .item = obtained->item});
         } else if (const auto* script = std::get_if<battle::RunBattleScript>(&request)) {
             for (const battle::BattleScriptCommand& command : script->commands) {
-                if (const auto* wait = std::get_if<battle::Wait>(&command)) {
+                if (const auto* wait = std::get_if<battle::BattleWait>(&command)) {
                     calls.push_back(EndingCall{.kind = EndingCall::Kind::Wait, .frames = wait->frames});
                 } else if (const auto* message = std::get_if<battle::BattleMessage>(&command)) {
                     calls.push_back(EndingCall{.kind = EndingCall::Kind::Message,
@@ -249,6 +249,23 @@ WriteBackResult portWriteBack(const EndingScenario& scenario) {
     return result;
 }
 
+std::string differences(const battle::PastTheRecords& port, const battle::PastTheRecords& guest) {
+    std::string out;
+    const std::array<std::uint8_t, kRecordSize> ourPast = recordBytes(port.recordForNoRecord);
+    const std::array<std::uint8_t, kRecordSize> theirPast = recordBytes(guest.recordForNoRecord);
+    for (std::size_t i = 0; i < ourPast.size(); ++i) {
+        const std::string field = "the record past the records byte " + std::to_string(i);
+        addLine(out, field.c_str(), ourPast[i], theirPast[i]);
+    }
+    addLine(out, "the record below the first's weapon", static_cast<int>(port.weaponBelowTheFirst),
+            static_cast<int>(guest.weaponBelowTheFirst));
+    addLine(out, "the record below the first's maximum HP high byte", port.maxHpHighByteBelowTheFirst,
+            guest.maxHpHighByteBelowTheFirst);
+    addLine(out, "the record below the first's maximum MP high byte", port.maxMpHighByteBelowTheFirst,
+            guest.maxMpHighByteBelowTheFirst);
+    return out;
+}
+
 std::string differences(const WriteBackResult& port, const WriteBackResult& guest) {
     std::string out;
     const std::vector<PartyCell> ours = partyImage(port.cells);
@@ -256,18 +273,7 @@ std::string differences(const WriteBackResult& port, const WriteBackResult& gues
     for (std::size_t i = 0; i < ours.size(); ++i) {
         addLine(out, partyCellName(ours[i].at).c_str(), ours[i].value, theirs[i].value);
     }
-    const std::array<std::uint8_t, kRecordSize> ourPast = recordBytes(port.pastTheRecords.recordForNoRecord);
-    const std::array<std::uint8_t, kRecordSize> theirPast = recordBytes(guest.pastTheRecords.recordForNoRecord);
-    for (std::size_t i = 0; i < ourPast.size(); ++i) {
-        const std::string field = "the record past the records byte " + std::to_string(i);
-        addLine(out, field.c_str(), ourPast[i], theirPast[i]);
-    }
-    addLine(out, "the record below the first's weapon", static_cast<int>(port.pastTheRecords.weaponBelowTheFirst),
-            static_cast<int>(guest.pastTheRecords.weaponBelowTheFirst));
-    addLine(out, "the record below the first's maximum HP high byte", port.pastTheRecords.maxHpHighByteBelowTheFirst,
-            guest.pastTheRecords.maxHpHighByteBelowTheFirst);
-    addLine(out, "the record below the first's maximum MP high byte", port.pastTheRecords.maxMpHighByteBelowTheFirst,
-            guest.pastTheRecords.maxMpHighByteBelowTheFirst);
+    out += differences(port.pastTheRecords, guest.pastTheRecords);
     addLine(out, "the byte after the background", port.byteAfterTheBackground, guest.byteAfterTheBackground);
     addLine(out, "the field's battle flags", port.fieldFlags.bits, guest.fieldFlags.bits);
     for (std::size_t i = 0; i < port.bytesAfterTheFieldFlags.size(); ++i) {

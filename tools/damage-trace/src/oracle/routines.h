@@ -173,6 +173,15 @@ inline constexpr const char* kAttacksCommandIndexKey = "an attack's command take
 inline constexpr const char* kAttacksCommandJumpKey = "an attack's command's jump past the commands";
 inline constexpr std::uint32_t kGraphicsCommandTable = 0xC10008;
 inline constexpr std::uint32_t kGraphicsProgramBank = 0xC10000;
+// The graphics program's routines for the party's sheets and looks (btlgfx/btlgfx_main.asm): the four
+// sheets loaded (InitCharGfxMain :8203-8475), one frame of the vanish fade (UpdateCharPal :6440-6523), one
+// party slot's look refreshed (_c12f79 :6699-6785), and the party's HP, MP and statuses copied for the
+// graphics program (_c10df3 :1910-1962). On this cartridge the first three lie three bytes before the
+// listing's addresses for them and the fourth at the listing's.
+inline constexpr std::uint32_t kInitCharGfxMain = 0xC13ABB;
+inline constexpr std::uint32_t kUpdateCharPal = 0xC12DD0;
+inline constexpr std::uint32_t kRefreshALook = 0xC12F76;
+inline constexpr std::uint32_t kCopyStatusesForGraphics = 0xC10DF3;
 // Where each command's handler sits on the US cartridges (BtlGfx_00 to BtlGfx_0d); the table must
 // point at them.
 inline constexpr std::array<std::uint16_t, 14> kGraphicsCommandHandlers{{
@@ -249,7 +258,7 @@ struct RoutineOpening {
     std::size_t length;
 };
 // Each routine's first instruction, as the cartridge holds it.
-inline constexpr std::array<RoutineOpening, 72> kOpenings{{
+inline constexpr std::array<RoutineOpening, 76> kOpenings{{
     {"FieldMain's call of ExecBattle", kExecBattleCall, {0x20, 0x3E, 0xC1, 0x4C, 0x7F}, 5},  // jsr ExecBattle; jmp
     {"ExecBattle after its calls", kExecBattleAfterItsCalls, {0xAE, 0x03, 0x08, 0x8E, 0xA6}, 5},  // ldx $0803; stx
     {"ExecBattle's call of the battle", kExecBattleBattleCall, {0x22, 0x00, 0x00, 0xC2, 0x2B}, 5},  // jsl Battle_ext; pld
@@ -324,6 +333,11 @@ inline constexpr std::array<RoutineOpening, 72> kOpenings{{
     {"WinBattle", kWinBattle, {0x08, 0x20, 0x67, 0x02}, 4},                          // php; jsr EndAction
     {"LoseBattle", kLoseBattle, {0x48, 0xA9, 0x01, 0x0C}, 4},                        // pha; lda #$01; tsb
     {"UpdateSRAM", kUpdateSram, {0xA2, 0x06, 0xBD, 0xD8}, 4},                        // ldx #$06; lda $3ed8,x
+    // The graphics program's routines for the party's sheets and looks.
+    {"InitCharGfxMain", kInitCharGfxMain, {0xAD, 0xB8, 0xEC, 0xC9, 0x2C}, 5},        // lda $ecb8; cmp #$2c
+    {"UpdateCharPal", kUpdateCharPal, {0xAD, 0x98, 0x00, 0x1A, 0x29}, 5},            // lda $0098; inc; and
+    {"the look refresh", kRefreshALook, {0xAD, 0x78, 0x7B, 0x29, 0x03}, 5},          // lda $7b78; and #$03
+    {"the statuses copied for the graphics", kCopyStatusesForGraphics, {0x7B, 0xAA, 0xCA, 0x86, 0x10}, 5},  // tdc; tax; dex; stx $10
 }};
 
 // The frame the battle program calls them in: data bank $7E and direct page $0000, so every cell is

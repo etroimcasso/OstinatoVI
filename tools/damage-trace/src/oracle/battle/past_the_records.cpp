@@ -45,6 +45,10 @@ battle::PastTheRecords DamageOracle::readPastTheRecords() {
     for (const std::uint32_t at : {kWeaponBelowTheFirst, kMaxHpHighByteBelowTheFirst, kMaxMpHighByteBelowTheFirst}) {
         laidBeyond_.insert(at);
     }
+    return pastTheRecordsAsTheyStand();
+}
+
+battle::PastTheRecords DamageOracle::pastTheRecordsAsTheyStand() {
     battle::PastTheRecords past;
     const std::vector<std::uint8_t> record =
         machine_.read(retropp::MemoryRegion{.at = kRecordForNoRecord, .size = kRecordSize});

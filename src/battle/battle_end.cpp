@@ -266,7 +266,7 @@ void closeTheMenus(BattleState& state) {
         state.requests.push_back(CloseBattleMenu{.character = slot});
     }
     state.menusDisabled = true;
-    state.requests.push_back(RunBattleScript{.commands = {Wait{.frames = kWrapUpWaitFrames}}});
+    state.requests.push_back(RunBattleScript{.commands = {BattleWait{.frames = kWrapUpWaitFrames}}});
 }
 
 // The wrap-up's second half: every hand put away, the items obtained merged, and the equipment changed in

@@ -2,13 +2,9 @@
 
 #include "scenarios/ending/records.h"
 
-#include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <random>
-#include <stdexcept>
 #include <string>
 
 #include "battle/battle_state.h"
@@ -19,7 +15,6 @@
 #include "ostinato/character_prop_id.h"
 #include "ostinato/esper_id.h"
 #include "ostinato/game_version.h"
-#include "ostinato/item_id.h"
 
 #include "cells/ending/records.h"
 #include "scenarios/common/draws.h"
@@ -41,83 +36,6 @@ std::uint32_t spellListAt(CharacterPropId actor) {
     return kSpellsKnown + static_cast<std::uint32_t>(game::kLearnableSpells) * static_cast<std::uint8_t>(actor);
 }
 
-}  // namespace detail
-
-namespace {
-
-std::uint16_t boostedWord(int maximum, MaxBoost boost) {
-    return static_cast<std::uint16_t>((maximum & kMaximumBits) | battle::topBitsOfARecordsMaximum(boost) << kBoostShift);
-}
-}  // namespace
-
-namespace detail {
-
-std::array<std::uint8_t, kRecordSize> recordBytes(const game::CharacterRecord& record) {
-    std::array<std::uint8_t, kRecordSize> bytes{};
-    bytes[0] = static_cast<std::uint8_t>(record.actor);
-    bytes[kRecordGraphics] = static_cast<std::uint8_t>(record.graphics);
-    std::copy(record.name.begin(), record.name.end(), bytes.begin() + kRecordName);
-    bytes[kRecordLevel] = record.level;
-    const auto putWord = [&](std::size_t at, std::uint16_t word) {
-        bytes[at] = static_cast<std::uint8_t>(word & 0xFF);
-        bytes[at + 1] = static_cast<std::uint8_t>(word >> 8);
-    };
-    putWord(kRecordHp, record.hp);
-    putWord(kRecordMaxHp, boostedWord(record.maxHp, record.maxHpBoost));
-    putWord(kRecordMp, record.mp);
-    putWord(kRecordMaxMp, boostedWord(record.maxMp, record.maxMpBoost));
-    bytes[kRecordExperience] = static_cast<std::uint8_t>(record.experience & 0xFF);
-    bytes[kRecordExperience + 1] = static_cast<std::uint8_t>(record.experience >> 8 & 0xFF);
-    bytes[kRecordExperience + 2] = static_cast<std::uint8_t>(record.experience >> 16 & 0xFF);
-    bytes[kRecordFirstStatus] = record.status.bytes[0];
-    bytes[kRecordFourthStatus] = record.status.bytes[3];
-    for (std::size_t i = 0; i < record.commands.size(); ++i) {
-        bytes[kRecordCommands + i] = static_cast<std::uint8_t>(record.commands[i]);
-    }
-    bytes[kRecordVigor] = record.vigor;
-    bytes[kRecordSpeed] = record.speed;
-    bytes[kRecordStamina] = record.stamina;
-    bytes[kRecordMagicPower] = record.magicPower;
-    bytes[kRecordEsper] = record.esper.byte();
-    const std::array<ItemId, 6> equipment = record.equipment();
-    for (std::size_t i = 0; i < equipment.size(); ++i) {
-        bytes[kRecordEquipment + i] = static_cast<std::uint8_t>(equipment[i]);
-    }
-    return bytes;
-}
-
-game::CharacterRecord recordFromBytes(std::span<const std::uint8_t> bytes) {
-    const auto word = [&](std::size_t at) { return static_cast<std::uint16_t>(bytes[at] | bytes[at + 1] << 8); };
-    game::CharacterRecord record;
-    record.actor = static_cast<CharacterPropId>(bytes[0]);
-    record.graphics = static_cast<CharacterGfxId>(bytes[kRecordGraphics]);
-    std::copy(bytes.begin() + kRecordName, bytes.begin() + kRecordName + record.name.size(), record.name.begin());
-    record.level = bytes[kRecordLevel];
-    record.hp = word(kRecordHp);
-    record.maxHp = static_cast<std::uint16_t>(word(kRecordMaxHp) & kMaximumBits);
-    record.maxHpBoost = battle::boostInARecordsMaximum(static_cast<std::uint8_t>(word(kRecordMaxHp) >> kBoostShift));
-    record.mp = word(kRecordMp);
-    record.maxMp = static_cast<std::uint16_t>(word(kRecordMaxMp) & kMaximumBits);
-    record.maxMpBoost = battle::boostInARecordsMaximum(static_cast<std::uint8_t>(word(kRecordMaxMp) >> kBoostShift));
-    record.experience = static_cast<std::uint32_t>(bytes[kRecordExperience] | bytes[kRecordExperience + 1] << 8 |
-                                                   bytes[kRecordExperience + 2] << 16);
-    record.status.bytes[0] = bytes[kRecordFirstStatus];
-    record.status.bytes[3] = bytes[kRecordFourthStatus];
-    for (std::size_t i = 0; i < record.commands.size(); ++i) {
-        record.commands[i] = static_cast<BattleCommandId>(bytes[kRecordCommands + i]);
-    }
-    record.vigor = bytes[kRecordVigor];
-    record.speed = bytes[kRecordSpeed];
-    record.stamina = bytes[kRecordStamina];
-    record.magicPower = bytes[kRecordMagicPower];
-    record.esper = EquippedEsper::fromByte(bytes[kRecordEsper]);
-    ItemId* const equipment[] = {&record.weapon, &record.shield, &record.helmet,
-                                 &record.armor,  &record.relic1, &record.relic2};
-    for (std::size_t i = 0; i < std::size(equipment); ++i) {
-        *equipment[i] = static_cast<ItemId>(bytes[kRecordEquipment + i]);
-    }
-    return record;
-}
 }  // namespace detail
 
 LevelUpResult portLevelUp(const RecordScenario& scenario) {

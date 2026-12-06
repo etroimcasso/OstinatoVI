@@ -224,8 +224,16 @@ inline constexpr std::uint8_t kMessageGotMagicPoints = 53;      // "Got {n} Magi
 inline constexpr std::uint8_t kMessageMasteredADance = 64;      // "Mastered a new dance!"
 inline constexpr std::uint8_t kMessageMasteredATechnique = 66;  // "Mastered a new technique!"
 
-// Nothing new is shown for `frames` frames; the script goes on after them.
+// Nothing new is shown for `frames` frames; the script goes on after them. The wait is the script's own: no
+// party member's look is refreshed on its frames.
 struct Wait {
+    int frames = 0;
+};
+
+// The battle itself waits `frames` frames, one at a time, as it does between its loop's steps: on each,
+// battle time runs and one party member's look is refreshed (battle/party_looks.h). The battle's end waits
+// this way before it puts the party's items away.
+struct BattleWait {
     int frames = 0;
 };
 
@@ -320,7 +328,7 @@ using BattleScriptCommand =
     std::variant<ReadyStance, StepBack, FormationChanges, AttackAnimation, AttackNameShown, BushidoNameShown,
                  ItemNameShown, EsperNameShown, CommandNameShown, MonsterSpecialAttackNameShown, BattleMessage,
                  PoseReset, MonsterDialogShown, BattleEventPlays, MonstersEnterOrLeave, MonsterAnimationPlays,
-                 DamageNumbersShown, ReflectedAttackShown, ScatteredHitsShown, Wait>;
+                 DamageNumbersShown, ReflectedAttackShown, ScatteredHitsShown, Wait, BattleWait>;
 
 // Builds one action's battle script.
 class BattleScriptBuilder {

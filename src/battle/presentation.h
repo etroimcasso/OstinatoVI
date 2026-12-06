@@ -6,7 +6,9 @@
 // presentation reports:
 //
 //     BattlePresentationState shown;
-//     const BattlePresentationContext context{.text = cartridge.text, .metrics = cartridge.dialogFont.metrics};
+//     const BattlePresentationContext context{.text = cartridge.text,
+//                                             .metrics = cartridge.dialogFont.metrics,
+//                                             .sheets = cartridge.characterSheets};
 //     while (!battle.result()) {
 //         BattleInput input = battleInput(shown);
 //         input.playerActions = menu.finishedActions();
@@ -31,7 +33,9 @@
 //   - damage numerals bounce for 64 frames each; one numeral at a time lets the script carry on
 //     after two frames, and every target's numeral at once holds the script until all are gone;
 //   - a ready stance, a step back or a pose reset changes a party member's waiting pose at once;
-//   - a wait holds the script for its frames, the frame it starts counting as the first;
+//   - a wait holds the script for its frames, the frame it starts counting as the first; on each frame of
+//     the battle's own wait (BattleWait) one party member's look is refreshed, and on a script's own (Wait)
+//     none is;
 //   - a won battle's celebration (battle event 1, asked for by the battle's end) holds the script for
 //     kCelebrationFanfareFrames frames before its event, as the fanfare starts;
 //   - attack animations, battle events and monster animations show nothing here.
@@ -60,6 +64,8 @@
 #include "battle/battle_sim.h"
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
+#include "battle/party_looks.h"
+#include "data/character_battle_sheet.h"
 #include "data/text_corpus.h"
 #include "ostinato/game_version.h"
 #include "ostinato/monster_id.h"
@@ -85,11 +91,13 @@ inline constexpr int kCelebrationFanfareFrames = 2;
 
 // --- what the presentation reads --------------------------------------------------------------
 
-// What the presentation needs beyond the battle: the game text and the dialog font's widths (to
-// center a name). The message speed is the party's (BattleState::party).
+// What the presentation needs beyond the battle: the game text, the dialog font's widths (to
+// center a name) and the party's sprite sheets (to load a member's look). The message speed is the
+// party's (BattleState::party).
 struct BattlePresentationContext {
     const TextCorpus& text;
     const ostinato::text::FontMetrics& metrics;
+    const CharacterBattleSheets& sheets;
 };
 
 // --- the window at the top of the screen ------------------------------------------------------
@@ -218,6 +226,8 @@ struct BattlePresentationState {
     std::array<std::optional<std::uint8_t>, kPartySlots> waitingPoses{};
     // Each party member's pose counter: a pose takes its next step every eight counts.
     std::array<std::uint8_t, kPartySlots> poseCounters{0, 2, 4, 6};
+    // The sheet each party member is drawn from and its Clear look (battle/party_looks.h).
+    PartyLooks looks;
 
     // Whether battle time runs this frame, and whether nothing is playing.
     bool timeRunning = true;
@@ -232,8 +242,9 @@ void tickBattlePresentation(BattlePresentationState& shown, const BattleState& b
                             std::span<const BattleRequest> requests, const BattlePresentationContext& context,
                             bool confirmPressed);
 
-// What the presentation tells the battle for its next frame. The player's actions are the menu's
-// to add.
+// What the presentation tells the battle for its next frame: whether time runs, whether nothing is
+// playing, and what the first party member's sheet left past the party's records this frame
+// (PartyLooks::pastTheRecordsFromTheSheet). The player's actions are the menu's to add.
 BattleInput battleInput(const BattlePresentationState& shown);
 
 // Whether the message shown is waiting for the player to confirm it.

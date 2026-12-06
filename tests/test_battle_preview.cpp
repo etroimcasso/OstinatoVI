@@ -126,8 +126,9 @@ BattleSheets handles(const battle::BattleState& state, const assets::IngestedCon
 battle::BattlePresentationState opened(const battle::BattleState& state, const assets::IngestedContent& content) {
     battle::BattlePresentationState shown;
     const std::vector<battle::BattleRequest> open{battle::OpenBattleScene{}};
-    battle::tickBattlePresentation(shown, state, open,
-                                   {.text = content.text, .metrics = content.dialogFont.metrics}, false);
+    battle::tickBattlePresentation(
+        shown, state, open,
+        {.text = content.text, .metrics = content.dialogFont.metrics, .sheets = content.characterSheets}, false);
     return shown;
 }
 
@@ -278,7 +279,9 @@ TEST_F(BattlePreviewTest, LoboIsFoughtToAWinThroughThePresentation) {
     const BattlerSlot lobo = BattlerSlot::monster(0);
     const int loboHp = sim.state().at(lobo).hp;
     battle::BattlePresentationState shown;
-    const battle::BattlePresentationContext context{.text = content.text, .metrics = content.dialogFont.metrics};
+    const battle::BattlePresentationContext context{.text = content.text,
+                                                    .metrics = content.dialogFont.metrics,
+                                                    .sheets = content.characterSheets};
     ScriptedPlayer player{messageHoldFrames(battle::kNewGameMessageSpeed)};
     std::vector<battle::PlayerAction> answers;
     int damageShownOverLobo = 0;
@@ -325,7 +328,9 @@ TEST_F(BattlePreviewTest, TheWrapUpsWaitIsThirtyTwoTicksOfBattleTime) {
     battle::BattleSim sim(battle::BattleStart{.formation = FormationRef::of(FormationId::LOBO)}, terraLockeEdgar(), {},
                           content.text, content.monsterSprites, executor);
     battle::BattlePresentationState shown;
-    const battle::BattlePresentationContext context{.text = content.text, .metrics = content.dialogFont.metrics};
+    const battle::BattlePresentationContext context{.text = content.text,
+                                                    .metrics = content.dialogFont.metrics,
+                                                    .sheets = content.characterSheets};
     ScriptedPlayer player{messageHoldFrames(battle::kNewGameMessageSpeed)};
     std::vector<battle::PlayerAction> answers;
     std::optional<int> menusClosed;

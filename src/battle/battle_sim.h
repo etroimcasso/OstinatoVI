@@ -3,7 +3,8 @@
 // BattleSim owns one battle and runs both of its clocks from the host's frame. Each frame the host
 // passes what its presentation knows — whether battle time runs this frame (an attack animation
 // lets it run; a battle event or the opening animation stops it), whether the presentation is idle
-// (no battle script still playing), and any commands the player finished choosing — and takes the
+// (no battle script still playing), any commands the player finished choosing, and the bytes past
+// the party's records when the first party member's sprite sheet changed them — and takes the
 // requests the battle made:
 //
 //     BattleSim battle(start, party, switches, cartridge.text, cartridge.monsterSprites, executor);
@@ -15,8 +16,8 @@
 //     }
 //     party = battle.result()->party;
 //
-// Battle time advances on every tick; the battle loop takes its step only on a tick the
-// presentation is idle. Once the battle has an outcome the loop takes no more steps: on that tick and
+// A tick first takes in the bytes the sheet left and the player's commands. Battle time then
+// advances on every tick; the battle loop takes its step only on a tick the presentation is idle. Once the battle has an outcome the loop takes no more steps: on that tick and
 // on every idle tick after it, the executor plays the battle's end on to the next script it asks for
 // (ActionExecutor::continueBattleEnd()), so the end's scripts take their frames with battle time
 // running through them. When the end has nothing left to play, the party is handed back and the scene
@@ -32,6 +33,7 @@
 #include "battle/battle_requests.h"
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
+#include "battle/past_the_records.h"
 #include "battle/player_intake.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
@@ -43,6 +45,10 @@ struct BattleInput {
     bool timeRunning = true;
     bool presentationIdle = true;
     std::vector<PlayerAction> playerActions;
+    // The bytes past the party's records as the first party member's sprite sheet left them since the
+    // battle's last tick, when a load or a redraw of that sheet changed them (battle/party_looks.h): the
+    // battle takes them in place of its own. Empty when the sheet changed nothing.
+    std::optional<PastTheRecords> pastTheRecords;
 };
 
 class BattleSim {

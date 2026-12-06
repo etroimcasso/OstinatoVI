@@ -20,6 +20,11 @@ void BattleSim::tick(const BattleInput& input) {
     if (result_) {
         return;
     }
+    // What the first party member's sheet left past the records comes before anything the tick does: the
+    // graphics program's frame precedes the loop's body (battle_main.asm:72-73).
+    if (input.pastTheRecords) {
+        state_.pastTheRecords = *input.pastTheRecords;
+    }
     state_.chosenActions.insert(state_.chosenActions.end(), input.playerActions.begin(), input.playerActions.end());
     tickBattleTime(state_, input.timeRunning, executor_);
     if (!input.presentationIdle) {

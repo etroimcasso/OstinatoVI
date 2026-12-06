@@ -358,7 +358,7 @@ void expectTheCellReachesNothing(DamageOracle& oracle, const assets::IngestedCon
         trace::drawAimedBattleScenario(rng, content.text, content.monsterSprites, *content.noDanceBackground,
                                        oracle.cartridge(), aim);
     ASSERT_TRUE(drawn.reached) << "no battle of " << trace::kAimTries << " drawn reached " << trace::aimName(aim);
-    const trace::PortBattle port = trace::portBattle(drawn.scenario, content.text, content.monsterSprites);
+    const trace::PortBattle port = trace::portBattle(drawn.scenario, content.text, content.monsterSprites, content.characterSheets);
     const std::optional<std::size_t> step = stepBeforeTheEventIsQueued(port, event);
     ASSERT_TRUE(step.has_value()) << "the port's battle queues no event " << int{event};
     for (const std::vector<std::uint8_t>& bytes : {first, second}) {
@@ -433,7 +433,7 @@ std::optional<DrawnBattle> aWonBattle(
     for (int drawn = 0; drawn < 100; ++drawn) {
         const trace::BattleScenario scenario = trace::drawBattleScenario(rng, content.text, content.monsterSprites,
                                                                          *content.noDanceBackground, cartridge);
-        const trace::PortBattle port = trace::portBattle(scenario, content.text, content.monsterSprites);
+        const trace::PortBattle port = trace::portBattle(scenario, content.text, content.monsterSprites, content.characterSheets);
         if (port.result && std::holds_alternative<battle::BattleWon>(port.result->outcome) && !port.steps.empty() &&
             !port.steps.front().colosseum && suits(scenario)) {
             return DrawnBattle{.number = drawn, .scenario = scenario};
@@ -444,7 +444,7 @@ std::optional<DrawnBattle> aWonBattle(
 
 trace::BattleScenario morphed(trace::BattleScenario scenario, std::uint16_t counter,
                               const assets::IngestedContent& content) {
-    const trace::PortBattle port = trace::portBattle(scenario, content.text, content.monsterSprites);
+    const trace::PortBattle port = trace::portBattle(scenario, content.text, content.monsterSprites, content.characterSheets);
     for (int position = 0; position < battle::kPartySlots; ++position) {
         const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
         if (port.steps.front().at(slot).actor) {
@@ -465,7 +465,7 @@ std::optional<trace::BattleScenario> morphedToRunOutInTheWait(const trace::Battl
                                                               const assets::IngestedContent& content) {
     for (std::uint16_t updates = 1; updates < 0x100; ++updates) {
         trace::BattleScenario tried = morphed(won, static_cast<std::uint16_t>(updates * kMorphSpeed), content);
-        const trace::PortBattle port = trace::portBattle(tried, content.text, content.monsterSprites);
+        const trace::PortBattle port = trace::portBattle(tried, content.text, content.monsterSprites, content.characterSheets);
         if (port.wrapUpWaitFrom && *port.wrapUpWaitFrom < port.morphed.size() && port.morphed[*port.wrapUpWaitFrom]) {
             return tried;
         }
@@ -490,7 +490,7 @@ TEST_F(BattleWholeOracleTest, AMorphRunningOutInTheWrapUpsWaitLeavesTheSupplyAtN
                                     "wait that a meter of 1 to 255 time updates lasts to";
     RecordProperty("draw", won->number);
     RecordProperty("meter", scenario->firstStep.morph->counter);
-    const trace::PortBattle port = trace::portBattle(*scenario, content().text, content().monsterSprites);
+    const trace::PortBattle port = trace::portBattle(*scenario, content().text, content().monsterSprites, content().characterSheets);
     ASSERT_TRUE(port.wrapUpWaitFrom.has_value());
     const std::uint64_t waitEnd = *port.wrapUpWaitFrom + battle::kWrapUpWaitFrames;
     ASSERT_LT(waitEnd, port.morphed.size());
@@ -515,7 +515,7 @@ TEST_F(BattleWholeOracleTest, TheTargetsAMorphsRevertCopiesReachNothing) {
     const std::optional<DrawnBattle> won = aWonBattle(content(), cartridge());
     ASSERT_TRUE(won.has_value()) << "none of the 100 drawn battles is won away from the colosseum";
     const trace::BattleScenario scenario = morphed(won->scenario, 4 * kMorphSpeed, content());
-    const trace::PortBattle port = trace::portBattle(scenario, content().text, content().monsterSprites);
+    const trace::PortBattle port = trace::portBattle(scenario, content().text, content().monsterSprites, content().characterSheets);
     // The Revert is made and runs inside one loop step: the step before the first one that holds no morph.
     std::optional<std::size_t> step;
     for (std::size_t at = 1; at < port.steps.size() && !step; ++at) {
@@ -569,7 +569,7 @@ std::vector<EmptySlotAtALaterStage> battlesWithAnEmptySlotAtALaterStage(const as
         if (battle.aim != trace::BattleAim::FinalStageScrolledOn || !battle.reached) {
             continue;
         }
-        const trace::PortBattle port = trace::portBattle(battle.scenario, content.text, content.monsterSprites);
+        const trace::PortBattle port = trace::portBattle(battle.scenario, content.text, content.monsterSprites, content.characterSheets);
         for (std::size_t step = 0; step < port.steps.size(); ++step) {
             const battle::BattleState& state = port.steps[step];
             if (state.formation == state.startingFormation) {
@@ -828,7 +828,7 @@ std::optional<DrawnBattle> anEmptyHandedColosseumWin(const assets::IngestedConte
             }
         }
         party.inventory.fill(game::InventorySlot{});
-        const trace::PortBattle port = trace::portBattle(scenario, content.text, content.monsterSprites);
+        const trace::PortBattle port = trace::portBattle(scenario, content.text, content.monsterSprites, content.characterSheets);
         if (port.result && std::holds_alternative<battle::BattleWon>(port.result->outcome)) {
             return DrawnBattle{.number = drawn, .scenario = scenario};
         }
@@ -852,7 +852,7 @@ TEST_F(BattleWholeOracleTest, AColosseumWinForNoPrizeCarriesTheEmptySlotsHandsTa
     past.weapon = ItemId::MITHRILKNIFE;
     past.shield = ItemId::EMPTY;
     const std::uint8_t knife = getItemProperties(ItemId::MITHRILKNIFE).targeting.bits;
-    const trace::PortBattle port = trace::portBattle(won->scenario, content().text, content().monsterSprites);
+    const trace::PortBattle port = trace::portBattle(won->scenario, content().text, content().monsterSprites, content().characterSheets);
     ASSERT_TRUE(port.closed.has_value());
     ASSERT_FALSE(port.steps.empty());
     ASSERT_TRUE(port.steps.front().inventory.lastRecordTargeting.has_value());
@@ -884,7 +884,7 @@ TEST_F(BattleWholeOracleTest, AnEmptySlotsHandRecordsAreTheRecordPastTheRecordsI
             const trace::BattleScenario scenario =
                 trace::drawBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
                                           oracle.cartridge());
-            const trace::PortBattle port = trace::portBattle(scenario, content().text, content().monsterSprites);
+            const trace::PortBattle port = trace::portBattle(scenario, content().text, content().monsterSprites, content().characterSheets);
             if (port.steps.empty() || port.steps.front().finalBattleChain) {
                 continue;
             }
@@ -901,7 +901,7 @@ TEST_F(BattleWholeOracleTest, AnEmptySlotsHandRecordsAreTheRecordPastTheRecordsI
         game::CharacterRecord& past = written.start.start.pastTheRecords.recordForNoRecord;
         past.weapon = ItemId::MITHRILKNIFE;
         past.shield = ItemId::BUCKLER;
-        const trace::PortBattle port = trace::portBattle(written, content().text, content().monsterSprites);
+        const trace::PortBattle port = trace::portBattle(written, content().text, content().monsterSprites, content().characterSheets);
         ASSERT_FALSE(port.steps.empty());
         const auto position = static_cast<std::size_t>(*empty);
         EXPECT_EQ(port.steps.front().inventory.weaponHands[position].item, ItemId::MITHRILKNIFE);
@@ -1458,9 +1458,9 @@ TEST_F(BattleWholeOracleTest, AChainSawsRollWithTheByteAboveThePositionAtOneRead
         trace::BattleScenario inTheTable = pastTheTable;
         trace::setByteAboveRngPosition(pastTheTable.start, oracle.cartridge(), 1);
         trace::setByteAboveRngPosition(inTheTable.start, oracle.cartridge(), 0);
-        const std::vector<bool> kills = chainSawKills(trace::portBattle(pastTheTable, content().text, content().monsterSprites));
+        const std::vector<bool> kills = chainSawKills(trace::portBattle(pastTheTable, content().text, content().monsterSprites, content().characterSheets));
         ASSERT_FALSE(kills.empty()) << "draw " << kChainSawDraw << " works no Chain Saw";
-        EXPECT_NE(kills, chainSawKills(trace::portBattle(inTheTable, content().text, content().monsterSprites)))
+        EXPECT_NE(kills, chainSawKills(trace::portBattle(inTheTable, content().text, content().monsterSprites, content().characterSheets)))
             << "draw " << kChainSawDraw << "'s Chain Saw kills alike with the byte at 1 and at 0";
         const trace::BattleCheck check = oracle.checkBattle(pastTheTable);
         EXPECT_EQ(check.differences, "") << trace::describe(pastTheTable);

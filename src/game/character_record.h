@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 
 #include "game/configuration.h"
 #include "ostinato/ability_learned_set.h"
@@ -225,17 +226,30 @@ inline constexpr std::size_t kStepsPastTheRecords = kPlayTimePastTheRecords + kP
 inline constexpr std::size_t kInventoryItemIdsPastTheRecords = kStepsPastTheRecords + kStepBytes;
 static_assert(kInventoryItemIdsPastTheRecords == 617);
 
-// Where a field lies among a record's kRecordBytes bytes, for the fields the battle reaches by place. A
-// two-byte field's high byte is the one after its low byte; the maxima keep their boost in its top two bits.
+// Where each field lies among a record's kRecordBytes bytes. A field of more than one byte is named at its
+// first, low byte first; the name takes kNameBytes, the experience three and the commands four. The maxima
+// keep their boost in the top two bits of their high byte, and of the record's statuses the bytes hold the
+// first and the fourth, the ones that last between battles.
 enum class RecordByte : std::uint8_t {
     Actor = 0,
+    Graphics = 1,
+    Name = 2,
+    Level = 8,
+    Hp = 9,
+    MaxHp = 11,
     MaxHpHighByte = 12,
+    Mp = 13,
+    MaxMp = 15,
     MaxMpHighByte = 16,
+    Experience = 17,
     FirstStatus = 20,
+    FourthStatus = 21,
+    Commands = 22,
     Vigor = 26,
     Speed = 27,
     Stamina = 28,
     MagicPower = 29,
+    Esper = 30,
     Weapon = 31,
     Shield = 32,
     Helmet = 33,
@@ -243,6 +257,17 @@ enum class RecordByte : std::uint8_t {
     Relic1 = 35,
     Relic2 = 36,
 };
+
+// A record as the kRecordBytes bytes the game keeps it in, and the record such bytes hold.
+//
+//     const std::array<std::uint8_t, game::kRecordBytes> bytes = game::recordBytes(party.characters[0]);
+//     party.characters[0] = game::recordFromBytes(bytes);
+//
+// Every byte has a field, so bytes read into a record and written back are the same bytes. A record's
+// second and third status bytes, and any bit of a maximum above its fourteenth, have no place in the bytes.
+std::array<std::uint8_t, kRecordBytes> recordBytes(const CharacterRecord& record);
+// PRECONDITION (asserted): `bytes` holds kRecordBytes bytes.
+CharacterRecord recordFromBytes(std::span<const std::uint8_t> bytes);
 
 // A character's record as a new game creates it: level 1 with the character's starting HP, MP,
 // commands, stats and equipment (data/character.h), and the character's own sprite. The

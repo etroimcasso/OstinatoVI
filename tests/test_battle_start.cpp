@@ -269,6 +269,20 @@ TEST(BattleStart, AHandNothingWroteHoldsTheStartsFill) {
     EXPECT_EQ(emptySeat.shieldHand.item, battle::kHandItemFilled);
 }
 
+// A seat no record holds has no graphics: the battle writes a member's graphics only where a record holds its
+// actor (InitParty :7872-7887), so the seat keeps the start's fill ($FF), as a seat no one sits in does.
+TEST(BattleStart, ASeatNoRecordHoldsHasNoGraphics) {
+    // The Vargas setup seats Sabin in the second slot with his own sprite; no record holds him here.
+    BattleState state = battleWithParty({CharacterPropId::EDGAR});
+    battle::placeParty(state, {.scriptedSetup = CharAiId::VARGAS});
+    const battle::Battler& sabin = state.at(BattlerSlot::character(1));
+    ASSERT_TRUE(sabin.actor.has_value());
+    ASSERT_FALSE(sabin.record.has_value());
+    EXPECT_EQ(sabin.graphics, std::nullopt);
+    EXPECT_EQ(state.at(BattlerSlot::character(0)).graphics, state.party.characters[0].graphics);
+    EXPECT_EQ(state.at(BattlerSlot::character(3)).graphics, std::nullopt);
+}
+
 TEST(StartMonsters, VigorIsFiftySixPlusTheLowThreeBitsOfOneDraw) {
     // :7427-7431.
     for (std::uint8_t position : {std::uint8_t{0}, std::uint8_t{9}, std::uint8_t{128}}) {

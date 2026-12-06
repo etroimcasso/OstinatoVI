@@ -84,7 +84,7 @@ protected:
     }
 
     static trace::PortBattle portRun(const trace::BattleScenario& scenario) {
-        return trace::portBattle(scenario, content().text, content().monsterSprites);
+        return trace::portBattle(scenario, content().text, content().monsterSprites, content().characterSheets);
     }
 
     static bool won(const trace::PortBattle& port) {

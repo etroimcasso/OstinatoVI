@@ -426,11 +426,15 @@ void addBattleSheets(preview::BattleSheets& sheets, retropp::Renderer& renderer,
             }
             sheets.battlers[static_cast<std::size_t>(index)] = found->second;
         } else {
+            // A member with no graphics has no sprite.
+            if (!battler.graphics) {
+                continue;
+            }
             const auto position = static_cast<std::size_t>(slot.position());
-            const auto key = std::make_pair(battler.graphics, position);
+            const auto key = std::make_pair(*battler.graphics, position);
             auto found = uploaded.party.find(key);
             if (found == uploaded.party.end()) {
-                found = uploaded.party.emplace(key, uploadCharacter(renderer, content, battler.graphics, position)).first;
+                found = uploaded.party.emplace(key, uploadCharacter(renderer, content, *battler.graphics, position)).first;
             }
             sheets.battlers[static_cast<std::size_t>(index)] = found->second;
         }
@@ -492,7 +496,7 @@ struct Run {
 };
 
 battle::BattlePresentationContext contextFor(const assets::IngestedContent& content) {
-    return {.text = content.text, .metrics = content.dialogFont.metrics};
+    return {.text = content.text, .metrics = content.dialogFont.metrics, .sheets = content.characterSheets};
 }
 
 // Fight each formation to its end and write its moments to `directory`. The renderer composes off

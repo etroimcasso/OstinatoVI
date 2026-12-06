@@ -3,7 +3,7 @@
 //
 //     const BattleScenario scenario{.start = start, .model = drawPresentationModel(seed, kFrameCap)};
 //     const WholeBattleResult cartridge = oracle.wholeBattle(scenario);   // the cartridge's battle
-//     const PortBattle port = portBattle(scenario, text, sprites);        // the port's
+//     const PortBattle port = portBattle(scenario, text, sprites, sheets);  // the port's
 //     const BattleCheck check = oracle.checkBattle(scenario);             // both, compared
 #pragma once
 
@@ -18,10 +18,13 @@
 #include <string>
 #include <vector>
 
+#include "assets/rom_reader.h"
 #include "battle/battle_requests.h"
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
+#include "battle/past_the_records.h"
+#include "data/character_battle_sheet.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
 #include "ostinato/status_set.h"
@@ -83,6 +86,8 @@ struct BattleScenario {
 // battle/battle_main.asm:72-73) before the frame runs.
 struct CartridgeStep {
     BattleCells cells{};
+    // The bytes past the party's records, in the second bank of work RAM, read with the cells.
+    battle::PastTheRecords pastTheRecords;
     std::uint64_t frame = 0;     // the frames run before this one
     std::size_t firstCall = 0;   // this step's frame wait among WholeBattleResult::calls
     // Every cell of $7E:0000-3FFF the battle program wrote from the step before's frame wait to this one.
@@ -173,14 +178,24 @@ struct PortBattle {
     std::optional<std::uint64_t> wrapUpWaitFrom;
 };
 
+// The port's battle over `scenario`. This run stands in for the presentation: it spends the frames the
+// scenario's model gives each request, keeps the party's looks as the presentation keeps them
+// (battle/party_looks.h) with `sheets`, and hands the battle what the first party member's sheet leaves
+// past the party's records.
 [[nodiscard]] PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text,
-                                    const MonsterSprites& sprites);
+                                    const MonsterSprites& sprites, const CharacterBattleSheets& sheets);
+
+// The party's sprite sheets, read in place from `cartridge`. Throws std::runtime_error for a cartridge
+// whose sheets have no known place.
+[[nodiscard]] CharacterBattleSheets characterSheetsOf(const assets::HiRomImage& cartridge);
 
 // The script command that changes the monsters shown to the formation's (GfxCmd_12
 // btlgfx_main.asm:22118-22167), queued by a formation change (Cmd_20 :13241-13244) and by the final
 // battle's next stage (InitBattle :6185-6193). Every one lays the new monsters out (:22146-22149); one
-// whose first byte has bit 7 starts battle time again first (:22121-22124).
+// whose first byte has bit 7 is the final battle's next stage: it scrolls the background on, loads the
+// party's sheets again and starts battle time again first (:22121-22124, _c19275 :22038-22104).
 inline constexpr std::uint8_t kFinalBattleScrollCommand = 0x12;
+inline constexpr std::uint8_t kNextStageBit = 0x80;
 
 // Whether a script stops battle time for all its frames, read from the cartridge's script queue
 // ($7E:2D6E, four bytes a command, $FF at the end) or from the port's script: it plays a battle event

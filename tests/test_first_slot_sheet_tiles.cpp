@@ -1,0 +1,247 @@
+// The three tiles of the first party member's sheet that a battle writes into: where each of the battle's
+// forty bytes lies in them, what a load of the sheet lays, the Clear look's redraw, and the way from the
+// battle's bytes to the tiles and back. Each expectation is the rule in btlgfx/btlgfx_main.asm, cited by
+// line. The hand-written tests need no cartridge; the last reads every party member's sheet from one.
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "assets/cartridge.h"
+#include "battle/first_slot_sheet_tiles.h"
+#include "battle/past_the_records.h"
+#include "data/battle_gfx_tables.h"
+#include "data/character_battle_sheet.h"
+#include "game/character_record.h"
+#include "ostinato/character_gfx_id.h"
+#include "ostinato/item_id.h"
+#include "ostinato/rom_asset.h"
+#include "vanilla_rom.h"
+
+namespace ostinato::battle {
+namespace {
+
+// The sheet tile the last tile of frame 21 shows (_c2c745's row 21, :42574, its eighth word $0860).
+constexpr std::size_t kSheetTileOfFrame21Tile7 = 67;
+
+// The record for no record with a different byte at every place: byte n is $40 + n.
+constexpr std::uint8_t kFirstRecordByte = 0x40;
+PastTheRecords aPastWithEveryByteDifferent() {
+    std::array<std::uint8_t, game::kRecordBytes> record{};
+    for (std::size_t place = 0; place < record.size(); ++place) {
+        record[place] = static_cast<std::uint8_t>(kFirstRecordByte + place);
+    }
+    return PastTheRecords{.recordForNoRecord = game::recordFromBytes(record),
+                          .weaponBelowTheFirst = static_cast<ItemId>(0xA7),
+                          .maxHpHighByteBelowTheFirst = 0xB1,
+                          .maxMpHighByteBelowTheFirst = 0xC2};
+}
+
+FirstSlotSheetTiles tilesFilledWith(std::uint8_t byte) {
+    FirstSlotSheetTiles tiles;
+    tiles.frame21Tile7.fill(byte);
+    tiles.frame22Tile0.fill(byte);
+    tiles.frame22Tile1.fill(byte);
+    return tiles;
+}
+
+// --- the placement ----------------------------------------------------------------------------------
+
+TEST(FirstSlotSheetTiles, EachOfTheBattlesFortyBytesLiesAtItsPlace) {
+    // The first slot's sheet is the bank's first 8192 bytes (_c2e422 :45253-45255) and the party's records
+    // begin $1600 into the bank, so the sheet's tile 175 is $15E0-$15FF, tile 176 $1600-$161F and tile 177
+    // $1620-$163F: frame 21's last tile and frame 22's first two (LoadCharGfx lays a frame's eight tiles in a
+    // row, :8540-8562).
+    constexpr std::uint8_t kUntouched = 0xEE;
+    FirstSlotSheetTiles tiles = tilesFilledWith(kUntouched);
+    writePastTheRecordsInto(tiles, aPastWithEveryByteDifferent());
+
+    // The record below the first begins a record before $1600, at $15DB: its maximum HP's high byte is
+    // $15E7, its maximum MP's $15EB and its weapon $15FA.
+    EXPECT_EQ(tiles.frame21Tile7[7], 0xB1);
+    EXPECT_EQ(tiles.frame21Tile7[11], 0xC2);
+    EXPECT_EQ(tiles.frame21Tile7[26], 0xA7);
+    // The record for no record begins at $15FF: its actor is the tile's last byte.
+    EXPECT_EQ(tiles.frame21Tile7[31], kFirstRecordByte);
+    for (std::size_t place = 1; place <= 32; ++place) {
+        EXPECT_EQ(tiles.frame22Tile0[place - 1], kFirstRecordByte + place) << place;
+    }
+    for (std::size_t place = 33; place <= 36; ++place) {
+        EXPECT_EQ(tiles.frame22Tile1[place - 33], kFirstRecordByte + place) << place;
+    }
+
+    // Forty bytes, and no other, are written.
+    const auto written = [&](const TileBytes& tile) {
+        return static_cast<int>(tile.size() - std::count(tile.begin(), tile.end(), kUntouched));
+    };
+    EXPECT_EQ(written(tiles.frame21Tile7), 4);
+    EXPECT_EQ(written(tiles.frame22Tile0), 32);
+    EXPECT_EQ(written(tiles.frame22Tile1), 4);
+}
+
+TEST(FirstSlotSheetTiles, TheBattlesBytesComeBackOutOfTheTiles) {
+    const PastTheRecords past = aPastWithEveryByteDifferent();
+    FirstSlotSheetTiles tiles = tilesFilledWith(0xEE);
+    writePastTheRecordsInto(tiles, past);
+    EXPECT_EQ(pastTheRecordsIn(tiles), past);
+
+    // Tiles of zeros hold what a console just switched on holds past the records.
+    EXPECT_EQ(pastTheRecordsIn(FirstSlotSheetTiles{}), PastTheRecords{});
+}
+
+// --- a load -----------------------------------------------------------------------------------------
+
+TEST(FirstSlotSheetTiles, ALoadLaysTheSheetsTileAndTwoTilesOfZeros) {
+    // LoadCharGfx :8540-8562 through _c2c745's rows 21 and 22 (:42574-42575): frame 21's last tile is the
+    // sheet's tile 67, and frame 22's first two name no tile and are zeroed (:8547-8555).
+    const SheetPlace place = characterSheet(CharacterGfxId::LOCKE);
+    std::vector<std::uint8_t> spriteSheets(place.offset + (kSheetTileOfFrame21Tile7 + 1) * kTileBytes, 0x99);
+    constexpr std::uint8_t kFirstTileByte = 0xA0;
+    for (std::size_t byte = 0; byte < kTileBytes; ++byte) {
+        spriteSheets[place.offset + kSheetTileOfFrame21Tile7 * kTileBytes + byte] =
+            static_cast<std::uint8_t>(kFirstTileByte + byte);
+    }
+    const std::vector<std::uint8_t> palettes(32, 0);
+    const CharacterBattleSheets sheets{spriteSheets, palettes};
+
+    const FirstSlotSheetTiles tiles = sheetTilesTheBattleWrites(sheets, CharacterGfxId::LOCKE);
+    for (std::size_t byte = 0; byte < kTileBytes; ++byte) {
+        EXPECT_EQ(tiles.frame21Tile7[byte], kFirstTileByte + byte) << byte;
+    }
+    EXPECT_EQ(tiles.frame22Tile0, TileBytes{});
+    EXPECT_EQ(tiles.frame22Tile1, TileBytes{});
+
+    // What the battle reads past the records after the load: tile 67's bytes 7, 11, 26 and 31, and
+    // thirty-six zeros.
+    const PastTheRecords left = pastTheRecordsIn(tiles);
+    EXPECT_EQ(left.maxHpHighByteBelowTheFirst, kFirstTileByte + 7);
+    EXPECT_EQ(left.maxMpHighByteBelowTheFirst, kFirstTileByte + 11);
+    EXPECT_EQ(static_cast<std::uint8_t>(left.weaponBelowTheFirst), kFirstTileByte + 26);
+    std::array<std::uint8_t, game::kRecordBytes> record{};
+    record[0] = kFirstTileByte + 31;
+    EXPECT_EQ(game::recordBytes(left.recordForNoRecord), record);
+}
+
+TEST(FirstSlotSheetTiles, WithNoSheetsALoadLaysTilesOfZeros) {
+    EXPECT_EQ(sheetTilesTheBattleWrites(CharacterBattleSheets{}, CharacterGfxId::TERRA), FirstSlotSheetTiles{});
+}
+
+// --- the Clear look ---------------------------------------------------------------------------------
+
+TEST(FirstSlotSheetTiles, TheClearLookKeepsColorOneAndBlanksEveryOtherPixel) {
+    // _c13106 :6920-6933: each row's first byte keeps the bits clear in the row's other three planes, and
+    // those three are zeroed. A tile's planes 0 and 1 are its first sixteen bytes, row by row, and planes 2
+    // and 3 its last sixteen.
+    TileBytes tile{};
+    // Row 0, left to right, pixels of colors 1, 3, 0, 5, 9, 1, 15, 2.
+    tile[0] = 0xDE;   // plane 0: 1101 1110
+    tile[1] = 0x43;   // plane 1: 0100 0011
+    tile[16] = 0x12;  // plane 2: 0001 0010
+    tile[17] = 0x0A;  // plane 3: 0000 1010
+    // Row 5, eight pixels of color 1; row 7, eight of color 14.
+    tile[10] = 0xFF;
+    tile[15] = 0xFF;
+    tile[30] = 0xFF;
+    tile[31] = 0xFF;
+
+    clearLookRewrite(tile);
+
+    TileBytes expected{};
+    expected[0] = 0x84;  // the first and sixth pixels, the two of color 1
+    expected[10] = 0xFF;
+    EXPECT_EQ(tile, expected);
+}
+
+TEST(FirstSlotSheetTiles, TheClearLookRedrawsWhatTheBattleWroteWithTheTiles) {
+    // The rewrite runs over the whole sheet as it stands (:6919, :6940-6941), the battle's bytes with it.
+    FirstSlotSheetTiles tiles;
+    tiles.frame21Tile7.fill(0xFF);
+    tiles.frame22Tile0[0] = 0xFF;   // the record for no record's byte 1
+    tiles.frame22Tile0[1] = 0x0F;   // byte 2
+    tiles.frame22Tile0[16] = 0x30;  // byte 17
+    tiles.frame22Tile0[17] = 0x40;  // byte 18
+    tiles.frame22Tile1[0] = 0xFF;   // the helmet
+    tiles.frame22Tile1[1] = 0x01;   // the armor
+    tiles.frame22Tile1[2] = 0xF0;   // the first relic
+    tiles.frame22Tile1[3] = 0x10;   // the second
+
+    clearLookRewrite(tiles);
+
+    // Bytes 7 and 11 of a tile are second-plane bytes, 26 a third-plane byte and 31 a fourth-plane byte.
+    EXPECT_EQ(tiles.frame21Tile7[7], 0);
+    EXPECT_EQ(tiles.frame21Tile7[11], 0);
+    EXPECT_EQ(tiles.frame21Tile7[26], 0);
+    EXPECT_EQ(tiles.frame21Tile7[31], 0);
+    TileBytes first{};
+    first[0] = 0x80;  // $FF less the bits of $0F, $30 and $40
+    EXPECT_EQ(tiles.frame22Tile0, first);
+    // The second tile's rows 0 and 1 read its bytes 16 to 19, zeros once a load has laid the tile.
+    TileBytes second{};
+    second[0] = 0xFE;
+    second[2] = 0xE0;
+    EXPECT_EQ(tiles.frame22Tile1, second);
+
+    const PastTheRecords left = pastTheRecordsIn(tiles);
+    EXPECT_EQ(left.maxHpHighByteBelowTheFirst, 0);
+    EXPECT_EQ(left.maxMpHighByteBelowTheFirst, 0);
+    EXPECT_EQ(static_cast<std::uint8_t>(left.weaponBelowTheFirst), 0);
+    EXPECT_EQ(static_cast<std::uint8_t>(left.recordForNoRecord.helmet), 0xFE);
+    EXPECT_EQ(static_cast<std::uint8_t>(left.recordForNoRecord.armor), 0);
+    EXPECT_EQ(static_cast<std::uint8_t>(left.recordForNoRecord.relic1), 0xE0);
+    EXPECT_EQ(static_cast<std::uint8_t>(left.recordForNoRecord.relic2), 0);
+}
+
+TEST(FirstSlotSheetTiles, TheSecondTilesRedrawReadsItsOwnThirdAndFourthPlanes) {
+    // :6920-6922: row 0 reads the tile's bytes 1, 16 and 17, row 1 its bytes 3, 18 and 19.
+    FirstSlotSheetTiles tiles;
+    tiles.frame22Tile1[0] = 0xFF;
+    tiles.frame22Tile1[2] = 0xFF;
+    tiles.frame22Tile1[16] = 0x80;
+    tiles.frame22Tile1[19] = 0x01;
+    clearLookRewrite(tiles);
+    EXPECT_EQ(tiles.frame22Tile1[0], 0x7F);
+    EXPECT_EQ(tiles.frame22Tile1[2], 0xFE);
+    EXPECT_EQ(tiles.frame22Tile1[16], 0);
+    EXPECT_EQ(tiles.frame22Tile1[19], 0);
+}
+
+// --- every sheet on the cartridge -------------------------------------------------------------------
+
+class FirstSlotSheetTilesOnTheCartridge : public ::testing::Test {
+protected:
+    static void SetUpTestSuite() { cartridge_ = new test::IngestedCartridge{test::ingestVanilla()}; }
+    static void TearDownTestSuite() {
+        delete cartridge_;
+        cartridge_ = nullptr;
+    }
+
+    static test::IngestedCartridge* cartridge_;
+};
+
+test::IngestedCartridge* FirstSlotSheetTilesOnTheCartridge::cartridge_ = nullptr;
+
+TEST_F(FirstSlotSheetTilesOnTheCartridge, EveryGraphicsLoadLaysItsSheetsTile67) {
+    OSTINATO_REQUIRE_CARTRIDGE(*cartridge_);
+    const assets::IngestedContent& content = *cartridge_->content;
+    ASSERT_TRUE(content.characterSheets.valid());
+    // The same bytes by a second route: the sprite sheets read straight from the cartridge's file.
+    const std::vector<std::uint8_t> spriteSheets = test::romSlice(cartridge_->image, RomAsset::MAP_SPRITE_GFX);
+    ASSERT_FALSE(spriteSheets.empty());
+    for (const CharacterSheetEntry& entry : characterSheets()) {
+        SCOPED_TRACE(static_cast<int>(entry.graphics));
+        const FirstSlotSheetTiles tiles = sheetTilesTheBattleWrites(content.characterSheets, entry.graphics);
+        const std::size_t at = entry.sheet.offset + kSheetTileOfFrame21Tile7 * kTileBytes;
+        ASSERT_LE(at + kTileBytes, spriteSheets.size());
+        EXPECT_TRUE(std::equal(tiles.frame21Tile7.begin(), tiles.frame21Tile7.end(),
+                               spriteSheets.begin() + static_cast<std::ptrdiff_t>(at)));
+        EXPECT_EQ(tiles.frame22Tile0, TileBytes{});
+        EXPECT_EQ(tiles.frame22Tile1, TileBytes{});
+    }
+}
+
+}  // namespace
+}  // namespace ostinato::battle
