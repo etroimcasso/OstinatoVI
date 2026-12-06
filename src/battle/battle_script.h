@@ -158,9 +158,9 @@ struct CommandNameShown {
     BattleCommandId command = BattleCommandId::FIGHT;
 };
 
-// A special attack, under the name the attacker's monster, or its rage, has for it. None for a battler
-// that is no monster and rages as none: a party member a scripted battle's AI has make the Special
-// attack.
+// A special attack, under the name the monster the attacker fights as (Battler::fightsAs) has for it.
+// None for a battler that fights as none: a party member a scripted battle's AI has make the Special
+// attack before it has raged.
 struct MonsterSpecialAttackNameShown {
     std::optional<MonsterId> monster;
 };

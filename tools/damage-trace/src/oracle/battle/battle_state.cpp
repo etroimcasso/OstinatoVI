@@ -22,7 +22,6 @@
 #include "battle/items_obtained.h"
 #include "battle/party_setup.h"
 #include "data/formations.h"
-#include "data/monster_properties.h"
 #include "game/character_record.h"
 #include "ostinato/item_id.h"
 #include "ostinato/status_id.h"
@@ -255,16 +254,6 @@ void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& st
         layByteAsTheCartridgeHoldsIt(kTriggers + at, triggerBits);
         if (slot.isMonster() && !battler.monster) {
             layWordAsTheCartridgeHoldsIt(kMonsterIndex + at, kEmptyMonsterSlot);
-        }
-        // A battler with no party member in it holds in its main hand the attack graphic of the monster
-        // it is or rages as (LoadMonsterProp :7395-7396, LoadRageProp :1010-1012), and in its off hand the
-        // zero fill (InitBattle :6056-6060) or the rage's graphic again; an empty slot holds the fill.
-        if (!battler.actor) {
-            const std::optional<MonsterId> shown = battler.rage ? battler.rage : battler.monster;
-            const std::uint8_t graphic =
-                shown ? static_cast<std::uint8_t>(getMonsterProperties(*shown).attackGraphic) : std::uint8_t{0};
-            const std::array<std::uint8_t, 2> hands{graphic, static_cast<std::uint8_t>(battler.rage ? graphic : 0)};
-            layAsTheCartridgeHoldsIt(kHandItems + at, hands);
         }
         // What a battler was last hit with is read only once it has been hit (AICond_01/_02 :4669-4671,
         // AICond_04 :4693-4695 test the "by" cell first, which the fill leaves empty).

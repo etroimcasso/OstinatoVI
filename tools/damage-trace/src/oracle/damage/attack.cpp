@@ -63,7 +63,6 @@ constexpr std::uint32_t kStragoSlot = kWorkRam + 0x3007;
 constexpr std::uint32_t kLoreBytes = 3;
 // The run difficulty, the byte after the monsters fallen (kMonstersFallen): read with it as a word.
 constexpr std::uint32_t kRunDifficulty = kWorkRam + 0x3A3B;
-constexpr std::uint32_t kSpecialAttackAnimation = kWorkRam + 0x3C81;
 constexpr std::uint32_t kVigor = kWorkRam + 0x3B2C;
 constexpr std::uint32_t kMagicPower = kWorkRam + 0x3B41;
 constexpr std::uint32_t kHandHitRate = kWorkRam + 0x3B7C;
@@ -187,10 +186,9 @@ void DamageOracle::writeAttackCells(const DamageScenario& scenario) {
         writeByte(kSpecialAttack + at, battler.specialAttack.packed);
         writeByte(kSpecialAttackAnimation + at, static_cast<std::uint8_t>(battler.specialAttackAnimation));
         // The monster a special attack is named for, both bytes (ShowAttackName_06 :8742-8748): the
-        // monster, else the rage (a Rage clears the high byte, RandRage :964-965, Cmd_10 :3344-3345),
-        // else the fill.
-        const std::optional<MonsterId> named = battler.monster ? battler.monster : battler.rage;
-        writeWord(kNamedMonster + at, named ? static_cast<std::uint16_t>(*named) : kNoMonsterNamed);
+        // monster the battler fights as (Battler::fightsAs), the fill for one that fights as none.
+        writeWord(kNamedMonster + at,
+                  battler.fightsAs ? static_cast<std::uint16_t>(*battler.fightsAs) : kNoMonsterNamed);
         writeByte(kVigor + at, battler.vigor);
         writeByte(kMagicPower + at, battler.magicPower);
         for (const auto& [hand, place] : {std::pair{&battler.weaponHand, at}, std::pair{&battler.shieldHand, at + 1}}) {

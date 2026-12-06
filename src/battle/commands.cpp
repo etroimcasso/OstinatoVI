@@ -492,20 +492,19 @@ void sketchCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& 
     runNestedCommand(state, hooks, script, attack, sketch->monster, caught);
 }
 
-// Rage: the party member rages as the monster it chose — or, choosing none, as the last party
-// member to rage did — and makes the attack chosen for it.
+// Rage: the rager — a party member, or a monster raging as itself — rages as the monster its byte names
+// (rageNumber()). With kNoRage it copies the last rager's byte, slot 0's while no one has raged, with
+// the high byte zero; a copy of kNoRage rages as monster 255. It becomes the last rager and makes the
+// attack its action holds.
 void rageCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                  BattlerSlot actor) {
     Battler& battler = state.at(actor);
-    if (!battler.rage) {
-        battler.rage = state.at(state.lastRager.value_or(BattlerSlot::character(0))).rage;
+    if (rageNumber(battler.fightsAs) == kNoRage) {
+        const Battler& last = state.at(state.lastRager.value_or(BattlerSlot::character(0)));
+        battler.fightsAs = MonsterId{rageNumber(last.fightsAs)};
     }
     state.lastRager = actor;
     battler.status.set(StatusId::RAGE);
-    // A Rage always follows one that chose a monster: the player's choice, or a Rage this one mimics.
-    if (!battler.rage) {
-        return;
-    }
     setRage(state, actor);
     applyDeathAndPoisonImmunity(battler);
     runNestedCommand(state, hooks, script, attack, actor, attack.attack);
@@ -685,7 +684,7 @@ void fightAttack(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
 
 void setRage(BattleState& state, BattlerSlot slot) {
     Battler& battler = state.at(slot);
-    const MonsterId rage = *battler.rage;
+    const MonsterId rage{rageNumber(battler.fightsAs)};
     battler.specialAttackAnimation = monsterSpecialAnim(rage);
     const ItemId look = getMonsterProperties(rage).attackGraphic;
     battler.weaponHand.item = look;

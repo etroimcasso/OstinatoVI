@@ -191,10 +191,20 @@ struct BattlerTriggers {
     bool monsterRunic = false;  // a monster's own Runic: it absorbs the spells cast at it
 };
 
-// What a party member holds in one hand, as the battle uses it to attack. The weapon hand is the
-// record's weapon slot and the shield hand its shield slot; either can hold a weapon.
+// The item a hand holds before a load, a Rage or a refresh puts one in it: the zero the battle's start
+// leaves in every cell of $3A20-$3ED3 (InitBattle :6056-6060), which as an item number is the Dirk. A
+// monster's off hand, an unloaded monster slot's two hands and an empty party seat's two hands hold it
+// through the battle (InitChars :6204-6206 refreshes no empty seat); a Jump reads it as no spear (Cmd_16
+// :3874-3877), and no Fight swings a hand nothing wrote.
+inline constexpr ItemId kHandItemFilled = ItemId::DIRK;
+
+// One of a battler's two hands, as the battle uses it to attack. A party member's weapon hand is its
+// record's weapon slot and its shield hand its shield slot, either of which can hold a weapon; a
+// monster's weapon hand holds its attack graphic (an item number, ItemId::EMPTY for 183 of them) and its
+// shield hand the fill; a rager's two hands hold its monster's attack graphic. `item` holds
+// kHandItemFilled until one of them is written.
 struct Hand {
-    ItemId item = ItemId::EMPTY;
+    ItemId item = kHandItemFilled;
     std::uint8_t battlePower = 0;     // the character's own plus the weapon's; 0 for a hand that does not attack
     std::uint8_t hitRate = 0;
     ElementSet element;
@@ -254,6 +264,18 @@ inline constexpr StatusSet kAllStatuses{{0xFF, 0xFF, 0xFF, 0xFF}};
 // replace it. A party member makes it when a scripted battle's AI gives it the Special attack.
 inline constexpr MonsterSpecialAttack kNoMonsterSpecialAttack =
     MonsterSpecialAttack::removeReflect(13).withCantDodge().withNoDamage();
+
+// The low byte of a monster chosen by no one: the start's fill of the monster a battler fights as
+// (InitBattle :6061-6067), which a Rage copies or draws in place of.
+inline constexpr std::uint8_t kNoRage = 0xFF;
+
+// The number of the monster a battler rages as: the low byte of the monster it fights as, kNoRage for
+// none. The Rage command, the random Rage action and SetRage read the word's low byte (Cmd_10
+// :3335-3345, RandRage :966-990, SetRage :1001-1010), so a monster past 255 rages as its number less
+// 256 and $FF is a monster chosen by no one.
+constexpr std::uint8_t rageNumber(std::optional<MonsterId> fightsAs) {
+    return fightsAs ? static_cast<std::uint8_t>(*fightsAs) : kNoRage;
+}
 
 // A party slot's equipment-change flag as a final-battle stage after the first starts it: the byte the
 // battle's start leaves in every cell it fills (InitBattle :6061-6067), which only the opening clears.
@@ -397,6 +419,12 @@ struct Battler {
 
     // --- a monster's record -------------------------------------------------------------------
     std::optional<MonsterId> monster;     // which monster it is
+    // The monster it fights as: a monster's own, written when it is loaded, and a party member's rage,
+    // written by the Rage menu, the random draw and the copy of the last rager's. Its special attack is
+    // that monster's, and a special attack it makes is named for it. Empty for a battler no load and no
+    // Rage has written. A formation change leaves it, so a slot the change empties keeps the monster
+    // that last stood there. The Rage paths read the number's low byte (rageNumber()).
+    std::optional<MonsterId> fightsAs;
     MonsterBattleFlags monsterFlags;      // first strike, harder to run from, can't run, the immunities
     // With `human` and `undead`, the monster's nature: a party member raging as a monster takes all
     // five from it until its equipment is next refreshed (loadMonsterTraits(), applyDerivedStats()).
@@ -445,12 +473,11 @@ struct Battler {
     SpellList spells;
     int spellCount = 0;                   // spells it can use from its list, not counting lores
 
-    // What a party member's chosen command took up: the item in its hand for Item or Throw, the
-    // dance it dances and the monster it rages as. A dance or rage left empty is chosen at random
-    // when it is used.
+    // What a party member's chosen command took up: the item in its hand for Item or Throw, and the
+    // dance it dances. A dance left empty is chosen at random when it is used. The monster it rages
+    // as is `fightsAs`.
     std::optional<ItemId> itemInHand;
     std::optional<DanceId> dance;
-    std::optional<MonsterId> rage;
 
     // --- links to other battlers --------------------------------------------------------------
     std::optional<BattlerSlot> controlledBy;

@@ -114,7 +114,7 @@ void showAttackName(BattleState& state, BattleScriptBuilder& script, AttackInFli
         break;
     case AttackNameKind::MonsterSpecialAttack: {
         const Battler& battler = state.at(attacker);
-        script.add(MonsterSpecialAttackNameShown{.monster = battler.monster ? battler.monster : battler.rage});
+        script.add(MonsterSpecialAttackNameShown{.monster = battler.fightsAs});
         break;
     }
     case AttackNameKind::JokerDoom:

@@ -214,12 +214,12 @@ TEST(PlayerIntake, DanceAndRageRememberTheChoiceAndLetTheChooserPickTheAttack) {
 
     const auto rage = takeIn(state, executor, {.character = kFriend, .command = BattleCommandId::RAGE,
                                                .attack = static_cast<AttackId>(MonsterId::LOBO)});
-    EXPECT_EQ(state.at(kFriend).rage, MonsterId::LOBO);
+    EXPECT_EQ(state.at(kFriend).fightsAs, MonsterId::LOBO);
     EXPECT_EQ(rage.back().attack, AttackId{0x66});
     EXPECT_EQ(executor.rages, 1);
 
     takeIn(state, executor, {.character = kFriend, .command = BattleCommandId::RAGE, .attack = AttackId::NONE});
-    EXPECT_FALSE(state.at(kFriend).rage.has_value());
+    EXPECT_FALSE(state.at(kFriend).fightsAs.has_value());
 }
 
 TEST(PlayerIntake, TheLastDanceIsWindSongUntilOneIsChosenAndNoneOnceADanceAtRandomIs) {

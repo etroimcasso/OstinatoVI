@@ -311,7 +311,7 @@ TEST(AutomaticAction, DanceRageAndMagitekComeFirst) {
         {BattleCommandId::STEAL, BattleCommandId::NONE, BattleCommandId::NONE, BattleCommandId::NONE});
     Battler& terra = state.at(kTerra);
     terra.dance = DanceId{};
-    terra.rage = MonsterId::GUARD;
+    terra.fightsAs = MonsterId::GUARD;
     terra.status.set(StatusId::MAGITEK);
     terra.status.set(StatusId::RAGE);
     terra.status.set(StatusId::DANCE);
@@ -506,7 +506,7 @@ TEST(DanceStep, ADancerWithNoDanceTakesOneThePartyKnows) {
 TEST(RageAttack, OneOfTheMonstersTwoRageAttacksOnACoin) {
     // RandRage :961-993.
     BattleState state = makeAimableBattle();
-    state.at(kTerra).rage = MonsterId::SOLDIER;
+    state.at(kTerra).fightsAs = MonsterId::SOLDIER;
     rngWhere(state, {tails});
     EXPECT_EQ(battle::chooseRageAttack(state, kTerra), getMonsterRage(MonsterId::SOLDIER).attacks[0]);
     rngWhere(state, {heads});
@@ -518,7 +518,19 @@ TEST(RageAttack, ARagerWithNoMonsterTakesOneOfTheKnownRages) {
     state.ragesKnown = {MonsterId::GUARD, MonsterId::SOLDIER, MonsterId::TEMPLAR};
     rngWhere(state, {drawsTo(3, 2), tails});
     EXPECT_EQ(battle::chooseRageAttack(state, kTerra), getMonsterRage(MonsterId::TEMPLAR).attacks[0]);
-    EXPECT_EQ(state.at(kTerra).rage, MonsterId::TEMPLAR);
+    EXPECT_EQ(state.at(kTerra).fightsAs, MonsterId::TEMPLAR);
+}
+
+// The random Rage action reads the acting battler's own byte (RandRageAction :594-599, RandRage :966-967), so a
+// raging monster makes one of its own two Rage attacks and draws nothing from the known rages.
+TEST(RageAttack, ARagingMonsterTakesOneOfItsOwnTwoRageAttacks) {
+    BattleState state = makeAimableBattle();
+    battle::NullExecutor executor;
+    battle::loadMonster(state, executor, kMonster, MonsterId::LOBO, blankMonsterNames());
+    state.ragesKnown = {MonsterId::SOLDIER};
+    rngWhere(state, {heads});
+    EXPECT_EQ(battle::chooseRageAttack(state, kMonster), getMonsterRage(MonsterId::LOBO).attacks[1]);
+    EXPECT_EQ(state.at(kMonster).fightsAs, MonsterId::LOBO);
 }
 
 TEST(RandomEsper, OdinAndRaidenAreNeverCalled) {

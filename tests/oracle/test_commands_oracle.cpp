@@ -38,6 +38,8 @@
 #include "data/battle_tables.h"
 #include "data/dance_properties.h"
 #include "data/monster_attacks.h"
+#include "data/monster_properties.h"
+#include "data/monster_special_anim.h"
 #include "data/text_corpus.h"
 #include "game/battle_switches.h"
 #include "ostinato/attack_id.h"
@@ -642,17 +644,51 @@ std::vector<CommandRow> commandRows() {
                         }});
     }
     // Rage (Cmd_10 :3334-3354): Rage set; a rager with no monster of its own ($FF) takes the last rager's
-    // ($3A93, :3335-3345).
+    // ($3A93, :3335-3345). With no one having raged, the last rager is slot 0, and a copy of its $FF rages as
+    // monster 255 with the high byte zero (SetRage :1001-1013): Pugs' animation and attack graphic in both
+    // hands, and the attack the action holds, 0, cast as Magic.
+    rows.push_back({.name = "a rage no one has chosen",
+                    .setUp = [](trace::CommandCase& c, BattlerSlot) {
+                        battle::BattleState& s = c.step.state;
+                        for (int position = 0; position < battle::kPartySlots; ++position) {
+                            s.at(BattlerSlot::character(position)).fightsAs.reset();
+                        }
+                        s.lastRager.reset();
+                        command(c, Id::RAGE, AttackId{}, BattlerSet{});
+                    },
+                    .lines = [](const trace::CommandCase&) { return std::vector<std::string>{}; },
+                    .cells = [](const trace::CommandCase&) {
+                        const auto graphic = static_cast<std::uint8_t>(getMonsterProperties(MonsterId::PUGS).attackGraphic);
+                        const std::uint32_t named = at(trace::cells::kNamedMonster, kMember);
+                        const std::uint32_t hands = at(trace::cells::kHandItems, kMember);
+                        return std::vector<CellBits>{
+                            {named, 0xFF, battle::kNoRage},
+                            {named + 1, 0xFF, 0},
+                            {hands, 0xFF, graphic},
+                            {hands + 1, 0xFF, graphic},
+                            {at(trace::cells::kSpecialAttackAnimation, kMember), 0xFF,
+                             static_cast<std::uint8_t>(monsterSpecialAnim(MonsterId::PUGS))},
+                            {at(trace::cells::kStatus34 + 1, kMember), kRageBit, kRageBit}};
+                    },
+                    .port = [](const battle::BattleState& s, const trace::CommandCase&) {
+                        const ItemId graphic = getMonsterProperties(MonsterId::PUGS).attackGraphic;
+                        EXPECT_EQ(s.at(kMember).fightsAs, MonsterId::PUGS);
+                        EXPECT_EQ(s.at(kMember).weaponHand.item, graphic);
+                        EXPECT_EQ(s.at(kMember).shieldHand.item, graphic);
+                        EXPECT_EQ(s.at(kMember).specialAttackAnimation, monsterSpecialAnim(MonsterId::PUGS));
+                        EXPECT_EQ(s.lastRager, kMember);
+                        EXPECT_TRUE(s.at(kMember).status.has(StatusId::RAGE));
+                    }});
     for (const bool own : {true, false}) {
         rows.push_back({.name = own ? "a rage named" : "a rage taken from the last rager",
                         .setUp = [own](trace::CommandCase& c, BattlerSlot) {
                             battle::BattleState& s = c.step.state;
                             const MonsterId rage{};
                             if (own) {
-                                s.at(kMember).rage = rage;
+                                s.at(kMember).fightsAs = rage;
                             } else {
-                                s.at(kMember).rage.reset();
-                                s.at(BattlerSlot::character(1)).rage = rage;
+                                s.at(kMember).fightsAs.reset();
+                                s.at(BattlerSlot::character(1)).fightsAs = rage;
                                 s.lastRager = BattlerSlot::character(1);
                             }
                             command(c, Id::RAGE, getMonsterRage(rage).attacks[0], BattlerSet{});
@@ -663,7 +699,7 @@ std::vector<CommandRow> commandRows() {
                                                          {at(trace::cells::kStatus34 + 1, kMember), kRageBit, kRageBit}};
                         },
                         .port = [](const battle::BattleState& s, const trace::CommandCase&) {
-                            EXPECT_EQ(s.at(kMember).rage, MonsterId{});
+                            EXPECT_EQ(s.at(kMember).fightsAs, MonsterId{});
                             EXPECT_TRUE(s.at(kMember).status.has(StatusId::RAGE));
                         }});
     }

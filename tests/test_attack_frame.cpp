@@ -346,6 +346,7 @@ TEST(AttackFrame, AMonstersSpecialAttackShowsItsNameAndItsBand) {
     BattleState state = armedBattle();
     battle::Battler& guard = state.at(kGuard);
     guard.monster = MonsterId{7};
+    guard.fightsAs = MonsterId{7};
     guard.specialAttack = MonsterSpecialAttack::damageBoost(2);
     guard.specialAttackAnimation = MonsterAttackAnimation::WING;
     RecordingHooks hooks;
@@ -414,7 +415,7 @@ TEST(AttackFrame, ASpecialWithNoMonsterIsNamedForNone) {
 TEST(AttackFrame, ARagingMembersSpecialIsTheRageMonstersAfterTheRageEnds) {
     BattleState state = specialAttackBattle();
     battle::Battler& terra = state.at(kTerra);
-    terra.rage = MonsterId::LOBO;
+    terra.fightsAs = MonsterId::LOBO;
     battle::setRage(state, kTerra);
     terra.status.clear(StatusId::RAGE);
     const auto script = fightWith(state, AttackId::SPECIAL);

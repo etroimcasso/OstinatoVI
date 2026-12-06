@@ -66,8 +66,8 @@ CommandAction settleCommand(BattleState& state, ActionExecutor& executor, Battle
             attack = executor.chooseDanceStep(state, slot, attack);
             break;
         case BattleCommandId::RAGE:
-            battler.rage = attack == AttackId::NONE ? std::nullopt
-                                                    : std::optional<MonsterId>(static_cast<MonsterId>(attack));
+            battler.fightsAs = attack == AttackId::NONE ? std::nullopt
+                                                        : std::optional<MonsterId>(static_cast<MonsterId>(attack));
             attack = executor.chooseRageAttack(state, slot, attack);
             break;
         case BattleCommandId::BLITZ: {

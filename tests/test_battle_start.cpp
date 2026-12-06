@@ -175,6 +175,8 @@ TEST(StartMonsters, EveryMonsterLoadsItsRecord) {
         SCOPED_TRACE(static_cast<int>(entry.id));
 
         EXPECT_EQ(monster.monster, entry.id);
+        // :7310-7312: the monster it fights as, the word its special attack is named for.
+        EXPECT_EQ(monster.fightsAs, entry.id);
         EXPECT_EQ(monster.aiScript, static_cast<std::uint16_t>(entry.id));
         EXPECT_EQ(monster.hp, record.hp);
         EXPECT_EQ(monster.maxHp, record.hp);
@@ -235,6 +237,36 @@ TEST(StartMonsters, EveryMonsterLoadsItsRecord) {
         }
         EXPECT_EQ(monster.inflictableStatuses.bytes, inflictable);
     }
+}
+
+// A hand no load, no Rage and no refresh wrote holds the start's zero fill, item 0 (InitBattle :6056-6060): a
+// loaded monster's off hand (LoadMonsterProp :7395-7396 writes the main hand alone), both hands of a slot the
+// formation leaves empty, and both of a seat no one sits in (InitChars :6204-6206 refreshes no empty seat).
+TEST(BattleStart, AHandNothingWroteHoldsTheStartsFill) {
+    const FormationId formation = findFormation([](FormationId id, const Formation& record, const FormationAux& aux) {
+        bool leavesASlot = false;
+        for (std::size_t slot = 0; slot < 6; ++slot) {
+            leavesASlot = leavesASlot || record.slotEmpty(slot);
+        }
+        return leavesASlot && ordinary(id, record, aux);
+    });
+    battle::NullExecutor executor;
+    const BattleState state = battle::startBattle(startFor(formation), threeMembers(), {}, noNames(), noSprites(), executor);
+    const Formation& record = getFormation(formation);
+    for (int position = 0; position < battle::kMonsterSlots; ++position) {
+        const battle::Battler& slot = state.at(BattlerSlot::monster(position));
+        SCOPED_TRACE(position);
+        if (record.slotEmpty(static_cast<std::size_t>(position))) {
+            EXPECT_EQ(slot.weaponHand.item, battle::kHandItemFilled);
+        } else {
+            EXPECT_EQ(slot.weaponHand.item, getMonsterProperties(*slot.monster).attackGraphic);
+        }
+        EXPECT_EQ(slot.shieldHand.item, battle::kHandItemFilled);
+    }
+    const battle::Battler& emptySeat = state.at(BattlerSlot::character(3));
+    ASSERT_FALSE(emptySeat.actor.has_value());
+    EXPECT_EQ(emptySeat.weaponHand.item, battle::kHandItemFilled);
+    EXPECT_EQ(emptySeat.shieldHand.item, battle::kHandItemFilled);
 }
 
 TEST(StartMonsters, VigorIsFiftySixPlusTheLowThreeBitsOfOneDraw) {

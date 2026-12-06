@@ -672,6 +672,65 @@ TEST(FormationChange, WhereTheMonstersHpComesFromStaysUntilTheNextChange) {
     EXPECT_EQ(state.monsterHp, battle::MonsterHp::FromRecord);
 }
 
+// The first formation with no scripted setup that holds three monsters, one of them in a slot past the first
+// and among the monsters whose attack graphic is item $FF (ItemId::EMPTY).
+FormationId threeMonstersOneWithNoItemGraphic() {
+    for (const FormationEntry& entry : formations()) {
+        if (getFormationAux(entry.id).characterAiEnabled()) {
+            continue;
+        }
+        int loaded = 0;
+        bool noItemGraphic = false;
+        for (std::size_t slot = 0; slot < static_cast<std::size_t>(battle::kMonsterSlots); ++slot) {
+            if (entry.record.slotEmpty(slot)) {
+                continue;
+            }
+            ++loaded;
+            noItemGraphic = noItemGraphic ||
+                            (slot > 0 && getMonsterProperties(entry.record.monsterId(slot)).attackGraphic == ItemId::EMPTY);
+        }
+        if (loaded == 3 && noItemGraphic) {
+            return entry.id;
+        }
+    }
+    ADD_FAILURE() << "no formation fits";
+    return FormationId{};
+}
+
+TEST(FormationChange, ASlotTheChangeEmptiesKeepsTheMonsterItFoughtAsAndItsAttackGraphic) {
+    // Cmd_20 :13218-13228 clears per slot the words at $3AA8,x and $3E54,x, $2001,x and $320C,x, and neither
+    // $33A8,x (the monster it fights as) nor $3CA8,x (its hands): a slot the change empties keeps the monster
+    // that stood there and its attack graphic, $FF for a monster whose graphic is no item, beside the off hand's
+    // fill (InitBattle :6056-6060).
+    const FormationId three = threeMonstersOneWithNoItemGraphic();
+    SCOPED_TRACE(static_cast<int>(three));
+    battle::NullExecutor executor;
+    battle::BattleStart start;
+    start.formation = FormationRef::of(three);
+    BattleState state = battle::startBattle(start, battleWithParty({CharacterPropId::TERRA}).party, {},
+                                            blankMonsterNames(), noMonsterSprites(), executor);
+    changeTo(state, executor, FormationId::LOBO, true);
+    const Formation& before = getFormation(three);
+    const Formation& after = getFormation(FormationId::LOBO);
+    bool keptANoItemGraphic = false;
+    for (int position = 0; position < battle::kMonsterSlots; ++position) {
+        const auto at = static_cast<std::size_t>(position);
+        if (before.slotEmpty(at) || !after.slotEmpty(at)) {
+            continue;
+        }
+        SCOPED_TRACE(position);
+        const MonsterId stood = before.monsterId(at);
+        const ItemId graphic = getMonsterProperties(stood).attackGraphic;
+        const Battler& slot = state.at(BattlerSlot::monster(position));
+        EXPECT_FALSE(slot.monster.has_value());
+        EXPECT_EQ(slot.fightsAs, stood);
+        EXPECT_EQ(slot.weaponHand.item, graphic);
+        EXPECT_EQ(slot.shieldHand.item, battle::kHandItemFilled);
+        keptANoItemGraphic = keptANoItemGraphic || graphic == ItemId::EMPTY;
+    }
+    EXPECT_TRUE(keptANoItemGraphic) << "an emptied slot held a monster whose attack graphic is item $FF";
+}
+
 TEST(FormationChange, ANewMonsterKeepsTheStatusesItsSlotsEquipmentWordHeld) {
     // LoadRageProp :7536-7538 ORs the new monster's second and third status bytes into $3C6C,x, which
     // Cmd_20 does not clear (docs/Bugs.md).

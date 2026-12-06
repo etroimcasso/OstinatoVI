@@ -199,7 +199,7 @@ TEST(StatusStart, RagesStatusesGoOnWithItsAttack) {
     BattleState state = makeAimableBattle();
     battle::Battler& gau = state.at(kFirst);
     gau.actor = CharacterPropId::GAU;
-    gau.rage = aFlier();
+    gau.fightsAs = aFlier();
     gau.weaponHand = battle::Hand{.battlePower = 10, .hitRate = 255};
     battle::BattleHooks hooks;
     battle::AttackInFlight attack = battle::startAttack(CommandAction{

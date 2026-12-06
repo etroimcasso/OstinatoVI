@@ -245,6 +245,7 @@ void loadMonster(BattleState& state, ActionExecutor& executor, BattlerSlot slot,
     Battler& battler = state.at(slot);
     const MonsterProperties& record = getMonsterProperties(id);
     battler.monster = id;
+    battler.fightsAs = id;
     battler.aiScript = static_cast<std::uint16_t>(id);
     executor.initAi(state, slot);
     const MonsterItems& items = getMonsterItems(id);

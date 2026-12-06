@@ -1,16 +1,8 @@
 # Starting a battle, and what the game keeps
 
-Before a battle's first frame it is built from a formation and the game's records: which formation
-is fought, who stands in each of the four party slots, each member's battle stats with their
-equipment, their HP, MP and statuses, their battle command menu and spell list, the battle
-inventory, what the party knows, every monster from its record, the battle type, where each gauge
-starts and the opening message. When the battle is over, `writeBack()` returns what the game keeps.
-Everything works on `BattleState::party`, the battle's own copy of the game's party, and
-`BattleState::switches`, its copy of the battle switches.
+Before a battle's first frame it is built from a formation and the game's records: which formation is fought, who stands in each of the four party slots, each member's battle stats with their equipment, their HP, MP and statuses, their battle command menu and spell list, the battle inventory, what the party knows, every monster from its record, the battle type, where each gauge starts and the opening message. When the battle is over, `writeBack()` returns what the game keeps. Everything works on `BattleState::party`, the battle's own copy of the game's party, and `BattleState::switches`, its copy of the battle switches.
 
-The rules, and the line of the original each is read from, are in
-[`docs/contracts/battle_core.md`](../../contracts/battle_core.md) § "The party at the battle's start",
-"A battle's start", "What the game keeps" and "The final battle's stages".
+The rules, and the line of the original each is read from, are in [`docs/contracts/battle_core.md`](../../contracts/battle_core.md) § "The party at the battle's start", "A battle's start", "What the game keeps" and "The final battle's stages".
 
 ## Files
 
@@ -22,7 +14,7 @@ The rules, and the line of the original each is read from, are in
 | `src/battle/party_setup.h` | `placeParty()`, `setupInForce()`, `loadParty()`, `loadPartyMember()`, `buildCommandList()`, `deriveEquipment()`, `applyDerivedStats()`, `hitCheckFactor()`, `applyDeathAndPoisonImmunity()`, `refreshStatusImmunity()`, `applyEquipmentChanges()`, `DerivedStats`, `MaxBoost`, `PartyLineup` |
 | `src/battle/spell_lists.h` | `SpellList`, `SpellListEntry`, `buildSpellLists()`, `loadSpellList()`, `refreshCastableSpells()` |
 | `src/battle/battle_inventory.h` | `BattleInventory`, `BattleItem`, `ToolSet`, `battleItem()`, `loadBattleInventory()`, `loadKnownSkills()` |
-| `src/battle/battle_state.h` | the battler's party-member fields: `Hand`, `MenuCommand`, `BlockGraphicSet` |
+| `src/battle/battle_state.h` | `Hand` (every battler's two hands, and `kHandItemFilled`, the item a hand nothing wrote holds), and a party member's `MenuCommand` and `BlockGraphicSet` |
 
 ## Starting a battle
 
@@ -64,24 +56,11 @@ if (result.veldtFormation) { /* Gau can find this formation on the Veldt now */ 
 | `chainSawRollEntries` | the 256 entries the Chain Saw's kill rolls from ([core.md](core.md#random-numbers)): the RNG table's own (`kRngTableEntries`) by default, as a battle the world program starts has them (a world map encounter, a battle on a vehicle or on the Magitek train ride); for a battle the field starts, the cartridge's 256 bytes at the table's place plus 256 × the dialog's last x position (`assets::HiRomImage::readWithIndexHighByte()`) |
 | `itemsObtainedTail` | the last three places of the items obtained, which a battle's start does not empty: the last battle's `BattleResult::itemsObtainedTail` ([rewards.md](rewards.md#items-obtained)); empty when left as it is |
 
-The text is the game's (`TextCorpus`, from the cartridge): the monsters' names decide which share a
-line in the list of names. The monsters' sprites (`MonsterSprites`, from the cartridge) decide where
-each monster stands ([layout.md](layout.md)). The story's rules — only magic, a permanent morph,
-Morph available, Gau having joined before, Shadow kept — come from the battle switches.
+The text is the game's (`TextCorpus`, from the cartridge): the monsters' names decide which share a line in the list of names. The monsters' sprites (`MonsterSprites`, from the cartridge) decide where each monster stands ([layout.md](layout.md)). The story's rules — only magic, a permanent morph, Morph available, Gau having joined before, Shadow kept — come from the battle switches.
 
-`startBattle()` runs, in order: the formation; the party placed and loaded (below), the battle
-inventory and known skills; the monsters; the statuses waiting to be set
-(`executor.applyStatusChanges` — on `CommandExecutor`, the battle's own pass, [status.md](status.md));
-the after-command checks once, near-fatal relics included; the battle type; status immunity; the
-starting gauges; the opening message; whether the party can run; everyone placed on the field and
-facing the way the battle type starts them. It leaves `OpenBattleScene` on `state.requests`, and
-with it what the opening lays out: every byte of `equipmentChangeFlags` is zero, `menuWindowDesign`
-holds the configuration's wallpaper (`BattleConfig::wallpaper`), the monsters
-standing (`monstersStanding`) become the formation's monsters present, and the monsters the scripted
-setup in force leaves out of its reach are out of the AI's reach (`aiUntargetable`).
+`startBattle()` runs, in order: the formation; the party placed and loaded (below), the battle inventory and known skills; the monsters; the statuses waiting to be set (`executor.applyStatusChanges` — on `CommandExecutor`, the battle's own pass, [status.md](status.md)); the after-command checks once, near-fatal relics included; the battle type; status immunity; the starting gauges; the opening message; whether the party can run; everyone placed on the field and facing the way the battle type starts them. It leaves `OpenBattleScene` on `state.requests`, and with it what the opening lays out: every byte of `equipmentChangeFlags` is zero, `menuWindowDesign` holds the configuration's wallpaper (`BattleConfig::wallpaper`), the monsters standing (`monstersStanding`) become the formation's monsters present, and the monsters the scripted setup in force leaves out of its reach are out of the AI's reach (`aiUntargetable`).
 
-The run check comes before the battlers are placed, so at that moment a pincer reads every monster
-as standing on both sides: a pincer always opens unrunnable ([`docs/Bugs.md`](../../Bugs.md)).
+The run check comes before the battlers are placed, so at that moment a pincer reads every monster as standing on both sides: a pincer always opens unrunnable ([`docs/Bugs.md`](../../Bugs.md)).
 
 ## The party's records
 
@@ -99,12 +78,7 @@ as standing on both sides: a pincer always opens unrunnable ([`docs/Bugs.md`](..
 | `playTimeAtLastSave` | the play time the game was last saved at |
 | `inventory` | 256 `InventorySlot`s |
 
-A `CharacterRecord` holds the character's actor (whose battle properties they use), sprite, name,
-level, HP, MP, experience, lasting statuses, four commands, vigor, speed, stamina, magic power,
-esper and six equipment slots. `maxHp` and `maxMp` are the character's own: a Muscle Belt or a
-Crystal Orb raises them in battle, not in the record. `game::startingRecord(actor)` is the record a
-new game creates: level 1 with the character's starting stats, commands and equipment from the
-character table, and the character's own sprite.
+A `CharacterRecord` holds the character's actor (whose battle properties they use), sprite, name, level, HP, MP, experience, lasting statuses, four commands, vigor, speed, stamina, magic power, esper and six equipment slots. `maxHp` and `maxMp` are the character's own: a Muscle Belt or a Crystal Orb raises them in battle, not in the record. `game::startingRecord(actor)` is the record a new game creates: level 1 with the character's starting stats, commands and equipment from the character table, and the character's own sprite.
 
 ## The party, step by step
 
@@ -132,9 +106,7 @@ loadBattleInventory(state);
 loadKnownSkills(state);
 ```
 
-When calling them yourself, set the story facts (`magicOnly`, `morphAvailable`, `permanentMorph`,
-`onTheVeldt`, `gauMayAppear`, `gauRecruited`) and the configuration before `placeParty()`: placing and
-loading read them. `startBattle()` sets them from the `BattleStart` and the battle switches.
+When calling them yourself, set the story facts (`magicOnly`, `morphAvailable`, `permanentMorph`, `onTheVeldt`, `gauMayAppear`, `gauRecruited`) and the configuration before `placeParty()`: placing and loading read them. `startBattle()` sets them from the `BattleStart` and the battle switches.
 
 ## Placing the party
 
@@ -146,30 +118,15 @@ loading read them. `startBattle()` sets them from the `BattleStart` and the batt
 | `ColosseumFighter{.fighter = actor}` | the fighter alone in the first slot; the battle is a colosseum battle |
 | `FinalBattleStage{.standing = {...}}` | the fighters still standing keep their slots; each empty slot takes the next record from `state.finalBattleReserve` |
 
-`PartyLineup::scriptedSetup` stages a scripted battle (`CharAI`, see
-[character-ai.md](../data-layer/character-ai.md)): each cast member takes the slot of the party
-member they match, or the first empty slot, or sits out when none is empty. A cast member brings
-their flags, their sprite and their AI script (`Battler::aiScript`, script 256 + *n*). With
-`CurrentParty` and `gauMayAppear` set, the Veldt setup is staged instead when Gau can come back now;
-when he cannot, `gauMayAppear` is cleared. `setupInForce(state, lineup)` names the setup a placed
-battle runs with: the Veldt setup when the current party fights and `gauMayAppear` is still set, else
-the lineup's own, if any.
+`PartyLineup::scriptedSetup` stages a scripted battle (`CharAI`, see [character-ai.md](../data-layer/character-ai.md)): each cast member takes the slot of the party member they match, or the first empty slot, or sits out when none is empty. A cast member brings their flags, their sprite and their AI script (`Battler::aiScript`, script 256 + *n*). With `CurrentParty` and `gauMayAppear` set, the Veldt setup is staged instead when Gau can come back now; when he cannot, `gauMayAppear` is cleared. `setupInForce(state, lineup)` names the setup a placed battle runs with: the Veldt setup when the current party fights and `gauMayAppear` is still set, else the lineup's own, if any.
 
-`placeParty()` sets the script but does not ready it. `startBattle()` calls `executor.initAi()` for
-each party slot with a script straight after placing the party, before any monster is loaded; when
-calling the steps yourself, do the same, or call `readyAi()` ([ai.md](ai.md#readying-a-script)).
+`placeParty()` sets the script but does not ready it. `startBattle()` calls `executor.initAi()` for each party slot with a script straight after placing the party, before any monster is loaded; when calling the steps yourself, do the same, or call `readyAi()` ([ai.md](ai.md#readying-a-script)).
 
-For each filled slot it sets `actor`, `record`, `present`, `actsAsEnemy`, `backRow`, `graphics`
-and `equipsAs`. It returns the slots a scripted setup or a colosseum match filled: pass them to
-`loadParty()`, which heals those characters to full.
+For each filled slot it sets `actor`, `record`, `present`, `actsAsEnemy`, `backRow`, `graphics` and `equipsAs`. It returns the slots a scripted setup or a colosseum match filled: pass them to `loadParty()`, which heals those characters to full.
 
 ## Equipment into battle stats
 
-`deriveEquipment(record)` works out a character's stats with their equipment, as a `DerivedStats`:
-vigor, speed, stamina, magic power, evade and magic-block ratings, defense and magic defense, the two
-hands, elements, the statuses the equipment protects against and keeps on, the five relic-effect
-sets, block graphics, the run factor and the HP and MP boosts. It reads the record and the shipped
-character and item properties and nothing else.
+`deriveEquipment(record)` works out a character's stats with their equipment, as a `DerivedStats`: vigor, speed, stamina, magic power, evade and magic-block ratings, defense and magic defense, the two hands, elements, the statuses the equipment protects against and keeps on, the five relic-effect sets, block graphics, the run factor and the HP and MP boosts. It reads the record and the shipped character and item properties and nothing else.
 
 ```cpp
 game::CharacterRecord sabin = party.characters[5];
@@ -179,37 +136,21 @@ stats.weaponHand.battlePower;           // Sabin's battle power + 10
 stats.hpBoost;                          // MaxBoost::None unless something raises his HP
 ```
 
-`applyDerivedStats(state, slot, stats)` puts them on the battler: vigor doubled (at most 255),
-evade and magic block as the hit check reads them (`evadeFactor`, `magicBlockFactor`), the hands
-(`weaponHand`, `shieldHand`), relic effects, which statuses can be put on it, and its
-equippable-by bits.
+`applyDerivedStats(state, slot, stats)` puts them on the battler: vigor doubled (at most 255), evade and magic block as the hit check reads them (`evadeFactor`, `magicBlockFactor`), the hands (`weaponHand`, `shieldHand`), relic effects, which statuses can be put on it, and its equippable-by bits.
 
-Which hand attacks depends on what each holds; the table is in the contract. In short: a weapon
-beside a shield or nothing attacks alone, a weapon in each hand attack together, and the two-handed
-grip survives only beside a bare hand and only with a Gauntlet.
+Which hand attacks depends on what each holds; the table is in the contract. In short: a weapon beside a shield or nothing attacks alone, a weapon in each hand attack together, and the two-handed grip survives only beside a bare hand and only with a Gauntlet.
 
 ## HP, MP and statuses
 
-`loadPartyMember(state, slot, stats, joinedFromSetup)` sets HP and MP from the record, the maximums
-raised by `stats`' boosts (`boostedMaximum()`) and capped at 9999 and 999, the level, and
-`statusesToSet` — the statuses the battle starts the battler with, the record's and its
-equipment's, which go on when the start's statuses take effect ([status.md](status.md)).
-`joinedFromSetup` heals to full and leaves the record only Blind, Poison, Magitek and Imp of its first
-eight statuses.
+`loadPartyMember(state, slot, stats, joinedFromSetup)` sets HP and MP from the record, the maximums raised by `stats`' boosts (`boostedMaximum()`) and capped at 9999 and 999, the level, and `statusesToSet` — the statuses the battle starts the battler with, the record's and its equipment's, which go on when the start's statuses take effect ([status.md](status.md)). `joinedFromSetup` heals to full and leaves the record only Blind, Poison, Magitek and Imp of its first eight statuses.
 
 ## Battle commands
 
-`buildCommandList(state, slot)` fills `Battler::commands`, four `MenuCommand`s (`command`, `usable`,
-`targeting`) from the record. Magitek armor and `magicOnly` rewrite the list; relics swap commands;
-Morph, Leap, Dance, Magic and X-Magic go when their conditions fail; a member left with no Magic,
-X-Magic or Lore has no MP. A removed row holds `BattleCommandId::NONE`.
+`buildCommandList(state, slot)` fills `Battler::commands`, four `MenuCommand`s (`command`, `usable`, `targeting`) from the record. Magitek armor and `magicOnly` rewrite the list; relics swap commands; Morph, Leap, Dance, Magic and X-Magic go when their conditions fail; a member left with no Magic, X-Magic or Lore has no MP. A removed row holds `BattleCommandId::NONE`.
 
 ## Spell lists
 
-`Battler::spells` is a `SpellList`: `esper` and its `summon`, then `magic` (54 places) and `lores`
-(24 places), each an optional `SpellListEntry` (`spell`, `targeting`, `mpCost`, `castable`). Every
-party member's list has the same places, so a spell sits in the same place in everyone's menu;
-`find(spell)` looks one up.
+`Battler::spells` is a `SpellList`: `esper` and its `summon`, then `magic` (54 places) and `lores` (24 places), each an optional `SpellListEntry` (`spell`, `targeting`, `mpCost`, `castable`). Every party member's list has the same places, so a spell sits in the same place in everyone's menu; `find(spell)` looks one up.
 
 | Function | Does |
 |---|---|
@@ -217,41 +158,21 @@ party member's list has the same places, so a spell sits in the same place in ev
 | `loadSpellList(state, slot)` | keeps the member's own spells (Gogo all, the first twelve their own, anyone else none) and lores, prices them with their equipment, adds their esper; sets `spellCount` |
 | `refreshCastableSpells(state, slot)` | marks what they can cast now; the battle calls it whenever an action leaves `pendingUpdates.enabledMagic` set |
 
-A party member's MP cost for an action (`commandMpCost()`) is the entry's `mpCost`; a summon costs the
-list's summon, and 255 when the member has no esper.
+A party member's MP cost for an action (`commandMpCost()`) is the entry's `mpCost`; a summon costs the list's summon, and 255 when the member has no esper.
 
 ## Status immunity
 
-`Battler::inflictableStatuses` is the set of statuses that can be put on the battler; it starts
-with all of them. `applyDerivedStats()` decides the first sixteen from the equipment's protection;
-`refreshStatusImmunity()` takes away Float, Morph and the statuses the equipment keeps on, and pairs
-Regen with Sap and Slow with Haste. Neither function ever gives a status back, so the set only
-shrinks during a battle.
+`Battler::inflictableStatuses` is the set of statuses that can be put on the battler; it starts with all of them. `applyDerivedStats()` decides the first sixteen from the equipment's protection; `refreshStatusImmunity()` takes away Float, Morph and the statuses the equipment keeps on, and pairs Regen with Sap and Slow with Haste. Neither function ever gives a status back, so the set only shrinks during a battle.
 
 ## The battle inventory and known skills
 
-`loadBattleInventory(state)` fills `state.inventory`: `items` (the party's 256 slots, in order),
-`weaponHands` and `shieldHands` (what each party slot holds, quantity 1), and `tools`. A
-`BattleItem` carries `item`, `usableInBattle`, `throwable`, `isTool`, `isWeapon`, `isShield`,
-`targeting`, `quantity` and `equippableBy` — the party slots whose member can hold it in a hand —
-and `brokenFrom`, which is set only on a hand whose Ogre Nix broke ([effects.md](effects.md)).
-`battleItem(state, item, quantity)` builds one for the party as it stands. `lastRecordTargeting` is
-the targeting of the last item the battle made a record for — as the battle starts, the item in the
-first inventory slot that holds one, or with an empty inventory the hands', an empty party slot's hands
-counting for nothing — and none when nothing is
-held at all; the record for no item carries it ([rewards.md](rewards.md)).
+`loadBattleInventory(state)` fills `state.inventory`: `items` (the party's 256 slots, in order), `weaponHands` and `shieldHands` (what each party slot holds, quantity 1), and `tools`. A `BattleItem` carries `item`, `usableInBattle`, `throwable`, `isTool`, `isWeapon`, `isShield`, `targeting`, `quantity` and `equippableBy` — the party slots whose member can hold it in a hand — and `brokenFrom`, which is set only on a hand whose Ogre Nix broke ([effects.md](effects.md)). `battleItem(state, item, quantity)` builds one for the party as it stands. `lastRecordTargeting` is the targeting of the last item the battle made a record for — as the battle starts, the item in the first inventory slot that holds one, or with an empty inventory the hands', an empty party slot's hands counting for nothing — and none when nothing is held at all; the record for no item carries it ([rewards.md](rewards.md)).
 
-`loadKnownSkills(state)` sets `swdtechsKnown`, `blitzesKnown`, `dancesKnown` (indexed by `DanceId`)
-and `ragesKnown` (in order).
+`loadKnownSkills(state)` sets `swdtechsKnown`, `blitzesKnown`, `dancesKnown` (indexed by `DanceId`) and `ragesKnown` (in order).
 
 ## Changing equipment during a battle
 
-When the battle's Item menu puts an item in a party member's hand, write it into
-`state.inventory.weaponHands` or `shieldHands` and set that party slot's byte of
-`state.equipmentChangeFlags` to 1. The next `stepBattle()` writes the hands and the member's first
-eight statuses into their record, works out their stats again, calls
-`ActionExecutor::refreshCommandList()`, and runs `refreshStatusImmunity()`
-(`applyEquipmentChanges()`), for every slot whose byte is not zero, zeroing it.
+When the battle's Item menu puts an item in a party member's hand, write it into `state.inventory.weaponHands` or `shieldHands` and set that party slot's byte of `state.equipmentChangeFlags` to 1. The next `stepBattle()` writes the hands and the member's first eight statuses into their record, works out their stats again, calls `ActionExecutor::refreshCommandList()`, and runs `refreshStatusImmunity()` (`applyEquipmentChanges()`), for every slot whose byte is not zero, zeroing it.
 
 ```cpp
 state.inventory.weaponHands[0] = battleItem(state, ItemId::DIRK, 1);
@@ -259,144 +180,69 @@ state.equipmentChangeFlags[0] = 1;
 stepBattle(state, executor);
 ```
 
-The battle asks for a refresh itself in two other ways, and each adds one to the byte rather than
-setting it. Imp going on or coming off and Rage coming off call
-`statusChangeAsksForEquipmentRefresh(state, slot)`, which adds one to the slot's byte and the next
-slot's as one sixteen-bit number: a byte at `$FF` goes to 0 and carries one into the next slot's
-byte, or from the fourth slot into `state.menuWindowDesign`. An Ogre Nix breaking calls
-`brokenWeaponAsksForEquipmentRefresh(state, slot)`, which adds one to the slot's byte alone. In a
-fight no byte stands at `$FF`; at a final-battle stage after the first all four start there (below).
+The battle asks for a refresh itself in two other ways, and each adds one to the byte rather than setting it. Imp going on or coming off and Rage coming off call `statusChangeAsksForEquipmentRefresh(state, slot)`, which adds one to the slot's byte and the next slot's as one sixteen-bit number: a byte at `$FF` goes to 0 and carries one into the next slot's byte, or from the fourth slot into `state.menuWindowDesign`. An Ogre Nix breaking calls `brokenWeaponAsksForEquipmentRefresh(state, slot)`, which adds one to the slot's byte alone. In a fight no byte stands at `$FF`; at a final-battle stage after the first all four start there (below).
 
-The members whose equipment changed are refreshed from slot 3 down, and the last one refreshed — the
-lowest slot — leaves three of the battle's own values behind: `state.lastAttackPhysical` is whether
-their stamina is odd, `state.lastAttackLevel` is the hit rate of what they hold in the shield hand
-(a second weapon's, the empty hand's 200, or 0 for a shield), and `state.lastAttackStat` the hit rate
-of what they hold in the weapon hand, the same way. A condemned count started before the next attack
-sets a level is worked out from the level, and a Possess made before the next attack sets a stat is
-made with the stat ([`docs/Bugs.md`](../../Bugs.md)). The battle's start refreshes every member the
-same way, then sets the level to 20 and leaves the stat, or 255 when it refreshes no one. A slot with
-no one in it is not refreshed: when it is the last slot whose byte is set, as at a final-battle stage
-after the first, `lastAttackLevel`, `lastAttackStat` and `lastAttackPhysical` stay as the refresh
-before left them, and a Possess made as the stage's first action is made with that level and stat
-([`docs/Bugs.md`](../../Bugs.md)).
+The members whose equipment changed are refreshed from slot 3 down, and the last one refreshed — the lowest slot — leaves three of the battle's own values behind: `state.lastAttackPhysical` is whether their stamina is odd, `state.lastAttackLevel` is the hit rate of what they hold in the shield hand (a second weapon's, the empty hand's 200, or 0 for a shield), and `state.lastAttackStat` the hit rate of what they hold in the weapon hand, the same way. A condemned count started before the next attack sets a level is worked out from the level, and a Possess made before the next attack sets a stat is made with the stat ([`docs/Bugs.md`](../../Bugs.md)). The battle's start refreshes every member the same way, then sets the level to 20 and leaves the stat, or 255 when it refreshes no one. A slot with no one in it is not refreshed: when it is the last slot whose byte is set, as at a final-battle stage after the first, `lastAttackLevel`, `lastAttackStat` and `lastAttackPhysical` stay as the refresh before left them, and a Possess made as the stage's first action is made with that level and stat ([`docs/Bugs.md`](../../Bugs.md)).
 
 ## The formation
 
-`chooseFormation(state, asked)` gives the formation fought: a conditional battle whose battle switch
-is on replaces the one asked for (switch 48 + *n* for row *n* of the conditional-battle table), and a
-randomized formation becomes itself or one of the three after it, by one draw.
-`state.startingFormation` keeps the formation the battle began with — in the final battle the first
-stage's.
+`chooseFormation(state, asked)` gives the formation fought: a conditional battle whose battle switch is on replaces the one asked for (switch 48 + *n* for row *n* of the conditional-battle table), and a randomized formation becomes itself or one of the three after it, by one draw. `state.startingFormation` keeps the formation the battle began with — in the final battle the first stage's.
 
 ## The monsters
 
-Each monster slot is present or not by the formation, and every slot with a monster is loaded,
-the last slot first; in a colosseum match the opponent fills every slot numbered below 256.
-`loadMonster(state, executor, slot, id, text)` gives the battler, from the monster's record: its
-stats (stamina 16 plus one per 512 of maximum HP, at most 40; magic power half again; vigor 56 to
-63), its steal items, its elements, which statuses can be put on it, the statuses it starts with,
-its traits and battle flags (`monsterFlags`), its special attack and animation, its AI script
-(`aiScript`, then `executor.initAi`) and its name group (`nameGroup`). A present monster with first
-strike starts ready to act, with the battle menus shut until someone has acted. Doom Gaze, in his
-own formation, takes the HP kept in the battle switches.
+Each monster slot is present or not by the formation, and every slot with a monster is loaded, the last slot first; in a colosseum match the opponent fills every slot numbered below 256. `loadMonster(state, executor, slot, id, text)` gives the battler, from the monster's record: its stats (stamina 16 plus one per 512 of maximum HP, at most 40; magic power half again; vigor 56 to 63), its steal items, its elements, which statuses can be put on it, the statuses it starts with, its traits and battle flags (`monsterFlags`), the monster it fights as (`fightsAs`, itself), its weapon hand (its attack power, hit rate and attack graphic as the hand's item, `ItemId::EMPTY` for 183 monsters; its shield hand keeps `kHandItemFilled`), its special attack and animation, its AI script (`aiScript`, then `executor.initAi`) and its name group (`nameGroup`). A present monster with first strike starts ready to act, with the battle menus shut until someone has acted. Doom Gaze, in his own formation, takes the HP kept in the battle switches.
 
-The last parameter, `MonsterHp`, says where the HP and MP come from: `MonsterHp::FromRecord` (the
-default) fills them from the record; `MonsterHp::KeptFromSlot` leaves the HP, max HP, MP and max MP
-the slot already holds, and the stamina follows that max HP.
+The last parameter, `MonsterHp`, says where the HP and MP come from: `MonsterHp::FromRecord` (the default) fills them from the record; `MonsterHp::KeptFromSlot` leaves the HP, max HP, MP and max MP the slot already holds, and the stamina follows that max HP.
 
 ```cpp
 loadMonster(state, executor, BattlerSlot::monster(0), MonsterId::LOBO, cartridge.text);
 state.at(BattlerSlot::monster(0)).stamina;   // 16 + max HP / 512, at most 40
 ```
 
-A battler no monster's record has loaded — a party member, an empty monster slot — starts with
-`kNoMonsterSpecialAttack` as its `specialAttack`: no damage, cannot be dodged, Reflect lifted. A Rage
-or a caught Sketch replaces it ([commands.md](commands.md#sketch-rage-and-control)); nothing restores it
-when a Rage ends.
+A battler no monster's record has loaded — a party member, an empty monster slot — starts with `kNoMonsterSpecialAttack` as its `specialAttack`: no damage, cannot be dodged, Reflect lifted. A Rage or a caught Sketch replaces it ([commands.md](commands.md#sketch-rage-and-control)); nothing restores it when a Rage ends. In the same way every hand's `item` starts as `kHandItemFilled`, item 0, until a monster's load (its weapon hand), a Rage (both) or a party member's equipment refresh (both) writes it: a monster's shield hand, both hands of a slot the formation leaves empty and both of a seat no one sits in hold it through the battle. A Jump reads it as no spear.
 
 ### A formation change mid-battle
 
-`changeFormation(state, executor, formation, hp, text, sprites)` fights another formation from
-here on. A conditional battle the switches turn on replaces it, as at the start. Every monster slot
-starts over — off the field, out of every stance (its actions going back in line, the gauge emptying
-after an action, the back row, a damage-over-time action waiting, instant-death protection, Def, the
-advance-wait skip), its triggers cleared, no monster in it, the start's recalculations pending — and
-the new formation's monsters are loaded with `hp` (above), which stays in `state.monsterHp` until the
-next change. `state.monsterSlotsLoaded`, the slots a monster was loaded into (bit k for slot k), moves
-up six places before the new formation's slots are marked in it, so after a change its bits 6 and 7
-are the old formation's first two slots; a monster script's test for its monsters being dead reads the
-byte whole. The statuses waiting to be set take effect, the fallen are dealt with, the battle settles,
-`refreshAliveSets()` counts who is fighting, status immunity is worked out, the battle type is chosen
-again and the monsters are placed for it; the monsters still fighting become the monsters standing.
-The party and its places are left as they are, no slot's statuses are cleared, and a slot whose
-monster had fallen stays fallen. A slot's `equipmentStatuses` are not cleared either: the new
-monster's innate statuses are added to the old one's, and the old one's that the immunity refresh
-reads (`refreshStatusImmunity()`) cannot be given to the new monster.
+`changeFormation(state, executor, formation, hp, text, sprites)` fights another formation from here on. A conditional battle the switches turn on replaces it, as at the start. Every monster slot starts over — off the field, out of every stance (its actions going back in line, the gauge emptying after an action, the back row, a damage-over-time action waiting, instant-death protection, Def, the advance-wait skip), its triggers cleared, no monster in it, the start's recalculations pending, while the monster it fights as (`fightsAs`) and its two hands' items are kept — and the new formation's monsters are loaded with `hp` (above), which stays in `state.monsterHp` until the next change. `state.monsterSlotsLoaded`, the slots a monster was loaded into (bit k for slot k), moves up six places before the new formation's slots are marked in it, so after a change its bits 6 and 7 are the old formation's first two slots; a monster script's test for its monsters being dead reads the byte whole. The statuses waiting to be set take effect, the fallen are dealt with, the battle settles, `refreshAliveSets()` counts who is fighting, status immunity is worked out, the battle type is chosen again and the monsters are placed for it; the monsters still fighting become the monsters standing. The party and its places are left as they are, no slot's statuses are cleared, and a slot whose monster had fallen stays fallen. A slot's `equipmentStatuses` are not cleared either: the new monster's innate statuses are added to the old one's, and the old one's that the immunity refresh reads (`refreshStatusImmunity()`) cannot be given to the new monster. A slot the new formation leaves empty keeps the monster that last stood there in `fightsAs`, its attack graphic in its weapon hand and the fill in its shield hand; the slot is no attacker and cannot come back, and a later load writes them again.
 
 ```cpp
 changeFormation(state, executor, FormationId::LOBO_X2_MARSHAL, MonsterHp::FromRecord,
                 cartridge.text, cartridge.monsterSprites);
 state.monsterSlotsLoaded;  // the new formation's slots; the old byte's slots 0 and 1 in bits 6 and 7
 state.monsterHp;           // MonsterHp::FromRecord until the next change
+
+const Battler& emptied = state.at(BattlerSlot::monster(4));  // Lobo ×2 and Marshal fill slots 0-2
+emptied.monster;           // empty
+emptied.fightsAs;          // the monster that stood in slot 4 before the change, if one did
+emptied.weaponHand.item;   // that monster's attack graphic; kHandItemFilled if none stood there
+emptied.shieldHand.item;   // kHandItemFilled
 ```
 
-A state built by hand that puts monsters in their slots sets `monsterSlotsLoaded` for them too, as
-the start does: the monsters-dead test reads the byte, not the slots. `MonsterHp` is declared in
-`battle/battle_state.h`, beside the state that holds it.
+A state built by hand that puts monsters in their slots sets `monsterSlotsLoaded` for them too, as the start does: the monsters-dead test reads the byte, not the slots. `MonsterHp` is declared in `battle/battle_state.h`, beside the state that holds it.
 
 The battle's own `FormationChange` action calls it and shows the change ([commands.md](commands.md)).
 
-The part of that a party member raging as the monster takes on too — its special attack, metamorph,
-its nature (dying at zero MP, its name hidden, human, the Imp critical, undead), weak, absorbed and
-nullified elements, the statuses it cannot be given, the statuses its record keeps on it and its True
-Knight cover — is `loadMonsterTraits(battler, id)`. It returns the statuses the
-monster starts with rather than setting them: `loadMonster()` makes them the monster's
-`statusesToSet`, and a Rage makes them the rager's, so they go on when the statuses take effect
-([commands.md](commands.md#sketch-rage-and-control)).
+The part of that a party member raging as the monster takes on too — its special attack, metamorph, its nature (dying at zero MP, its name hidden, human, the Imp critical, undead), weak, absorbed and nullified elements, the statuses it cannot be given, the statuses its record keeps on it and its True Knight cover — is `loadMonsterTraits(battler, id)`. It returns the statuses the monster starts with rather than setting them: `loadMonster()` makes them the monster's `statusesToSet`, and a Rage makes them the rager's, so they go on when the statuses take effect ([commands.md](commands.md#sketch-rage-and-control)).
 
 ## The battle type
 
-`chooseBattleType(state, possibleTypes)` picks front, back, pincer or side from the formation's
-possible types (`getFormationAux(id).possibleBattleTypes()`, bits `$10` front, `$20` back, `$40`
-pincer, `$80` side), weighted by the battle-type rates — a front attack about four times in five
-when all four are possible. A Back Guard rules out back and pincer attacks, and fewer than three
-allies a side attack, unless nothing else is possible. `applyBattleType(state, aux)` then rolls for a
-preemptive strike in a front or side attack (32 or 56 in 256, twice that with a Gale Hairpin; never
-with the menus shut or where the formation forbids it) and moves the rows for a back or pincer
-attack.
+`chooseBattleType(state, possibleTypes)` picks front, back, pincer or side from the formation's possible types (`getFormationAux(id).possibleBattleTypes()`, bits `$10` front, `$20` back, `$40` pincer, `$80` side), weighted by the battle-type rates — a front attack about four times in five when all four are possible. A Back Guard rules out back and pincer attacks, and fewer than three allies a side attack, unless nothing else is possible. `applyBattleType(state, aux)` then rolls for a preemptive strike in a front or side attack (32 or 56 in 256, twice that with a Gale Hairpin; never with the menus shut or where the formation forbids it) and moves the rows for a back or pincer attack.
 
 ## The starting gauges
 
-`fillStartingGauges(state)` gives each slot a random place 0-9 and sets each unset gauge: the party's
-from speed plus a random amount plus its place in a front attack, from its place alone in a back or
-pincer attack, and not at all in a side attack or after a preemptive strike — so it fills on the
-first update and the party acts first. Monsters start from speed plus a random amount plus their
-place, or nearly empty in a side attack or after a preemptive strike. Every empty slot adds 16 to a
-random start. A first strike's gauge is kept, and in a final-battle stage after the first no gauge
-is set.
+`fillStartingGauges(state)` gives each slot a random place 0-9 and sets each unset gauge: the party's from speed plus a random amount plus its place in a front attack, from its place alone in a back or pincer attack, and not at all in a side attack or after a preemptive strike — so it fills on the first update and the party acts first. Monsters start from speed plus a random amount plus their place, or nearly empty in a side attack or after a preemptive strike. Every empty slot adds 16 to a random start. A first strike's gauge is kept, and in a final-battle stage after the first no gauge is set.
 
 ## The opening
 
-A back attack, a pincer, a side attack or a preemptive strike opens with its battle message, a
-`BattleMessageAction` that interrupts the line; a formation that forbids preemptive strikes opens
-with none.
+A back attack, a pincer, a side attack or a preemptive strike opens with its battle message, a `BattleMessageAction` that interrupts the line; a formation that forbids preemptive strikes opens with none.
 
-The opening asks for no party member's equipment to be worked out again: an Imp put on as the battle
-starts adds one to its wearer's byte of `equipmentChangeFlags`, and the opening zeroes all four, so
-the first loop step refreshes no one.
+The opening asks for no party member's equipment to be worked out again: an Imp put on as the battle starts adds one to its wearer's byte of `equipmentChangeFlags`, and the opening zeroes all four, so the first loop step refreshes no one.
 
-The opening also decides two sets, and so does each stage of the final battle after the first
-(below). Until it, every monster stands (the run check above reads them
-so); from it, `monstersStanding` holds the formation's monsters present, and a monster held back for
-later is not among them. A scripted setup's reach byte (`CharAiSetup::validMonsterTargets`) keeps every
-monster it leaves out in `aiUntargetable` from the start: with a byte of `$FE`, monster slot 0 cannot
-be aimed at until its AI says it can.
+The opening also decides two sets, and so does each stage of the final battle after the first (below). Until it, every monster stands (the run check above reads them so); from it, `monstersStanding` holds the formation's monsters present, and a monster held back for later is not among them. A scripted setup's reach byte (`CharAiSetup::validMonsterTargets`) keeps every monster it leaves out in `aiUntargetable` from the start: with a byte of `$FE`, monster slot 0 cannot be aimed at until its AI says it can.
 
 ## The final battle's stages
 
-The final battle is recognized when its first stage is asked for; its party is
-`BattleStart::finalBattleOrder`, four at a time. A won stage ends with
-`BattleEnded{FinalBattleNextStage, nextFormation}`; hand the battle back and start the next:
+The final battle is recognized when its first stage is asked for; its party is `BattleStart::finalBattleOrder`, four at a time. A won stage ends with `BattleEnded{FinalBattleNextStage, nextFormation}`; hand the battle back and start the next:
 
 ```cpp
 const BattleResult handedBack = writeBack(finished);
@@ -404,22 +250,7 @@ BattleState next = startNextFinalBattleStage(finished, handedBack, start, cartri
                                              cartridge.monsterSprites, executor);
 ```
 
-The fighters standing go on in their slots with their statuses, less Dance, Rage and Chant; a
-fallen, absent or air-anchored fighter's slot takes the next character in line. Mimic's memory, the
-Reflect and Freeze timers, who is in the air and who has summoned carry on, the party keeps the way
-each fighter faces while the new monsters are placed, and a fighter still in the air comes down as
-the stage opens. The items obtained carry on whole, both counts with them. The play clock counts on:
-the stage's random numbers start from `finished.playClockFrames` — the frames the stage's end took
-included — and its frame count from `finished.frameCount`, whatever `start.playTimeFrames` holds. The
-Chain Saw rolls from `finished.chainSawRollEntries`, whatever `start.chainSawRollEntries` holds. The stage opens with `FormationChanges` — the background scrolls on and its
-monsters come in — and the loop waits for that script. The stage decides the same two sets the
-opening does: `monstersStanding` holds the new formation's monsters present, and a scripted setup's
-reach byte keeps the monsters it leaves out in `aiUntargetable`. It does not zero the equipment-change
-flags: all four start at `kEquipmentChangeFlagFilled` (`$FF`), so the stage's first step refreshes
-every seated member, except that a member put back in Imp as the stage starts carries its byte to 0
-and the next slot's with it, and neither of those two is refreshed ([`docs/Bugs.md`](../../Bugs.md)).
-`menuWindowDesign` is laid from the configuration again after the stage's statuses go on, over
-anything the fourth slot carried into it. `BattleSim` does all of this itself.
+The fighters standing go on in their slots with their statuses, less Dance, Rage and Chant; a fallen, absent or air-anchored fighter's slot takes the next character in line. Mimic's memory, the Reflect and Freeze timers, who is in the air and who has summoned carry on, the party keeps the way each fighter faces while the new monsters are placed, and a fighter still in the air comes down as the stage opens. The items obtained carry on whole, both counts with them. The play clock counts on: the stage's random numbers start from `finished.playClockFrames` — the frames the stage's end took included — and its frame count from `finished.frameCount`, whatever `start.playTimeFrames` holds. The Chain Saw rolls from `finished.chainSawRollEntries`, whatever `start.chainSawRollEntries` holds. The stage opens with `FormationChanges` — the background scrolls on and its monsters come in — and the loop waits for that script. The stage decides the same two sets the opening does: `monstersStanding` holds the new formation's monsters present, and a scripted setup's reach byte keeps the monsters it leaves out in `aiUntargetable`. It does not zero the equipment-change flags: all four start at `kEquipmentChangeFlagFilled` (`$FF`), so the stage's first step refreshes every seated member, except that a member put back in Imp as the stage starts carries its byte to 0 and the next slot's with it, and neither of those two is refreshed ([`docs/Bugs.md`](../../Bugs.md)). `menuWindowDesign` is laid from the configuration again after the stage's statuses go on, over anything the fourth slot carried into it. `BattleSim` does all of this itself.
 
 ## What the game keeps
 
@@ -437,34 +268,20 @@ anything the fourth slot carried into it. `BattleSim` does all of this itself.
 
 ## The battle switches
 
-`game::BattleSwitches` is the set of numbered switches and small counters event scripts, monster AI
-and battles share: `isSet(n)`, `set(n)`, `clear(n)`, and `doomGazeHp()` / `setDoomGazeHp()`. Switch *n*
-is bit *n* mod 8 of variable *n* / 8. The numbers the battle reads and writes are named in
-`battle_switches.h` (`kMagicOnlySwitch`, `kPartyDefeatedSwitch`, and the rest).
+`game::BattleSwitches` is the set of numbered switches and small counters event scripts, monster AI and battles share: `isSet(n)`, `set(n)`, `clear(n)`, and `doomGazeHp()` / `setDoomGazeHp()`. Switch *n* is bit *n* mod 8 of variable *n* / 8. The numbers the battle reads and writes are named in `battle_switches.h` (`kMagicOnlySwitch`, `kPartyDefeatedSwitch`, and the rest).
 
 ## Gotchas
 
-- **Order matters.** `placeParty()` before `loadParty()`; `loadParty()` before
-  `loadBattleInventory()`, which reads each member's equippable-by bits. `startBattle()` keeps the
-  original's order, which also keeps its random numbers in the original's sequence.
-- **Empty slots draw too.** The starting gauges give every slot a place and a random start, present
-  or not; tests that pin a draw count count all ten.
-- **English monster names group by eight-byte windows.** Two monsters with the same English name
-  usually get a line each in the list of names (`docs/Bugs.md`).
-- **`startingFormation` is not `formation`** in the final battle: Doom Gaze, the colosseum and the
-  Veldt look at the first, the stage chain at the second.
-- **The battle changes its copy of the party.** Healing a setup's character, a permanent morph
-  filling the Morph supply, and an equipment change during the battle all write
-  `state.party`, not the caller's party.
-- **`evadeFactor` is not the rating.** It is 255 for a rating of 0, 256 − 2 × the rating below 128,
-  and 1 from 128.
-- **Guests' equippable-by bits come from their name.** Anyone past Terra to Umaro gets the fifth and
-  sixth bytes of their name in place of a bit of their own (`docs/Bugs.md`).
-- **Step Mine prices from the last save.** `buildSpellLists()` takes `playTimeAtLastSave`, not the
-  running clock.
+- **Order matters.** `placeParty()` before `loadParty()`; `loadParty()` before `loadBattleInventory()`, which reads each member's equippable-by bits. `startBattle()` keeps the original's order, which also keeps its random numbers in the original's sequence.
+- **Empty slots draw too.** The starting gauges give every slot a place and a random start, present or not; tests that pin a draw count count all ten.
+- **English monster names group by eight-byte windows.** Two monsters with the same English name usually get a line each in the list of names (`docs/Bugs.md`).
+- **`startingFormation` is not `formation`** in the final battle: Doom Gaze, the colosseum and the Veldt look at the first, the stage chain at the second.
+- **The battle changes its copy of the party.** Healing a setup's character, a permanent morph filling the Morph supply, and an equipment change during the battle all write `state.party`, not the caller's party.
+- **`evadeFactor` is not the rating.** It is 255 for a rating of 0, 256 − 2 × the rating below 128, and 1 from 128.
+- **Guests' equippable-by bits come from their name.** Anyone past Terra to Umaro gets the fifth and sixth bytes of their name in place of a bit of their own (`docs/Bugs.md`).
+- **Step Mine prices from the last save.** `buildSpellLists()` takes `playTimeAtLastSave`, not the running clock.
 - **`spellCount` leaves out lores.** It is what decides whether Magic stays in the menu.
-- **`relicEffects4`'s Genji Glove bit** stays only while the wearer does not hold two weapons;
-  `mayHoldTwoWeapons` is the glove itself.
+- **`relicEffects4`'s Genji Glove bit** stays only while the wearer does not hold two weapons; `mayHoldTwoWeapons` is the glove itself.
 
 ## Where to change
 

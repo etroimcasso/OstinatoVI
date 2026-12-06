@@ -61,9 +61,10 @@ void chooseMonsterAction(BattleState& state, ActionExecutor& executor, BattlerSl
 // sixteen. A dancer with no dance chosen takes one of the dances the party knows, at random.
 AttackId chooseDanceStep(BattleState& state, BattlerSlot slot);
 
-// The attack a raging party member makes: one of its monster's two Rage attacks, on a coin. A
-// party member with no monster chosen (Battler::rage) takes one of the rages the party knows, at
-// random.
+// The attack a raging battler makes: one of the two Rage attacks of the monster its number's low
+// byte names (rageNumber(Battler::fightsAs)), on a coin — a monster's own included. A battler whose
+// byte is kNoRage takes one of the rages the party knows, at random, and rages as it; with none
+// known it rages as the first monster and makes one of Pugs' attacks.
 AttackId chooseRageAttack(BattleState& state, BattlerSlot slot);
 
 // The esper a slot reel's summon calls: one of the espers but Odin and Raiden, each equally likely.

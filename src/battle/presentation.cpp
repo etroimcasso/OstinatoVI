@@ -518,7 +518,7 @@ bool startCommand(BattlePresentationState& shown, const BattleScriptCommand& com
             } else if constexpr (std::is_same_v<T, CommandNameShown>) {
                 return name(kCommandNameKind, static_cast<std::uint8_t>(c.command));
             } else if constexpr (std::is_same_v<T, MonsterSpecialAttackNameShown>) {
-                // An attacker with no monster and no rage has no name to show.
+                // An attacker that fights as no monster has no name to show.
                 if (!c.monster) {
                     return false;
                 }

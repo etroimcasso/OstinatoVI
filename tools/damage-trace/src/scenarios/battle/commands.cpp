@@ -183,7 +183,7 @@ bool paysMp(Id command) {
 // --- the reach table's rows, and an aimed case's choices ---------------------------------------------
 
 // One row per command, in id order, then the branches the bodies take.
-constexpr std::array<std::string_view, 70> kCommandRows{{
+constexpr std::array<std::string_view, 71> kCommandRows{{
     "Fight",
     "Item",
     "Magic",
@@ -232,6 +232,7 @@ constexpr std::array<std::string_view, 70> kCommandRows{{
     "a jump with a Dragon Horn",
     "a rage named",
     "a rage taken from the last rager",
+    "a rage no one has chosen",
     "a monster held by Control",
     "Palidor's Sonic Dive",
     "a desperation attack",
@@ -328,7 +329,7 @@ bool isMemberRow(std::string_view aimed) {
 }
 
 // The branch rows one command's body takes, with the command.
-constexpr std::array<std::pair<std::string_view, Id>, 19> kBranchCommands{{
+constexpr std::array<std::pair<std::string_view, Id>, 20> kBranchCommands{{
     {"a Joker Doom", Id::SLOT},
     {"a reel's esper", Id::SLOT},
     {"Lagomorph", Id::SLOT},
@@ -344,6 +345,7 @@ constexpr std::array<std::pair<std::string_view, Id>, 19> kBranchCommands{{
     {"a jump with a Dragon Horn", Id::JUMP},
     {"a rage named", Id::RAGE},
     {"a rage taken from the last rager", Id::RAGE},
+    {"a rage no one has chosen", Id::RAGE},
     {"a monster held by Control", Id::CONTROL},
     {"Palidor's Sonic Dive", Id::SUMMON},
     {"Revert while morphed", Id::REVERT},
@@ -489,20 +491,30 @@ std::optional<AttackId> memberAttack(std::mt19937& rng, battle::BattleState& sta
             }
             return attackAt(upTo(rng, kLastAttackByte));
         case Id::RAGE: {
-            if (chance(rng, 2, is(aimed, "a rage named"), is(aimed, "a rage taken from the last rager"))) {
-                member.rage = static_cast<MonsterId>(upTo(rng, kLastRage));
-            } else {
-                // A rager with no monster of its own takes the last rager's (Cmd_10 :3335-3345).
-                member.rage.reset();
+            const bool noOne = is(aimed, "a rage no one has chosen");
+            if (chance(rng, 3, is(aimed, "a rage named"), is(aimed, "a rage taken from the last rager") || noOne)) {
+                member.fightsAs = static_cast<MonsterId>(upTo(rng, kLastRage));
+            } else if (chance(rng, 2, is(aimed, "a rage taken from the last rager"), noOne)) {
+                // A rager with no monster of its own takes the last rager's byte (Cmd_10 :3335-3345).
+                member.fightsAs.reset();
                 const std::vector<battle::BattlerSlot> members = seatedAndStanding(state);
                 const battle::BattlerSlot last = pick(rng, members);
                 if (last == slot) {
                     return std::nullopt;
                 }
-                state.at(last).rage = static_cast<MonsterId>(upTo(rng, kLastRage));
+                state.at(last).fightsAs = static_cast<MonsterId>(upTo(rng, kLastRage));
                 state.lastRager = last;
+            } else {
+                // A rage no one has chosen: no last rager, so the copy is slot 0's byte, and slot 0 has none — $FF,
+                // raged as monster 255 (Cmd_10 :3335-3345, SetRage :1001-1013).
+                member.fightsAs.reset();
+                state.lastRager.reset();
+                state.at(battle::BattlerSlot::character(0)).fightsAs.reset();
             }
-            const MonsterId rage = member.rage ? *member.rage : *state.at(*state.lastRager).rage;
+            // The monster whose attacks the action holds: the rager's byte, else the one it copies.
+            const battle::Battler& copied = state.at(state.lastRager.value_or(battle::BattlerSlot::character(0)));
+            const std::uint8_t own = battle::rageNumber(member.fightsAs);
+            const MonsterId rage{own != battle::kNoRage ? own : battle::rageNumber(copied.fightsAs)};
             return getMonsterRage(rage).attacks[static_cast<std::size_t>(upTo(rng, 1))];
         }
         case Id::CONTROL: {
@@ -997,9 +1009,17 @@ std::vector<std::string_view> commandReached(const CommandCase& c) {
                 reached.emplace_back("a jump with a Dragon Horn");
             }
             break;
-        case Id::RAGE:
-            reached.emplace_back(actor.rage ? "a rage named" : "a rage taken from the last rager");
+        case Id::RAGE: {
+            const battle::Battler& copied = state.at(state.lastRager.value_or(battle::BattlerSlot::character(0)));
+            if (battle::rageNumber(actor.fightsAs) != battle::kNoRage) {
+                reached.emplace_back("a rage named");
+            } else if (battle::rageNumber(copied.fightsAs) != battle::kNoRage) {
+                reached.emplace_back("a rage taken from the last rager");
+            } else {
+                reached.emplace_back("a rage no one has chosen");
+            }
             break;
+        }
         case Id::CONTROL:
             if (c.actor.isCharacter() && actor.status.has(StatusId::CHANT)) {
                 reached.emplace_back("a monster held by Control");
