@@ -1,6 +1,6 @@
 // The three tiles of the first party member's sheet that a battle writes into: where each of the bytes the
 // battle keeps past the party's records lies in them, what a load of the sheet lays, the Clear look's
-// redraw, and the way from the battle's bytes to the tiles and back. Each expectation is the rule in btlgfx/btlgfx_main.asm, cited by
+// redraw, the way from the battle's bytes to the tiles and back, and the member's sheet drawn with them. Each expectation is the rule in btlgfx/btlgfx_main.asm, cited by
 // line. The hand-written tests need no cartridge; the last reads every party member's sheet from one.
 
 #include <gtest/gtest.h>
@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "assets/cartridge.h"
+#include "assets/tile_planes.h"
 #include "battle/first_slot_sheet_tiles.h"
 #include "battle/past_the_records.h"
 #include "data/battle_gfx_tables.h"
@@ -276,6 +277,80 @@ TEST(FirstSlotSheetTiles, TheClearLookTakesTheUpperPlanesOutOfTheHelmetAndTheFir
     EXPECT_EQ(static_cast<std::uint8_t>(left.recordForNoRecord.relic1), 0xF0 & ~(0x10 | 0x20 | 0x40));
     EXPECT_EQ(static_cast<std::uint8_t>(left.recordForNoRecord.relic2), 0);
     EXPECT_EQ(left.upperPlanesOfTheEquipmentRows, (std::array<std::uint8_t, kUpperPlaneBytesOfTheEquipmentRows>{}));
+}
+
+// --- the picture ------------------------------------------------------------------------------------
+
+// The pixels `bytes` decode to, as an 8 x 8 image.
+text::IndexedImage tilePixels(const TileBytes& bytes) {
+    text::IndexedImage image = assets::blankImage(assets::kTilePx, assets::kTilePx);
+    assets::drawTile(image, bytes, assets::TileDepth::FourPlanes, 0, 0);
+    return image;
+}
+
+// Whether the 8 x 8 square at (x, y) of `image` is `tile`.
+bool showsTile(const text::IndexedImage& image, int x, int y, const text::IndexedImage& tile) {
+    for (int row = 0; row < assets::kTilePx; ++row) {
+        for (int column = 0; column < assets::kTilePx; ++column) {
+            if (image.at(x + column, y + row) != tile.at(column, row)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// _c13106's rule over the decoded picture: color 1 stays and every other color is 0, on both of the
+// member's sheets.
+TEST(FirstSlotSheetTiles, UnderTheClearLookOnlyColorOneStays) {
+    CharacterBattleSheet sheet;
+    sheet.standing = assets::blankImage(4, 1);
+    sheet.standing.pixels = {0, 1, 3, 15};
+    sheet.fallen = assets::blankImage(2, 1);
+    sheet.fallen.pixels = {1, 7};
+    const CharacterBattleSheet clear = underTheClearLook(sheet);
+    EXPECT_EQ(clear.standing.pixels, (std::vector<std::uint8_t>{0, 1, 0, 0}));
+    EXPECT_EQ(clear.fallen.pixels, (std::vector<std::uint8_t>{1, 0}));
+}
+
+// The first member's sheet carries the three tiles where the frames show them: the last tile of frame 21
+// at x 8, y 32 × 21 + 24, and the first two of frame 22 at x 0 and 8, y 32 × 22, the row a standing frame
+// otherwise leaves blank. Every other pixel is the sheet's own.
+TEST(FirstSlotSheetTiles, TheFirstMembersSheetShowsTheThreeTilesInTheirFrames) {
+    const SheetPlace place = characterSheet(CharacterGfxId::LOCKE);
+    std::vector<std::uint8_t> spriteSheets(place.offset + 0x10000);
+    for (std::size_t at = 0; at < spriteSheets.size(); ++at) {
+        spriteSheets[at] = static_cast<std::uint8_t>(at * 7);
+    }
+    const std::vector<std::uint8_t> palettes(32, 0);
+    const CharacterBattleSheets sheets{spriteSheets, palettes};
+    FirstSlotSheetTiles tiles;
+    for (std::size_t byte = 0; byte < kTileBytes; ++byte) {
+        tiles.frame21Tile7[byte] = static_cast<std::uint8_t>(0x11 * byte);
+        tiles.frame22Tile0[byte] = static_cast<std::uint8_t>(0xFF - byte);
+        tiles.frame22Tile1[byte] = static_cast<std::uint8_t>(0x35 + 3 * byte);
+    }
+    const CharacterBattleSheet plain = sheets.sheet(CharacterGfxId::LOCKE);
+    const CharacterBattleSheet written = sheets.sheet(CharacterGfxId::LOCKE, tiles);
+    constexpr int kFrame21Top = 21 * kCharacterFrameHeightPx;
+    constexpr int kFrame22Top = 22 * kCharacterFrameHeightPx;
+    EXPECT_TRUE(showsTile(written.standing, 8, kFrame21Top + 24, tilePixels(tiles.frame21Tile7)));
+    EXPECT_TRUE(showsTile(written.standing, 0, kFrame22Top, tilePixels(tiles.frame22Tile0)));
+    EXPECT_TRUE(showsTile(written.standing, 8, kFrame22Top, tilePixels(tiles.frame22Tile1)));
+    EXPECT_FALSE(showsTile(plain.standing, 0, kFrame22Top, tilePixels(tiles.frame22Tile0)));
+    const auto inATile = [&](int x, int y) {
+        return (x >= 8 && y >= kFrame21Top + 24 && y < kFrame21Top + 32) || (y >= kFrame22Top && y < kFrame22Top + 8);
+    };
+    int differing = 0;
+    for (int y = 0; y < written.standing.height; ++y) {
+        for (int x = 0; x < written.standing.width; ++x) {
+            if (!inATile(x, y) && written.standing.at(x, y) != plain.standing.at(x, y)) {
+                ++differing;
+            }
+        }
+    }
+    EXPECT_EQ(differing, 0);
+    EXPECT_EQ(written.fallen.pixels, plain.fallen.pixels);
 }
 
 // --- every sheet on the cartridge -------------------------------------------------------------------

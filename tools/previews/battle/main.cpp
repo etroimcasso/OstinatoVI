@@ -280,22 +280,27 @@ preview::BattlerSheet uploadMonster(retropp::Renderer& renderer, const assets::I
     };
 }
 
-preview::BattlerSheet uploadCharacter(retropp::Renderer& renderer, const assets::IngestedContent& content,
-                                      CharacterGfxId graphics, std::size_t partySlot) {
-    const CharacterBattleSheet sheet = content.characterSheets.sheet(graphics);
-    return preview::BattlerSheet{
-        .sheet = {
-            .standing = renderer.uploadAtlas(sheet.standing.pixels.data(), sheet.standing.width, sheet.standing.height,
-                                             retropp::AssetDimensions{kCharacterFrameWidthPx, kCharacterFrameHeightPx},
-                                             retropp::ContentKind::SpriteSeries, retropp::ReadOrder::LeftRightThenDown,
-                                             static_cast<int>(kCharacterFrameCount), kHole),
-            .fallen = renderer.uploadAtlas(sheet.fallen.pixels.data(), sheet.fallen.width, sheet.fallen.height,
-                                           retropp::AssetDimensions{kFallenFrameWidthPx, kFallenFrameHeightPx},
-                                           retropp::ContentKind::Single, retropp::ReadOrder::LeftRightThenDown, 1,
-                                           kHole),
-        },
-        .palette = uploadColors(renderer, characterColors(content.characterSheets, graphics, partySlot)),
+render::CharacterSheet uploadCharacterSheet(retropp::Renderer& renderer, const CharacterBattleSheet& sheet) {
+    return render::CharacterSheet{
+        .standing = renderer.uploadAtlas(sheet.standing.pixels.data(), sheet.standing.width, sheet.standing.height,
+                                         retropp::AssetDimensions{kCharacterFrameWidthPx, kCharacterFrameHeightPx},
+                                         retropp::ContentKind::SpriteSeries, retropp::ReadOrder::LeftRightThenDown,
+                                         static_cast<int>(kCharacterFrameCount), kHole),
+        .fallen = renderer.uploadAtlas(sheet.fallen.pixels.data(), sheet.fallen.width, sheet.fallen.height,
+                                       retropp::AssetDimensions{kFallenFrameWidthPx, kFallenFrameHeightPx},
+                                       retropp::ContentKind::Single, retropp::ReadOrder::LeftRightThenDown, 1, kHole),
     };
+}
+
+// The sheet a party member's look shows: the sheet its slot has loaded, the first slot's with the three
+// tiles the battle writes into, redrawn in the Clear look while that look is on.
+CharacterBattleSheet sheetOfTheLook(const assets::IngestedContent& content, const battle::PartyLooks& looks,
+                                    std::size_t partySlot) {
+    const battle::PartyMemberLook& look = looks.members[partySlot];
+    CharacterBattleSheet sheet = partySlot == 0
+                                     ? content.characterSheets.sheet(*look.sheetLoaded, looks.firstSlotTiles)
+                                     : content.characterSheets.sheet(*look.sheetLoaded);
+    return look.clearLook ? underTheClearLook(std::move(sheet)) : sheet;
 }
 
 // A numeral palette: sixteen colors, the last four a party slot's status colors.
@@ -388,13 +393,83 @@ struct Uploaded {
         BattleBackgroundPicture picture;
         render::BackgroundSheet sheet;
     };
+    // The first party slot's sheet as last uploaded: the look it shows and the three tiles it carries,
+    // uploaded again, and the last one released, when either changes.
+    struct FirstSlotSheet {
+        CharacterGfxId sheetLoaded{};
+        bool clearLook = false;
+        battle::FirstSlotSheetTiles tiles;
+        render::CharacterSheet sheet;
+    };
     std::map<BattleBackgroundId, Background> backgrounds;
-    std::map<std::tuple<MonsterId, int, int>, preview::BattlerSheet> monsters;      // by size too
-    std::map<std::pair<CharacterGfxId, std::size_t>, preview::BattlerSheet> party;  // by party slot too
+    std::map<std::tuple<MonsterId, int, int>, preview::BattlerSheet> monsters;  // by size too
+    // The other party slots' sheets by the sheet loaded and the Clear look, and every member's colors by
+    // its own graphics and its party slot.
+    std::map<std::tuple<CharacterGfxId, bool>, render::CharacterSheet> partySheets;
+    std::map<std::pair<CharacterGfxId, std::size_t>, retropp::PaletteId> partyColors;
+    std::optional<FirstSlotSheet> firstSlot;
 };
 
+// The sheet `partySlot`'s look shows, uploaded once for the other slots and again whenever the first
+// slot's look or tiles change.
+render::CharacterSheet partySheet(retropp::Renderer& renderer, const assets::IngestedContent& content,
+                                  const battle::PartyLooks& looks, std::size_t partySlot, Uploaded& uploaded) {
+    const battle::PartyMemberLook& look = looks.members[partySlot];
+    if (partySlot != 0) {
+        const auto key = std::make_tuple(*look.sheetLoaded, look.clearLook);
+        auto found = uploaded.partySheets.find(key);
+        if (found == uploaded.partySheets.end()) {
+            found = uploaded.partySheets
+                        .emplace(key, uploadCharacterSheet(renderer, sheetOfTheLook(content, looks, partySlot)))
+                        .first;
+        }
+        return found->second;
+    }
+    std::optional<Uploaded::FirstSlotSheet>& first = uploaded.firstSlot;
+    if (first && first->sheetLoaded == *look.sheetLoaded && first->clearLook == look.clearLook &&
+        first->tiles == looks.firstSlotTiles) {
+        return first->sheet;
+    }
+    if (first) {
+        renderer.releaseAtlas(first->sheet.standing.atlasId);
+        renderer.releaseAtlas(first->sheet.fallen.atlasId);
+    }
+    first = Uploaded::FirstSlotSheet{.sheetLoaded = *look.sheetLoaded,
+                                     .clearLook = look.clearLook,
+                                     .tiles = looks.firstSlotTiles,
+                                     .sheet = uploadCharacterSheet(renderer, sheetOfTheLook(content, looks, 0))};
+    return first->sheet;
+}
+
+// Every party member's sheet as its look stands this frame, drawn through the member's own colors. A
+// member with no graphics, and a slot whose look has loaded no sheet, has no sprite.
+void addPartySheets(preview::BattleSheets& sheets, retropp::Renderer& renderer, const assets::IngestedContent& content,
+                    const battle::BattleState& state, const battle::PartyLooks& looks, Uploaded& uploaded) {
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
+        const battle::Battler& battler = state.at(slot);
+        const auto partySlot = static_cast<std::size_t>(position);
+        std::optional<preview::BattlerSheet>& shown = sheets.battlers[static_cast<std::size_t>(slot.index())];
+        shown.reset();
+        if (!battler.present || !battler.graphics || !looks.members[partySlot].sheetLoaded) {
+            continue;
+        }
+        const auto colorsKey = std::make_pair(*battler.graphics, partySlot);
+        auto colors = uploaded.partyColors.find(colorsKey);
+        if (colors == uploaded.partyColors.end()) {
+            colors = uploaded.partyColors
+                         .emplace(colorsKey, uploadColors(renderer, characterColors(content.characterSheets,
+                                                                                    *battler.graphics, partySlot)))
+                         .first;
+        }
+        shown = preview::BattlerSheet{.sheet = partySheet(renderer, content, looks, partySlot, uploaded),
+                                      .palette = colors->second};
+    }
+}
+
 // The battle's own sheets for `state` on top of the fixed ones: the background decoded through the
-// cartridge's decompressor, and every battler present — each uploaded the first time it is seen.
+// cartridge's decompressor, and every monster present — each uploaded the first time it is seen. The
+// party's sheets follow their looks, frame by frame (addPartySheets()).
 void addBattleSheets(preview::BattleSheets& sheets, retropp::Renderer& renderer, const assets::IngestedContent& content,
                      const battle::BattleState& state, Uploaded& uploaded) {
     auto background = uploaded.backgrounds.find(state.background);
@@ -425,18 +500,6 @@ void addBattleSheets(preview::BattleSheets& sheets, retropp::Renderer& renderer,
             auto found = uploaded.monsters.find(key);
             if (found == uploaded.monsters.end()) {
                 found = uploaded.monsters.emplace(key, uploadMonster(renderer, content, *battler.monster, size)).first;
-            }
-            sheets.battlers[static_cast<std::size_t>(index)] = found->second;
-        } else {
-            // A member with no graphics has no sprite.
-            if (!battler.graphics) {
-                continue;
-            }
-            const auto position = static_cast<std::size_t>(slot.position());
-            const auto key = std::make_pair(*battler.graphics, position);
-            auto found = uploaded.party.find(key);
-            if (found == uploaded.party.end()) {
-                found = uploaded.party.emplace(key, uploadCharacter(renderer, content, *battler.graphics, position)).first;
             }
             sheets.battlers[static_cast<std::size_t>(index)] = found->second;
         }
@@ -535,6 +598,7 @@ int runCapture(const Run& run, const assets::IngestedContent& content, const std
             const std::string stem = "battle-" + std::to_string(static_cast<int>(formation)) + "-";
             while (!fight.over() && fight.frames < kBattleFrameLimit) {
                 fight.tick(context);
+                addPartySheets(sheets, renderer, content, fight.sim.state(), fight.shown.looks, uploaded);
                 for (const std::string_view moment : momentsOf(fight, start, seen)) {
                     const retropp::FrameDrawState frame{
                         .layers = preview::BattleScreen(fight.sim.state(), fight.shown, content.text, sheets),
@@ -590,6 +654,7 @@ int runWindow(const Run& run, const assets::IngestedContent& content) {
             return;
         }
         fight->tick(context);
+        addPartySheets(sheets, renderer, content, fight->sim.state(), fight->shown.looks, uploaded);
         if (!fight->over() && fight->frames < kBattleFrameLimit) {
             return;
         }

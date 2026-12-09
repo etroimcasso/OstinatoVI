@@ -37,6 +37,7 @@
 #include "battle/past_the_records.h"
 #include "data/character.h"
 #include "data/formations.h"
+#include "data/level_up.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
 #include "game/battle_switches.h"
@@ -137,14 +138,16 @@ struct BattleStart {
     std::span<const CharacterBaseStats, kActorBytes> characterProperties = compiledCharacterProperties();
 
     // The esper properties the battle reads for every esper number (data/esper_properties.h), the command
-    // properties for every command byte (data/battle_commands.h), the spell-order run for every setting and
-    // the random pick's run for every command byte it tests (data/battle_tables.h): the compiled tables and
-    // zeros past them by default. A battle started from the cartridge takes
-    // assets::IngestedContent::esperProperties, commandProperties, magicOrderRun and randomPickRun.
+    // properties for every command byte (data/battle_commands.h), the spell-order run for every setting, the
+    // random pick's run for every command byte it tests (data/battle_tables.h) and the experience run the
+    // level check reads at every level (data/level_up.h): the compiled tables and zeros past them by default.
+    // A battle started from the cartridge takes assets::IngestedContent::esperProperties, commandProperties,
+    // magicOrderRun, randomPickRun and levelUpExpRun.
     std::span<const EsperProperties, kEsperNumbers> esperProperties = compiledEsperProperties();
     std::span<const BattleCommandProperties, kCommandBytes> commandProperties = compiledBattleCommandProperties();
     MagicOrderRun magicOrderRun = compiledMagicOrderRun();
     RandomPickRun randomPickRun = compiledRandomPickRun();
+    LevelUpExpRun levelUpExpRun = compiledLevelUpExpRun();
 };
 
 // What the game keeps from a battle.

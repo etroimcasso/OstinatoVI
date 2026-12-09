@@ -222,9 +222,6 @@ RewardResult DamageOracle::learnFromEquipment(const RewardScenario& scenario) {
 
 RewardResult DamageOracle::levelUps(const RewardScenario& scenario) {
     const game::CharacterRecord& member = scenario.cells.party.characters[scenario.recordIndex];
-    if (member.level == 0) {
-        throw std::logic_error("a character's level is 1 or more");
-    }
     writeRewardScenario(scenario);
     // The place the spells of the record's actor would be, as the win works it out for every actor.
     writeWord(kSpellListPlace, static_cast<std::uint16_t>(spellListAt(member.actor) & 0xFFFF));

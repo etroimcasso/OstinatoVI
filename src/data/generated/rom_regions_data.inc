@@ -350,3 +350,4 @@
     { .asset = RomAsset::BATTLE_CMD_PROP,                    .language = Language::EN, .region = { .at = 0xCFFE00, .size =    256 } },
     { .asset = RomAsset::MAGIC_ORDER,                        .language = Language::EN, .region = { .at = 0xC2574B, .size =     20 } },
     { .asset = RomAsset::CONFUSED_CMD_TBL,                   .language = Language::EN, .region = { .at = 0xC204D0, .size =     20 } },
+    { .asset = RomAsset::LEVEL_UP_EXP_RUN,                   .language = Language::EN, .region = { .at = 0xED821E, .size =  65536 } },

@@ -550,6 +550,39 @@ TEST(Win, AMemberNoRecordHoldsGainsExperienceAndLevelsInTheRecordPastTheRecords)
     EXPECT_EQ(win.state.party.characters[1].experience, recordOneBefore);
 }
 
+// How many times `state`'s requests tell "gained a level".
+int levelMessagesTold(const BattleState& state) {
+    int told = 0;
+    for (const auto& request : state.requests) {
+        if (const auto* script = std::get_if<battle::RunBattleScript>(&request)) {
+            for (const auto& command : script->commands) {
+                const auto* message = std::get_if<battle::BattleMessage>(&command);
+                if (message != nullptr && message->message == battle::kMessageGainedALevel) ++told;
+            }
+        }
+    }
+    return told;
+}
+
+// CheckLevelUp at a level of 0 (battle_main.asm:15717-15735) sums every word of the run from two bytes before
+// the steps. Over the compiled run that is 8 × the 98 steps, 2,637,112 — level 98's need too, so a record that
+// reaches it climbs on to 99, the message told once (:15744-15747).
+TEST(Win, TheRecordPastTheRecordsAtLevelZeroNeedsEveryWordOfTheRun) {
+    Win win({CharacterPropId::LOCKE});
+    game::CharacterRecord& past = win.state.pastTheRecords.recordForNoRecord;
+    past.level = 0;
+    past.experience = 2'637'111;
+    battle::AbilityMessagesShown shown;
+    EXPECT_TRUE(battle::reachEarnedLevels(win.state, past, 1, true, shown));
+    EXPECT_EQ(past.level, 0);
+    EXPECT_EQ(levelMessagesTold(win.state), 0);
+
+    past.experience = 2'637'112;
+    EXPECT_FALSE(battle::reachEarnedLevels(win.state, past, 1, true, shown));
+    EXPECT_EQ(past.level, kMaxLevel);
+    EXPECT_EQ(levelMessagesTold(win.state), 1);
+}
+
 TEST(WriteBack, AMemberNoRecordHoldsHandsItsStatusHpAndMpBackToTheRecordPastTheRecords) {
     // UpdateSRAM :12107-12119 writes through the record offset.
     BattleState state = battleWithParty({CharacterPropId::LOCKE});

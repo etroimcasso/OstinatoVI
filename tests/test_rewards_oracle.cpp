@@ -163,7 +163,7 @@ TEST_F(RewardsOracleTest, TwoLevelsAreToldOfOnceAndTeachTheirSpells) {
     }
     s.cells.party.characters[0].experience = steps * 8;
     s.partySlot = 2;
-    const RewardResult port = trace::portLevelUps(s);
+    const RewardResult port = trace::portLevelUps(s, compiledLevelUpExpRun());
     EXPECT_EQ(port.cells.party.characters[0].level, 23);
     EXPECT_EQ(port.messages, (std::vector<MessageShown>{{.message = battle::kMessageGainedALevel, .second = 2}}));
     EXPECT_FALSE(port.levelMessageToTell);
@@ -181,7 +181,7 @@ TEST_F(RewardsOracleTest, TwoTechniquesInOneWinAreToldOfOnce) {
     }
     s.cells.party.characters[2].experience = steps * 8;
     s.levelMessageToTell = false;  // told already this win
-    const RewardResult port = trace::portLevelUps(s);
+    const RewardResult port = trace::portLevelUps(s, compiledLevelUpExpRun());
     EXPECT_EQ(port.cells.party.characters[2].level, 15);
     EXPECT_EQ(port.cells.party.swdtechsKnown.bits, 0x0C);
     EXPECT_EQ(port.messages, (std::vector<MessageShown>{{.message = battle::kMessageMasteredATechnique}}));
@@ -196,7 +196,7 @@ TEST_F(RewardsOracleTest, GogoGainsALevelAndLearnsNothing) {
         steps += levelUpExp(static_cast<std::uint8_t>(at));
     }
     s.cells.party.characters[12].experience = steps * 8;
-    const RewardResult port = trace::portLevelUps(s);
+    const RewardResult port = trace::portLevelUps(s, compiledLevelUpExpRun());
     EXPECT_EQ(port.cells.party.characters[12].level, 6);
     EXPECT_EQ(port.messages.size(), 1u);
     EXPECT_TRUE(theCartridgeAgrees(port, [&](DamageOracle& oracle) { return oracle.levelUps(s); }));
@@ -204,7 +204,7 @@ TEST_F(RewardsOracleTest, GogoGainsALevelAndLearnsNothing) {
 
 TEST_F(RewardsOracleTest, Level99IsNotLookedPast) {
     RewardScenario s = scenarioFor(1, recordOf(CharacterPropId::LOCKE, 99, kMaxExperience));
-    const RewardResult port = trace::portLevelUps(s);
+    const RewardResult port = trace::portLevelUps(s, compiledLevelUpExpRun());
     EXPECT_EQ(port.cells.party.characters[1].level, 99);
     EXPECT_TRUE(port.messages.empty());
     EXPECT_TRUE(theCartridgeAgrees(port, [&](DamageOracle& oracle) { return oracle.levelUps(s); }));

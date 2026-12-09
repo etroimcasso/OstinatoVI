@@ -14,6 +14,10 @@
 //     sheet.standing;   // 16 x (32 * 32): frame f in rows 32f to 32f + 31
 //     sheet.fallen;     // 32 x 16
 //     characterColors(content.characterSheets, CharacterGfxId::TERRA, /*partySlot=*/0);
+//
+// The sheet a party member is drawn from follows its look: a member under the Clear look is drawn from
+// underTheClearLook(sheet), and the first party member from sheet(graphics, tiles), which carries the three
+// tiles the battle writes into (battle/first_slot_sheet_tiles.h).
 #pragma once
 
 #include <array>
@@ -27,6 +31,10 @@
 #include "text/font.h"
 
 namespace ostinato {
+
+namespace battle {
+struct FirstSlotSheetTiles;
+}
 
 // One tile of a sprite sheet as the cartridge stores it: four bit planes of eight rows
 // (assets/tile_planes.h).
@@ -54,6 +62,11 @@ struct CharacterBattleSheet {
     bool valid() const { return standing.width > 0; }
 };
 
+// `sheet` as a member under the Clear look shows it: every pixel of color 1 stays 1 and every other pixel
+// becomes 0, the rule the battle redraws a Clear member's stored tiles by (battle::clearLookRewrite), here
+// over the cut frames.
+CharacterBattleSheet underTheClearLook(CharacterBattleSheet sheet);
+
 // Every party member's sheets and colors, over the cartridge regions holding the map sprite sheets
 // and the battle palettes. The bytes must outlive this object.
 class CharacterBattleSheets {
@@ -69,6 +82,13 @@ public:
     // The sheets for a party member drawn with `graphics`. Throws std::out_of_range when the
     // frames read past the sprite sheets.
     CharacterBattleSheet sheet(CharacterGfxId graphics) const;
+
+    // The first party member's sheets as the battle has them: `graphics`' sheets with the three tiles the
+    // battle writes into drawn in place of the sheet's own — `tiles.frame21Tile7` as the last tile of frame
+    // 21, `tiles.frame22Tile0` and `tiles.frame22Tile1` as the first two of frame 22, the top row that a
+    // standing frame otherwise leaves blank. Upload it again when the tiles change. Throws as sheet() does.
+    // Defined with the tiles' placement, in battle/first_slot_sheet_tiles.cpp.
+    CharacterBattleSheet sheet(CharacterGfxId graphics, const battle::FirstSlotSheetTiles& tiles) const;
 
     // The bytes of one tile of `graphics`' sheet, as the cartridge stores them. A tile past the end
     // of a short sheet reads on into the sheet after it. Throws std::out_of_range when the tile

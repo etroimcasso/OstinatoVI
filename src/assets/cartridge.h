@@ -144,6 +144,11 @@ struct IngestedContent {
     // the tables have no known place (the Japanese one). A battle takes it as BattleStart::randomPickRun.
     std::span<const std::uint8_t> randomPickRun;
 
+    // The experience steps and the bytes around them that the level check reads, 65,536 from two bytes before
+    // the first step (data/level_up.h). RomAsset::LEVEL_UP_EXP_RUN; empty on a cartridge where the steps have no
+    // known place (the Japanese one). A battle takes it as BattleStart::levelUpExpRun.
+    std::span<const std::uint8_t> levelUpExpRun;
+
     // The cartridge's decompressor on a machine of its own, which the backgrounds decode through.
     // Empty on a cartridge whose decompressor has no known place (the Japanese one).
     std::unique_ptr<CartridgeRoutines> routines;

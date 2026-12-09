@@ -568,7 +568,7 @@ EndingScenario drawWinScenario(std::mt19937& rng) {
         r.level = static_cast<std::uint8_t>(1 + upTo(rng, kPartyMaxLevel - 1));
         if (r.level < kPartyMaxLevel && oneIn(rng, 2)) {
             const int reached = std::min<int>(r.level + upTo(rng, 3), kPartyMaxLevel - 1);
-            r.experience = experienceForNextLevel(static_cast<std::uint8_t>(reached)) -
+            r.experience = experienceNeededToLevelUp(compiledLevelUpExpRun(), static_cast<std::uint8_t>(reached)) -
                            static_cast<std::uint32_t>(upTo(rng, 300));
         }
         if (oneIn(rng, 8)) {

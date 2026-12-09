@@ -29,6 +29,7 @@
 #include "assets/cartridge.h"
 #include "battle/battle_script.h"
 #include "oracle/damage_oracle.h"
+#include "scenarios/battle/start.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/item_id.h"
 #include "vanilla_rom.h"
@@ -216,7 +217,7 @@ TEST_F(RewardsTraceTest, EveryTracedStepReplays) {
             oracle.trace(true);
             (void)oracle.addExperience(trace::drawExperienceScenario(experienceRng));
             (void)oracle.learnFromEquipment(trace::drawEquipmentScenario(equipmentRng));
-            (void)oracle.levelUps(trace::drawLevelScenario(levelRng));
+            (void)oracle.levelUps(trace::drawLevelScenario(levelRng, trace::levelUpExpRunOf(oracle.cartridge())));
             (void)oracle.learnRages(trace::drawRageScenario(rageRng));
             oracle.trace(false);
             for (const TracedCall& call : callsIn(joined(oracle.takeTrace()))) {

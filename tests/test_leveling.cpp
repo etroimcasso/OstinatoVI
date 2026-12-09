@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
 
 #include "battle/leveling.h"
@@ -202,6 +203,33 @@ TEST(Leveling, ALevel98CharacterReaches99) {
     EXPECT_EQ(record.level, kMaxLevel);
     EXPECT_EQ(record.maxHp, 1088);
     EXPECT_EQ(record.maxMp, 113);
+}
+
+// A level-up from 0 (DoLevelUp, battle_main.asm:15761-15773) increments the level to 1 and reads
+// LevelUpMP-1 and LevelUpHP-1: the byte before each curve, LevelUpHP's last (88, the HP gained at 99) and
+// BlitzLevelTbl's last (70, the level the eighth blitz is learned at), on either language.
+TEST(Leveling, ALevelUpFromZeroGainsTheBytesBeforeTheCurves) {
+    for (const GameVersion version : {GameVersion::US_1_1, GameVersion::JP_1_0}) {
+        CharacterRecord record = recordAt(0);
+        levelUp(record, version);
+        EXPECT_EQ(record.level, 1);
+        EXPECT_EQ(record.maxHp, 1070);
+        EXPECT_EQ(record.maxMp, 188);
+    }
+}
+
+// The esper's bonus applies to a level-up from 0 as to any: +10% HP on 70 adds 70 × 26 / 256 = 7.
+TEST(Leveling, ALevelUpFromZeroTakesTheEspersBonus) {
+    const auto hp10 = std::find_if(kEsperProperties.begin(), kEsperProperties.end(), [](const EsperPropertiesEntry& entry) {
+        return entry.record.bonus == EsperBonus::HP_10;
+    });
+    ASSERT_NE(hp10, kEsperProperties.end());
+    CharacterRecord record = recordAt(0);
+    record.esper = EquippedEsper::of(hp10->id);
+    levelUp(record, GameVersion::US_1_1);
+    EXPECT_EQ(record.level, 1);
+    EXPECT_EQ(record.maxHp, 1077);
+    EXPECT_EQ(record.maxMp, 188);
 }
 
 // --- the esper's bonus ---------------------------------------------------------------------------

@@ -25,6 +25,17 @@ constexpr int kFrameColumns = 2;
 // The two leg tiles of a frame, mirrored in place for the frames in kFramesWithMirroredLegs.
 constexpr std::size_t kFirstLegTile = 6;
 
+// The one color a Clear member's sheet keeps.
+constexpr std::uint8_t kColorAClearMemberKeeps = 1;
+
+void keepOnlyColorOne(text::IndexedImage& image) {
+    for (std::uint8_t& pixel : image.pixels) {
+        if (pixel != kColorAClearMemberKeeps) {
+            pixel = 0;
+        }
+    }
+}
+
 std::uint8_t mirroredByte(std::uint8_t byte) {
     std::uint8_t out = 0;
     for (int bit = 0; bit < 8; ++bit) {
@@ -34,6 +45,12 @@ std::uint8_t mirroredByte(std::uint8_t byte) {
 }
 
 }  // namespace
+
+CharacterBattleSheet underTheClearLook(CharacterBattleSheet sheet) {
+    keepOnlyColorOne(sheet.standing);
+    keepOnlyColorOne(sheet.fallen);
+    return sheet;
+}
 
 CharacterBattleSheets::CharacterBattleSheets(std::span<const std::uint8_t> spriteSheets,
                                              std::span<const std::uint8_t> palettes)

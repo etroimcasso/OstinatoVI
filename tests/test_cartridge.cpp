@@ -22,6 +22,7 @@
 #include "data/battle_tables.h"
 #include "data/character.h"
 #include "data/esper_properties.h"
+#include "data/level_up.h"
 #include "data/rng_table.h"
 #include "data/rom_regions.h"
 #include "ostinato/battle_background_id.h"
@@ -269,6 +270,30 @@ TEST(Cartridge, TheRandomPickRunIsTheTwoTablesAndTheBytesAfterThem) {
     }
     EXPECT_EQ(content.randomPickRun[kRandomPickRunBytes - 2], 0x1A);
     EXPECT_EQ(content.randomPickRun[kRandomPickRunBytes - 1], 0x05);
+}
+
+// The experience run (CheckLevelUp :15717-15727): the two bytes before the steps are CharProp's last two, zeros
+// (cfg/ff6-en.cfg:185-186), the next 196 are the compiled steps, and at a level of 0 the check sums every word of
+// the 64 KB from there — on FF3 1.1 (U) $3AB2 with 255 carries, $F9D590 once shifted: 16,373,136.
+TEST(Cartridge, TheLevelUpExpRunIsTwoBytesTheStepsAndTheBytesAfterThem) {
+    const std::vector<std::uint8_t> rom = test::vanillaRom();
+    const assets::IngestedContent content = assets::ingestCartridge(rom);
+    ASSERT_EQ(content.levelUpExpRun.size(), kLevelUpExpRunBytes);
+    EXPECT_EQ(content.levelUpExpRun[0], 0);
+    EXPECT_EQ(content.levelUpExpRun[1], 0);
+    const LevelUpExpRun compiled = compiledLevelUpExpRun();
+    constexpr std::size_t kTwoBytesAndTheSteps = 2 + 2 * kLevelUpExp.size();
+    for (std::size_t at = 2; at < kTwoBytesAndTheSteps; ++at) {
+        EXPECT_EQ(content.levelUpExpRun[at], compiled[at]) << at;
+    }
+    const LevelUpExpRun cartridge{content.levelUpExpRun.data(), kLevelUpExpRunBytes};
+    EXPECT_EQ(experienceNeededToLevelUp(cartridge, 0), 0xF9D590u);
+    EXPECT_EQ(experienceNeededToLevelUp(cartridge, 0), 16'373'136u);
+    for (int level = 1; level < kMaxLevel; ++level) {
+        EXPECT_EQ(experienceNeededToLevelUp(cartridge, static_cast<std::uint8_t>(level)),
+                  experienceNeededToLevelUp(compiled, static_cast<std::uint8_t>(level)))
+            << level;
+    }
 }
 
 // InitSpellList :14101-14121 over the cartridge's run: the places the eight settings give the fifty-four spells

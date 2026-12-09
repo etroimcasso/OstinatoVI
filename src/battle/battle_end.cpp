@@ -381,7 +381,7 @@ void learnLevelAbilities(BattleState& state, CharacterPropId actor, std::uint8_t
 
 bool reachEarnedLevels(BattleState& state, game::CharacterRecord& record, std::uint32_t partySlot, bool tellLevel,
                        AbilityMessagesShown& shown) {
-    while (earnedNextLevel(record)) {
+    while (earnedNextLevel(record, state.levelUpExpRun)) {
         if (tellLevel) {
             tellLevel = false;
             tell(state, {.message = kMessageGainedALevel, .secondNumber = partySlot});

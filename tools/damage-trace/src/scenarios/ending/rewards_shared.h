@@ -40,9 +40,6 @@ std::uint8_t winFlagsByte(const WinFlags& flags);
 
 ItemId drawItem(std::mt19937& rng);
 
-// The experience a character at `level` (1-98) needs for its next level.
-std::uint32_t experienceForNextLevel(std::uint8_t level);
-
 PartyCells drawPartyCells(std::mt19937& rng);
 
 }  // namespace ostinato::trace::detail

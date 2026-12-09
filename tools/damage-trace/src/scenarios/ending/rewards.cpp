@@ -272,9 +272,10 @@ RewardResult portLearnFromEquipment(const RewardScenario& scenario) {
     return result;
 }
 
-RewardResult portLevelUps(const RewardScenario& scenario) {
+RewardResult portLevelUps(const RewardScenario& scenario, LevelUpExpRun run) {
     RewardResult result = startingResult(scenario);
     battle::BattleState state = battleHolding(result);
+    state.levelUpExpRun = run;
     battle::AbilityMessagesShown shown = abilityMessagesOf(result);
     result.levelMessageToTell = battle::reachEarnedLevels(state, state.party.characters[scenario.recordIndex],
                                                           scenario.partySlot, scenario.levelMessageToTell, shown);
@@ -336,6 +337,10 @@ namespace {
 
 constexpr std::uint32_t kLargestShare = 0xFFFFFF;
 
+// Every experience three bytes hold, and one level draw in this many at a level of 0.
+constexpr std::uint32_t kAnyThreeBytes = 0xFFFFFF;
+constexpr unsigned kOneLevelZeroIn = 8;
+
 // A spell's learned percentage: below 100, just learned or learned.
 std::uint8_t drawProgress(std::mt19937& rng) {
     switch (rng() % 6) {
@@ -355,14 +360,6 @@ namespace detail {
 
 ItemId drawItem(std::mt19937& rng) {
     return static_cast<ItemId>(rng() % kItemsBelowEmpty);
-}
-
-std::uint32_t experienceForNextLevel(std::uint8_t level) {
-    std::uint32_t steps = 0;
-    for (int at = kFirstProgressionLevel; at <= level + 1; ++at) {
-        steps += levelUpExp(static_cast<std::uint8_t>(at));
-    }
-    return steps * 8;
 }
 
 PartyCells drawPartyCells(std::mt19937& rng) {
@@ -494,20 +491,41 @@ RewardScenario drawEquipmentScenario(std::mt19937& rng) {
     return s;
 }
 
-RewardScenario drawLevelScenario(std::mt19937& rng) {
+RewardScenario drawLevelScenario(std::mt19937& rng, LevelUpExpRun run) {
     RewardScenario s = drawRewardScenario(rng);
     game::CharacterRecord& record = s.cells.party.characters[s.recordIndex];
     record.actor = static_cast<CharacterPropId>(rng() % kActors);
+    if (oneIn(rng, kOneLevelZeroIn)) {
+        // A level of 0, which in a battle only the record for no record holds.
+        record.level = 0;
+        const std::uint32_t need = experienceNeededToLevelUp(run, 0);
+        switch (rng() % 3) {
+            case 0:
+                // Just short of the need.
+                record.experience =
+                    need - 1 - std::min<std::uint32_t>(need - 1, static_cast<std::uint32_t>(upTo(rng, 100)));
+                break;
+            case 1:
+                // At the need or up to 1,000 past it: the record climbs to 99.
+                record.experience = need + static_cast<std::uint32_t>(upTo(rng, 1000));
+                break;
+            default:
+                // Any three bytes, as the field's map can leave in the record for no record.
+                record.experience = rng() & kAnyThreeBytes;
+                break;
+        }
+        return s;
+    }
     record.level = static_cast<std::uint8_t>(1 + upTo(rng, kPartyMaxLevel - 1));
     if (record.level < kPartyMaxLevel) {
         if (oneIn(rng, 4)) {
             // Just short of the next level.
-            const std::uint32_t need = experienceForNextLevel(record.level);
+            const std::uint32_t need = experienceNeededToLevelUp(run, record.level);
             record.experience = need - 1 - std::min<std::uint32_t>(need - 1, static_cast<std::uint32_t>(upTo(rng, 100)));
         } else {
             // At the next level or up to five past it.
             const int reached = std::min<int>(record.level + upTo(rng, 5), kPartyMaxLevel - 1);
-            record.experience = experienceForNextLevel(static_cast<std::uint8_t>(reached)) +
+            record.experience = experienceNeededToLevelUp(run, static_cast<std::uint8_t>(reached)) +
                                 static_cast<std::uint32_t>(upTo(rng, 1000));
         }
     }

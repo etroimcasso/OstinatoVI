@@ -285,6 +285,10 @@ IngestedContent ingestCartridge(std::span<const std::uint8_t> rawImage) {
     if (const auto run = romRegion(RomAsset::CONFUSED_CMD_TBL, spoken)) {
         randomPickRun = art.read(*run);
     }
+    std::span<const std::uint8_t> levelUpExpRun;
+    if (const auto run = romRegion(RomAsset::LEVEL_UP_EXP_RUN, spoken)) {
+        levelUpExpRun = art.read(*run);
+    }
 
     IngestedContent content{
         .version = *version,
@@ -322,6 +326,7 @@ IngestedContent ingestCartridge(std::span<const std::uint8_t> rawImage) {
         .commandProperties = std::move(commandProperties),
         .magicOrderRun = magicOrderRun,
         .randomPickRun = randomPickRun,
+        .levelUpExpRun = levelUpExpRun,
         .routines = std::move(routines),
     };
     return content;

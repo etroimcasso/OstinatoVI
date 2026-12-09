@@ -29,6 +29,7 @@
 #include "scenarios/battle/battle_draw.h"
 #include "scenarios/battle/commands.h"
 #include "scenarios/battle/intake.h"
+#include "scenarios/battle/start.h"
 #include "scenarios/battle/start_draw.h"
 #include "scenarios/battle/whole_battle.h"
 
@@ -271,8 +272,9 @@ constexpr std::array<Sweep, 41> kSweeps{{
      }},
     {.name = "level-ups",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::RewardScenario s = trace::drawLevelScenario(rng);
-         return DrawResult{trace::describe(s), "", trace::differences(trace::portLevelUps(s), oracle.levelUps(s))};
+         const LevelUpExpRun run = trace::levelUpExpRunOf(oracle.cartridge());
+         const trace::RewardScenario s = trace::drawLevelScenario(rng, run);
+         return DrawResult{trace::describe(s), "", trace::differences(trace::portLevelUps(s, run), oracle.levelUps(s))};
      }},
     {.name = "abilities",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {

@@ -71,7 +71,9 @@ void applyEsperBonus(EsperBonus bonus, LevelUpGains& gains, game::CharacterRecor
 // One level-up of `record`, with the bonus of its equipped esper's properties in `espers` (indexed by
 // esper number; a battle's BattleState::esperProperties), its stat bonus raising `stats` (the record's
 // own when not given). The MP gained comes from `version`'s curve. The level must be below kMaxLevel
-// (data/level_up.h); the game never levels up a character at 99.
+// (data/level_up.h); the game never levels up a character at 99. A level of 0, which only the record for
+// no record can hold (battle/past_the_records.h), becomes 1 and gains the curves' level-1 rows: 70 HP and
+// 88 MP before the esper's bonus.
 void levelUp(game::CharacterRecord& record, GameVersion version,
              std::span<const EsperProperties, kEsperNumbers> espers = compiledEsperProperties());
 void levelUp(game::CharacterRecord& record, GameVersion version, std::span<const EsperProperties, kEsperNumbers> espers,

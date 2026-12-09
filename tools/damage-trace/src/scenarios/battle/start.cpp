@@ -188,6 +188,12 @@ void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImag
                                         kMagicOrderRunBytes};
     start.randomPickRun = RandomPickRun{
         cartridge.read(usRegion(RomAsset::CONFUSED_CMD_TBL, "random pick's command tables")).data(), kRandomPickRunBytes};
+    start.levelUpExpRun = levelUpExpRunOf(cartridge);
+}
+
+LevelUpExpRun levelUpExpRunOf(const assets::HiRomImage& cartridge) {
+    return LevelUpExpRun{cartridge.read(usRegion(RomAsset::LEVEL_UP_EXP_RUN, "experience steps")).data(),
+                         kLevelUpExpRunBytes};
 }
 
 battle::BattleState portStart(const StartScenario& scenario, const TextCorpus& text, const MonsterSprites& sprites) {

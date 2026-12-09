@@ -324,25 +324,32 @@ TEST(LevelUpExp, IsByteIdenticalToRom) {
     EXPECT_EQ(ostinato::levelUpExp(98), 9603u);
 }
 
+// The curves run from level 1: a level-up to level 1 reads the byte before each table (DoLevelUp,
+// battle_main.asm:15768-15773), BlitzLevelTbl's last before LevelUpHP.
 TEST(LevelUpHp, IsByteIdenticalToRom) {
+    ASSERT_EQ(ostinato::kLevelUpHp.size(), 99u);
     ASSERT_EQ(ostinato::kLevelUpHp.size(), fx::kExpectedLevelUpHP.size());
     for (std::size_t i = 0; i < ostinato::kLevelUpHp.size(); ++i) {
-        EXPECT_EQ(ostinato::kLevelUpHp[i].level, i + 2);
+        EXPECT_EQ(ostinato::kLevelUpHp[i].level, i + 1);
         EXPECT_EQ(ostinato::kLevelUpHp[i].gain, fx::kExpectedLevelUpHP[i])
             << "hp gain " << i;
     }
+    EXPECT_EQ(ostinato::levelUpHp(1), 70u);
+    EXPECT_EQ(ostinato::levelUpHp(1), ostinato::kBlitzLearnLevels.back().level);
     EXPECT_EQ(ostinato::levelUpHp(2), 11u);
     EXPECT_EQ(ostinato::levelUpHp(99), 88u);
 }
 
+// LevelUpHP's last byte lies before LevelUpMP on both languages, so both MP curves' level-1 row is it.
 TEST(LevelUpMp, BothVersionCurvesAreByteIdenticalToRom) {
+    ASSERT_EQ(ostinato::kLevelUpMpEn.size(), 99u);
     ASSERT_EQ(ostinato::kLevelUpMpEn.size(), fx::kExpectedLevelUpMPEn.size());
     ASSERT_EQ(ostinato::kLevelUpMpJp.size(), fx::kExpectedLevelUpMPJp.size());
     for (std::size_t i = 0; i < ostinato::kLevelUpMpEn.size(); ++i) {
-        EXPECT_EQ(ostinato::kLevelUpMpEn[i].level, i + 2);
+        EXPECT_EQ(ostinato::kLevelUpMpEn[i].level, i + 1);
         EXPECT_EQ(ostinato::kLevelUpMpEn[i].gain, fx::kExpectedLevelUpMPEn[i])
             << "en mp gain " << i;
-        EXPECT_EQ(ostinato::kLevelUpMpJp[i].level, i + 2);
+        EXPECT_EQ(ostinato::kLevelUpMpJp[i].level, i + 1);
         EXPECT_EQ(ostinato::kLevelUpMpJp[i].gain, fx::kExpectedLevelUpMPJp[i])
             << "jp mp gain " << i;
     }
@@ -350,6 +357,9 @@ TEST(LevelUpMp, BothVersionCurvesAreByteIdenticalToRom) {
 
 // The MP curve is the one table that differs by version.
 TEST(LevelUpMp, IsSelectedByVersion) {
+    EXPECT_EQ(ostinato::levelUpMp(GameVersion::US_1_1, 1), 88u);
+    EXPECT_EQ(ostinato::levelUpMp(GameVersion::JP_1_0, 1), 88u);
+    EXPECT_EQ(ostinato::levelUpMp(GameVersion::US_1_1, 1), ostinato::levelUpHp(99));
     EXPECT_EQ(ostinato::levelUpMp(GameVersion::US_1_0, 2), 4u);
     EXPECT_EQ(ostinato::levelUpMp(GameVersion::US_1_1, 2), 4u);
     EXPECT_EQ(ostinato::levelUpMp(GameVersion::JP_1_0, 2), 5u);

@@ -56,7 +56,8 @@ std::uint8_t& percent(SpellProgress& spells, AttackId spell) {
     return spells.progress[static_cast<std::size_t>(spell)];
 }
 
-// The experience a record at `level` needs for its next level, from the table.
+// The experience a record at `level` (1-98) needs for its next level: 8 times the steps to levels 2 to
+// level + 1 (CheckLevelUp, battle_main.asm:15717-15735), summed from the table.
 std::uint32_t needed(std::uint8_t level) {
     std::uint32_t steps = 0;
     for (int at = kFirstProgressionLevel; at <= level + 1; ++at) {
@@ -216,15 +217,15 @@ TEST(Rewards, TheNextLevelNeedsEightTimesTheStepsUpToIt) {
     record.level = 1;
     EXPECT_EQ(needed(1), 32u);  // the step to level 2 is 4
     record.experience = 31;
-    EXPECT_FALSE(battle::earnedNextLevel(record));
+    EXPECT_FALSE(battle::earnedNextLevel(record, compiledLevelUpExpRun()));
     record.experience = 32;
-    EXPECT_TRUE(battle::earnedNextLevel(record));
+    EXPECT_TRUE(battle::earnedNextLevel(record, compiledLevelUpExpRun()));
     record.level = 2;
     EXPECT_EQ(needed(2), 96u);  // 4 + 8
     record.experience = 95;
-    EXPECT_FALSE(battle::earnedNextLevel(record));
+    EXPECT_FALSE(battle::earnedNextLevel(record, compiledLevelUpExpRun()));
     record.experience = 96;
-    EXPECT_TRUE(battle::earnedNextLevel(record));
+    EXPECT_TRUE(battle::earnedNextLevel(record, compiledLevelUpExpRun()));
 }
 
 TEST(Rewards, EveryLevelBelow99NeedsExactlyItsTotal) {
@@ -232,18 +233,57 @@ TEST(Rewards, EveryLevelBelow99NeedsExactlyItsTotal) {
         game::CharacterRecord record;
         record.level = static_cast<std::uint8_t>(level);
         record.experience = needed(record.level) - 1;
-        EXPECT_FALSE(battle::earnedNextLevel(record)) << level;
+        EXPECT_FALSE(battle::earnedNextLevel(record, compiledLevelUpExpRun())) << level;
         record.experience = needed(record.level);
-        EXPECT_TRUE(battle::earnedNextLevel(record)) << level;
+        EXPECT_TRUE(battle::earnedNextLevel(record, compiledLevelUpExpRun())) << level;
         EXPECT_LT(needed(record.level), 1u << 24) << level;
     }
+}
+
+TEST(Rewards, TheRunGivesEveryLevelFrom1To98TheStepsTotal) {
+    const LevelUpExpRun run = compiledLevelUpExpRun();
+    for (int level = 1; level < kMaxLevel; ++level) {
+        EXPECT_EQ(experienceNeededToLevelUp(run, static_cast<std::uint8_t>(level)),
+                  needed(static_cast<std::uint8_t>(level)))
+            << level;
+    }
+}
+
+// CheckLevelUp at a level of 0 (battle_main.asm:15717-15727): the index enters at 0, so the first add reads
+// the two bytes before the steps, and the index goes round through $FFFE, adding every word of the run.
+// Over the compiled run — two zeros, the 98 steps, zeros after them — that is the steps' 329,639 with five
+// carries counted, times 8: 2,637,112, level 98's need.
+TEST(Rewards, ALevelOfZeroNeedsEightTimesEveryWordOfTheRun) {
+    const LevelUpExpRun run = compiledLevelUpExpRun();
+    EXPECT_EQ(experienceNeededToLevelUp(run, 0), 2'637'112u);
+    EXPECT_EQ(experienceNeededToLevelUp(run, 0), needed(98));
+    game::CharacterRecord record;
+    record.level = 0;
+    record.experience = 2'637'111;
+    EXPECT_FALSE(battle::earnedNextLevel(record, run));
+    record.experience = 2'637'112;
+    EXPECT_TRUE(battle::earnedNextLevel(record, run));
+}
+
+// The sum of 32,768 words of $FFFF is $7FFF8000: 32,767 carries, counted in a byte as $FF, and the sixteen
+// bits $8000. Three shifts of the carry byte and the sum leave $FC0000 in twenty-four bits
+// (battle_main.asm:15729-15735).
+TEST(Rewards, ALevelOfZeroKeepsTheNeedToTwentyFourBits) {
+    static const std::array<std::uint8_t, kLevelUpExpRunBytes> allOnes = [] {
+        std::array<std::uint8_t, kLevelUpExpRunBytes> bytes{};
+        bytes.fill(0xFF);
+        return bytes;
+    }();
+    EXPECT_EQ(experienceNeededToLevelUp(LevelUpExpRun{allOnes}, 0), 0xFC0000u);
+    // At level 1 the check reads the run's second word alone: 8 × $FFFF.
+    EXPECT_EQ(experienceNeededToLevelUp(LevelUpExpRun{allOnes}, 1), 0x07FFF8u);
 }
 
 TEST(Rewards, Level99NeverLevelsUp) {
     game::CharacterRecord record;
     record.level = kMaxLevel;
     record.experience = kMaxExperience;
-    EXPECT_FALSE(battle::earnedNextLevel(record));
+    EXPECT_FALSE(battle::earnedNextLevel(record, compiledLevelUpExpRun()));
 }
 
 // --- what a level teaches ----------------------------------------------------------------------------

@@ -37,6 +37,7 @@
 #include "data/character.h"
 #include "data/esper_properties.h"
 #include "data/item_properties.h"
+#include "data/level_up.h"
 #include "data/monster_sprites.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
@@ -923,6 +924,8 @@ struct BattleState {
     MagicOrderRun magicOrderRun = compiledMagicOrderRun();
     // The random pick's run its two tests read for every command byte, from BattleStart::randomPickRun.
     RandomPickRun randomPickRun = compiledRandomPickRun();
+    // The experience run the level check reads at a win, from BattleStart::levelUpExpRun.
+    LevelUpExpRun levelUpExpRun = compiledLevelUpExpRun();
 
     // What the battle's actions have used up or learned so far.
     BattlerSet desperationUsed;                           // party members who have used theirs

@@ -3,7 +3,8 @@
 // makes them, and an image without any of them is refused; the graphics program's calls are recorded
 // and answered, its table of commands read from the cartridge, its item-list commands run as the
 // cartridge holds them; a party written into its cells reads back unchanged; every actor at every
-// level through the ability routine; then 500 drawn scenarios through each of the other four.
+// level through the ability routine; a level of 0's need and the climb from it to 99 by hand; then 500
+// drawn scenarios through each of the other four, the level draws at a level of 0 one time in eight.
 //
 // Every test here asks the cartridge on the engine's machine, so a brief run of the tests
 // (OSTINATO_CARTRIDGE_CHECKS=brief, tests/with_cartridge.h) skips them all.
@@ -20,12 +21,16 @@
 #include <vector>
 
 #include "assets/cartridge.h"
+#include "assets/rom_reader.h"
 #include "battle/battle_script.h"
+#include "data/level_up.h"
+#include "data/natural_magic.h"
 #include "game/character_record.h"
 #include "oracle/damage_oracle.h"
 #include "ostinato/character_prop_id.h"
 #include "ostinato/game_limits.h"
 #include "rewards_oracle_cases.h"
+#include "scenarios/battle/start.h"
 #include "vanilla_rom.h"
 #include "with_cartridge.h"
 
@@ -226,6 +231,71 @@ TEST_F(RewardsOracleTest, EveryActorAtEveryLevelLearnsWhatTheCartridgeTeaches) {
     EXPECT_EQ(disagreements, 0);
 }
 
+// --- a level of 0 ----------------------------------------------------------------------------------
+
+// Terra at level 0 with `experience`, maxima of 0 and no esper, in record 0 at party slot 0, "gained a level"
+// still to tell: the record for no record as a win's level check finds it.
+RewardScenario terraAtLevelZero(std::uint32_t experience) {
+    RewardScenario s;
+    s.recordIndex = 0;
+    s.partySlot = 0;
+    s.levelMessageToTell = true;
+    game::CharacterRecord& record = s.cells.party.characters[0];
+    record.actor = CharacterPropId::TERRA;
+    record.level = 0;
+    record.experience = experience;
+    record.maxHp = 0;
+    record.maxMp = 0;
+    return s;
+}
+
+// CheckLevelUp at a level of 0 (battle_main.asm:15717-15735): every word of the 64 KB from two bytes before
+// the steps, $ED:821E-$EE:821D on FF3 1.1 (U), sums to $3AB2 with 255 carries, $F9D590 once shifted. One short
+// of it, the record is left as it was and nothing is told.
+TEST_F(RewardsOracleTest, ALevelOfZeroNeedsTheSumOfTheCartridgesWordsFromTwoBytesBeforeTheSteps) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    const LevelUpExpRun run = trace::levelUpExpRunOf(assets::HiRomImage{image()});
+    EXPECT_EQ(experienceNeededToLevelUp(run, 0), 0xF9D590u);
+    const RewardScenario s = terraAtLevelZero(0xF9D58F);
+    const RewardResult port = trace::portLevelUps(s, run);
+    EXPECT_EQ(port.cells.party.characters[0].level, 0);
+    EXPECT_EQ(port.cells.party.characters[0].maxHp, 0);
+    EXPECT_TRUE(port.messages.empty());
+    EXPECT_TRUE(port.levelMessageToTell);
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        oracle.start();
+        EXPECT_EQ(trace::differences(port, oracle.levelUps(s)), "");
+    });
+}
+
+// At the need the record climbs from 0 to 99. The level-up from 0 reads the byte before each curve
+// (DoLevelUp :15768-15773): BlitzLevelTbl's last, 70 HP, and LevelUpHP's last, 88 MP. With the curves' levels
+// 2 to 99 that is 70 + 9,748 = 9,818 HP and 88 + 961 = 1,049 MP, held to 999. LearnAbilities at every level
+// marks Terra's sixteen natural spells just learned (event.asm:1248-1263), and "gained a level" is told once.
+TEST_F(RewardsOracleTest, ALevelUpFromZeroReadsTheByteBeforeEachCurveAndClimbsTo99) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    const LevelUpExpRun run = trace::levelUpExpRunOf(assets::HiRomImage{image()});
+    const RewardScenario s = terraAtLevelZero(0xF9D590);
+    const RewardResult port = trace::portLevelUps(s, run);
+    const game::CharacterRecord& terra = port.cells.party.characters[0];
+    EXPECT_EQ(terra.level, 99);
+    EXPECT_EQ(terra.maxHp, 9'818);
+    EXPECT_EQ(terra.maxMp, 999);
+    for (const NaturalMagicSlot& entry : kNaturalMagicTerra) {
+        EXPECT_EQ(port.cells.party.spells[0].progress[static_cast<std::size_t>(entry.record.spell)],
+                  game::SpellProgress::kSpellJustLearned)
+            << static_cast<int>(entry.record.spell);
+    }
+    EXPECT_EQ(port.messages, (std::vector<MessageShown>{{.message = battle::kMessageGainedALevel, .second = 0}}));
+    EXPECT_FALSE(port.levelMessageToTell);
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        oracle.start();
+        EXPECT_EQ(trace::differences(port, oracle.levelUps(s)), "");
+    });
+}
+
 template <typename Draw, typename Port, typename Guest>
 int sweep(Draw draw, Port port, Guest guest) {
     std::mt19937 rng{trace::kSweepSeed};
@@ -260,7 +330,9 @@ TEST_F(RewardsOracleTest, EquipmentSweep) {
 
 TEST_F(RewardsOracleTest, LevelSweep) {
     OSTINATO_SKIP_WHEN_BRIEF();
-    EXPECT_EQ(sweep(trace::drawLevelScenario, trace::portLevelUps,
+    const LevelUpExpRun run = trace::levelUpExpRunOf(assets::HiRomImage{image()});
+    EXPECT_EQ(sweep([run](std::mt19937& rng) { return trace::drawLevelScenario(rng, run); },
+                    [run](const RewardScenario& s) { return trace::portLevelUps(s, run); },
                     [](DamageOracle& o, const RewardScenario& s) { return o.levelUps(s); }),
               0);
 }

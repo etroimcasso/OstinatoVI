@@ -210,10 +210,11 @@ enum class RomAsset : std::uint8_t {
     BATTLE_CMD_PROP,
     MAGIC_ORDER,
     CONFUSED_CMD_TBL,
+    LEVEL_UP_EXP_RUN,
 };
 
 // How many families there are. The region table's asset column
 // never exceeds this.
-inline constexpr std::size_t kRomAssetCount = 176;
+inline constexpr std::size_t kRomAssetCount = 177;
 
 }  // namespace ostinato

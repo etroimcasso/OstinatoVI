@@ -13,6 +13,7 @@
 
 #include "battle/battler_set.h"
 #include "battle/rewards.h"
+#include "data/level_up.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
 #include "ostinato/character_prop_id.h"
@@ -105,12 +106,13 @@ struct RewardResult {
 // The port's side of each step over the same scenario: the share added to the record's experience
 // (battle::addExperience); the spells the record's equipment teaches (battle::learnFromEquipment); the
 // levels the record reaches, each with the abilities it teaches and the messages the win shows for
-// them (battle::reachEarnedLevels); the abilities of the scenario's actor at the scenario's level, with
-// their messages (battle::learnLevelAbilities); and the rages of the six monster slots
-// (battle::learnRages).
+// them (battle::reachEarnedLevels), its need worked out of the experience run `run` (the cartridge's,
+// levelUpExpRunOf() in scenarios/battle/start.h, or compiledLevelUpExpRun()); the abilities of the
+// scenario's actor at the scenario's level, with their messages (battle::learnLevelAbilities); and the
+// rages of the six monster slots (battle::learnRages).
 [[nodiscard]] RewardResult portAddExperience(const RewardScenario& scenario);
 [[nodiscard]] RewardResult portLearnFromEquipment(const RewardScenario& scenario);
-[[nodiscard]] RewardResult portLevelUps(const RewardScenario& scenario);
+[[nodiscard]] RewardResult portLevelUps(const RewardScenario& scenario, LevelUpExpRun run);
 [[nodiscard]] RewardResult portLearnAbilities(const RewardScenario& scenario);
 [[nodiscard]] RewardResult portLearnRages(const RewardScenario& scenario);
 
@@ -130,11 +132,12 @@ struct RewardResult {
 //   item, the Cursed Shield often, the shield's count often at 254 or 255, any magic points.
 // - drawLevelScenario: any of the sixteen actors at a level from 1 to 99, its experience from just
 //   under its next level to several levels past it, an esper or none, "gained a level" still to be
-//   told or not.
+//   told or not; one draw in eight at a level of 0, its experience just under that level's need, at
+//   it or up to 1,000 past it, or any three bytes. Every need is worked out of `run`.
 // - drawRageScenario: each of the six monster slots empty, a monster numbered below 256 or one above.
 [[nodiscard]] RewardScenario drawExperienceScenario(std::mt19937& rng);
 [[nodiscard]] RewardScenario drawEquipmentScenario(std::mt19937& rng);
-[[nodiscard]] RewardScenario drawLevelScenario(std::mt19937& rng);
+[[nodiscard]] RewardScenario drawLevelScenario(std::mt19937& rng, LevelUpExpRun run);
 [[nodiscard]] RewardScenario drawRageScenario(std::mt19937& rng);
 
 // One case of the ability walk, which takes every actor 0-15 at every level 1-99 over three spell

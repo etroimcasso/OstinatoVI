@@ -189,3 +189,25 @@ void writePastTheRecordsInto(FirstSlotSheetTiles& tiles, const PastTheRecords& p
 }
 
 }  // namespace ostinato::battle
+
+namespace ostinato {
+
+CharacterBattleSheet CharacterBattleSheets::sheet(CharacterGfxId graphics,
+                                                  const battle::FirstSlotSheetTiles& tiles) const {
+    CharacterBattleSheet out = sheet(graphics);
+    // Each tile goes where the cut puts the tile of its frame: a standing frame is two tiles across and
+    // four down, in its own cell of the standing sheet.
+    constexpr std::size_t kTilesAcross = kCharacterFrameWidthPx / assets::kTilePx;
+    const auto place = [&](const battle::TileBytes& bytes, std::size_t frame, std::size_t tileOfFrame) {
+        assets::drawTile(out.standing, bytes, assets::TileDepth::FourPlanes,
+                         static_cast<int>(tileOfFrame % kTilesAcross) * assets::kTilePx,
+                         static_cast<int>(frame) * kCharacterFrameHeightPx +
+                             static_cast<int>(tileOfFrame / kTilesAcross) * assets::kTilePx);
+    };
+    place(tiles.frame21Tile7, battle::kFrameOfTheFirstTile, battle::kLastTileOfAFrame);
+    place(tiles.frame22Tile0, battle::kFrameOfTheOtherTwo, 0);
+    place(tiles.frame22Tile1, battle::kFrameOfTheOtherTwo, 1);
+    return out;
+}
+
+}  // namespace ostinato
