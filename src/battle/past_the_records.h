@@ -107,4 +107,12 @@ struct RecordBelowTheFirst {
 RecordBelowTheFirst recordBelowTheFirstAtTheStart(std::uint8_t actorBelowTheRecords, std::uint8_t partyZLevel,
                                                   GameVersion version);
 
+// The record below the first as an equipment refresh at a step of the battle's loop reads it, the field having
+// called the battle with the party at `partyZLevel`: the field's frame and the battle's own status as at the
+// start, the returns of the loop's call of the refresh and of the refresh's call of the equipment sums in place
+// of the start's, and an actor of 0, the byte the battle's frame interrupt leaves below everything the loop
+// pushes. A later stage of the final battle reads the same. Throws std::runtime_error for a version whose call
+// sites have no known place (the Japanese cartridge).
+RecordBelowTheFirst recordBelowTheFirstAtALoopStep(std::uint8_t partyZLevel, GameVersion version);
+
 }  // namespace ostinato::battle

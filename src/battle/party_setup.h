@@ -150,10 +150,23 @@ void loadPartyMember(BattleState& state, BattlerSlot slot, bool joinedFromSetup)
 // Build the party member in `slot`'s battle command menu from their record.
 void buildCommandList(BattleState& state, BattlerSlot slot);
 
-// Re-derive every party member whose equipment-change flag is not zero (BattleState::
-// equipmentChangeFlags), from the fourth slot to the first, zeroing each flag read. A slot with no one in
-// it has its flag zeroed and its menu marked to be drawn again (BattleState::menusToRefresh), and nothing
-// else; a party member with no record has its flag zeroed and is passed over.
+// Work out again every party slot whose equipment-change flag is not zero (BattleState::equipmentChangeFlags),
+// from the fourth slot to the first, zeroing each flag read. Each such slot, whoever is in it, stores its two
+// hands' items and its first status byte into the record it is loaded through (BattleState::recordOf(): the
+// member's record, or the record past the records for a seat no record holds and for an empty slot), and is
+// refreshed through the place its record index reaches (RecordIndex::refreshRecordPlace()) — for an index of
+// none, the record below the first as a loop step leaves it (recordBelowTheFirstAtALoopStep()). The refresh
+// writes the place's boosts, the slot's battle stats, the last attack's level, attacker stat and physical flag,
+// the slot's command rows and the statuses it can be given, and marks its menu to be drawn again
+// (BattleState::menusToRefresh). An empty slot at a final-battle stage after the first is refreshed so, since
+// that stage starts with every flag set:
+//
+//     BattleState next = startNextFinalBattleStage(finished, writeBack(finished), start, text, sprites, executor);
+//     applyEquipmentChanges(next, executor);  // the stage's first step
+//     // next.lastAttackLevel: the empty slot's shield hand's hit rate if it was refreshed last
+//
+// Throws std::runtime_error when a slot whose index is none is refreshed on a version whose call sites have no
+// known place (the Japanese cartridge).
 void applyEquipmentChanges(BattleState& state, ActionExecutor& executor);
 
 // Ask for the party member in `slot`'s equipment to be worked out again, as Imp going on or coming off

@@ -1160,7 +1160,9 @@ TEST(StartFinalBattle, AnEmptySlotAtTheNextStageHasItsMenuDrawnAgainAtTheFirstSt
     ASSERT_FALSE(next.at(BattlerSlot::character(3)).actor.has_value());
     ASSERT_EQ(next.equipmentChangeFlags[3], battle::kEquipmentChangeFlagFilled);
     next.menusToRefresh = {};
-    battle::applyEquipmentChanges(next, executor);
+    battle::BattleHooks hooks;
+    battle::CommandExecutor refresher{hooks, noNames(), noSprites()};
+    battle::applyEquipmentChanges(next, refresher);
     EXPECT_EQ(next.equipmentChangeFlags[3], 0);
     EXPECT_TRUE(next.menusToRefresh.has(BattlerSlot::character(3)));
 }

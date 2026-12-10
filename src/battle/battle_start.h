@@ -126,9 +126,10 @@ struct BattleStart {
     PastTheRecords pastTheRecords;
 
     // The party's z-level on the field as it calls the battle, and the byte the field leaves in the cell
-    // below the first character record. A seat whose record index is none is refreshed at the start through
-    // the record below the first, which these two and the cartridge's call sites decide
-    // (recordBelowTheFirstAtTheStart()). 0 by default.
+    // below the first character record. A slot whose record index is none is refreshed through the record
+    // below the first, which these two and the cartridge's call sites decide: at the start
+    // (recordBelowTheFirstAtTheStart()), and at a loop step from the z-level alone
+    // (recordBelowTheFirstAtALoopStep(), BattleState::partyZLevel). 0 by default.
     std::uint8_t partyZLevel = 0;
     std::uint8_t actorBelowTheRecords = 0;
 

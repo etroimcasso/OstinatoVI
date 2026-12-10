@@ -1,18 +1,21 @@
-// A battle's start refreshes each seated member through the place its record index reaches, and loads a member
-// no record holds through the record past the party's records. Every expectation names the line of
-// battle/battle_main.asm it is read from, and the values the cartridge was measured to hold.
+// A battle's start and its loop's steps refresh each party slot through the place its record index reaches, and a
+// battle loads a member no record holds through the record past the party's records. Every expectation names the
+// line of battle/battle_main.asm it is read from, and the values the cartridge was measured to hold.
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 
+#include "battle/action_executor.h"
 #include "battle/battle_inventory.h"
 #include "battle/party_setup.h"
 #include "battle/past_the_records.h"
 #include "battle/record_index.h"
 #include "data/character.h"
+#include "data/item_properties.h"
 #include "game/character_record.h"
 #include "ostinato/battle_command_id.h"
 #include "ostinato/char_ai_id.h"
@@ -70,6 +73,37 @@ TEST(RecordBelowTheFirst, AtTheStartItIsTheFieldsFrameAndTheStartsCalls) {
 TEST(RecordBelowTheFirst, TheJapaneseCartridgesCallSitesHaveNoKnownPlaceSoItsStartThrows) {
     // The call sites are placed on the English cartridges only (data/rom_regions.h).
     EXPECT_THROW(static_cast<void>(battle::recordBelowTheFirstAtTheStart(0, 0, GameVersion::JP_1_0)),
+                 std::runtime_error);
+}
+
+TEST(RecordBelowTheFirst, AtALoopStepItIsTheFieldsFrameAndTheLoopsCalls) {
+    // Measured at the first loop step of the final battle's second, third and fourth stages (z-level 2): $15DB
+    // 00, left by the frame interrupt; $15EF CE, the low byte of UpdateCharProp's `jsl UpdateEquip` return
+    // (:5623); $15F5 00, the high byte of the loop's `jsr UpdateCharProp` return (:74); $15F6-$15F8 25 61 C1 and
+    // $15FB-$15FF 00 00 25 15 01, as at the start.
+    struct Level {
+        std::uint8_t zLevel;
+        std::uint8_t status;
+    };
+    for (const Level level : {Level{.zLevel = 0, .status = 0x27}, Level{.zLevel = 2, .status = 0x25},
+                              Level{.zLevel = 128, .status = 0xA5}}) {
+        const RecordBelowTheFirst below = battle::recordBelowTheFirstAtALoopStep(level.zLevel, GameVersion::US_1_1);
+        EXPECT_EQ(below.actor, 0x00);
+        EXPECT_EQ(below.vigor, 0x00);
+        EXPECT_EQ(below.speed, level.status) << int{level.zLevel};
+        EXPECT_EQ(below.stamina, 0x61);
+        EXPECT_EQ(below.magicPower, 0xC1);
+        EXPECT_EQ(below.status1, 0xCE);
+        EXPECT_EQ(static_cast<std::uint8_t>(below.shield), 0x00);
+        EXPECT_EQ(static_cast<std::uint8_t>(below.helmet), 0x00);
+        EXPECT_EQ(static_cast<std::uint8_t>(below.armor), level.status) << int{level.zLevel};
+        EXPECT_EQ(static_cast<std::uint8_t>(below.relic1), 0x15);
+        EXPECT_EQ(static_cast<std::uint8_t>(below.relic2), 0x01);
+    }
+}
+
+TEST(RecordBelowTheFirst, TheJapaneseCartridgesLoopStepThrows) {
+    EXPECT_THROW(static_cast<void>(battle::recordBelowTheFirstAtALoopStep(0, GameVersion::JP_1_0)),
                  std::runtime_error);
 }
 
@@ -223,6 +257,155 @@ TEST(RecordForNoRecord, ASeatASetupJoinsWritesItsKeptStatusesBackIntoIt) {
     const battle::BattlerSet fromSetup = battle::placeParty(state, {.scriptedSetup = CharAiId::VARGAS});
     battle::loadParty(state, fromSetup, {});
     EXPECT_EQ(state.pastTheRecords.recordForNoRecord.status, StatusSet::of(StatusId::BLIND, StatusId::POISON));
+}
+
+// --- a refresh at a loop step -------------------------------------------------------------------------------
+
+// A battle of Terra alone in the first slot at the party's z-level 2, the three other slots empty, loaded as a
+// start loads it.
+BattleState terraWithThreeEmptySlots() {
+    BattleState state = battleWithParty({CharacterPropId::TERRA});
+    state.partyZLevel = 2;
+    battle::placeParty(state, {});
+    battle::loadParty(state, {}, {});
+    battle::loadBattleInventory(state);
+    return state;
+}
+
+TEST(LoopStep, AnEmptySlotsRefreshStoresItsHandsAndStatusPastTheRecordsAndWritesTheBoostsBelowTheFirst) {
+    // UpdateCharProp :5597-5631 refreshes an empty slot whose flag is set, as at a final-battle stage after the
+    // first: it stores the slot's hands and first status byte through the fill's record offset $FFFF
+    // (:5610-5620), into $7F:161E, $7F:161F and $7F:1613, and UpdateEquip refreshes through the index $FF, the
+    // record below the first (:2295-2362). Measured at the final battle's later stages: the stores 00 00 00, the
+    // maximum HP's high byte at $7F:15E7 C0 written 00 and the maximum MP's at $7F:15EB 00 written 00.
+    BattleState state = terraWithThreeEmptySlots();
+    const BattlerSlot empty = BattlerSlot::character(3);
+    ASSERT_FALSE(state.at(empty).actor.has_value());
+    game::CharacterRecord& past = state.pastTheRecords.recordForNoRecord;
+    past.weapon = ItemId::THIEFKNIFE;
+    past.shield = ItemId::BUCKLER;
+    past.status = StatusSet::of(StatusId::BLIND);
+    state.pastTheRecords.maxHpHighByteBelowTheFirst = 0xC0;
+    state.pastTheRecords.maxMpHighByteBelowTheFirst = 0x00;
+    state.equipmentChangeFlags[3] = battle::kEquipmentChangeFlagFilled;
+    battle::NullExecutor executor;
+    battle::applyEquipmentChanges(state, executor);
+    EXPECT_EQ(state.equipmentChangeFlags[3], 0);
+    EXPECT_EQ(static_cast<std::uint8_t>(past.weapon), 0x00);
+    EXPECT_EQ(static_cast<std::uint8_t>(past.shield), 0x00);
+    EXPECT_EQ(past.status, StatusSet{});
+    EXPECT_EQ(state.pastTheRecords.maxHpHighByteBelowTheFirst, 0x00);
+    EXPECT_EQ(state.pastTheRecords.maxMpHighByteBelowTheFirst, 0x00);
+}
+
+// The first weapon whose hit rate is neither 0 nor `rate`.
+ItemId aWeaponWhoseHitRateIsNot(std::uint8_t rate) {
+    for (int id = 0; id < static_cast<int>(ItemId::EMPTY); ++id) {
+        const ItemProperties& properties = getItemProperties(static_cast<ItemId>(id));
+        if (properties.typeAndUsage.type() == ItemType::WEAPON && properties.hitRateOrDefense != 0 &&
+            properties.hitRateOrDefense != rate) {
+            return static_cast<ItemId>(id);
+        }
+    }
+    return ItemId::EMPTY;
+}
+
+TEST(LoopStep, AnEmptySlotRefreshedLastLeavesTheHandsOfTheRecordBelowTheFirstAsTheLastAttack) {
+    // The empty slot's shield is the field's direct page's high byte, item 0, and its weapon the byte at
+    // $7F:15FA, item 0 as measured: CalcEquipEffect leaves both hit rates, 180, at $11AE-$11AF (:2611-2641).
+    // Measured at the final battle's second stage: $11AE-$11AF B4 B4 and the party's relic byte $3A6D 00 after
+    // the empty slot's refresh. With a weapon of its own hit rate at $7F:15FA the stat is that weapon's.
+    BattleState state = terraWithThreeEmptySlots();
+    state.pastTheRecords.weaponBelowTheFirst = ItemId::DIRK;
+    state.lastAttackLevel = 0;
+    state.lastAttackStat = 0;
+    state.equipmentChangeFlags[3] = battle::kEquipmentChangeFlagFilled;
+    battle::NullExecutor executor;
+    battle::applyEquipmentChanges(state, executor);
+    EXPECT_EQ(state.lastAttackLevel, 0xB4);
+    EXPECT_EQ(state.lastAttackStat, 0xB4);
+    EXPECT_EQ(state.partyRelicEffects2.bits, 0);
+
+    const ItemId weapon = aWeaponWhoseHitRateIsNot(0xB4);
+    BattleState other = terraWithThreeEmptySlots();
+    other.pastTheRecords.weaponBelowTheFirst = weapon;
+    other.equipmentChangeFlags[3] = battle::kEquipmentChangeFlagFilled;
+    battle::applyEquipmentChanges(other, executor);
+    EXPECT_EQ(other.lastAttackStat, getItemProperties(weapon).hitRateOrDefense);
+    EXPECT_EQ(other.lastAttackLevel, 0xB4);
+}
+
+TEST(LoopStep, AnEmptySlotsBattleStatsAreTheRecordBelowTheFirstsSums) {
+    // UpdateEquip :2311-2339 sums the stack's bytes as the four stats and UpdateEquipBattle writes them for the
+    // slot (:2752-2766): the vigor the loop's return's high byte, 00, doubled; the speed the battle's status, $25
+    // at z-level 2; the stamina and magic power the field's call's return, $61 and $C1 — each with what the six
+    // items below the first add (items 1, 21 and 37, and item 0 three times), as for any record.
+    BattleState state = terraWithThreeEmptySlots();
+    state.equipmentChangeFlags[3] = battle::kEquipmentChangeFlagFilled;
+    battle::NullExecutor executor;
+    battle::applyEquipmentChanges(state, executor);
+    game::CharacterRecord below;
+    below.actor = static_cast<CharacterPropId>(0x00);
+    below.vigor = 0x00;
+    below.speed = 0x25;
+    below.stamina = 0x61;
+    below.magicPower = 0xC1;
+    below.status.bytes[0] = 0xCE;
+    below.weapon = ItemId::DIRK;
+    below.shield = static_cast<ItemId>(0x00);
+    below.helmet = static_cast<ItemId>(0x00);
+    below.armor = static_cast<ItemId>(0x25);
+    below.relic1 = static_cast<ItemId>(0x15);
+    below.relic2 = static_cast<ItemId>(0x01);
+    const battle::DerivedStats sums = battle::deriveEquipment(below, getCharacterBaseStats(CharacterPropId::TERRA));
+    const battle::Battler& slot = state.at(BattlerSlot::character(3));
+    EXPECT_EQ(slot.speed, sums.speed);
+    EXPECT_EQ(slot.stamina, sums.stamina);
+    EXPECT_EQ(slot.magicPower, sums.magicPower);
+    EXPECT_EQ(slot.vigor, std::min(255, 2 * sums.vigor));
+    EXPECT_EQ(slot.defense, sums.defense);
+}
+
+TEST(LoopStep, ASeatNoRecordHoldsIsRefreshedThroughItsPlace) {
+    // A seat no record holds stores its hands and status into the record past the records (:5610-5620, the
+    // record offset $FFFF) and is refreshed through its record index's place (:5622-5623): Kefka's graphics byte
+    // reaches inventory slots 160-196, whose maxima's high bytes, slots 172 and 176, the refresh rewrites with
+    // the low six bits kept (:2349-2362), FF → 3F as at the start.
+    BattleState state = battleWithParty({CharacterPropId::SABIN});
+    state.party.inventory.fill({.item = ItemId::EMPTY, .quantity = 0});
+    const battle::BattlerSet fromSetup = battle::placeParty(state, {.scriptedSetup = CharAiId::KEFKA_IMP_CAMP_1});
+    battle::loadParty(state, fromSetup, {});
+    battle::loadBattleInventory(state);
+    ASSERT_EQ(state.at(kSecond).record, std::nullopt);
+    state.party.inventory[172].item = ItemId::EMPTY;
+    state.party.inventory[176].item = ItemId::EMPTY;
+    state.inventory.weaponHands[1] = battle::battleItem(state, ItemId::THIEFKNIFE, 1);
+    state.equipmentChangeFlags[1] = 1;
+    battle::NullExecutor executor;
+    battle::applyEquipmentChanges(state, executor);
+    EXPECT_EQ(state.party.inventory[172].item, ItemId::MAGICAL_BRSH);
+    EXPECT_EQ(state.party.inventory[176].item, ItemId::MAGICAL_BRSH);
+    EXPECT_EQ(state.pastTheRecords.recordForNoRecord.weapon, ItemId::THIEFKNIFE);
+    EXPECT_EQ(state.equipmentChangeFlags[1], 0);
+}
+
+TEST(LoopStep, ASeatWhoseIndexIsNoneIsRefreshedThroughTheRecordBelowTheFirstAtALoopStep) {
+    // The Vargas setup seats Sabin with no record and an index of none: a loop step refreshes him through the
+    // record below the first, and its boosts are written past the records, 90 → 10 as at the start.
+    BattleState state = battleWithParty({CharacterPropId::EDGAR});
+    state.partyZLevel = 2;
+    const battle::BattlerSet fromSetup = battle::placeParty(state, {.scriptedSetup = CharAiId::VARGAS});
+    battle::loadParty(state, fromSetup, {}, battle::recordBelowTheFirstAtTheStart(0xAC, 2, GameVersion::US_1_1));
+    battle::loadBattleInventory(state);
+    ASSERT_EQ(state.at(kSecond).recordIndex, RecordIndex::none());
+    state.pastTheRecords.maxHpHighByteBelowTheFirst = 0x90;
+    state.pastTheRecords.maxMpHighByteBelowTheFirst = 0x90;
+    state.equipmentChangeFlags[1] = 1;
+    battle::NullExecutor executor;
+    battle::applyEquipmentChanges(state, executor);
+    EXPECT_EQ(state.pastTheRecords.maxHpHighByteBelowTheFirst, 0x10);
+    EXPECT_EQ(state.pastTheRecords.maxMpHighByteBelowTheFirst, 0x10);
+    EXPECT_EQ(state.at(kSecond).speed, 0x25);
 }
 
 }  // namespace

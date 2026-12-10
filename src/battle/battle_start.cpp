@@ -545,6 +545,7 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
                            const StageCarry* carry) {
     BattleState state;
     state.version = start.version;
+    state.partyZLevel = start.partyZLevel;
     state.party = std::move(party);
     state.config = battleSettings(state.party.config);
     state.switches = switches;

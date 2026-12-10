@@ -687,6 +687,10 @@ struct BattleState {
     }
 
     GameVersion version = GameVersion::US_1_1;
+    // The party's z-level on the field as it called the battle, from BattleStart::partyZLevel: a refresh at a
+    // loop step through the record below the first reads the status the field's call runs with
+    // (recordBelowTheFirstAtALoopStep()).
+    std::uint8_t partyZLevel = 0;
     BattleConfig config;
     BattleRng rng;
     // The entries the Chain Saw's kill rolls from (BattleRng::nextFrom()), from

@@ -55,16 +55,10 @@ DamageOracle::EquipmentChangeRun DamageOracle::equipmentChange(const EquipmentCh
 std::string DamageOracle::checkEquipmentChange(const EquipmentChangeCase& c) {
     const EquipmentChangeRun cartridge = equipmentChange(c);
     const PortEquipmentChange port = portEquipmentChange(c);
-    // An empty slot's refresh taken last leaves the level and the physical bit as it worked them out, until
-    // something writes the level again: the whole battle's window (checkBattle()).
-    const bool fromAnEmptySlot = theRefreshEndsOnAnEmptySlot(c.step.state);
-    lastAttackFromAnEmptySlot_ = fromAnEmptySlot;
     std::string lines = named("the refresh", stepRoutineDifferences(c.step, port.refreshed, cartridge.refresh));
-    lastAttackFromAnEmptySlot_ = fromAnEmptySlot && !cartridge.command.cells.writes.contains(kLastAttackLevel);
     const LoopStep refreshed{.state = port.refreshed,
                              .byteAboveRngPosition = c.step.byteAboveRngPosition};
     lines += named("the command after it", commandDifferences(refreshed, cartridge.command, port.command));
-    lastAttackFromAnEmptySlot_ = false;
     return lines;
 }
 

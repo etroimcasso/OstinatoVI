@@ -189,14 +189,9 @@ struct ChangeRow {
     // (laterStageStep()).
     bool atALaterFinalStage = false;
     std::function<void(battle::BattleState&)> setUp;
-    // The last attack's level and stat the refresh leaves ($11AF, $11AE) on the cartridge, and on the port
-    // unless the two below are given.
+    // The last attack's level and stat the refresh leaves ($11AF, $11AE), on the cartridge and on the port.
     std::function<std::uint8_t(const battle::BattleState&)> level;
     std::function<std::uint8_t(const battle::BattleState&)> stat;
-    // The port's, where they part from the cartridge's: a refresh that ends on an empty slot leaves that slot's
-    // sums on the cartridge and the refresh before's on the port (docs/Bugs.md).
-    std::function<std::uint8_t(const battle::BattleState&)> portLevel = {};
-    std::function<std::uint8_t(const battle::BattleState&)> portStat = {};
 };
 
 std::uint8_t hitRate(ItemId item) { return getItemProperties(item).hitRateOrDefense; }
@@ -286,10 +281,10 @@ std::vector<ChangeRow> changeRows() {
                     .stat = [=](const battle::BattleState& state) { return hitRate(aWeaponFor(state, first)); }});
     // At a later final stage every empty slot's flag stands at the fill's $FF, and the refresh takes the slots
     // from 3 down, so it ends on the lowest empty slot, below the member flagged (:5597-5631). The empty slot's
-    // sums are of the bytes below the first character record (UpdateEquip :2295-2348): zeros on the harness's
-    // machine, so the shield hand's item is item 0 and $11AF its hit rate, and $11AE the hit rate of the item
-    // bank $7F's byte at $15FA names, item 0 too. Possess after it is made with both (Cmd_1c :3847-3854); the
-    // port keeps the refresh before the empty slot's, the flagged member's, and makes Possess with that.
+    // sums are of the record below the first character record (UpdateEquip :2295-2348), whose shield is the
+    // field's direct page's high byte, item 0, so $11AF is its hit rate, and whose weapon is bank $7F's byte at
+    // $15FA, item 0 on this step, so $11AE is that hit rate too. Possess after it is made with both (Cmd_1c
+    // :3847-3854), on both sides.
     rows.push_back({.name = "an empty slot refreshed last at a later final stage",
                     .atALaterFinalStage = true,
                     .setUp = [](battle::BattleState& state) {
@@ -301,14 +296,8 @@ std::vector<ChangeRow> changeRows() {
                         state.equipmentChangeFlags[static_cast<std::size_t>(memberAboveAnEmptySlot(state)->position())] = 1;
                     },
                     .level = [](const battle::BattleState&) { return hitRate(ItemId::DIRK); },
-                    .stat = [](const battle::BattleState&) { return hitRate(ItemId::DIRK); },
-                    .portLevel = [](const battle::BattleState& state) {
-                        const auto at = static_cast<std::size_t>(memberAboveAnEmptySlot(state)->position());
-                        return handsHitRate(state.inventory.shieldHands[at].item);
-                    },
-                    .portStat = [](const battle::BattleState& state) {
-                        const auto at = static_cast<std::size_t>(memberAboveAnEmptySlot(state)->position());
-                        return handsHitRate(state.inventory.weaponHands[at].item);
+                    .stat = [](const battle::BattleState& state) {
+                        return handsHitRate(state.pastTheRecords.weaponBelowTheFirst);
                     }});
     return rows;
 }
@@ -316,8 +305,7 @@ std::vector<ChangeRow> changeRows() {
 // Each row's refresh and the Possess after it on both sides: the flags cleared, the record's hands and status,
 // the member's menu marked to be drawn again ($3A58, UpdateCmdList :13568-13569), the level and stat the
 // refresh leaves, Possess made with that stat (Cmd_1c :3847-3854 writes none), and the two sides the same
-// throughout (checkEquipmentChange()). After an empty slot refreshed last the two sides' level and stat part,
-// and the comparison passes the Possess's read of them; the cartridge's are recorded as the test's properties.
+// throughout (checkEquipmentChange()), an empty slot refreshed last included.
 TEST_F(EquipmentChangeOracleTest, EachRefreshAndTheCommandAfterItRunAsTheListingSays) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
@@ -368,20 +356,12 @@ TEST_F(EquipmentChangeOracleTest, EachRefreshAndTheCommandAfterItRunAsTheListing
                 EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, trace::cells::kRecordFirstStatus)),
                           cell(guest.refresh.before, trace::cells::kStatus12 + static_cast<std::uint32_t>(slot.index()) * 2));
             }
-            const std::uint8_t portLevel = row.portLevel ? row.portLevel(before) : row.level(before);
-            const std::uint8_t portStat = row.portStat ? row.portStat(before) : row.stat(before);
-            if (row.atALaterFinalStage) {
-                RecordProperty("cartridge_level_after_an_empty_slots_refresh",
-                               cell(guest.refresh.after, trace::cells::kLastAttackLevel));
-                RecordProperty("cartridge_stat_after_an_empty_slots_refresh",
-                               cell(guest.refresh.after, trace::cells::kLastAttackStat));
-            }
             EXPECT_EQ(cell(guest.refresh.after, trace::cells::kLastAttackLevel), row.level(before));
             EXPECT_EQ(cell(guest.refresh.after, trace::cells::kLastAttackStat), row.stat(before));
-            EXPECT_EQ(port.refreshed.lastAttackLevel, portLevel);
-            EXPECT_EQ(port.refreshed.lastAttackStat, portStat);
+            EXPECT_EQ(port.refreshed.lastAttackLevel, row.level(before));
+            EXPECT_EQ(port.refreshed.lastAttackStat, row.stat(before));
             EXPECT_EQ(cell(guest.command.cells.after, trace::cells::kLastAttackStat), row.stat(before));
-            EXPECT_EQ(port.command.state.lastAttackStat, portStat);
+            EXPECT_EQ(port.command.state.lastAttackStat, row.stat(before));
             EXPECT_EQ(oracle.checkEquipmentChange(c), "");
         }
     });

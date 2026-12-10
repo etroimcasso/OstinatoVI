@@ -71,28 +71,6 @@ constexpr std::uint8_t kBackAttackFlagBit = 0x20;
 constexpr std::uint8_t kMimickingBit = 0x40;
 // A party slot's place in the monsters' index list (kMonsterIndex), $1FF9-$2000: no monster stands there.
 constexpr std::uint32_t kPartySlotsMonsterIndexBytes = 8;
-// What the equipment refresh writes for an empty party slot at a final-battle stage after the first,
-// where the slot's flag is the start's fill: UpdateEquipBattle's bytes and words (:6746-6832),
-// FixImmuneStatus's (:6359-6380) and UpdateImmuneStatus's (:6386-6433), at twice the slot, the Genji
-// Glove byte at the slot (:6746-6751). UpdateCmdList also rewrites the slot's command rows (:13610-13611,
-// UpdateCmd_06 :13647-13648), which are left out below with the slot's hands.
-constexpr std::array<std::uint32_t, 12> kRefreshedBytes{
-    kWorkRam + 0x3B2C, kWorkRam + 0x3B2D, kWorkRam + 0x3B19, kWorkRam + 0x3B40, kWorkRam + 0x3B41,
-    kWorkRam + 0x3B54, kWorkRam + 0x3B55, kWorkRam + 0x3C6C, kWorkRam + 0x3C6D, kWorkRam + 0x3D71,
-    kWorkRam + 0x3C95, kWorkRam + 0x331D};
-// Of them, the two the refresh also reads first, writing back what it read changed: $3A21,x, shifted and
-// rotated in place (:6830-6832), and $3330-$3331,x, the statuses blocked, which UpdateImmuneStatus narrows
-// (:6388-6432).
-constexpr std::uint32_t kRotatedInPlace = kWorkRam + 0x3A21;
-constexpr std::uint32_t kBlockedStatuses34 = kWorkRam + 0x3330;
-// And one a later step reads: relic effects 4, which the cover check reads for every battler, an empty
-// slot's included, and acts on only for a battler present (:2873-2882, CheckCoverTarget :2917-2919).
-constexpr std::uint32_t kRelicEffects4 = kWorkRam + 0x3C58;
-constexpr std::array<std::uint32_t, 14> kRefreshedWords{
-    kWorkRam + 0x3C44, kWorkRam + 0x3B68, kWorkRam + 0x3B7C, kWorkRam + 0x3D34, kWorkRam + 0x3B90,
-    kWorkRam + 0x3BA4, kWorkRam + 0x3BB8, kWorkRam + 0x331C, kWorkRam + 0x3BCC, kWorkRam + 0x3BE0,
-    kWorkRam + 0x3CBC, kWorkRam + 0x3CA8, kWorkRam + 0x3CD0, kWorkRam + 0x3CE4};
-
 // The records InitInventory makes as a battle starts, in its order (:13914-13941): each shield hand and then
 // each weapon hand, the last party slot first — an empty slot's hands too, made through its record offset from
 // the record past the party's records — then the inventory from its last slot down. `visit` is handed each
@@ -383,52 +361,6 @@ void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& st
         if (member.actor && !member.record) {
             layWordAsTheCartridgeHoldsIt(kRecordOffset + slotIndex(slot), kNoRecordOffset);
         }
-    }
-
-    // An empty party slot at a final-battle stage after the first: the start leaves its flag at the fill's
-    // $FF, so the loop's first step refreshes it through the fill's $FFFF record offset, from the field
-    // program's stack below the first character record (UpdateCharProp :5614-5623, UpdateEquip
-    // :2295-2348). The port does not run that refresh (docs/Bugs.md), and what it writes for the slot
-    // reaches nothing (tests/oracle/test_battle_whole_oracle.cpp,
-    // BattleWholeOracleTest.WhatAnEmptySlotsRefreshWritesReachesNothing): those cells are left out.
-    if (state.finalBattleChain && state.formation != state.startingFormation) {
-        for (int position = 0; position < battle::kPartySlots; ++position) {
-            const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
-            if (state.at(slot).actor) {
-                continue;
-            }
-            const std::uint32_t at = slotIndex(slot);
-            const auto offset = static_cast<std::uint32_t>(position);
-            for (const std::uint32_t table : kRefreshedBytes) {
-                leaveOut(table + at, 1);
-            }
-            for (const std::uint32_t table : kRefreshedWords) {
-                leaveOut(table + at, 2);
-            }
-            leaveOutBits(kStance + at, kInstantDeathProtectedBit);
-            leaveOut(kGenjiGlove + offset, 1);
-            // The refresh reads the slot's hands and command rows (UpdateCharProp :5610-5612, UpdateCmdList
-            // :13583, :13611) and the two cells above: what they held reaches the bank-$7F stores and the
-            // slot's own cells alone.
-            leaveOutAsCarriedToNothing(kRotatedInPlace + at, 1);
-            leaveOutAsCarriedToNothing(kBlockedStatuses34 + at, 2);
-            leaveOutAsCarriedToNothing(kRelicEffects4 + at, 2);
-            leaveOutAsCarriedToNothing(kShieldHands + offset * kHandItemSize, kHandItemSize);
-            leaveOutAsCarriedToNothing(kWeaponHands + offset * kHandItemSize, kHandItemSize);
-            leaveOutAsCarriedToNothing(kCommandMenus + offset * kCommandMenuSize, kCommandMenuSize);
-        }
-    }
-    // The last attack's level, stat and physical bit as an empty slot's refresh left them, from the bytes below
-    // the first character record (docs/Bugs.md): the port keeps the refresh before's, and the window
-    // checkBattle() names reads none of them in a whole battle
-    // (BattleWholeOracleTest.TheBlockAnEmptySlotsRefreshLeavesReachesNothing). A Possess made as the stage's
-    // first action reads the level and the stat (Cmd_1c :3847-3854, no setup before ExecAttack), so a read of
-    // either passes the carried-read gate here; the attack it is made with stays compared whole, and a damage
-    // that differs shows the difference (docs/Bugs.md, the empty-slot entry).
-    if (lastAttackFromAnEmptySlot_) {
-        leaveOutAsCarriedToNothing(kLastAttackLevel, 1);
-        leaveOutAsCarriedToNothing(kLastAttackStat, 1);
-        leaveOutBits(kAttackRecordFlags, kPhysicalHitBit);
     }
 }
 

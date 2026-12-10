@@ -60,6 +60,10 @@ std::uint8_t statusOfTheFieldsCall(std::uint8_t partyZLevel) {
 constexpr std::uint8_t kFieldDataBank = 0;
 constexpr std::uint8_t kFieldDirectPageHighByte = 0;
 
+// The byte the battle's frame interrupt leaves at $15DB, below the deepest the loop's refresh pushes: 0 at every
+// loop step measured, the final battle's later stages among them.
+constexpr std::uint8_t kActorTheInterruptLeaves = 0;
+
 }  // namespace
 
 game::CharacterRecord zeroedRecord() {
@@ -96,6 +100,32 @@ RecordBelowTheFirst recordBelowTheFirstAtTheStart(std::uint8_t actorBelowTheReco
         .stamina = battleCall.low,
         .magicPower = battleCall.high,
         .status1 = refreshCall.high,
+        .shield = static_cast<ItemId>(kFieldDirectPageHighByte),
+        .helmet = static_cast<ItemId>(kFieldDataBank),
+        .armor = static_cast<ItemId>(status),
+        .relic1 = static_cast<ItemId>(fieldCall.low),
+        .relic2 = static_cast<ItemId>(fieldCall.high),
+    };
+}
+
+// What lies below the first record when UpdateCharProp refreshes a slot through it at a loop step: the field's
+// frame, its call into the battle program and BattleMain's status as at the start; the loop's `jsr
+// UpdateCharProp` return at $15F4-$15F5; UpdateCharProp's two saved index bytes at $15F2-$15F3; and its `jsl
+// UpdateEquip` return at $15EF-$15F1.
+RecordBelowTheFirst recordBelowTheFirstAtALoopStep(std::uint8_t partyZLevel, GameVersion version) {
+    const Language spoken = language(version);
+    const CallReturn fieldCall = returnOfTheCallAt(RomAsset::FIELD_MAIN_EXEC_BATTLE_CALL, spoken);
+    const CallReturn battleCall = returnOfTheCallAt(RomAsset::EXEC_BATTLE_BATTLE_CALL, spoken);
+    const CallReturn loopCall = returnOfTheCallAt(RomAsset::BATTLE_LOOP_UPDATE_CHAR_PROP_CALL, spoken);
+    const CallReturn refreshCall = returnOfTheCallAt(RomAsset::UPDATE_CHAR_PROP_UPDATE_EQUIP_CALL, spoken);
+    const std::uint8_t status = statusOfTheFieldsCall(partyZLevel);
+    return RecordBelowTheFirst{
+        .actor = kActorTheInterruptLeaves,
+        .vigor = loopCall.high,
+        .speed = status,
+        .stamina = battleCall.low,
+        .magicPower = battleCall.high,
+        .status1 = refreshCall.low,
         .shield = static_cast<ItemId>(kFieldDirectPageHighByte),
         .helmet = static_cast<ItemId>(kFieldDataBank),
         .armor = static_cast<ItemId>(status),

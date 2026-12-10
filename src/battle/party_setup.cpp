@@ -4,7 +4,9 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
+#include <variant>
 
 #include "battle/action_executor.h"
 #include "data/battle_commands.h"
@@ -770,30 +772,34 @@ void loadParty(BattleState& state, BattlerSet joinedFromSetup, game::PlayTime sa
 }
 
 void applyEquipmentChanges(BattleState& state, ActionExecutor& executor) {
+    // A slot whose record index is none is refreshed through the record below the first, as the loop's call of
+    // the refresh leaves it; the cartridge's call sites are read only then.
+    std::optional<RecordBelowTheFirst> belowTheFirst;
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         Battler& battler = state.at(slot);
         if (std::exchange(state.equipmentChangeFlags[static_cast<std::size_t>(position)], 0) == 0) {
             continue;
         }
-        if (!battler.actor) {
-            // The original's refresh does not ask whether anyone is in the slot: it tests the flag alone
-            // (UpdateCharProp :5597-5631). An empty slot's flag at a final-battle stage after the first is the
-            // fill's $FF, and the refresh works its sums out from the field program's stack, which the port
-            // does not do (docs/Bugs.md). It still marks the slot's menu to be drawn again (UpdateCmdList
-            // :13568-13569).
-            state.menusToRefresh.add(slot);
-            continue;
+        // LEGACY VERBATIM (docs/Bugs.md): the refresh tests the flag alone, never whether anyone is in the slot
+        // (UpdateCharProp :5597-5631). It stores the slot's hands and first status byte through the slot's record
+        // offset — the record holding its member, or the record past the records for a seat no record holds and
+        // for an empty slot (:5610-5620) — and refreshes through the slot's record index (:5622-5623), an empty
+        // slot's being none: at a final-battle stage after the first, whose start leaves every flag at the fill,
+        // an empty slot is refreshed from the record below the first.
+        game::CharacterRecord& stored = state.recordOf(slot);
+        stored.weapon = state.inventory.weaponHands[static_cast<std::size_t>(position)].item;
+        stored.shield = state.inventory.shieldHands[static_cast<std::size_t>(position)].item;
+        stored.status = replaceStatuses(stored.status, battler.status, kFirstStatusByte);
+        const RefreshRecordPlace place = battler.recordIndex.refreshRecordPlace();
+        if (std::holds_alternative<TheRecordBelowTheFirst>(place) && !belowTheFirst) {
+            belowTheFirst = recordBelowTheFirstAtALoopStep(state.partyZLevel, state.version);
         }
-        if (!battler.record) {
-            continue;
-        }
-        game::CharacterRecord& record = state.party.characters[*battler.record];
-        record.weapon = state.inventory.weaponHands[position].item;
-        record.shield = state.inventory.shieldHands[position].item;
-        record.status = replaceStatuses(record.status, battler.status, kFirstStatusByte);
-        const DerivedStats stats = deriveEquipment(record);
-        keepTheBoosts(record, stats);
+        const game::CharacterRecord refreshed =
+            recordAtTheRefreshPlace(state, place, belowTheFirst.value_or(RecordBelowTheFirst{}));
+        const DerivedStats stats =
+            deriveEquipment(refreshed, state.characterProperties[static_cast<std::size_t>(refreshed.actor)]);
+        writeTheBoosts(state, place, stats);
         applyDerivedStats(state, slot, stats);
         refreshTheLastAttackPhysical(state, stats);
         refreshTheLastAttackLevel(state, stats);

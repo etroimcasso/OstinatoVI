@@ -456,18 +456,9 @@ public:
 
     // The cartridge's refresh and command after it (equipmentChange()) against the port's
     // (portEquipmentChange()): the state after the refresh and the two gates; then the command after it as
-    // checkCommand() checks one, from the state the port's refresh left. Where the refresh takes an empty
-    // party slot last, the last attack's level and physical bit are left out until the command writes the
-    // level (theRefreshEndsOnAnEmptySlot()). One line per difference, each part's lines named. Needs
-    // useText().
+    // checkCommand() checks one, from the state the port's refresh left. One line per difference, each part's
+    // lines named. Needs useText().
     [[nodiscard]] std::string checkEquipmentChange(const EquipmentChangeCase& c);
-
-    // Whether the equipment refresh at the head of the loop step after `state` takes an empty party slot
-    // last: it refreshes every slot whose flag is not zero, the fourth first, so the last it takes is the
-    // lowest of them (UpdateCharProp :5597-5631). At a final-battle stage after the first an empty slot's
-    // flag is the start's fill, and its refresh works the last attack's level and physical bit out from the
-    // bytes below the first character record (docs/Bugs.md).
-    [[nodiscard]] static bool theRefreshEndsOnAnEmptySlot(const battle::BattleState& state);
 
     // `member`'s command rows enabled or grayed (UpdateCmdList) and its spells, esper and lores enabled or
     // grayed (UpdateEnabledMagic), each called as the refresh and the end of an action call them: the case's
@@ -1007,9 +998,6 @@ private:
     // While checkBattle() compares: the cartridge's frames were handed the port's facings, so the state
     // laid compares them ($2F50-$2F51).
     bool facingsHandedOver_ = false;
-    // While checkBattle() lays a step whose last attack's level and physical bit an empty party slot's
-    // equipment refresh left ($11AF, $11A2 bit 0): the state laid leaves the two out.
-    bool lastAttackFromAnEmptySlot_ = false;
     // While checkStart() or checkBattle() compares: the scenario's byte above the random numbers'
     // position ($00BF), which no step writes, laid at every step.
     std::optional<std::uint8_t> byteAboveRngPosition_;
