@@ -80,7 +80,8 @@ struct PastTheRecords {
 // the running program left there when the refresh reads it (recordBelowTheFirstAtTheStart()).
 struct RecordBelowTheFirst {
     // The record's actor ($15DB): any byte, read as a place in the character properties, past the
-    // sixty-four records the table holds for a byte of 64 and up (data/character.h).
+    // sixty-four records the table holds for a byte of 64 and up (data/character.h). At a loop step it is the
+    // high byte of the direct page the frame interrupt saves while the loop waits for the frame: 0.
     std::uint8_t actor = 0;
     std::uint8_t vigor = 0;       // $15F5
     std::uint8_t speed = 0;       // $15F6
@@ -110,8 +111,8 @@ RecordBelowTheFirst recordBelowTheFirstAtTheStart(std::uint8_t actorBelowTheReco
 // The record below the first as an equipment refresh at a step of the battle's loop reads it, the field having
 // called the battle with the party at `partyZLevel`: the field's frame and the battle's own status as at the
 // start, the returns of the loop's call of the refresh and of the refresh's call of the equipment sums in place
-// of the start's, and an actor of 0, the byte the battle's frame interrupt leaves below everything the loop
-// pushes. A later stage of the final battle reads the same. Throws std::runtime_error for a version whose call
+// of the start's, and an actor of 0, the high byte of the direct page the frame interrupt saves while the loop
+// waits for the frame before the step. A later stage of the final battle reads the same. Throws std::runtime_error for a version whose call
 // sites have no known place (the Japanese cartridge).
 RecordBelowTheFirst recordBelowTheFirstAtALoopStep(std::uint8_t partyZLevel, GameVersion version);
 

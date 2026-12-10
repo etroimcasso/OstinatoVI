@@ -526,7 +526,7 @@ std::optional<CommandListsCase> drawListsOnce(std::mt19937& rng, const TextCorpu
                                         .targeting = battleCommandProperties(*command).targeting};
             }
             if (at(kEmptyRowRow)) {
-                member.commands[static_cast<std::size_t>(upTo(rng, 3))] = battle::MenuCommand{};
+                member.commands[static_cast<std::size_t>(upTo(rng, 3))] = battle::kMenuRowRemoved;
             }
         }
         if (given({kListsImpRow, kImpsOwnSpellRow})) {

@@ -721,14 +721,16 @@ void buildCommandList(BattleState& state, BattlerSlot slot) {
                 break;
         }
         // A byte under 128 is a command, its targeting read from the command properties that many rows on,
-        // past the table's own for a byte past them; a byte with bit 7 set is a removed row, kept as it is,
-        // with no targeting (InitCmdList :13701-13711).
+        // past the table's own for a byte past them; a byte with bit 7 set is a removed row, kMenuRowRemoved
+        // with the byte kept as it is (InitCmdList :13786-13793).
         const bool present = (static_cast<std::uint8_t>(command) & kRemovedCommandBit) == 0;
-        battler.commands[row] = MenuCommand{
-            .command = command,
-            .usable = present,
-            .targeting = present ? state.commandProperties[static_cast<std::size_t>(command)].targeting : Targeting{},
-        };
+        MenuCommand built = kMenuRowRemoved;
+        built.command = command;
+        if (present) {
+            built.usable = true;
+            built.targeting = state.commandProperties[static_cast<std::size_t>(command)].targeting;
+        }
+        battler.commands[row] = built;
     }
 
     // A party member with nothing that uses MP has none.

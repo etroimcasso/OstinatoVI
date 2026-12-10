@@ -98,22 +98,19 @@ void DamageOracle::layMenusAsTheCartridgeHoldsIt(const battle::BattleState& stat
         const battle::Battler& member = state.at(slot);
         const auto offset = static_cast<std::uint32_t>(position);
 
-        // The command menu. A slot with no party member has none: the fill's.
+        // The command menu and the Genji Glove byte, every slot's: an empty slot's rows are the start's fill,
+        // which its refresh at a later final stage leaves, and its Genji Glove byte the fill's until that
+        // refresh writes it.
         const std::uint32_t menu = kCommandMenus + offset * kCommandMenuSize;
-        if (member.actor) {
-            for (std::size_t row = 0; row < member.commands.size(); ++row) {
-                const battle::MenuCommand& command = member.commands[row];
-                const std::uint32_t at = menu + static_cast<std::uint32_t>(row) * kCommandRowSize;
-                const auto id = static_cast<std::uint8_t>(command.command);
-                const std::array<std::uint8_t, kCommandRowSize> bytes{
-                    id, static_cast<std::uint8_t>(command.usable ? 0 : kGrayBit), command.targeting.bits};
-                layAsTheCartridgeHoldsIt(at, bytes);
-            }
-            layByteAsTheCartridgeHoldsIt(kGenjiGlove + offset, member.mayHoldTwoWeapons ? kGenjiGloveByte : 0);
-        } else {
-            leaveOut(menu, kCommandMenuSize);
-            leaveOut(kGenjiGlove + offset, 1);
+        for (std::size_t row = 0; row < member.commands.size(); ++row) {
+            const battle::MenuCommand& command = member.commands[row];
+            const std::uint32_t at = menu + static_cast<std::uint32_t>(row) * kCommandRowSize;
+            const auto id = static_cast<std::uint8_t>(command.command);
+            const std::array<std::uint8_t, kCommandRowSize> bytes{
+                id, static_cast<std::uint8_t>(command.usable ? 0 : kGrayBit), command.targeting.bits};
+            layAsTheCartridgeHoldsIt(at, bytes);
         }
+        layByteAsTheCartridgeHoldsIt(kGenjiGlove + offset, member.mayHoldTwoWeapons ? kGenjiGloveByte : 0);
 
         // The spell list: the esper, then every spell place and every lore.
         const battle::SpellList& list = member.spells;

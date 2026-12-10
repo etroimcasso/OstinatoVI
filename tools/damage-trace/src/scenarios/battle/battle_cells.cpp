@@ -73,6 +73,9 @@ constexpr CellMeaning kCellMeanings[] = {
      .why = "below the gray bit, the verdicts of the refreshes before"},
     {.at = kWorkRam + 0x208F, .count = 316, .stride = 4, .meaning = kVerdictBit,
      .why = "below the not-castable bit, the verdicts of the refreshes before"},
+    {.at = kGenjiGlove, .count = 4, .meaning = kGenjiGloveByte,
+     .why = "the bit the refresh writes (UpdateEquipBattle :6749-6751); the menus test the active character's byte "
+            "for zero (btlgfx_main.asm:10720-10722, :20925-20927)"},
     {.at = kFormationScriptFlags, .meaning = static_cast<std::uint8_t>(~kScriptedSetupOnBit),
      .why = "$2F49 bit 7, the scripted setup in force, the start's for its own opening"},
     {.at = kFormationScriptFlags + 1, .meaning = 0, .why = "$2F4A, the scripted setup in force, with $2F49 bit 7"},

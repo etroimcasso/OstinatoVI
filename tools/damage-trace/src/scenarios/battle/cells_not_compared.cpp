@@ -28,6 +28,7 @@ constexpr std::uint8_t kMonsterSlotBits = 0x3F;                       // a battl
 constexpr std::uint8_t kSwirlSuppressedBit = 0x10;                    // $B0 bit 4
 constexpr std::uint8_t kNeverSetBits = 0x0B;                          // $B0 bits 3, 1 and 0
 constexpr std::uint8_t kVerdictHistoryBits = 0x7F;                    // below a verdict rotated into bit 7
+constexpr std::uint8_t kAroundTheGenjiGloveBit = static_cast<std::uint8_t>(~kGenjiGloveByte);  // $2E6E,y but bit 4
 constexpr std::uint8_t kAboveTheHandBits = 0xF0;                      // an item record's fifth byte's top four
 constexpr std::uint8_t kBelowTheShieldBit = 0x07;                     // an item record's flags' low three
 constexpr std::uint8_t kScriptedSetupOnBit = 0x80;                    // $2F49 bit 7
@@ -165,6 +166,9 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
     {.at = kWorkRam + 0x208F, .count = 316, .stride = 4, .bits = kVerdictHistoryBits,
      .why = "below each spell's not-castable bit, the verdicts of the refreshes before, rotated down "
             "(UpdateEnabledMagic :14387-14393)"},
+    {.at = kGenjiGlove, .count = 4, .bits = kAroundTheGenjiGloveBit,
+     .why = "the start's fill around the Genji Glove bit until the slot's refresh writes the byte: every seated "
+            "slot's at the start, an empty slot's at a later final stage's refresh alone"},
     {.at = kWorkRam + 0x3082, .count = 2,
      .why = "the two cells after the party's lores, the start's fill; read as no spell by nothing (InitSpellList "
             "walks $3034-$3081, :14160-14198)"},

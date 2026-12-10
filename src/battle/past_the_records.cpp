@@ -60,8 +60,10 @@ std::uint8_t statusOfTheFieldsCall(std::uint8_t partyZLevel) {
 constexpr std::uint8_t kFieldDataBank = 0;
 constexpr std::uint8_t kFieldDirectPageHighByte = 0;
 
-// The byte the battle's frame interrupt leaves at $15DB, below the deepest the loop's refresh pushes: 0 at every
-// loop step measured, the final battle's later stages among them.
+// The actor a loop step's refresh reads at $15DB: the high byte of the direct page the frame interrupt saves
+// (BattleNMI btlgfx_main.asm:1636) while it interrupts the graphics program's frame wait (WaitVblank :3566-3570).
+// The loop reaches that wait (battle_main.asm:72-73) at a stack pointer of $15E7, so the interrupt's push of the
+// direct page lands at $15DA-$15DB. It is 0 because the battle runs on direct page 0.
 constexpr std::uint8_t kActorTheInterruptLeaves = 0;
 
 }  // namespace

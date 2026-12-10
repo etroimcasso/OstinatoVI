@@ -217,6 +217,9 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
             writeByte(kEndOfBattleEventsOn, kEventsOnByte);
             writeByte(kEndOfBattleEvent, kEndTheBattleNow);
         }
+        // The interrupt that ends this wait saves the direct page at $15DA-$15DB, the one byte of its frame the
+        // battle reads: the actor of the record below the first, at the loop's next equipment refresh.
+        writeByte(kBelowTheRecordsActor, kDirectPageHighByteTheInterruptSaves);
         runFrame(Frame{.clockCalled = true}, FrameWait::TheBattles);
         return;
     }
@@ -281,7 +284,8 @@ void DamageOracle::runFrame(Frame frame, FrameWait wait) {
     }
     countTheVanishFade();
     // The interrupt's body (BattleNMI btlgfx_main.asm:1603-1617, :1751): the party running or not, the
-    // frame counter steps, and the play clock's frames.
+    // frame counter steps, and the play clock's frames. Of what it pushes (:1630-1638) the battle reads one byte,
+    // the direct page's high byte, which the loop's frame wait lays (answerInWholeBattle()).
     const bool runningDisabled = (readByte(kFormationAudioFlags) & kRunningDisabledBit) != 0;
     writeByte(kPartyRunning,
               run.model.partyRuns(run.result.frames, runningDisabled, run.runningStopped, frame) ? kPartyRunsByte : 0);

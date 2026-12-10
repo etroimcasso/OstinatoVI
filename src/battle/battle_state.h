@@ -199,6 +199,13 @@ struct BattlerTriggers {
 // :3874-3877), and no Fight swings a hand nothing wrote.
 inline constexpr ItemId kHandItemFilled = ItemId::DIRK;
 
+// Whether a party slot may hold two weapons before its equipment refresh says: the battle's start fills the
+// byte the Item menu reads with $FF (InitBattle :6061-6067), which the menu takes as a Genji Glove, since it
+// tests the active character's byte for zero (btlgfx_main.asm:10720-10722, :20925-20927). The start's refresh
+// writes every seated member's (UpdateEquipBattle :6749-6751); an empty slot's is written by its own refresh
+// alone.
+inline constexpr bool kMayHoldTwoWeaponsFilled = true;
+
 // One of a battler's two hands, as the battle uses it to attack. A party member's weapon hand is its
 // record's weapon slot and its shield hand its shield slot, either of which can hold a weapon; a
 // monster's weapon hand holds its attack graphic (an item number, ItemId::EMPTY for 183 of them) and its
@@ -226,13 +233,23 @@ struct BlockGraphicSet {
     }
 };
 
-// One row of a party member's battle command menu. A row whose command was taken away when the
-// battle started holds NONE.
+// The targeting byte of a command menu row nothing built: the battle's start fills every row's three bytes
+// with $FF (InitBattle :6061-6067), and only a seated party member's rows are built over it.
+inline constexpr Targeting kTargetingFilled{0xFF};
+
+// One row of a party member's battle command menu. A default row is the start's fill: a row no one built,
+// which an empty party slot keeps through the battle and its equipment refresh leaves as it is
+// (UpdateCmdList :13584, :13611). A row whose command was taken away when the battle started is
+// kMenuRowRemoved.
 struct MenuCommand {
     BattleCommandId command = BattleCommandId::NONE;
     bool usable = false;  // shown in white rather than gray
-    Targeting targeting;
+    Targeting targeting = kTargetingFilled;
 };
+
+// The row of a command taken away when the battle started, as the start builds it: NONE, not usable, with no
+// targeting (InitCmdList :13790-13793).
+inline constexpr MenuCommand kMenuRowRemoved{.command = BattleCommandId::NONE, .usable = false, .targeting = Targeting{}};
 
 // One row of a party member's menu while it controls a monster: one of the monster's control
 // attacks (getMonsterControl()). A row with no attack holds NONE and cannot be chosen.
@@ -467,7 +484,9 @@ struct Battler {
     RelicEffect3Set relicEffects3;
     RelicEffect4Set relicEffects4;
     RelicEffect5Set relicEffects5;
-    bool mayHoldTwoWeapons = false;       // a Genji Glove: the Item menu lets it hold two weapons
+    // A Genji Glove: the Item menu lets it hold two weapons. kMayHoldTwoWeaponsFilled until the party member's
+    // equipment refresh writes it.
+    bool mayHoldTwoWeapons = kMayHoldTwoWeaponsFilled;
 
     // The equippable-by bits an item must share for this party member to hold it.
     EquipPermissions equipsAs;

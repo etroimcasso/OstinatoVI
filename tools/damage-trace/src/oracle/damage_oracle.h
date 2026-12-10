@@ -936,8 +936,18 @@ private:
     retropp::Routine<AbilitiesCall> updateCharPal_;
     retropp::Routine<AbilitiesCall> refreshALook_;
     retropp::Routine<AbilitiesCall> copyStatusesForGraphics_;
-    // A battle being run on the field's stack (runOnTheFieldsStack()).
+    // A routine the loop calls, run on the frame the loop calls it from (runOnTheLoopsFrame()): the routine, the
+    // loop's call of it, and the party's z-level the field called the battle with.
+    struct RoutineOnTheLoopsFrame {
+        std::uint32_t to = 0;
+        std::uint32_t callersJsr = 0;
+        std::uint8_t partyZLevel = 0;
+    };
+    // A battle being run on the field's stack (runOnTheFieldsStack()), or one routine of its loop
+    // (runOnTheLoopsFrame()).
     struct FieldStackRun {
+        // The routine being run on the loop's frame, in place of a step of the battle.
+        std::optional<RoutineOnTheLoopsFrame> routine;
         // The stack pointer the call's own return is popped from: the step's end returns there.
         std::uint16_t callReturn = 0;
         // The loop's head's stack pointer, once a step has ended there: the next step resumes on it.
@@ -973,6 +983,12 @@ private:
     // `work` with a battle run on the field's stack: the field's frame laid for its first step, and nothing
     // of the run kept after.
     void runOnTheFieldsStack(const std::function<void()>& work);
+    // `work` with `routine` entered on the frame the loop calls it from, as the shipped game runs it. `work`
+    // makes the call at Battle_ext (fieldCall_); the field-call escape lays the field's frame, the field's call
+    // into the battle program, BattleMain's status, the loop's call of the routine and the byte the frame
+    // interrupt leaves at $15DB, and enters the routine below them; the routine's return lands on the loop's
+    // next instruction, whose escape ends the call. Nothing of the run is kept after.
+    void runOnTheLoopsFrame(RoutineOnTheLoopsFrame routine, const std::function<void()>& work);
     // A whole battle being run (wholeBattle()): its model, what it has made so far, and the step under way.
     struct WholeBattleRun {
         PresentationModel model;

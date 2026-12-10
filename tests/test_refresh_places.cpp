@@ -14,6 +14,7 @@
 #include "battle/party_setup.h"
 #include "battle/past_the_records.h"
 #include "battle/record_index.h"
+#include "data/battle_commands.h"
 #include "data/character.h"
 #include "data/item_properties.h"
 #include "game/character_record.h"
@@ -78,7 +79,8 @@ TEST(RecordBelowTheFirst, TheJapaneseCartridgesCallSitesHaveNoKnownPlaceSoItsSta
 
 TEST(RecordBelowTheFirst, AtALoopStepItIsTheFieldsFrameAndTheLoopsCalls) {
     // Measured at the first loop step of the final battle's second, third and fourth stages (z-level 2): $15DB
-    // 00, left by the frame interrupt; $15EF CE, the low byte of UpdateCharProp's `jsl UpdateEquip` return
+    // 00, the high byte of the direct page the frame interrupt saves while the loop waits for the frame
+    // (BattleNMI btlgfx_main.asm:1636); $15EF CE, the low byte of UpdateCharProp's `jsl UpdateEquip` return
     // (:5623); $15F5 00, the high byte of the loop's `jsr UpdateCharProp` return (:74); $15F6-$15F8 25 61 C1 and
     // $15FB-$15FF 00 00 25 15 01, as at the start.
     struct Level {
@@ -406,6 +408,70 @@ TEST(LoopStep, ASeatWhoseIndexIsNoneIsRefreshedThroughTheRecordBelowTheFirstAtAL
     EXPECT_EQ(state.pastTheRecords.maxHpHighByteBelowTheFirst, 0x10);
     EXPECT_EQ(state.pastTheRecords.maxMpHighByteBelowTheFirst, 0x10);
     EXPECT_EQ(state.at(kSecond).speed, 0x25);
+}
+
+// --- the command rows and the Genji Glove byte ------------------------------------------------------------
+
+TEST(CommandRows, ASeatedMembersRowsAreAllBuiltAndARemovedOneHasNoTargeting) {
+    // InitCmdList builds each of a seated member's four rows over the start's fill: the command byte twice and
+    // the command's targeting, or 0 for a byte with bit 7 (:13786-13793). Morph is removed where no Morph is
+    // available.
+    BattleState state = battleWithParty({CharacterPropId::TERRA});
+    state.party.characters[0].commands = {BattleCommandId::FIGHT, BattleCommandId::MORPH, BattleCommandId::ROW,
+                                          BattleCommandId::ITEM};
+    battle::placeParty(state, {});
+    battle::loadParty(state, {}, {});
+    ASSERT_FALSE(state.morphAvailable);
+    const battle::Battler& terra = state.at(BattlerSlot::character(0));
+    EXPECT_EQ(terra.commands[1].command, BattleCommandId::NONE);
+    EXPECT_FALSE(terra.commands[1].usable);
+    EXPECT_EQ(terra.commands[1].targeting.bits, battle::kMenuRowRemoved.targeting.bits);
+    EXPECT_EQ(terra.commands[1].targeting.bits, 0x00);
+    for (const std::size_t row : {std::size_t{0}, std::size_t{2}, std::size_t{3}}) {
+        EXPECT_TRUE(terra.commands[row].usable) << row;
+        EXPECT_EQ(terra.commands[row].targeting.bits,
+                  battleCommandProperties(terra.commands[row].command).targeting.bits)
+            << row;
+    }
+}
+
+TEST(CommandRows, ARemovedRowKeepsItsOwnCommandByte) {
+    // :13786-13787 write the row's command byte as it stands, whatever it is: a record's byte of $80 is a removed
+    // row that keeps $80, with no targeting.
+    constexpr auto kRemovedByte = static_cast<BattleCommandId>(0x80);
+    BattleState state = battleWithParty({CharacterPropId::TERRA});
+    state.party.characters[0].commands = {BattleCommandId::FIGHT, kRemovedByte, BattleCommandId::ROW,
+                                          BattleCommandId::ITEM};
+    battle::placeParty(state, {});
+    battle::loadParty(state, {}, {});
+    const battle::MenuCommand& row = state.at(BattlerSlot::character(0)).commands[1];
+    EXPECT_EQ(row.command, kRemovedByte);
+    EXPECT_FALSE(row.usable);
+    EXPECT_EQ(row.targeting.bits, 0x00);
+}
+
+TEST(CommandRows, AnEmptySlotRefreshedAtALaterStageKeepsTheFillsRowsAndHoldsNoGenjiGlove) {
+    // An empty slot's rows are the start's fill, $FF $FF $FF (InitBattle :6061-6067), and its Genji Glove byte the
+    // fill's $FF. Its refresh at a later final stage leaves each row as it is (UpdateCmdList :13583-13584, :13611:
+    // a byte with bit 7 keeps the gray bit) and writes the byte from the relics below the first, items $15 and
+    // $01, neither a Genji Glove (UpdateEquipBattle :6749-6751).
+    BattleState state = terraWithThreeEmptySlots();
+    const battle::Battler& empty = state.at(BattlerSlot::character(3));
+    for (const battle::MenuCommand& row : empty.commands) {
+        EXPECT_EQ(row.command, BattleCommandId::NONE);
+        EXPECT_FALSE(row.usable);
+        EXPECT_EQ(row.targeting.bits, 0xFF);
+    }
+    EXPECT_TRUE(empty.mayHoldTwoWeapons);
+    state.equipmentChangeFlags[3] = battle::kEquipmentChangeFlagFilled;
+    battle::NullExecutor executor;
+    battle::applyEquipmentChanges(state, executor);
+    for (const battle::MenuCommand& row : empty.commands) {
+        EXPECT_EQ(row.command, BattleCommandId::NONE);
+        EXPECT_FALSE(row.usable);
+        EXPECT_EQ(row.targeting.bits, 0xFF);
+    }
+    EXPECT_FALSE(empty.mayHoldTwoWeapons);
 }
 
 }  // namespace

@@ -44,6 +44,7 @@
 #include "battle/first_slot_sheet_tiles.h"
 #include "battle/items_obtained.h"
 #include "battle/party_looks.h"
+#include "battle/party_setup.h"
 #include "battle/past_the_records.h"
 #include "cells/battle/state.h"
 #include "data/item_properties.h"
@@ -58,6 +59,7 @@
 #include "machine/machine_state.h"
 #include "oracle/damage_oracle.h"
 #include "ostinato/item_id.h"
+#include "ostinato/max_boost.h"
 #include "ostinato/status_id.h"
 #include "retropp/guest_escape.h"
 #include "retropp/memory_region.h"
@@ -551,23 +553,20 @@ struct EmptySlotAtALaterStage {
     std::size_t firstStep = 0;
     std::vector<int> empty;
     bool refreshEndsOnAnEmptySlot = false;
-    // The port's last attack's level, attack stat and physical bit at the stage's second step: the three cells
-    // of the block a proof keeps at the port's values.
-    std::uint8_t lastAttackLevel = 0;
-    std::uint8_t lastAttackStat = 0;
-    bool lastAttackPhysical = false;
 };
 
 // Which of those battles a proof takes: those whose first step's refresh ends on a seated member, or every
 // one whose first step's refresh takes an empty slot, wherever it ends.
 enum class RefreshEnds { OnASeatedMember, AnyWay };
 
+// The sweep's 100 battles (DrawnBattlesAreThePorts), or `draws` of its draws.
 std::vector<EmptySlotAtALaterStage> battlesWithAnEmptySlotAtALaterStage(const assets::IngestedContent& content,
                                                                         const assets::HiRomImage& cartridge,
-                                                                        RefreshEnds ends = RefreshEnds::OnASeatedMember) {
+                                                                        RefreshEnds ends = RefreshEnds::OnASeatedMember,
+                                                                        int draws = 100) {
     std::vector<EmptySlotAtALaterStage> found;
     std::mt19937 rng{trace::kSweepSeed};
-    for (int drawn = 0; drawn < 100; ++drawn) {
+    for (int drawn = 0; drawn < draws; ++drawn) {
         const trace::AimedBattle battle = trace::drawBattle(rng, content.text, content.monsterSprites,
                                                             *content.noDanceBackground, cartridge);
         if (battle.aim != trace::BattleAim::FinalStageScrolledOn || !battle.reached) {
@@ -599,9 +598,6 @@ std::vector<EmptySlotAtALaterStage> battlesWithAnEmptySlotAtALaterStage(const as
             const bool taken = ends == RefreshEnds::AnyWay ? refreshesAnEmptySlot
                                                            : last && !later.refreshEndsOnAnEmptySlot;
             if (!later.empty.empty() && taken && step + 1 < port.steps.size()) {
-                later.lastAttackLevel = port.steps[step + 1].lastAttackLevel;
-                later.lastAttackStat = port.steps[step + 1].lastAttackStat;
-                later.lastAttackPhysical = port.steps[step + 1].lastAttackPhysical;
                 found.push_back(std::move(later));
             }
             break;
@@ -610,27 +606,21 @@ std::vector<EmptySlotAtALaterStage> battlesWithAnEmptySlotAtALaterStage(const as
     return found;
 }
 
-// What the equipment refresh writes for an empty slot at a final-battle stage after the first
-// (oracle/battle/battle_state.cpp, UpdateEquipBattle :6746-6832, FixImmuneStatus :6359-6380,
-// UpdateImmuneStatus :6386-6433), at twice the slot: bytes, then words.
-constexpr std::array<std::uint32_t, 12> kRefreshedSlotBytes{0x7E3B2C, 0x7E3B2D, 0x7E3B19, 0x7E3B40,
-                                                           0x7E3B41, 0x7E3B54, 0x7E3B55, 0x7E3C6C,
-                                                           0x7E3C6D, 0x7E3D71, 0x7E3C95, 0x7E331D};
-constexpr std::array<std::uint32_t, 15> kRefreshedSlotWords{0x7E3C44, 0x7E3B68, 0x7E3B7C, 0x7E3D34, 0x7E3B90,
-                                                           0x7E3BA4, 0x7E3BB8, 0x7E331C, 0x7E3BCC, 0x7E3BE0,
-                                                           0x7E3CBC, 0x7E3CA8, 0x7E3CD0, 0x7E3CE4, 0x7E3C58};
+// The cells UpdateEquipBattle writes a party slot's stats into, at twice the slot (:6752-6764, :6810): the
+// vigor, the speed, the stamina, the magic power, and the defense and magic defense.
+constexpr std::uint32_t kSlotVigor = 0x7E3B2C;
+constexpr std::uint32_t kSlotSpeed = 0x7E3B19;
+constexpr std::uint32_t kSlotStamina = 0x7E3B40;
+constexpr std::uint32_t kSlotMagicPower = 0x7E3B41;
+constexpr std::uint32_t kSlotDefense = 0x7E3BB8;
+constexpr std::uint32_t kSlotMagicDefense = 0x7E3BB9;
 constexpr std::uint32_t kGenjiGloveBytes = 0x7E2E6E;
 constexpr std::uint32_t kPartyCommandMenus = 0x7E202E;
 constexpr std::uint32_t kCommandMenuBytes = 12;
-constexpr std::uint32_t kCommandRowBytes = 3;
-// UpdateEquip's two boost bytes for the record below the first character record. The record is read with
-// the index at $FFFF by the time the weapon is read, and the two writes follow at $FFFE (:2343-2362):
-// absolute indexed addressing carries the index into the bank, so they land in bank $7F, not on the stack.
-constexpr std::uint32_t kBelowTheRecordsHpBoost = 0x7F15E7;
-constexpr std::uint32_t kBelowTheRecordsMpBoost = 0x7F15EB;
-// The block UpdateEquip clears and sums into, $11A0-$11DE (:2301-2304).
-constexpr std::uint32_t kEquipmentSums = 0x7E11A0;
-constexpr std::uint32_t kEquipmentSumBytes = 0x3F;
+// The start's fill (InitBattle :6061-6067).
+constexpr std::uint8_t kFillByte = 0xFF;
+// The last attack's attacker stat and level, and the byte whose bit 0 is its physical flag, which a refresh
+// leaves as its slot's sums (UpdateEquip :2301-2339, CalcEquipEffect :2611-2641).
 constexpr std::uint32_t kLastAttackStat = 0x7E11AE;
 constexpr std::uint32_t kLastAttackLevel = 0x7E11AF;
 constexpr std::uint32_t kAttackFirstFlags = 0x7E11A2;
@@ -640,169 +630,253 @@ constexpr std::uint32_t kPartyWeaponHands = 0x7E2B86;
 constexpr std::uint32_t kPartyShieldHands = 0x7E2B9A;
 constexpr std::uint32_t kHandRecordBytes = 5;
 
-using SlotWrites = std::vector<trace::StepCellWrite> (*)(std::size_t step, int position);
+// --- an empty slot's refresh at a later final stage --------------------------------------------------------
+//
+// At a final-battle stage after the first an empty slot's flag stands at the fill's $FF, and the stage's first
+// loop step refreshes it (UpdateCharProp :5597-5631): it stores the slot's hands and first status byte through
+// the fill's record offset, into the record past the records (:5610-5620), and refreshes through the slot's
+// record index, none, from the record below the first, which the loop's frame holds (UpdateEquip :2295-2362).
+// Each case runs every battle of the sweep's draws whose first step at a later stage refreshes an empty slot,
+// on both sides to its end, and reads what the listing says the refresh leaves at the step after it, in the
+// port's state and in the cartridge's cells — three ways.
 
-// Where a proof writes its cells: at the stage's first step's frame wait, before the refresh reads them, or
-// at its second's, after the refresh wrote them.
-enum class WrittenAt { TheStagesFirstStep, TheStagesSecondStep };
-
-// Each battle of battlesWithAnEmptySlotAtALaterStage() run twice on the cartridge with the cells `writes`
-// names for each empty slot written at `at`, as 0 and then as 255: both runs agree with the port to the
-// battle's end, so nothing the battle reads depends on what those cells held.
-void expectAnEmptySlotsRefreshReachesNothing(DamageOracle& oracle, const assets::IngestedContent& content,
-                                             SlotWrites writes, WrittenAt at = WrittenAt::TheStagesSecondStep) {
-    const std::vector<EmptySlotAtALaterStage> battles = battlesWithAnEmptySlotAtALaterStage(content, oracle.cartridge());
-    ASSERT_FALSE(battles.empty()) << "no battle the sweep draws seats nobody in a slot at a later final stage";
+// Each such battle checked whole, with `read` given the check, the step the refresh runs at and the empty
+// slots it refreshes, the lowest last (:5597, :5629-5630). With `endingOnAnEmptySlot`, only the battles whose
+// refresh ends on one.
+void forEachRefreshOfAnEmptySlot(
+    DamageOracle& oracle, const assets::IngestedContent& content,
+    const std::function<void(const trace::BattleCheck&, std::size_t, const std::vector<int>&)>& read,
+    bool endingOnAnEmptySlot = false) {
+    const std::vector<EmptySlotAtALaterStage> battles =
+        battlesWithAnEmptySlotAtALaterStage(content, oracle.cartridge(), RefreshEnds::AnyWay);
+    int refreshes = 0;
     for (const EmptySlotAtALaterStage& battle : battles) {
-        const std::size_t step = battle.firstStep + (at == WrittenAt::TheStagesSecondStep ? 1 : 0);
-        for (const std::uint8_t value : {std::uint8_t{0x00}, std::uint8_t{0xFF}}) {
-            trace::BattleScenario written = battle.scenario;
-            for (const int position : battle.empty) {
-                for (trace::StepCellWrite write : writes(step, position)) {
-                    std::fill(write.bytes.begin(), write.bytes.end(), value);
-                    written.cartridgeWrites.push_back(std::move(write));
-                }
-            }
-            const trace::BattleCheck check = oracle.checkBattle(written);
-            EXPECT_EQ(check.differences, "") << trace::describe(written) << ", written " << int{value} << " at step "
-                                             << step;
-            EXPECT_TRUE(check.cartridge.ended);
+        if (endingOnAnEmptySlot && !battle.refreshEndsOnAnEmptySlot) {
+            continue;
         }
-    }
-}
-
-// UpdateEquipBattle's, FixImmuneStatus's and UpdateImmuneStatus's cells of the empty slot, the Genji Glove
-// byte with them.
-std::vector<trace::StepCellWrite> theSlotsTables(std::size_t step, int position) {
-    std::vector<trace::StepCellWrite> writes;
-    const auto at = static_cast<std::uint32_t>(2 * position);
-    for (const std::uint32_t table : kRefreshedSlotBytes) {
-        writes.push_back({.step = step, .at = table + at, .bytes = {0}});
-    }
-    for (const std::uint32_t table : kRefreshedSlotWords) {
-        writes.push_back({.step = step, .at = table + at, .bytes = {0, 0}});
-    }
-    writes.push_back({.step = step, .at = kGenjiGloveBytes + static_cast<std::uint32_t>(position), .bytes = {0}});
-    writes.push_back({.step = step, .at = 0x7E3A21 + at, .bytes = {0}});
-    writes.push_back({.step = step, .at = 0x7E3330 + at, .bytes = {0, 0}});
-    return writes;
-}
-
-// UpdateCmdList's verdict bytes of each of the empty slot's four command rows.
-std::vector<trace::StepCellWrite> theSlotsCommandRows(std::size_t step, int position) {
-    std::vector<trace::StepCellWrite> writes;
-    for (std::uint32_t row = 0; row < kCommandMenuBytes / kCommandRowBytes; ++row) {
-        writes.push_back({.step = step,
-                          .at = kPartyCommandMenus + static_cast<std::uint32_t>(position) * kCommandMenuBytes +
-                                row * kCommandRowBytes + 1,
-                          .bytes = {0, 0}});
-    }
-    return writes;
-}
-
-// The empty slot's two hand records, its command rows whole, and the two of its cells the refresh reads and
-// writes back changed — $3A21,x (:6830-6832) and the statuses blocked at $3330-$3331,x (:6388-6432).
-std::vector<trace::StepCellWrite> theSlotsHandsAndRows(std::size_t step, int position) {
-    const auto place = static_cast<std::uint32_t>(position) * kHandRecordBytes;
-    const auto at = static_cast<std::uint32_t>(2 * position);
-    return {{.step = step, .at = 0x7E3A21 + at, .bytes = {0}},
-            {.step = step, .at = 0x7E3330 + at, .bytes = {0, 0}},
-            {.step = step, .at = kPartyWeaponHands + place, .bytes = std::vector<std::uint8_t>(kHandRecordBytes)},
-            {.step = step, .at = kPartyShieldHands + place, .bytes = std::vector<std::uint8_t>(kHandRecordBytes)},
-            {.step = step,
-             .at = kPartyCommandMenus + static_cast<std::uint32_t>(position) * kCommandMenuBytes,
-             .bytes = std::vector<std::uint8_t>(kCommandMenuBytes)}};
-}
-
-// UpdateEquip's two boost bytes in bank $7F. The party's relic byte the refresh ORs into (:6787) is
-// compared as the port's zero: with the bytes the refresh sums zero here the OR changes nothing, and its
-// one reader runs before any refresh (:7557, :7632).
-std::vector<trace::StepCellWrite> theBoostsInBank7F(std::size_t step, int) {
-    return {{.step = step, .at = kBelowTheRecordsHpBoost, .bytes = {0}},
-            {.step = step, .at = kBelowTheRecordsMpBoost, .bytes = {0}}};
-}
-
-// At a final-battle stage after the first an empty slot's flag stands at the fill's $FF, and the refresh runs
-// for it through the fill's record offset, from the field program's stack (UpdateCharProp :5614-5623,
-// UpdateEquip :2295-2348). The port does not run it (docs/Bugs.md); what it writes for the slot reaches
-// nothing.
-TEST_F(BattleWholeOracleTest, WhatAnEmptySlotsRefreshWritesReachesNothing) {
-    OSTINATO_SKIP_WHEN_BRIEF();
-    trace::runOnLoop([&] {
-        DamageOracle oracle{image()};
-        ready(oracle);
-        expectAnEmptySlotsRefreshReachesNothing(oracle, content(), theSlotsTables);
-    });
-}
-
-TEST_F(BattleWholeOracleTest, TheCommandRowsAnEmptySlotsRefreshWritesReachNothing) {
-    OSTINATO_SKIP_WHEN_BRIEF();
-    trace::runOnLoop([&] {
-        DamageOracle oracle{image()};
-        ready(oracle);
-        expectAnEmptySlotsRefreshReachesNothing(oracle, content(), theSlotsCommandRows);
-    });
-}
-
-// The refresh reads the empty slot's hands, command rows, $3A21,x and statuses blocked as the stage's first step
-// left them (UpdateCharProp :5610-5612, UpdateCmdList :13583, :13611, :6830-6832, :6388-6432): what they held
-// reaches the bank-$7F stores and the slot's own cells alone.
-TEST_F(BattleWholeOracleTest, TheHandsAndRowsAnEmptySlotsRefreshReadsReachNothing) {
-    OSTINATO_SKIP_WHEN_BRIEF();
-    trace::runOnLoop([&] {
-        DamageOracle oracle{image()};
-        ready(oracle);
-        expectAnEmptySlotsRefreshReachesNothing(oracle, content(), theSlotsHandsAndRows, WrittenAt::TheStagesFirstStep);
-    });
-}
-
-TEST_F(BattleWholeOracleTest, TheBoostsAnEmptySlotsRefreshWritesInBank7FReachNothing) {
-    OSTINATO_SKIP_WHEN_BRIEF();
-    trace::runOnLoop([&] {
-        DamageOracle oracle{image()};
-        ready(oracle);
-        expectAnEmptySlotsRefreshReachesNothing(oracle, content(), theBoostsInBank7F);
-    });
-}
-
-// The block the refresh sums into holds, after an empty slot's refresh, that slot's sums of the record
-// below the first character record, unless a seated member is refreshed after it (UpdateCharProp
-// :5597-5631, UpdateEquip :2301-2348). The port holds three of its cells, the last attack's level ($11AF),
-// its attack stat ($11AE) and its physical bit ($11A2 bit 0), as the refresh before left them, and the
-// comparison leaves them out from the step after such a refresh until the level is written again
-// (docs/Bugs.md). Every battle the sweep draws whose first step at a later stage refreshes an empty slot,
-// run twice on the cartridge with the whole block written 0 and then 255 at the stage's second step — the
-// three held cells as the port holds them where a seated member was refreshed last: both runs agree with
-// the port to the battle's end.
-TEST_F(BattleWholeOracleTest, TheBlockAnEmptySlotsRefreshLeavesReachesNothing) {
-    OSTINATO_SKIP_WHEN_BRIEF();
-    trace::runOnLoop([&] {
-        DamageOracle oracle{image()};
-        ready(oracle);
-        const std::vector<EmptySlotAtALaterStage> battles =
-            battlesWithAnEmptySlotAtALaterStage(content(), oracle.cartridge(), RefreshEnds::AnyWay);
-        ASSERT_TRUE(std::any_of(battles.begin(), battles.end(),
-                                [](const EmptySlotAtALaterStage& battle) { return battle.refreshEndsOnAnEmptySlot; }))
-            << "no battle the sweep draws refreshes an empty slot last at a later final stage";
-        for (const EmptySlotAtALaterStage& battle : battles) {
-            const std::size_t step = battle.firstStep + 1;
-            for (const std::uint8_t value : {std::uint8_t{0x00}, std::uint8_t{0xFF}}) {
-                std::vector<std::uint8_t> block(kEquipmentSumBytes, value);
-                if (!battle.refreshEndsOnAnEmptySlot) {
-                    block[kLastAttackLevel - kEquipmentSums] = battle.lastAttackLevel;
-                    block[kLastAttackStat - kEquipmentSums] = battle.lastAttackStat;
-                    std::uint8_t& flags = block[kAttackFirstFlags - kEquipmentSums];
-                    flags = static_cast<std::uint8_t>((flags & ~kPhysicalHitBit) |
-                                                      (battle.lastAttackPhysical ? kPhysicalHitBit : 0));
-                }
-                trace::BattleScenario written = battle.scenario;
-                written.cartridgeWrites = {trace::StepCellWrite{.step = step, .at = kEquipmentSums, .bytes = block}};
-                const trace::BattleCheck check = oracle.checkBattle(written);
-                EXPECT_EQ(check.differences, "") << trace::describe(written) << ", written " << int{value}
-                                                 << " at step " << step;
-                EXPECT_TRUE(check.cartridge.ended);
+        const trace::BattleCheck check = oracle.checkBattle(battle.scenario);
+        EXPECT_EQ(check.differences, "") << trace::describe(battle.scenario);
+        EXPECT_TRUE(check.cartridge.ended);
+        ASSERT_LT(battle.firstStep + 1, check.port.steps.size());
+        ASSERT_LT(battle.firstStep + 1, check.cartridge.steps.size());
+        const battle::BattleState& before = check.port.steps[battle.firstStep];
+        std::vector<int> refreshed;
+        for (const int position : battle.empty) {
+            if (before.equipmentChangeFlags[static_cast<std::size_t>(position)] != 0) {
+                refreshed.push_back(position);
             }
         }
+        std::sort(refreshed.begin(), refreshed.end());
+        read(check, battle.firstStep, refreshed);
+        ++refreshes;
+    }
+    EXPECT_GT(refreshes, 0) << "no battle the sweep draws refreshes an empty slot at a later final stage"
+                            << (endingOnAnEmptySlot ? ", ending on it" : "");
+}
+
+// The record below the first as a loop step's refresh reads it: the bytes the loop's frame holds there
+// (battle::recordBelowTheFirstAtALoopStep(), each measured on the real machine) and its weapon past the records.
+game::CharacterRecord recordBelowTheFirstAtALoopStep(const battle::BattleState& state) {
+    const battle::RecordBelowTheFirst below = battle::recordBelowTheFirstAtALoopStep(state.partyZLevel, state.version);
+    game::CharacterRecord record = battle::zeroedRecord();
+    record.actor = static_cast<CharacterPropId>(below.actor);
+    record.vigor = below.vigor;
+    record.speed = below.speed;
+    record.stamina = below.stamina;
+    record.magicPower = below.magicPower;
+    record.status.bytes[0] = below.status1;
+    record.weapon = state.pastTheRecords.weaponBelowTheFirst;
+    record.shield = below.shield;
+    record.helmet = below.helmet;
+    record.armor = below.armor;
+    record.relic1 = below.relic1;
+    record.relic2 = below.relic2;
+    return record;
+}
+
+// The record below the first's sums, as UpdateEquip works them out for the actor it reads.
+battle::DerivedStats sumsBelowTheFirst(const battle::BattleState& state) {
+    const game::CharacterRecord below = recordBelowTheFirstAtALoopStep(state);
+    return battle::deriveEquipment(below, state.characterProperties[static_cast<std::size_t>(below.actor)]);
+}
+
+// A cell of the cartridge's step, at twice the slot from `at`.
+std::uint8_t slotCell(const trace::CartridgeStep& step, std::uint32_t at, int position) {
+    return step.cells[at + 2u * static_cast<std::uint32_t>(position) - trace::cells::kWorkRam];
+}
+
+std::uint8_t cellOf(const trace::CartridgeStep& step, std::uint32_t at) { return step.cells[at - trace::cells::kWorkRam]; }
+
+// The slot's stats are the record below the first's sums: the vigor doubled up to 255, the speed, the stamina,
+// the magic power, the defense and the magic defense (UpdateEquipBattle :6752-6764, :6810).
+TEST_F(BattleWholeOracleTest, AnEmptySlotsRefreshGivesItTheRecordBelowTheFirstsSums) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        forEachRefreshOfAnEmptySlot(oracle, content(), [](const trace::BattleCheck& check, std::size_t step,
+                                                          const std::vector<int>& refreshed) {
+            const battle::DerivedStats sums = sumsBelowTheFirst(check.port.steps[step]);
+            const auto vigor = static_cast<std::uint8_t>(std::min(0xFF, 2 * sums.vigor));
+            for (const int position : refreshed) {
+                SCOPED_TRACE(position);
+                const battle::Battler& port = check.port.steps[step + 1].at(battle::BattlerSlot::character(position));
+                const trace::CartridgeStep& cartridge = check.cartridge.steps[step + 1];
+                EXPECT_EQ(port.vigor, vigor);
+                EXPECT_EQ(slotCell(cartridge, kSlotVigor, position), vigor);
+                EXPECT_EQ(port.speed, sums.speed);
+                EXPECT_EQ(slotCell(cartridge, kSlotSpeed, position), sums.speed);
+                EXPECT_EQ(port.stamina, sums.stamina);
+                EXPECT_EQ(slotCell(cartridge, kSlotStamina, position), sums.stamina);
+                EXPECT_EQ(port.magicPower, sums.magicPower);
+                EXPECT_EQ(slotCell(cartridge, kSlotMagicPower, position), sums.magicPower);
+                EXPECT_EQ(port.defense, sums.defense);
+                EXPECT_EQ(slotCell(cartridge, kSlotDefense, position), sums.defense);
+                EXPECT_EQ(port.magicDefense, sums.magicDefense);
+                EXPECT_EQ(slotCell(cartridge, kSlotMagicDefense, position), sums.magicDefense);
+            }
+        });
+    });
+}
+
+// The slot's four command rows are the start's fill before the refresh and after it: UpdateCmdList skips a row
+// whose command byte has bit 7 and rotates the carry it set back into the row's second byte (:13581-13584,
+// :13610-13611). Its Genji Glove byte is the fill's $FF before, and after it the Genji Glove bit of the record
+// below the first's relic effects, none for items $15 and $01 (UpdateEquipBattle :6749-6751).
+TEST_F(BattleWholeOracleTest, AnEmptySlotsRefreshLeavesItsRowsTheFillsAndWritesItsGenjiGloveByte) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        forEachRefreshOfAnEmptySlot(oracle, content(), [](const trace::BattleCheck& check, std::size_t step,
+                                                          const std::vector<int>& refreshed) {
+            for (const int position : refreshed) {
+                SCOPED_TRACE(position);
+                const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
+                for (const std::size_t at : {step, step + 1}) {
+                    for (const battle::MenuCommand& row : check.port.steps[at].at(slot).commands) {
+                        EXPECT_EQ(row.command, BattleCommandId::NONE) << "step " << at;
+                        EXPECT_FALSE(row.usable) << "step " << at;
+                        EXPECT_EQ(row.targeting.bits, kFillByte) << "step " << at;
+                    }
+                    const std::uint32_t menu = kPartyCommandMenus + static_cast<std::uint32_t>(position) * kCommandMenuBytes;
+                    for (std::uint32_t cell = menu; cell < menu + kCommandMenuBytes; ++cell) {
+                        EXPECT_EQ(cellOf(check.cartridge.steps[at], cell), kFillByte) << "step " << at;
+                    }
+                }
+                const std::uint32_t genjiGlove = kGenjiGloveBytes + static_cast<std::uint32_t>(position);
+                EXPECT_TRUE(check.port.steps[step].at(slot).mayHoldTwoWeapons);
+                EXPECT_EQ(cellOf(check.cartridge.steps[step], genjiGlove), kFillByte);
+                EXPECT_FALSE(check.port.steps[step + 1].at(slot).mayHoldTwoWeapons);
+                EXPECT_EQ(cellOf(check.cartridge.steps[step + 1], genjiGlove), 0x00);
+            }
+        });
+    });
+}
+
+// The refresh stores each empty slot's weapon hand and shield hand items and its first status byte through the
+// fill's record offset $FFFF, into the record past the records ($7F:161E, $7F:161F, $7F:1613, :5610-5620): the
+// lowest empty slot's, which is refreshed last.
+TEST_F(BattleWholeOracleTest, AnEmptySlotsRefreshStoresItsHandsAndStatusInTheRecordPastTheRecords) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        forEachRefreshOfAnEmptySlot(oracle, content(), [](const trace::BattleCheck& check, std::size_t step,
+                                                          const std::vector<int>& refreshed) {
+            ASSERT_FALSE(refreshed.empty());
+            const auto last = static_cast<std::size_t>(refreshed.front());
+            const battle::BattleState& before = check.port.steps[step];
+            const ItemId weapon = before.inventory.weaponHands[last].item;
+            const ItemId shield = before.inventory.shieldHands[last].item;
+            const std::uint8_t status = before.at(battle::BattlerSlot::character(refreshed.front())).status.bytes[0];
+            for (const game::CharacterRecord& stored : {check.port.steps[step + 1].pastTheRecords.recordForNoRecord,
+                                                        check.cartridge.steps[step + 1].pastTheRecords.recordForNoRecord}) {
+                EXPECT_EQ(stored.weapon, weapon);
+                EXPECT_EQ(stored.shield, shield);
+                EXPECT_EQ(stored.status.bytes[0], status);
+            }
+            const trace::CartridgeStep& cartridge = check.cartridge.steps[step];
+            EXPECT_EQ(cellOf(cartridge, kPartyWeaponHands + static_cast<std::uint32_t>(last) * kHandRecordBytes),
+                      static_cast<std::uint8_t>(weapon));
+            EXPECT_EQ(cellOf(cartridge, kPartyShieldHands + static_cast<std::uint32_t>(last) * kHandRecordBytes),
+                      static_cast<std::uint8_t>(shield));
+        });
+    });
+}
+
+// The high bytes CheckHPBoost puts over a maximum's top two bits (:2456-2472): $80 for +50%, $40 for +25%,
+// $C0 for +12.5%, 0 for none.
+std::uint8_t boostBits(MaxBoost boost) {
+    switch (boost) {
+    case MaxBoost::Plus50Percent:
+        return 0x80;
+    case MaxBoost::Plus25Percent:
+        return 0x40;
+    case MaxBoost::Plus12Point5Percent:
+        return 0xC0;
+    case MaxBoost::None:
+        break;
+    }
+    return 0x00;
+}
+
+// The refresh rewrites the record below the first's maxima's high bytes, which its sixteen-bit index carries into
+// bank $7F ($7F:15E7, $7F:15EB): the low six bits kept and the top two the boost its relics give (:2349-2362).
+TEST_F(BattleWholeOracleTest, AnEmptySlotsRefreshWritesTheBoostsBelowTheFirstInBank7F) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        forEachRefreshOfAnEmptySlot(oracle, content(), [](const trace::BattleCheck& check, std::size_t step,
+                                                          const std::vector<int>&) {
+            constexpr std::uint8_t kKeptBits = 0x3F;
+            const battle::BattleState& before = check.port.steps[step];
+            const battle::DerivedStats sums = sumsBelowTheFirst(before);
+            const auto hp = static_cast<std::uint8_t>((before.pastTheRecords.maxHpHighByteBelowTheFirst & kKeptBits) |
+                                                      boostBits(sums.hpBoost));
+            const auto mp = static_cast<std::uint8_t>((before.pastTheRecords.maxMpHighByteBelowTheFirst & kKeptBits) |
+                                                      boostBits(sums.mpBoost));
+            for (const battle::PastTheRecords& after : {check.port.steps[step + 1].pastTheRecords,
+                                                        check.cartridge.steps[step + 1].pastTheRecords}) {
+                EXPECT_EQ(after.maxHpHighByteBelowTheFirst, hp);
+                EXPECT_EQ(after.maxMpHighByteBelowTheFirst, mp);
+            }
+        });
+    });
+}
+
+// A refresh that ends on an empty slot leaves that slot's sums in the block it sums into: the record below the
+// first's shield hand's hit rate as the last attack's level, its weapon hand's as the last attack's stat (an item
+// of the weapon type gives its hit rate, anything else nothing, CalcEquipEffect :2546-2573, :2611-2641), and its
+// stamina's bit 0 as the last attack's physical flag (UpdateEquip :2334-2339).
+TEST_F(BattleWholeOracleTest, ARefreshEndingOnAnEmptySlotLeavesItsSumsAsTheLastAttack) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        forEachRefreshOfAnEmptySlot(
+            oracle, content(),
+            [](const trace::BattleCheck& check, std::size_t step, const std::vector<int>&) {
+                const game::CharacterRecord below = recordBelowTheFirstAtALoopStep(check.port.steps[step]);
+                const auto handsHitRate = [](ItemId item) {
+                    const ItemProperties& properties = getItemProperties(item);
+                    return properties.typeAndUsage.type() == ItemType::WEAPON ? properties.hitRateOrDefense
+                                                                               : std::uint8_t{0};
+                };
+                const std::uint8_t level = handsHitRate(below.shield);
+                const std::uint8_t stat = handsHitRate(below.weapon);
+                const bool physical = (sumsBelowTheFirst(check.port.steps[step]).stamina & kPhysicalHitBit) != 0;
+                const battle::BattleState& port = check.port.steps[step + 1];
+                const trace::CartridgeStep& cartridge = check.cartridge.steps[step + 1];
+                EXPECT_EQ(port.lastAttackLevel, level);
+                EXPECT_EQ(cellOf(cartridge, kLastAttackLevel), level);
+                EXPECT_EQ(port.lastAttackStat, stat);
+                EXPECT_EQ(cellOf(cartridge, kLastAttackStat), stat);
+                EXPECT_EQ(port.lastAttackPhysical, physical);
+                EXPECT_EQ((cellOf(cartridge, kAttackFirstFlags) & kPhysicalHitBit) != 0, physical);
+            },
+            true);
     });
 }
 
@@ -1893,6 +1967,82 @@ TEST_F(BattleWholeOracleTest, ASeatNoRecordHoldsIsWrittenBackIntoTheFirstMembers
         EXPECT_EQ(port.result->pastTheRecords.recordForNoRecord.mp, closed.mp);
         EXPECT_EQ(check.cartridge.kept.pastTheRecords.recordForNoRecord.hp, closed.hp);
         EXPECT_EQ(check.cartridge.kept.pastTheRecords.recordForNoRecord.mp, closed.mp);
+    });
+}
+
+// A later final-battle stage with the first party slot seated and another slot empty. The scroll's end loads the
+// party's sheets (_c19275 btlgfx_main.asm:22093), which lays the first member's three tiles over the bytes past the
+// records, and the stage's first loop step refreshes the empty slot into them: its hands and first status byte stored
+// through the fill's record offset (UpdateCharProp battle_main.asm:5610-5620), and the record below the first's maxima's
+// high bytes given its boosts (UpdateEquip :2349-2362). At the stage's first step the bytes are the sheet's; at the
+// next they hold the slot's hands and status and the boosts — three ways. An empty slot stores item 0 twice and a
+// status of 0, which every sheet already holds there; the boosts keep the low six bits of the sheet's bytes and
+// replace the top two, so the battle is the first of the sweep's draws whose sheet holds a top bit there.
+TEST_F(BattleWholeOracleTest, ALaterStagesEmptySlotIsRefreshedIntoTheFirstMembersSheet) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        constexpr std::uint8_t kKeptBits = 0x3F;
+        const CharacterBattleSheets sheets = trace::characterSheetsOf(oracle.cartridge());
+        // The boosts the refresh writes over the sheet's two bytes.
+        const auto boosted = [](const battle::PastTheRecords& laid, const battle::BattleState& state) {
+            const battle::DerivedStats sums = sumsBelowTheFirst(state);
+            return std::array<std::uint8_t, 2>{
+                static_cast<std::uint8_t>((laid.maxHpHighByteBelowTheFirst & kKeptBits) | boostBits(sums.hpBoost)),
+                static_cast<std::uint8_t>((laid.maxMpHighByteBelowTheFirst & kKeptBits) | boostBits(sums.mpBoost))};
+        };
+        std::optional<EmptySlotAtALaterStage> taken;
+        for (const EmptySlotAtALaterStage& battle :
+             battlesWithAnEmptySlotAtALaterStage(content(), oracle.cartridge(), RefreshEnds::AnyWay, kDrawsLookedThrough)) {
+            if (std::find(battle.empty.begin(), battle.empty.end(), 0) != battle.empty.end()) {
+                continue;
+            }
+            const trace::PortBattle port =
+                trace::portBattle(battle.scenario, content().text, content().monsterSprites, content().characterSheets);
+            const battle::PartyMemberLook& look = port.looks[battle.firstStep].members[0];
+            if (!look.sheetLoaded || look.clearLook) {
+                continue;
+            }
+            const battle::PastTheRecords laid = leftByALoadOf(sheets, *look.sheetLoaded);
+            const std::array<std::uint8_t, 2> after = boosted(laid, port.steps[battle.firstStep]);
+            if (after[0] != laid.maxHpHighByteBelowTheFirst || after[1] != laid.maxMpHighByteBelowTheFirst) {
+                taken = battle;
+                break;
+            }
+        }
+        ASSERT_TRUE(taken.has_value()) << "no battle of " << kDrawsLookedThrough
+                                       << " draws refreshes an empty slot over a top bit of the first member's sheet";
+        const std::size_t stage = taken->firstStep;
+        const trace::BattleCheck check = checkedWhole(oracle, taken->scenario);
+        const trace::PortBattle& port = check.port;
+        ASSERT_LT(stage + 1, port.steps.size());
+        ASSERT_LT(stage + 1, check.cartridge.steps.size());
+        const battle::PastTheRecords sheet = leftByALoadOf(sheets, *port.looks[stage].members[0].sheetLoaded);
+        EXPECT_EQ(port.steps[stage].pastTheRecords, sheet);
+        EXPECT_EQ(check.cartridge.steps[stage].pastTheRecords, sheet);
+        // The lowest empty slot whose flag is set is refreshed last (:5597, :5629-5630).
+        std::optional<int> last;
+        for (int position = battle::kPartySlots - 1; position >= 0; --position) {
+            if (!port.steps[stage].at(battle::BattlerSlot::character(position)).actor &&
+                port.steps[stage].equipmentChangeFlags[static_cast<std::size_t>(position)] != 0) {
+                last = position;
+            }
+        }
+        ASSERT_TRUE(last.has_value());
+        const auto at = static_cast<std::size_t>(*last);
+        const ItemId weapon = port.steps[stage].inventory.weaponHands[at].item;
+        const ItemId shield = port.steps[stage].inventory.shieldHands[at].item;
+        const std::uint8_t status = port.steps[stage].at(battle::BattlerSlot::character(*last)).status.bytes[0];
+        const std::array<std::uint8_t, 2> boosts = boosted(sheet, port.steps[stage]);
+        for (const battle::PastTheRecords& after :
+             {port.steps[stage + 1].pastTheRecords, check.cartridge.steps[stage + 1].pastTheRecords}) {
+            EXPECT_EQ(after.recordForNoRecord.weapon, weapon);
+            EXPECT_EQ(after.recordForNoRecord.shield, shield);
+            EXPECT_EQ(after.recordForNoRecord.status.bytes[0], status);
+            EXPECT_EQ(after.maxHpHighByteBelowTheFirst, boosts[0]);
+            EXPECT_EQ(after.maxMpHighByteBelowTheFirst, boosts[1]);
+        }
     });
 }
 

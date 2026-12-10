@@ -267,6 +267,16 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
                              .handler = [this](retropp::Vm&, std::uint32_t) { reachedTheFrameWait(); },
                              .armed = false},
         retropp::GuestEscape{.key = kLoopHeadKey, .at = kBattleLoop, .replaces = stepEnd(false), .armed = false},
+        // A routine run on the loop's frame (runOnTheLoopsFrame()) ends where its return lands, the loop's
+        // instruction after its call of the refresh, in place of that instruction and with no step ended.
+        retropp::GuestEscape{.key = kLoopAfterTheRefreshKey,
+                             .at = kBattleLoopAfterTheRefresh,
+                             .replaces = retropp::routine(
+                                 retropp::RoutineBinding{.inputs = {retropp::snes::S}, .output = retropp::snes::S},
+                                 [this](std::uint16_t stackPointer) -> std::uint16_t {
+                                     return leaveTheStep(stackPointer);
+                                 }),
+                             .armed = false},
         retropp::GuestEscape{.key = kBattleClosedKey, .at = kTerminateBattleReturn, .replaces = stepEnd(true),
                              .armed = false},
         retropp::GuestEscape{.key = kTargetsCopyKey,

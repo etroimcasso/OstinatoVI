@@ -1,5 +1,6 @@
 // The equipment refresh and the command after it, and a party member's command rows and spells enabled or
-// grayed, each run on the cartridge over a laid loop step and checked against the port.
+// grayed, each run on the cartridge over a laid loop step and checked against the port. The refresh runs on the
+// frame the loop calls it from; the rest on the machine as it is parked.
 
 #include "oracle/damage_oracle.h"
 
@@ -30,8 +31,13 @@ std::string named(const std::string& what, const std::string& lines) {
 
 DamageOracle::EquipmentChangeRun DamageOracle::equipmentChange(const EquipmentChangeCase& c) {
     EquipmentChangeRun run;
+    // The refresh runs on the frame the loop calls it from (BattleLoop :74): an empty slot's refresh reads the
+    // record below the first out of that frame.
+    const RoutineOnTheLoopsFrame refresh{.to = kUpdateCharProp,
+                                         .callersJsr = kBattleLoopRefreshCall,
+                                         .partyZLevel = c.step.state.partyZLevel};
     run.refresh = runOnALaidStep(c.step, [] {}, [&] {
-        updateCharProp_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        runOnTheLoopsFrame(refresh, [&] { fieldCall_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     });
     // The command after it reads the cells as the refresh left them: what the laying wrote is held as the
     // command check holds it, and a read of a cell the refresh wrote is carried from the refresh, for the

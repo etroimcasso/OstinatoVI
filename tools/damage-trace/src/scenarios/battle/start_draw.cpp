@@ -21,8 +21,10 @@
 #include "data/battle_tables.h"
 #include "data/char_ai.h"
 #include "data/formations.h"
+#include "data/text_corpus.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
+#include "game/configuration.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_background_id.h"
 #include "ostinato/battle_command_id.h"
@@ -37,6 +39,7 @@
 
 #include "cells/battle/state.h"
 #include "cells/damage/per_target.h"
+#include "cells/ending/party.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/ending/records_shared.h"
 #include "scenarios/ending/rewards_shared.h"
@@ -87,6 +90,11 @@ constexpr std::uint32_t kPastTheRecordsPlace = 4;
 // the last battle may have left them.
 constexpr std::uint32_t kFieldCellsPlace = 5;
 constexpr std::uint8_t kFlagsNoProgramReads = 0xF4;
+// The generator of its own the rest of the configuration is drawn from: every settings byte but the font color any
+// byte, then the message speed and the wallpaper as the config menu offers them.
+constexpr std::uint32_t kConfigurationPlace = 6;
+constexpr int kMessageSpeeds = 6;
+constexpr int kWallpapersOffered = 8;
 constexpr int kByteMost = 255;
 
 // The formation's possible battle types, as ChooseBattleType tests them (battle_main.asm:7556-7578).
@@ -467,6 +475,35 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
     party.config.battleSpeed = static_cast<std::uint8_t>(rng() % kSpeedSettings);
     party.config.gaugeShown = oneIn(rng, 2);
     party.config.spellOrder = static_cast<std::uint8_t>(rng() % kSpellOrders);
+    {
+        const game::Configuration drawn = party.config;
+        std::mt19937 settings = generatorOfItsOwn(rng, kConfigurationPlace);
+        for (const game::ConfigurationByte which :
+             {game::ConfigurationByte::BattleAndMessage, game::ConfigurationByte::MenuAndWallpaper,
+              game::ConfigurationByte::SecondControllerSlots, game::ConfigurationByte::ButtonsAB,
+              game::ConfigurationByte::ButtonsXY, game::ConfigurationByte::ButtonsLR,
+              game::ConfigurationByte::ButtonsStartSelect, game::ConfigurationByte::ControllersColorAndOrder}) {
+            game::setByte(party.config, which, byte(settings));
+        }
+        party.config.battleMode = drawn.battleMode;
+        party.config.battleSpeed = drawn.battleSpeed;
+        party.config.gaugeShown = drawn.gaugeShown;
+        party.config.spellOrder = drawn.spellOrder;
+        party.config.messageSpeed = static_cast<std::uint8_t>(settings() % kMessageSpeeds);
+        party.config.wallpaper = static_cast<std::uint8_t>(settings() % kWallpapersOffered);
+    }
+    // The SwdTechs' names as a new game writes them: the first 48 bytes of the SwdTech names' table
+    // (field/init.asm:129-135).
+    {
+        std::vector<std::uint8_t> names;
+        for (std::size_t index = 0; names.size() < kSwdTechNameBytes; ++index) {
+            const std::span<const std::uint8_t> name = text.bushidoName(index);
+            names.insert(names.end(), name.begin(), name.end());
+        }
+        for (std::size_t at = 0; at < kSwdTechNameBytes; ++at) {
+            party.swdTechNames[at / game::kNameBytes][at % game::kNameBytes] = names[at];
+        }
+    }
     start.playTimeFrames =
         oneIn(rng, 8) ? byte(rng) : static_cast<std::uint8_t>(1 + upTo(rng, kPlayClockFramesMost - 1));
 

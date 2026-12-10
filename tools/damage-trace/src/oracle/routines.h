@@ -104,6 +104,13 @@ inline constexpr std::uint32_t kGaugeFull = 0xC22188;
 // frame wait, the point a step's cells are read at.
 inline constexpr std::uint32_t kLoopFrameWait = 0xC20023;
 inline constexpr const char* kLoopFrameWaitKey = "the loop's frame wait";
+// The loop's `jsr UpdateCharProp` (:74), five bytes past kLoopFrameWait — its two instructions, `lda #$01` of
+// two bytes and `jsr ExecBtlGfx` of three — where the regions parser places BATTLE_LOOP_UPDATE_CHAR_PROP_CALL
+// (src/data/generated/rom_regions_data.inc); and the instruction after the call's three bytes (`lda $3a58`,
+// :75), where the refresh's `rts` lands.
+inline constexpr std::uint32_t kBattleLoopRefreshCall = 0xC20028;
+inline constexpr std::uint32_t kBattleLoopAfterTheRefresh = 0xC2002B;
+inline constexpr const char* kLoopAfterTheRefreshKey = "the loop after the refresh";
 inline constexpr std::uint32_t kTerminateBattleReturn = 0xC200CA;
 inline constexpr std::uint32_t kUpdateBattleTimeExt = 0xC20003;
 inline constexpr const char* kLoopHeadKey = "the loop's head";
