@@ -387,7 +387,9 @@ public:
     // The cartridge's whole battle over `scenario` (wholeBattle()) against the port's (portBattle()):
     // the steps counted alike, each step's state compared (compareBattleState()) with the write-set and
     // carried-read gates, the requests compared in order, and the battle's end — one line per difference,
-    // stopping at the first step that parts. Needs useMonsterSprites() and useText().
+    // stopping at the first step that parts. A battle past the frame cap on either side is one line, naming the
+    // frame the port's battle had its outcome on when it had one (PortBattle::outcomeFrame). Needs
+    // useMonsterSprites() and useText().
     [[nodiscard]] BattleCheck checkBattle(const BattleScenario& scenario);
 
     // The case's records taken in (GetPlayerAction), called as the battle's clock calls it on every frame

@@ -6,9 +6,12 @@
 // with the cells written two ways; an empty party slot's hands, which the start reads from bank $7F; eight
 // battles read against the listing at the step each is about; a state with its list of actions out of order
 // written into a machine; a Jump's ready stance, read on a drawn battle as aimed at the action pool's top
-// slot's targets and not the Jump's own; and 100 drawn battles are the port's to their ends.
+// slot's targets and not the Jump's own; a drawn battle's story countdown running out in time for its end to
+// play out before the frame cap, and the check naming the port's outcome frame at the cap; the aim at Shadow
+// seated with no record giving the battle what his leaving needs; and 100 drawn battles are the port's to their
+// ends.
 //
-// Every test that asks the cartridge on the engine's machine skips in a brief run of the tests
+// Every test that asks the cartridge on the engine's machine, and the aim's, skips in a brief run of the tests
 // (OSTINATO_CARTRIDGE_CHECKS=brief, tests/with_cartridge.h).
 
 #include <gtest/gtest.h>
@@ -55,11 +58,13 @@
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_command_id.h"
 #include "ostinato/character_gfx_id.h"
+#include "ostinato/character_prop_id.h"
 #include "ostinato/equipped_esper.h"
 #include "machine/machine_state.h"
 #include "oracle/damage_oracle.h"
 #include "ostinato/item_id.h"
 #include "ostinato/max_boost.h"
+#include "ostinato/monster_id.h"
 #include "ostinato/status_id.h"
 #include "retropp/guest_escape.h"
 #include "retropp/memory_region.h"
@@ -559,11 +564,14 @@ struct EmptySlotAtALaterStage {
 // one whose first step's refresh takes an empty slot, wherever it ends.
 enum class RefreshEnds { OnASeatedMember, AnyWay };
 
+// How many of the sweep's draws a case looks through for the battle it takes.
+constexpr int kDrawsLookedThrough = 400;
+
 // The sweep's 100 battles (DrawnBattlesAreThePorts), or `draws` of its draws.
 std::vector<EmptySlotAtALaterStage> battlesWithAnEmptySlotAtALaterStage(const assets::IngestedContent& content,
                                                                         const assets::HiRomImage& cartridge,
                                                                         RefreshEnds ends = RefreshEnds::OnASeatedMember,
-                                                                        int draws = 100) {
+                                                                        int draws = kDrawnBattles) {
     std::vector<EmptySlotAtALaterStage> found;
     std::mt19937 rng{trace::kSweepSeed};
     for (int drawn = 0; drawn < draws; ++drawn) {
@@ -642,13 +650,14 @@ constexpr std::uint32_t kHandRecordBytes = 5;
 
 // Each such battle checked whole, with `read` given the check, the step the refresh runs at and the empty
 // slots it refreshes, the lowest last (:5597, :5629-5630). With `endingOnAnEmptySlot`, only the battles whose
-// refresh ends on one.
+// refresh ends on one, which the sweep's 100 battles may not hold: kDrawsLookedThrough of its draws are looked
+// through for them.
 void forEachRefreshOfAnEmptySlot(
     DamageOracle& oracle, const assets::IngestedContent& content,
     const std::function<void(const trace::BattleCheck&, std::size_t, const std::vector<int>&)>& read,
     bool endingOnAnEmptySlot = false) {
-    const std::vector<EmptySlotAtALaterStage> battles =
-        battlesWithAnEmptySlotAtALaterStage(content, oracle.cartridge(), RefreshEnds::AnyWay);
+    const std::vector<EmptySlotAtALaterStage> battles = battlesWithAnEmptySlotAtALaterStage(
+        content, oracle.cartridge(), RefreshEnds::AnyWay, endingOnAnEmptySlot ? kDrawsLookedThrough : kDrawnBattles);
     int refreshes = 0;
     for (const EmptySlotAtALaterStage& battle : battles) {
         if (endingOnAnEmptySlot && !battle.refreshEndsOnAnEmptySlot) {
@@ -670,7 +679,8 @@ void forEachRefreshOfAnEmptySlot(
         read(check, battle.firstStep, refreshed);
         ++refreshes;
     }
-    EXPECT_GT(refreshes, 0) << "no battle the sweep draws refreshes an empty slot at a later final stage"
+    EXPECT_GT(refreshes, 0) << "no battle of " << (endingOnAnEmptySlot ? kDrawsLookedThrough : kDrawnBattles)
+                            << " the sweep draws refreshes an empty slot at a later final stage"
                             << (endingOnAnEmptySlot ? ", ending on it" : "");
 }
 
@@ -882,8 +892,6 @@ TEST_F(BattleWholeOracleTest, ARefreshEndingOnAnEmptySlotLeavesItsSumsAsTheLastA
 
 // The last record's targeting, which a record made for no item carries (LoadItemProp :13987-14000).
 constexpr std::uint32_t kLastRecordTargeting = 0x7E2E74;
-// How many of the sweep's draws a case looks through for the battle it takes.
-constexpr int kDrawsLookedThrough = 400;
 
 // A colosseum match won by a fighter holding nothing in either hand, the three other slots empty and nothing
 // in the inventory, for no prize: the first such battle the sweep's draws make, when the port wins it with the
@@ -1014,6 +1022,20 @@ trace::BattleScenario theDraw(int draw, const assets::IngestedContent& content, 
     return scenario;
 }
 
+// The sweep's seed's battle aimed at `aim` numbered `aimed`, counted from 0: each drawn by drawAimedBattleScenario()
+// from the one generator in turn. Fails the case when that battle missed its aim.
+trace::BattleScenario theAimedDraw(trace::BattleAim aim, int aimed, const assets::IngestedContent& content,
+                                   const assets::HiRomImage& cartridge) {
+    std::mt19937 rng{trace::kSweepSeed};
+    trace::AimedBattle drawn;
+    for (int count = 0; count <= aimed; ++count) {
+        drawn = trace::drawAimedBattleScenario(rng, content.text, content.monsterSprites, *content.noDanceBackground,
+                                               cartridge, aim);
+    }
+    EXPECT_TRUE(drawn.reached) << "the battle aimed at " << trace::aimName(aim) << " numbered " << aimed << " missed it";
+    return drawn.scenario;
+}
+
 std::uint8_t cellAt(const trace::CartridgeStep& step, std::uint32_t cell) { return step.cells[cell - cells::kWorkRam]; }
 
 std::uint16_t wordAt(const trace::CartridgeStep& step, std::uint32_t cell) {
@@ -1052,12 +1074,14 @@ constexpr std::uint8_t kTimerExpiredBit = 0x20;
 constexpr int kMonsterTurnDraw = 4;
 constexpr int kCounterattackDraw = 0;
 constexpr int kBerserkDraw = 0;
-constexpr int kCondemnedDraw = 531;
+constexpr int kCondemnedDraw = 212;
 constexpr int kFledDraw = 17;
 constexpr int kCountdownDraw = 2;
 constexpr int kGauDraw = 3;
 constexpr int kFinalStageDraw = 24;
-constexpr int kMorphTimerRevertDraw = 459;
+// No plain draw lays a morph whose meter runs out: the case takes the sweep's seed's battles aimed at one, counted
+// from 0 (theAimedDraw()).
+constexpr int kMorphTimerRevertAimedDraw = 108;
 constexpr int kEscapeJobDraw = 1;
 
 // A battle the port and the cartridge run alike to its end.
@@ -1252,18 +1276,18 @@ TEST_F(BattleWholeOracleTest, AFledBattleMarksTheMemberWhoEscaped) {
 }
 
 // A morph's meter running out makes a Revert knowing only its command (DecMorphCounter :2827-2828), so its
-// slot stores the attack byte the battle last made (CreateAction :12958-12959): in the sweep's draw 459 the
-// step whose meter runs out finds party slot 3's pose reset the last action made (CancelAction :1599-1600,
-// CreateImmediateAction :12886, X = 6). The Revert's script asks for
-// its animation with that byte ("animation 4 6"), and the battle agrees with the port to its end with every
-// slot's attack byte and $3A7A-$3A7B compared.
+// slot stores the attack byte the battle last made (CreateAction :12958-12959): in the sweep's seed's battle
+// aimed at a morph timer's Revert numbered kMorphTimerRevertAimedDraw, the step whose meter runs out finds 6 the
+// attack byte last made. The Revert's script asks for its animation with that byte ("animation 4 6"), and the
+// battle agrees with the port to its end with every slot's attack byte and $3A7A-$3A7B compared.
 TEST_F(BattleWholeOracleTest, AMorphTimersRevertCarriesTheAttackLastMade) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
         ready(oracle);
         const trace::BattleCheck check =
-            checkedWhole(oracle, theDraw(kMorphTimerRevertDraw, content(), oracle.cartridge()));
+            checkedWhole(oracle, theAimedDraw(trace::BattleAim::MorphTimerRevert, kMorphTimerRevertAimedDraw, content(),
+                                              oracle.cartridge()));
         std::optional<std::size_t> step;
         for (std::size_t at = 0; at + 1 < check.port.steps.size() && !step; ++at) {
             const battle::BattleState& state = check.port.steps[at];
@@ -1272,7 +1296,8 @@ TEST_F(BattleWholeOracleTest, AMorphTimersRevertCarriesTheAttackLastMade) {
                 step = at;
             }
         }
-        ASSERT_TRUE(step.has_value()) << "no morph's meter runs out in draw " << kMorphTimerRevertDraw;
+        ASSERT_TRUE(step.has_value()) << "no morph's meter runs out in the battle aimed at it numbered "
+                                      << kMorphTimerRevertAimedDraw;
         RecordProperty("step", static_cast<int>(*step));
         EXPECT_EQ(check.port.steps[*step].attackBeingMade, 6);
         EXPECT_EQ(cellAt(check.cartridge.steps[*step], cells::kAttackBeingMade), 6);
@@ -1553,7 +1578,7 @@ constexpr std::uint8_t kTopActionSlot = cells::kActionSlots - 1;
 constexpr std::uint32_t actionTargets(std::uint8_t slot) { return cells::kActionTargets + 2u * slot; }
 
 // The sweep's draw whose Jump ready stance aims at another action's targets.
-constexpr int kJumpStanceDraw = 166;
+constexpr int kJumpStanceDraw = 89;
 
 // A Jump ready stance the cartridge played: the jumper, the loop step at whose frame wait it was still to
 // come, and the targets it carries, as the word the block holds them in (the party's byte, then the monsters').
@@ -1589,7 +1614,7 @@ std::vector<JumpStance> jumpStances(const trace::WholeBattleResult& battle) {
 // A Jump's ready stance aims at the targets of the action pool's top slot, whatever action holds or last held
 // it, and not at the Jump's own (_gaugefull :5743-5789: UpdateCharGfxBuf :15256-15276 leaves Y at $FE for
 // :5779's read of $3520,y), and the command comparison leaves those targets out (docs/Bugs.md). On the sweep's
-// draw 166 the top slot is read at the frame wait of the step before the stance's, its link, command, attack and
+// draw 89 the top slot is read at the frame wait of the step before the stance's, its link, command, attack and
 // targets recorded, and the Jump's own targets at the step after, from the jumper's first action. The stance
 // carries the top slot's targets, they are not the Jump's own, and the battle agrees with the port to its end.
 TEST_F(BattleWholeOracleTest, AJumpsReadyStanceAimsAtTheTopSlotsTargets) {
@@ -1627,7 +1652,7 @@ TEST_F(BattleWholeOracleTest, AJumpsReadyStanceAimsAtTheTopSlotsTargets) {
 // spell is stored a byte wide over the high byte the step before left in $B9 (ReraiseEffect :1222-1225,
 // NearFatalEffect :1630-1653, CreateAction :12960-12961), and the comparison leaves that byte out and
 // compares the low one. It runs to its end with the cartridge and the port alike.
-constexpr std::array<int, 1> kCarriedHighByteDraws = {317};
+constexpr std::array<int, 1> kCarriedHighByteDraws = {944};
 constexpr std::uint8_t kSpellWithNoCasterCommand = 0x26;
 
 TEST_F(BattleWholeOracleTest, ASpellWithNoCastersCarriedHighByteIsTheOneByteLeftOut) {
@@ -2046,6 +2071,108 @@ TEST_F(BattleWholeOracleTest, ALaterStagesEmptySlotIsRefreshedIntoTheFirstMember
     });
 }
 
+// Every drawn battle has a story countdown running out by trace::kCountdownLatest, the model's own as well as
+// the one a model with none is given, so a battle its countdown ends plays its end out before the frame cap.
+// It asks no machine, and runs in a brief run too.
+TEST_F(BattleWholeOracleTest, ADrawnBattlesCountdownRunsOutByTheLatestFrame) {
+    std::mt19937 rng{trace::kSweepSeed};
+    for (int draw = 0; draw < kDrawnBattles; ++draw) {
+        const trace::BattleScenario scenario = trace::drawBattleScenario(
+            rng, content().text, content().monsterSprites, *content().noDanceBackground, cartridge());
+        ASSERT_TRUE(scenario.model.timerRunsOutAt.has_value()) << "draw " << draw;
+        EXPECT_LE(*scenario.model.timerRunsOutAt, trace::kCountdownLatest) << "draw " << draw;
+    }
+}
+
+// A countdown running out ten frames before the frame cap, in a battle of the sweep's draws that runs past
+// frame 400 on its own: the port's battle has its outcome at the end check after the countdown (CheckBattleEnd
+// :11900-11904) and is stopped at the cap with its end under way, the cartridge's plays its end out, and the
+// check names the frame the port's battle had its outcome on.
+TEST_F(BattleWholeOracleTest, ACountdownAtTheCapsEdgeNamesThePortsOutcomeFrame) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    constexpr std::uint64_t kRunsPast = 400;
+    constexpr std::uint64_t kRunsOutAt = 200;
+    constexpr std::uint64_t kCap = 210;
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        std::mt19937 rng{trace::kSweepSeed};
+        std::optional<trace::BattleScenario> found;
+        for (int draw = 0; draw < kDrawnBattles && !found; ++draw) {
+            trace::BattleScenario scenario = trace::drawBattleScenario(
+                rng, content().text, content().monsterSprites, *content().noDanceBackground, oracle.cartridge());
+            const trace::PortBattle port =
+                trace::portBattle(scenario, content().text, content().monsterSprites, content().characterSheets);
+            if (port.frames > kRunsPast) {
+                found = std::move(scenario);
+            }
+        }
+        ASSERT_TRUE(found.has_value()) << "no battle of " << kDrawnBattles << " drawn runs past frame " << kRunsPast;
+        found->model.timerRunsOutAt = kRunsOutAt;
+        found->frameCap = kCap;
+        const trace::BattleCheck check = oracle.checkBattle(*found);
+        EXPECT_TRUE(check.port.timedOut);
+        EXPECT_TRUE(check.port.outcomeFrame.has_value());
+        const std::uint64_t outcomeFrame = check.port.outcomeFrame.value_or(0);
+        EXPECT_GE(outcomeFrame, kRunsOutAt);
+        EXPECT_LE(outcomeFrame, kCap);
+        EXPECT_TRUE(check.cartridge.ended);
+        EXPECT_FALSE(check.cartridge.timedOut);
+        EXPECT_EQ(check.differences, "the battle did not end within " + std::to_string(kCap) +
+                                         " frames, the port's battle had its outcome at frame " +
+                                         std::to_string(outcomeFrame) + "\n")
+            << trace::describe(*found);
+    });
+}
+
+// The aim at a seat no record holds taken from the party (trace::BattleAim::ShadowWithNoRecordWalksOff) gives the
+// battle what Shadow's leaving needs, leaving the cartridge's roll (:11944-11946) its only chance: for each of eight
+// seeds the aimed battle reaches the row, and its start has the Gau-may-appear bit clear (with it set the Veldt's
+// setup is the one in force, and Shadow is not seated: InitBattle :7786-7792), a monster to defeat other than the
+// event monster, Shadow in no record of the party played and seated with no record, and every seat Berserk but
+// Umaro's.
+TEST_F(BattleWholeOracleTest, AShadowSeatAimLaysWhatTheRowNeeds) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    constexpr std::uint32_t kSeeds = 8;
+    for (std::uint32_t seed = 1; seed <= kSeeds; ++seed) {
+        std::mt19937 rng{seed};
+        const trace::AimedBattle drawn = trace::drawAimedBattleScenario(
+            rng, content().text, content().monsterSprites, *content().noDanceBackground, cartridge(),
+            trace::BattleAim::ShadowWithNoRecordWalksOff);
+        EXPECT_TRUE(drawn.reached) << "seed " << seed << ": " << trace::describe(drawn.scenario);
+        const trace::StartScenario& start = drawn.scenario.start;
+        EXPECT_FALSE(start.start.fieldFlags.gauMayAppear()) << "seed " << seed;
+        const game::Party& party = start.cells.party;
+        for (std::size_t r = 0; r < game::kCharacterRecords; ++r) {
+            const bool played = party.membership[r].party == party.currentParty;
+            EXPECT_FALSE(played && party.characters[r].actor == CharacterPropId::SHADOW)
+                << "seed " << seed << ": record " << r << " of the party played holds Shadow";
+        }
+        const battle::BattleState started = trace::portStart(start, content().text, content().monsterSprites);
+        bool aMonsterToDefeat = false;
+        bool shadowWithNoRecord = false;
+        for (int index = 0; index < battle::kBattlerSlots; ++index) {
+            const battle::BattlerSlot slot = battle::BattlerSlot::fromIndex(index);
+            const battle::Battler& battler = started.at(slot);
+            if (slot.isMonster()) {
+                aMonsterToDefeat = aMonsterToDefeat ||
+                                   (battler.present && battler.monster && *battler.monster != MonsterId::EVENT);
+                continue;
+            }
+            if (!battler.actor) {
+                continue;
+            }
+            shadowWithNoRecord = shadowWithNoRecord || (*battler.actor == CharacterPropId::SHADOW && !battler.record);
+            if (*battler.actor != CharacterPropId::UMARO) {
+                EXPECT_TRUE(drawn.scenario.firstStep.statusesAdded[static_cast<std::size_t>(index)].has(StatusId::BERSERK))
+                    << "seed " << seed << ": the seat in battler slot " << index << " is not Berserk";
+            }
+        }
+        EXPECT_TRUE(aMonsterToDefeat) << "seed " << seed << ": formation " << start.start.formation.raw;
+        EXPECT_TRUE(shadowWithNoRecord) << "seed " << seed << ": " << trace::describe(drawn.scenario);
+    }
+}
+
 TEST_F(BattleWholeOracleTest, DrawnBattlesAreThePorts) {
     OSTINATO_SKIP_WHEN_BRIEF();
     std::map<std::string_view, int> reached;
@@ -2093,6 +2220,7 @@ TEST_F(BattleWholeOracleTest, DrawnBattlesAreThePorts) {
         EXPECT_GT(reached[row], 0) << row;
     }
 }
+
 
 }  // namespace
 }  // namespace ostinato::test

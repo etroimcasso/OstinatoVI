@@ -40,6 +40,7 @@
 #include "ostinato/character_prop_id.h"
 #include "ostinato/formation_ref.h"
 #include "ostinato/item_id.h"
+#include "ostinato/monster_id.h"
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
 
@@ -67,10 +68,11 @@ constexpr unsigned kRunOneIn = 8;
 constexpr std::uint64_t kRunFromMost = 600;
 constexpr std::size_t kDances = 8;
 constexpr std::size_t kRages = 256;
-// A model with no story countdown of its own is given one running out on a frame in this range, so every
-// drawn battle ends by the frame cap's time at the latest.
+// Every drawn battle's story countdown runs out by kCountdownLatest, so a battle it ends plays its end out
+// before the frame cap: a model is drawn with a countdown of its own one battle in eight, running out on a
+// frame up to kCountdownLatest, and a model with none is given one running out on a frame from kCountdownFrom
+// to kCountdownLatest.
 constexpr std::uint64_t kCountdownFrom = 8'000;
-constexpr std::uint64_t kCountdownSpread = 4'000;
 // The drawn battle switches hold the field's countdown run out ($1DD1 bit 5) half the time, which ends a
 // battle at its first end check; all but one battle in this many has it cleared.
 constexpr unsigned kCountdownAlreadyOutOneIn = 8;
@@ -247,6 +249,14 @@ bool played(const game::Party& party, std::size_t record) {
     return party.membership[record].party == party.currentParty;
 }
 
+std::size_t recordsPlayed(const game::Party& party) {
+    std::size_t count = 0;
+    for (std::size_t r = 0; r < game::kCharacterRecords; ++r) {
+        count += played(party, r) ? 1 : 0;
+    }
+    return count;
+}
+
 std::optional<std::size_t> firstPlayed(const game::Party& party) {
     for (std::size_t r = 0; r < game::kCharacterRecords; ++r) {
         if (played(party, r)) {
@@ -399,6 +409,22 @@ std::vector<CastSeat> castSeatsInTheFirstSlot() {
     return castSeatsWhere([](std::size_t slot, const CharAiSlot&) { return slot == 0; });
 }
 
+// The seats of `seats` whose formation has a present monster other than the event monster (MonsterId::EVENT), so a
+// battle there can be won. The event monster's script ends its battle: drawn battles at formation 390, where it
+// stands alone, ended by that script or by the story countdown, never in a win.
+std::vector<CastSeat> seatsWithAMonsterToDefeat(std::vector<CastSeat> seats) {
+    std::erase_if(seats, [](const CastSeat& seat) {
+        const Formation& formation = getFormation(seat.formation);
+        for (std::size_t slot = 0; slot < formation.monsterIdLow.size(); ++slot) {
+            if (formation.isPresent(slot) && !formation.slotEmpty(slot) && formation.monsterId(slot) != MonsterId::EVENT) {
+                return false;
+            }
+        }
+        return true;
+    });
+    return seats;
+}
+
 // The kind of place an aim at a seat no record holds is for, and whether it is Shadow's.
 std::optional<std::size_t> seatPlaceKind(BattleAim aim) {
     switch (aim) {
@@ -409,9 +435,12 @@ std::optional<std::size_t> seatPlaceKind(BattleAim aim) {
     }
 }
 
-// The start made one of `seats`' formations, drawn, with no colosseum and no final battle, and the record the start's
-// drawing gave its cast character emptied, so the setup seats them with no record — unless a record of the party
-// played holds them. False then, a try spent.
+// The start made one of `seats`' formations, drawn, with no colosseum, no final battle and the Gau-may-appear bit
+// clear (with it set the Veldt's setup is the one in force, not the formation's: InitBattle :7786-7792), and the
+// record the start's drawing gave its cast character emptied, so the setup seats them with no record. A record of
+// the party played holding them leaves the party played first, as a removal from the party leaves it
+// (battle::removeFromTheParty()), unless it is the only record played: false then, a try spent, so the start keeps
+// a party.
 bool seatWithNoRecord(StartScenario& start, const std::vector<CastSeat>& seats, std::mt19937& rng) {
     if (seats.empty()) {
         return false;
@@ -420,6 +449,7 @@ bool seatWithNoRecord(StartScenario& start, const std::vector<CastSeat>& seats, 
     start.start.formation = FormationRef::of(seat.formation);
     start.start.colosseum.reset();
     start.start.finalBattleOrder.clear();
+    start.start.fieldFlags.clearGauMayAppear();
     giveTheCastRecords(start);
     game::Party& party = start.cells.party;
     for (std::size_t r = 0; r < game::kCharacterRecords; ++r) {
@@ -427,7 +457,10 @@ bool seatWithNoRecord(StartScenario& start, const std::vector<CastSeat>& seats, 
             continue;
         }
         if (played(party, r)) {
-            return false;
+            if (recordsPlayed(party) == 1) {
+                return false;
+            }
+            battle::removeFromTheParty(party, battle::RecordIndex::ofRecord(r));
         }
         party.characters[r].actor = kNoActor;
     }
@@ -469,10 +502,12 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
                             .firstStep = {},
                             .frameCap = kBattleFrameCap};
     game::Party& party = scenario.start.cells.party;
-    // A seat no record holds: a setup's formation, its character's record emptied.
+    // A seat no record holds: a setup's formation, its character's record emptied; in a battle aimed at a win, a
+    // formation with a monster to defeat.
     const std::optional<std::size_t> seatKind = seatPlaceKind(aim);
-    const bool shadowWithNoRecord = aim == BattleAim::ShadowWithNoRecordWalksOff &&
-                                    seatWithNoRecord(scenario.start, castSeats(std::nullopt, true), rng);
+    const bool shadowWithNoRecord =
+        aim == BattleAim::ShadowWithNoRecordWalksOff &&
+        seatWithNoRecord(scenario.start, seatsWithAMonsterToDefeat(castSeats(std::nullopt, true)), rng);
     if (seatKind) {
         seatWithNoRecord(scenario.start, castSeats(seatKind, false), rng);
     }
@@ -485,8 +520,8 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     if (aim == BattleAim::NoRecordFirstSeatUnderMorph) {
         seatWithNoRecord(scenario.start, castSeatsInTheFirstSlot(), rng);
     }
-    const bool winWithNoRecord =
-        aim == BattleAim::WinWithASeatNoRecordHolds && seatWithNoRecord(scenario.start, everyCastSeat(), rng);
+    const bool winWithNoRecord = aim == BattleAim::WinWithASeatNoRecordHolds &&
+                                 seatWithNoRecord(scenario.start, seatsWithAMonsterToDefeat(everyCastSeat()), rng);
     // A formation a monster's script changes from.
     const bool scriptedChange = aim == BattleAim::FormationChangeByAScript && startAtAScriptedChange(scenario.start, rng);
     const bool colosseum = scenario.start.start.colosseum.has_value();
@@ -509,7 +544,7 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         scenario.start.start.shadowAvailable = true;
         scenario.start.switches.clear(game::kShadowStaysSwitch);
     }
-    // A battle aimed at a win: every member Berserk and the monsters weaker.
+    // A battle aimed at a win: every seat Berserk and the monsters weaker.
     const bool finalBattle = scenario.start.start.formation.raw == FormationRef::of(kFinalBattleFormations[0]).raw;
     const bool aimedAtAWin = shadowBattle || shadowWithNoRecord || scriptedChange || winWithNoRecord ||
                              (aim == BattleAim::GauTurnsUp && scenario.start.start.fieldFlags.gauMayAppear()) ||
@@ -605,7 +640,10 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         giveAMuddledMemberTheChainSaw(party, parts, aimedRecord, chainSaw);
     }
 
-    // The battle as it starts, for who is seated and which monsters are there.
+    // The battle as it starts, for who is seated and which monsters are there. A seated member takes the part its
+    // record of the party played was given, Umaro and a colosseum match aside; in a battle aimed at a win every
+    // seat is Berserk, a seat no record holds and a cast member seated through a record not played among them, so
+    // no seat stands still until the countdown ends the battle.
     const battle::BattleState started = portStart(scenario.start, text, sprites);
     const int monsterHpMost = aimedAtAWin ? kAimedWinMonsterHpMost : kMonsterHpMost;
     for (int index = 0; index < battle::kBattlerSlots; ++index) {
@@ -618,10 +656,17 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
             }
             continue;
         }
-        if (!battler.actor || !battler.record || started.colosseum || *battler.actor == CharacterPropId::UMARO) {
+        if (!battler.actor || started.colosseum || *battler.actor == CharacterPropId::UMARO) {
             continue;
         }
         StatusSet& added = scenario.firstStep.statusesAdded[static_cast<std::size_t>(index)];
+        if (aimedAtAWin) {
+            added.set(StatusId::BERSERK);
+            continue;
+        }
+        if (!battler.record) {
+            continue;
+        }
         switch (parts[*battler.record]) {
             case MemberPart::Berserk: added.set(StatusId::BERSERK); break;
             case MemberPart::Muddled: added.set(StatusId::CONFUSE); break;
@@ -654,9 +699,9 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         }
     }
 
-    scenario.model = drawPresentationModel(rng(), scenario.frameCap);
+    scenario.model = drawPresentationModel(rng(), kCountdownLatest + 1);
     if (!scenario.model.timerRunsOutAt) {
-        scenario.model.timerRunsOutAt = kCountdownFrom + rng() % (kCountdownSpread + 1);
+        scenario.model.timerRunsOutAt = kCountdownFrom + rng() % (kCountdownLatest - kCountdownFrom + 1);
     }
     if (oneIn(rng, kRunOneIn)) {
         scenario.model.runButtonsHeldFrom = rng() % (kRunFromMost + 1);

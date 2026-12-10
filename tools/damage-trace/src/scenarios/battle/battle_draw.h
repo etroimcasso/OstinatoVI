@@ -81,6 +81,12 @@ constexpr std::array<BattleCommandId, 4> everyRow(BattleCommandId row, BattleCom
 // The most times an aimed battle is drawn again before the last one drawn is taken as it is.
 inline constexpr int kAimTries = 128;
 
+// The last frame a drawn battle's story countdown runs out on, 8,000 frames before the frame cap
+// (kBattleFrameCap): the end check finds the countdown out at the next loop step (CheckBattleEnd
+// :11900-11904), and the end plays out before the cap, the wrap-up's thirty-two frame waits (:12076-12080)
+// among its frames and a won battle's celebration, level-ups and items besides.
+inline constexpr std::uint64_t kCountdownLatest = 12'000;
+
 // A battle drawn for an aim, and whether the port's own battle over it reached what it was aimed at.
 struct AimedBattle {
     BattleScenario scenario;
@@ -96,8 +102,9 @@ struct AimedBattle {
 // member gives the first Muddled record Tools and the party a Chain Saw as the only tool it owns, from a
 // generator of its own, so the Chain Saw's roll is reached with the byte above the random numbers' position
 // as the start drew it. The party's HP is cut now and then, and every monster's HP is cut, so a battle is a
-// few hundred frames. The frame model is drawPresentationModel()'s, with a story countdown now and then, and
-// the run buttons held from a drawn frame one battle in eight. One battle in ten is aimed at each of a
+// few hundred frames. The frame model is drawPresentationModel()'s, and every battle has a story countdown
+// running out by kCountdownLatest: the model's own one battle in eight, otherwise one from frame 8,000 on. The
+// run buttons are held from a drawn frame one battle in eight. One battle in ten is aimed at each of a
 // dancing member, Gau turning up, Shadow walking off and a final stage scrolled on
 // (drawAimedBattleScenario()).
 [[nodiscard]] AimedBattle drawBattle(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
@@ -113,25 +120,28 @@ struct AimedBattle {
 // The first that reaches it is the battle; when none does, the last drawn is, with `reached` false. What
 // each aim is given:
 //   - a dancing member: the first record of the party played Muddled, holding Dance and no Rage;
-//   - Gau turning up: every member Berserk and the monsters' HP cut further, in a start where Gau may
+//   - Gau turning up: every seat Berserk and the monsters' HP cut further, in a start where Gau may
 //     appear (a start of another kind is a try spent);
 //   - Shadow walking off: Shadow's record in the party played and standing — the record holding him
 //     swapped into the first record played's place, or the first record played made him when none
 //     holds him — free to walk off at a win (BattleStart::shadowAvailable set, the switch that keeps
-//     him clear), every member Berserk and the monsters' HP cut further;
-//   - a final stage scrolled on: every member Berserk and the monsters' HP cut further, in a start at the
+//     him clear), every seat Berserk and the monsters' HP cut further;
+//   - a final stage scrolled on: every seat Berserk and the monsters' HP cut further, in a start at the
 //     final battle's first stage (a start of another kind is a try spent);
 //   - Terra's Magic and her event: one record of the party played is Terra, Muddled, holding Magic and a
 //     spell she can pay for, with battle switch 65 set;
 //   - a morph timer's Revert: a morph laid on the first member seated (MorphLaid), its meter a drawn
 //     number of time updates of 1 to 16, so it runs out while the battle runs;
 //   - a seat no record holds: the start made a field formation whose scripted setup seats a character through
-//     that kind of place (drawn among them), and the record the start's drawing gave that character emptied
-//     (its actor $FF), unless a record of the party played holds them (a try spent);
-//   - Shadow with no record walking off: the same with a setup seating Shadow, free to walk off as for Shadow
-//     walking off, every member Berserk and the monsters' HP cut further;
+//     that kind of place (drawn among them), with the Gau-may-appear bit clear so the formation's setup is the
+//     one in force, and the record the start's drawing gave that character emptied (its actor $FF); a record of
+//     the party played holding them leaves the party played first, unless it is the only one played (a try
+//     spent);
+//   - Shadow with no record walking off: the same with a setup seating Shadow, in a formation with a monster to
+//     defeat other than the event monster, free to walk off as for Shadow walking off, every seat Berserk and
+//     the monsters' HP cut further;
 //   - a script's formation change: the start made one of the formations a monster's script changes from
-//     (fieldFormationsWhoseScriptsChangeTheFormation()), drawn, with no colosseum and no final battle, every member
+//     (fieldFormationsWhoseScriptsChangeTheFormation()), drawn, with no colosseum and no final battle, every seat
 //     Berserk and the monsters' HP cut further;
 //   - the random pick's rows: the first record of the party played Muddled, with no Umaro and no Chain Saw, its four
 //     command rows written whole — rowsOf() each of the formation change, the spell with no caster and the AI's
@@ -146,11 +156,15 @@ struct AimedBattle {
 //   - a second member's Clear waiting: the records the start seats in the first party slot and in the next slot
 //     seated both in Clear;
 //   - a first seat no record holds under Morph: the start made a field formation whose scripted setup seats a
-//     character in the first party slot, that character's record emptied, and the long morph laid on the slot;
+//     character in the first party slot, that character's record emptied as for a seat no record holds, and the
+//     long morph laid on the slot;
 //   - a later stage's empty slot with the first slot seated: as a final stage scrolled on;
-//   - a win with a seat no record holds: the start made a field formation whose scripted setup seats a
-//     character, that character's record emptied, every member Berserk and the monsters' HP cut further.
-// BattleAim::None draws once.
+//   - a win with a seat no record holds: the start made a field formation with a monster to defeat other than
+//     the event monster whose scripted setup seats a character, that character's record emptied as for a seat no
+//     record holds, every seat Berserk and the monsters' HP cut further.
+// Every seat Berserk is every party member the start seats but Umaro, outside a colosseum match, a seat no record
+// holds and a cast member seated through a record not played among them, so no seat stands still until the
+// countdown ends the battle. BattleAim::None draws once.
 [[nodiscard]] AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text,
                                                   const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
                                                   const assets::HiRomImage& cartridge,

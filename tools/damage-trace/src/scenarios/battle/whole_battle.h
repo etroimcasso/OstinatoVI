@@ -1,10 +1,13 @@
 // A whole battle: what it starts from and how its graphics program spends time, the cartridge's battle
 // program run on it loop step by loop step, and the port's BattleSim run on the same.
 //
-//     const BattleScenario scenario{.start = start, .model = drawPresentationModel(seed, kFrameCap)};
+//     const BattleScenario scenario{.start = start, .model = drawPresentationModel(seed, kCountdownLatest + 1)};
 //     const WholeBattleResult cartridge = oracle.wholeBattle(scenario);   // the cartridge's battle
 //     const PortBattle port = portBattle(scenario, text, sprites, sheets);  // the port's
 //     const BattleCheck check = oracle.checkBattle(scenario);             // both, compared
+//
+// A drawn model's story countdown is bounded well before the frame cap, so a battle it ends plays its end out
+// inside the cap; the battle sweep's draws bound it by kCountdownLatest (battle_draw.h).
 #pragma once
 
 #include <array>
@@ -176,6 +179,9 @@ struct PortBattle {
     std::optional<battle::BattleState> closed;
     std::uint64_t frames = 0;
     bool timedOut = false;
+    // The frame whose tick gave the battle its outcome, once it has one. A battle stopped at the frame cap
+    // with its end under way has one; a battle that never ends has none.
+    std::optional<std::uint64_t> outcomeFrame;
     // The battlers facing right as each frame began, one mask a frame ($2F50-$2F51's form): the facings
     // the graphics program hands the battle program on every frame (DamageOracle::wholeBattle()).
     std::vector<std::uint16_t> facings;

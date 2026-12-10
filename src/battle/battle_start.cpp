@@ -501,8 +501,8 @@ std::optional<std::uint8_t> openingMessage(const BattleState& state, const Forma
 }
 
 // What a final-battle stage carries into the next: the statuses and timers that last the whole
-// final battle, Mimic's memory, who is in the air, who has summoned, and who is morphed with how much
-// of the meter is left.
+// final battle, Mimic's memory, who is in the air, who has summoned, who has used their desperation
+// attack, and who is morphed with how much of the meter is left.
 struct StageCarry {
     std::array<StatusSet, kBattlerSlots> status{};
     std::array<std::uint8_t, kBattlerSlots> reflectTimer{};
@@ -510,6 +510,7 @@ struct StageCarry {
     MimicMemory mimic;
     BattlerSet awayFromTheField;
     BattlerSet espersSummoned;
+    BattlerSet desperationUsed;
     std::optional<BattlerSlot> morphedBattler;
     std::uint16_t morphCounter = 0;
     std::uint16_t morphCounterSpeed = 0;
@@ -576,6 +577,7 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
         state.mimic = carry->mimic;
         state.awayFromTheField = carry->awayFromTheField;
         state.espersSummoned = carry->espersSummoned;
+        state.desperationUsed = carry->desperationUsed;
         state.morphedBattler = carry->morphedBattler;
         state.morphCounter = carry->morphCounter;
         state.morphCounterSpeed = carry->morphCounterSpeed;
@@ -861,6 +863,7 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
     carry.mimic = finished.mimic;
     carry.awayFromTheField = finished.awayFromTheField;
     carry.espersSummoned = finished.espersSummoned;
+    carry.desperationUsed = finished.desperationUsed;
     carry.morphedBattler = finished.morphedBattler;
     carry.morphCounter = finished.morphCounter;
     carry.morphCounterSpeed = finished.morphCounterSpeed;
@@ -890,9 +893,11 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
             carry.standing.standing[slot.position()] = battler.actor;
             continue;
         }
+        // A member who leaves is taken out of the three sets (BattleEnd_06 :12227-12231).
         if (slot.isCharacter()) {
             carry.awayFromTheField.remove(slot);
             carry.espersSummoned.remove(slot);
+            carry.desperationUsed.remove(slot);
         }
         carry.status[i] = StatusSet{};
     }

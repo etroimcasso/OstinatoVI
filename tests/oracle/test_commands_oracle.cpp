@@ -138,8 +138,9 @@ protected:
     }
 
     // The step every hand case starts from: the first drawn loop step with four party members seated and
-    // standing, the first holding a spell, and a monster standing; the party members' Muddled, Zombie,
-    // Imp, Charm, Hide and actions taken off, so each case sets its own.
+    // standing, the first holding a spell and one Morph can be put on (a battle with Terra's morph made
+    // permanent can put it on no one: refreshStatusImmunity()), and a monster standing; the party members'
+    // Muddled, Zombie, Imp, Charm, Hide and actions taken off, so each case sets its own.
     static const trace::LoopStep& base(DamageOracle& oracle) {
         if (base_ == nullptr) {
             std::mt19937 rng{trace::kSweepSeed};
@@ -155,7 +156,9 @@ protected:
                 const auto& spells = step.state.at(BattlerSlot::character(0)).spells.magic;
                 const bool holdsASpell =
                     std::any_of(spells.begin(), spells.end(), [](const auto& entry) { return entry.has_value(); });
-                if (standing != battle::kPartySlots || !firstMonster(step.state) || !holdsASpell) {
+                const bool morphable =
+                    step.state.at(BattlerSlot::character(0)).inflictableStatuses.has(StatusId::MORPH);
+                if (standing != battle::kPartySlots || !firstMonster(step.state) || !holdsASpell || !morphable) {
                     continue;
                 }
                 for (int position = 0; position < battle::kPartySlots; ++position) {

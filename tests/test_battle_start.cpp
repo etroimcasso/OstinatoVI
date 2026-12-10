@@ -1186,6 +1186,26 @@ TEST(StartFinalBattle, AFighterStillInTheAirComesDownAsTheStageOpens) {
     EXPECT_EQ(std::get<battle::CommandAction>(jumper.actions.back()).command, BattleCommandId::JUMP);
 }
 
+TEST(StartFinalBattle, AMemberWhoStaysKeepsTheirDesperationUsedAndOneWhoLeavesLosesIt) {
+    // InitBattle's clear at every later stage stops short of $3F2F (:6055-6060); the stage's end takes a
+    // member who leaves out of it with $3F2C and $3F2E (BattleEnd_06 :12226-12231) and leaves a member who
+    // stays in it, so a desperation attack is still used up at the next stage.
+    battle::NullExecutor executor;
+    const battle::BattleStart start = finalBattle();
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    finished.desperationUsed.add(BattlerSlot::character(0));
+    finished.desperationUsed.add(BattlerSlot::character(3));
+    finished.at(BattlerSlot::character(3)).status.set(StatusId::DEAD);
+    finished.finalBattleReserve.clear();
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    const BattleState next =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+    EXPECT_TRUE(next.desperationUsed.has(BattlerSlot::character(0)));
+    EXPECT_FALSE(next.desperationUsed.has(BattlerSlot::character(3)));
+}
+
 TEST(StartFinalBattle, TheNextStageStartsWithNothingMadeAndAJumpInTheAirTakesZero) {
     // RestartBattle runs InitBattle at every later stage (:63-64), whose clear zeroes $3A20-$3C79
     // (:6056-6060), $3A7A-$3A7B among them; a fighter in the air is then queued its Jump with the command

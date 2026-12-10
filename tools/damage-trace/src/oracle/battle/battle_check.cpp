@@ -232,9 +232,15 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
         }
         return check;
     }
-    // A battle past the frame cap is ended by the cartridge's own event 4 a step after the port stops.
+    // A battle past the frame cap: the cartridge's own event 4 ends one still in its loop at the next end check,
+    // and the port's stops at the cap wherever it is. A battle whose outcome came before the cap and whose end
+    // ran past it is told apart from one that never ends by the frame the port's battle had its outcome on.
     if (cartridge.timedOut || port.timedOut) {
-        lines += "the battle did not end within " + std::to_string(scenario.frameCap) + " frames\n";
+        lines += "the battle did not end within " + std::to_string(scenario.frameCap) + " frames";
+        if (port.outcomeFrame) {
+            lines += ", the port's battle had its outcome at frame " + std::to_string(*port.outcomeFrame);
+        }
+        lines += "\n";
         return check;
     }
     if (cartridge.steps.size() != port.steps.size()) {

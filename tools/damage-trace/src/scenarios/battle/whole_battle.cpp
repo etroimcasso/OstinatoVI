@@ -407,16 +407,21 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         }
     };
     // One frame: the interrupt's part, the look refresh of a frame that is the battle's own, then the
-    // battle's tick, which first takes what the first member's sheet left past the records.
+    // battle's tick, which first takes what the first member's sheet left past the records. The frame whose
+    // tick gives the battle its outcome is kept.
     const auto playFrame = [&](Frame played, bool idle, bool theBattlesOwn) {
         beginFrame(played);
         if (theBattlesOwn) {
             battle::refreshPartyMemberLook(looks, sim.state(), sheets);
         }
+        const bool hadItsOutcome = sim.state().outcome.has_value();
         sim.tick({.timeRunning = played.clockCalled,
                   .presentationIdle = idle,
                   .playerActions = {},
                   .pastTheRecords = std::exchange(looks.pastTheRecordsFromTheSheet, std::nullopt)});
+        if (!hadItsOutcome && sim.state().outcome) {
+            port.outcomeFrame = port.frames;
+        }
         ++port.frames;
         take();
     };
