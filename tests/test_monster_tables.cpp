@@ -6,6 +6,7 @@
 // invariants the tables carry (rage/control BATTLE slots, control NONE
 // padding, the named animation and alignment surfaces).
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -64,6 +65,96 @@ TEST(MonsterItems, LookupSurface) {
     EXPECT_EQ(guard.commonSteal, ItemId::TONIC);
     EXPECT_EQ(guard.rareDrop, ItemId::TONIC);
     EXPECT_EQ(guard.commonDrop, ItemId::EMPTY);
+}
+
+// --- the run the win's drop reads (battle_main.asm:15487-15494) ------------------
+
+namespace {
+
+// A run whose every byte is its own offset's low byte, so a read names the offset it was made at.
+const std::array<std::uint8_t, ostinato::kMonsterItemsRunBytes>& runOfOffsets() {
+    static const std::array<std::uint8_t, ostinato::kMonsterItemsRunBytes> run = [] {
+        std::array<std::uint8_t, ostinato::kMonsterItemsRunBytes> bytes{};
+        for (std::size_t at = 0; at < bytes.size(); ++at) {
+            bytes[at] = static_cast<std::uint8_t>(at);
+        }
+        return bytes;
+    }();
+    return run;
+}
+
+// A run of nothing but ItemId::EMPTY with a Thunderblade and a Jewel Ring in its last two bytes.
+const std::array<std::uint8_t, ostinato::kMonsterItemsRunBytes>& runEndingInTwoItems() {
+    static const std::array<std::uint8_t, ostinato::kMonsterItemsRunBytes> run = [] {
+        std::array<std::uint8_t, ostinato::kMonsterItemsRunBytes> bytes{};
+        bytes.fill(static_cast<std::uint8_t>(ostinato::ItemId::EMPTY));
+        bytes[0xFFFE] = static_cast<std::uint8_t>(ostinato::ItemId::THUNDERBLADE);
+        bytes[0xFFFF] = static_cast<std::uint8_t>(ostinato::ItemId::JEWEL_RING);
+        return bytes;
+    }();
+    return run;
+}
+
+}  // namespace
+
+// Every monster's own record gives its drops: the rare drop for a rare roll, the common for a common one.
+TEST(MonsterItems, EveryMonsterDropsFromItsOwnRecordInTheCompiledRun) {
+    const ostinato::MonsterItemsRun run = ostinato::compiledMonsterItemsRun();
+    for (const ostinato::MonsterItemsEntry& entry : ostinato::monsterItems()) {
+        const auto index = static_cast<std::uint16_t>(entry.id);
+        EXPECT_EQ(ostinato::droppedItem(run, index, true), entry.record.rareDrop) << index;
+        EXPECT_EQ(ostinato::droppedItem(run, index, false), entry.record.commonDrop) << index;
+    }
+}
+
+// The compiled run is the table's 1,536 bytes and ItemId::EMPTY after them.
+TEST(MonsterItems, TheCompiledRunIsTheTableAndNothingAfterIt) {
+    const ostinato::MonsterItemsRun run = ostinato::compiledMonsterItemsRun();
+    const auto& fixture = ostinato::test::kExpectedMonsterItemsEntries;
+    for (std::size_t i = 0; i < fixture.size(); ++i) {
+        const auto& record = fixture[i].record;
+        EXPECT_EQ(run[4 * i + 0], record.rareSteal) << i;
+        EXPECT_EQ(run[4 * i + 1], record.commonSteal) << i;
+        EXPECT_EQ(run[4 * i + 2], record.rareDrop) << i;
+        EXPECT_EQ(run[4 * i + 3], record.commonDrop) << i;
+    }
+    for (std::size_t at = 4 * fixture.size(); at < run.size(); ++at) {
+        ASSERT_EQ(run[at], static_cast<std::uint8_t>(ostinato::ItemId::EMPTY)) << at;
+    }
+}
+
+// A slot holding no monster has the index word $FFFF: a common drop reads the run's second-to-last byte and a rare
+// drop its last. Over the compiled run both are nothing.
+TEST(MonsterItems, ASlotHoldingNoMonsterReadsTheRunsLastTwoBytes) {
+    const ostinato::MonsterItemsRun run{runEndingInTwoItems()};
+    EXPECT_EQ(ostinato::droppedItem(run, 0xFFFF, false), ostinato::ItemId::THUNDERBLADE);
+    EXPECT_EQ(ostinato::droppedItem(run, 0xFFFF, true), ostinato::ItemId::JEWEL_RING);
+    const ostinato::MonsterItemsRun compiled = ostinato::compiledMonsterItemsRun();
+    EXPECT_EQ(ostinato::droppedItem(compiled, 0xFFFF, false), ostinato::ItemId::EMPTY);
+    EXPECT_EQ(ostinato::droppedItem(compiled, 0xFFFF, true), ostinato::ItemId::EMPTY);
+}
+
+// The offset is two plus four times the index kept to sixteen bits, plus one for the pair's second byte: an index
+// of $4000 is record 0's pair; $7FFF reads the run's last byte for a common drop and the one before for a rare one;
+// from $8000 the index's top bit trades the two, so $8000 reads offset 3 for a rare drop and 2 for a common one.
+TEST(MonsterItems, TheOffsetIsFourTimesTheIndexKeptToSixteenBits) {
+    const ostinato::MonsterItemsRun compiled = ostinato::compiledMonsterItemsRun();
+    const auto& guard = ostinato::getMonsterItems(ostinato::MonsterId::GUARD);
+    EXPECT_EQ(ostinato::droppedItem(compiled, 0x4000, true), guard.rareDrop);
+    EXPECT_EQ(ostinato::droppedItem(compiled, 0x4000, false), guard.commonDrop);
+
+    const ostinato::MonsterItemsRun offsets{runOfOffsets()};
+    const auto readAt = [&](std::uint16_t index, bool rare) {
+        return static_cast<std::uint8_t>(ostinato::droppedItem(offsets, index, rare));
+    };
+    EXPECT_EQ(readAt(0x0001, true), 6);
+    EXPECT_EQ(readAt(0x0001, false), 7);
+    EXPECT_EQ(readAt(0x7FFF, true), 0xFE);
+    EXPECT_EQ(readAt(0x7FFF, false), 0xFF);
+    EXPECT_EQ(readAt(0x8000, true), 3);
+    EXPECT_EQ(readAt(0x8000, false), 2);
+    EXPECT_EQ(readAt(0x8001, true), 7);
+    EXPECT_EQ(readAt(0x8001, false), 6);
 }
 
 TEST(MonsterRage, AllRecordsAreByteIdenticalToRom) {

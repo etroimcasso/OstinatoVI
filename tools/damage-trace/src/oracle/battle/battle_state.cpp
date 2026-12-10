@@ -238,7 +238,7 @@ void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& st
         triggerBits |= triggers.piranha ? kPiranhaBit : 0;
         layByteAsTheCartridgeHoldsIt(kTriggers + at, triggerBits);
         if (slot.isMonster() && !battler.monster) {
-            layWordAsTheCartridgeHoldsIt(kMonsterIndex + at, kEmptyMonsterSlot);
+            layWordAsTheCartridgeHoldsIt(kMonsterIndex + at, battle::kNoMonsterIndex);
         }
         // What a battler was last hit with is read only once it has been hit (AICond_01/_02 :4669-4671,
         // AICond_04 :4693-4695 test the "by" cell first, which the fill leaves empty).

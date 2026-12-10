@@ -51,6 +51,7 @@
 #include "battle/past_the_records.h"
 #include "cells/battle/state.h"
 #include "data/item_properties.h"
+#include "data/monster_items.h"
 #include "cells/damage/per_target.h"
 #include "cells/ending/ending.h"
 #include "cells/status/effects.h"
@@ -1992,6 +1993,77 @@ TEST_F(BattleWholeOracleTest, ASeatNoRecordHoldsIsWrittenBackIntoTheFirstMembers
         EXPECT_EQ(port.result->pastTheRecords.recordForNoRecord.mp, closed.mp);
         EXPECT_EQ(check.cartridge.kept.pastTheRecords.recordForNoRecord.hp, closed.hp);
         EXPECT_EQ(check.cartridge.kept.pastTheRecords.recordForNoRecord.mp, closed.mp);
+    });
+}
+
+// A monster slot a script's formation change emptied keeps the Wound its last monster had and holds $FFFF as its
+// index (Cmd_20 battle_main.asm:13219-13228), and the win's drop reads its item at four times that word, kept to
+// sixteen bits, from the item table's second byte on (WinBattle :15482-15497): two bytes 64 KB past the table, a
+// Thunderblade for a common drop and a Jewel Ring for a rare one on FF3 1.1 (U) — three ways.
+TEST_F(BattleWholeOracleTest, AFallenSlotAFormationChangeEmptiedDropsTheItemReadPastTheTable) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const CharacterBattleSheets sheets = trace::characterSheetsOf(oracle.cartridge());
+        const MonsterItemsRun run = trace::monsterItemsRunOf(oracle.cartridge());
+        const std::array<ItemId, 2> pastTheTable{droppedItem(run, battle::kNoMonsterIndex, false),
+                                                 droppedItem(run, battle::kNoMonsterIndex, true)};
+        const StatusSet fallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
+        const auto aFallenSlotHoldingNoMonster = [&](const battle::BattleState& state) {
+            for (int position = 0; position < battle::kMonsterSlots; ++position) {
+                const battle::Battler& slot = state.at(battle::BattlerSlot::monster(position));
+                if (!slot.monster && slot.status.hasAny(fallen)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        // The aim's draws, to the first whose port side ends won with such a slot.
+        std::mt19937 rng{trace::kSweepSeed};
+        std::optional<trace::BattleScenario> scenario;
+        for (int tried = 0; tried < trace::kAimTries && !scenario; ++tried) {
+            const trace::AimedBattle drawn =
+                trace::drawAimedBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                               oracle.cartridge(), trace::BattleAim::FormationChangeByAScript);
+            if (!drawn.reached) {
+                continue;
+            }
+            const trace::PortBattle port =
+                trace::portBattle(drawn.scenario, content().text, content().monsterSprites, sheets);
+            if (port.result && port.closed && std::holds_alternative<battle::BattleWon>(port.result->outcome) &&
+                aFallenSlotHoldingNoMonster(*port.closed)) {
+                scenario = drawn.scenario;
+            }
+        }
+        ASSERT_TRUE(scenario.has_value()) << "no aimed battle is won with a fallen slot holding no monster";
+        const trace::BattleCheck check = checkedWhole(oracle, *scenario);
+        const trace::PortBattle& port = check.port;
+        // The port's win tells of getting one of the two, which the comparison has found the cartridge telling of
+        // too, and the item is in the inventory both sides keep.
+        const auto toldOf = [&](ItemId item) {
+            return std::any_of(port.requests.begin(), port.requests.end(), [&](const battle::BattleRequest& request) {
+                const auto* script = std::get_if<battle::RunBattleScript>(&request);
+                return script != nullptr &&
+                       std::any_of(script->commands.begin(), script->commands.end(),
+                                   [&](const battle::BattleScriptCommand& command) {
+                                       const auto* message = std::get_if<battle::BattleMessage>(&command);
+                                       return message != nullptr &&
+                                              (message->message == battle::kMessageGotItem ||
+                                               message->message == battle::kMessageGotItems) &&
+                                              message->firstNumber == static_cast<std::uint32_t>(item);
+                                   });
+            });
+        };
+        const auto dropped = std::find_if(pastTheTable.begin(), pastTheTable.end(), toldOf);
+        ASSERT_NE(dropped, pastTheTable.end()) << "the port's win told of neither item past the table";
+        ASSERT_TRUE(port.result.has_value());
+        const auto held = [&](const auto& inventory) {
+            return std::any_of(inventory.begin(), inventory.end(),
+                               [&](const game::InventorySlot& slot) { return slot.item == *dropped; });
+        };
+        EXPECT_TRUE(held(port.result->party.inventory));
+        EXPECT_TRUE(held(check.cartridge.kept.inventory));
     });
 }
 

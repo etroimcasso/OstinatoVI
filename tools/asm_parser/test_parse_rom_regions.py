@@ -588,17 +588,23 @@ class EndToEndTests(unittest.TestCase):
             # bytes before the experience steps, found by the steps' bytes and
             # CheckLevelUp's long add; only English.
             ("LEVEL_UP_EXP_RUN", "en"): (0xED821E, 65536),
+            # The 65,536 bytes the win's drop reads from the monster item
+            # table's start, found by the table's bytes and WinBattle's long
+            # load from two bytes into it; only English.
+            ("MONSTER_ITEMS_RUN", "en"): (0xCF3000, 65536),
         })
         # Every English byte of the first three is compared with the
         # cartridge, and every English monster record's stencil number; every
         # English pointer, the palette's bytes, the decompressor's bytes and the
         # dance table's ten are checked, and the 27 esper records', the 32
         # command rows' and the three spell-order tables' bytes, and the random
-        # pick's two tables and the ten bytes after them, and the 98 experience
-        # steps; the Japanese rows are placed by their neighbors alone.
+        # pick's two tables and the ten bytes after them, the 98 experience
+        # steps and the 384 monster item records; the Japanese rows are placed
+        # by their neighbors alone.
         self.assertEqual(checked,
                          5294 + 256 + 12 + 416 + 504 + 224 + 32 + 147 + 10 + 1408 +
-                         5 + 24 + 13 + 13 + 8 + 15 + 27 * 11 + 32 * 2 + 18 + 18 + 98 * 2)
+                         5 + 24 + 13 + 13 + 8 + 15 + 27 * 11 + 32 * 2 + 18 + 18 + 98 * 2 +
+                         384 * 4)
 
     def test_run_check_only_ok(self):
         self.assertEqual(prr.run(self.root, self.repo, check_only=True), 0)

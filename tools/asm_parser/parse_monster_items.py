@@ -13,6 +13,11 @@ emits:
     4-byte rows (the ground-truth byte contract) for a full-corpus
     byte-equivalence test.
 
+The win's drop reads the table through a sixteen-bit index, so a slot holding
+no monster reads on past it into the next bank (WinBattle,
+battle_main.asm:15487-15494); place_monster_items_run finds the 65,536 bytes
+from the table's start on the cartridge for the region table.
+
 The DSL: one `monster_steal rare, common` line immediately followed by one
 `monster_drop rare, common` line per monster, each argument a known ITEM
 member (`monster_drop` is a .define alias of `monster_steal`, so the two
@@ -51,6 +56,7 @@ import os
 import sys
 
 import common
+import parse_battle_main_tables as pbmt
 import parse_const_enums as pce
 from common import ParseError, strip_comment
 
@@ -224,6 +230,67 @@ def _assign_names_and_verify(records, symbols, path):
             if not (0 <= b <= 0xFF):
                 raise ParseError(path, 0,
                                  "byte value {} out of range 0..255".format(b))
+
+
+# --- the run the drop reads ---------------------------------------------------
+
+# WinBattle reads a fallen slot's drop with a long indexed read from the table's
+# second byte on, its sixteen-bit index four times the slot's index word with
+# the drop it picks in the low bit (battle/battle_main.asm:15487-15494). A slot
+# whose index word is $FFFF, which a formation change leaves in a slot it
+# empties, reads two bytes 64 KB on, so the read reaches the 65,536 bytes from
+# the table's start: its 1,536 and the 64,000 after them, on into the next bank.
+MONSTER_ITEMS_RUN = 0x10000
+
+# The drop pair's place in a record: the read's address is the table's plus two.
+DROP_PAIR_OFFSET = 2
+
+
+def read_monster_items_bytes(source_root):
+    """The table's 1,536 bytes: the 384 records' four bytes each, in order."""
+    asm = os.path.join(source_root, "src", "battle", "monster_items.asm")
+    symbols = Symbols(os.path.join(source_root, "include", "const.inc"))
+    return bytes(b for rec in parse_monster_items(asm, symbols)
+                 for b in rec.bytes)
+
+
+def place_monster_items_run(source_root, rom):
+    """The run the win's drop reads: English only, read off the cartridge.
+
+    The table's 1,536 bytes must occur once in the bank the English bank map
+    loads `monster_prop` into, and WinBattle's `lda long,x` of the address two
+    bytes on must occur once in the bank it loads `battle_code` into. Returns
+    one Placement of the 65,536 bytes, the table's 1,536 proved.
+    """
+    import parse_font_metrics
+    import parse_monster_sprites
+
+    asm = os.path.join(source_root, "src", "battle", "monster_items.asm")
+    table = read_monster_items_bytes(source_root)
+    if rom is None:
+        raise ParseError(asm, 0, "the item table's address is read off the "
+                         "cartridge — set FF6_VANILLA_ROM")
+    table_bank = parse_monster_sprites.read_segment_bank(source_root,
+                                                         "monster_prop")
+    places = pbmt.places_in_bank(rom, table_bank, table)
+    if len(places) != 1:
+        raise ParseError(asm, 0, "the item table's bytes occur {} times in "
+                         "bank ${:02X}, expected exactly once"
+                         .format(len(places), table_bank >> 16))
+    begin = places[0]
+    drop = begin + DROP_PAIR_OFFSET
+    code_bank = parse_monster_sprites.read_segment_bank(source_root,
+                                                        "battle_code")
+    read = bytes([pbmt.LDA_LONG_X, drop & 0xFF, (drop >> 8) & 0xFF,
+                  (drop >> 16) & 0xFF])
+    reads = pbmt.places_in_bank(rom, code_bank, read)
+    if len(reads) != 1:
+        raise ParseError(asm, 0, "{} long loads of MonsterItems+2 (${:06X}) "
+                         "in bank ${:02X}, expected WinBattle's one"
+                         .format(len(reads), drop, code_bank >> 16))
+    return [parse_font_metrics.Placement(language="en", begin=begin,
+                                         size=MONSTER_ITEMS_RUN,
+                                         proved=len(table))]
 
 
 # --- rendering -------------------------------------------------------------

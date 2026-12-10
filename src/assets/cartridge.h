@@ -149,6 +149,11 @@ struct IngestedContent {
     // known place (the Japanese one). A battle takes it as BattleStart::levelUpExpRun.
     std::span<const std::uint8_t> levelUpExpRun;
 
+    // The monster item table and the bytes after it that the win's drop reads, 65,536 from the table's start
+    // (data/monster_items.h). RomAsset::MONSTER_ITEMS_RUN; empty on a cartridge where the table has no known
+    // place (the Japanese one). A battle takes it as BattleStart::monsterItemsRun.
+    std::span<const std::uint8_t> monsterItemsRun;
+
     // The cartridge's decompressor on a machine of its own, which the backgrounds decode through.
     // Empty on a cartridge whose decompressor has no known place (the Japanese one).
     std::unique_ptr<CartridgeRoutines> routines;

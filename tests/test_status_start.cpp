@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <optional>
 #include <utility>
 #include <variant>
 
@@ -192,6 +193,37 @@ TEST(StatusStart, AFormationChangePutsTheNewMonstersStatusesOnAndLeavesThePartys
                             blankMonsterNames(), noMonsterSprites());
     EXPECT_TRUE(state.at(placed.slot).status.has(StatusId::FLOAT));
     EXPECT_EQ(state.at(kFirst).status.bytes, partyBefore.bytes);
+}
+
+// Cmd_20 :13219-13228: a slot the new formation leaves empty holds no monster — its index word $FFFF, which the win's
+// drop reads — and keeps the status its last monster had, Wound included.
+TEST(StatusStart, ASlotAFormationChangeEmptiesKeepsItsWoundAndHoldsNoMonster) {
+    // A first formation with a monster in a slot the flier's formation leaves empty.
+    const Placed placed = formationWith(aFlier());
+    const Formation& next = getFormation(placed.formation);
+    std::optional<FormationId> first;
+    std::optional<BattlerSlot> emptied;
+    for (const FormationEntry& entry : formations()) {
+        if (first || getFormationAux(entry.id).characterAiEnabled()) {
+            continue;
+        }
+        for (std::size_t slot = 0; slot < 6 && !first; ++slot) {
+            if (!entry.record.slotEmpty(slot) && next.slotEmpty(slot)) {
+                first = entry.id;
+                emptied = BattlerSlot::monster(static_cast<int>(slot));
+            }
+        }
+    }
+    ASSERT_TRUE(first) << "every formation's slots are the flier formation's";
+    OwnExecutor own;
+    BattleState state = startOnTheBattlesExecutor(own, *first, threeMembers());
+    ASSERT_TRUE(state.at(*emptied).monster);
+    state.at(*emptied).status.set(StatusId::DEAD);
+    battle::changeFormation(state, own.executor, placed.formation, battle::MonsterHp::FromRecord,
+                            blankMonsterNames(), noMonsterSprites());
+    EXPECT_TRUE(state.at(*emptied).status.has(StatusId::DEAD));
+    EXPECT_FALSE(state.at(*emptied).monster);
+    EXPECT_EQ(battle::monsterIndexWord(state.at(*emptied).monster), battle::kNoMonsterIndex);
 }
 
 // SetRage :2dc1 writes the monster's statuses to set; the attack's statuses then take effect.

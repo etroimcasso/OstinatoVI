@@ -189,11 +189,17 @@ void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImag
     start.randomPickRun = RandomPickRun{
         cartridge.read(usRegion(RomAsset::CONFUSED_CMD_TBL, "random pick's command tables")).data(), kRandomPickRunBytes};
     start.levelUpExpRun = levelUpExpRunOf(cartridge);
+    start.monsterItemsRun = monsterItemsRunOf(cartridge);
 }
 
 LevelUpExpRun levelUpExpRunOf(const assets::HiRomImage& cartridge) {
     return LevelUpExpRun{cartridge.read(usRegion(RomAsset::LEVEL_UP_EXP_RUN, "experience steps")).data(),
                          kLevelUpExpRunBytes};
+}
+
+MonsterItemsRun monsterItemsRunOf(const assets::HiRomImage& cartridge) {
+    return MonsterItemsRun{cartridge.read(usRegion(RomAsset::MONSTER_ITEMS_RUN, "monster item table")).data(),
+                           kMonsterItemsRunBytes};
 }
 
 battle::BattleState portStart(const StartScenario& scenario, const TextCorpus& text, const MonsterSprites& sprites) {

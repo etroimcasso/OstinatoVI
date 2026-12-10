@@ -27,7 +27,8 @@ The rules, and the line of the original each is read from, are in
 | `src/battle/rewards.h` | `spoilsOf()`, `experienceShare()`, `addExperience()`, `earnedNextLevel()`, `learnAbilitiesAtLevel()`, `learnFromEquipment()`, `learnLores()`, `learnDance()`, `gainMorphSupply()`, `learnRages()`; `BattleSpoils`, `AbilitiesLearned`, `EquipmentLearning` |
 | `src/battle/rewards.cpp` | the three-byte mask, the fallen statuses, the level scale, the Morph supply's limit and the rage bound as named constants; the console's divide |
 | `src/battle/battle_end.h` | `continueBattleEnd()`, what each ending runs, played on a part at a time: the win, the loss, the special endings; `playBattleEnd()`, the whole end at once; `wrapUpBattle()`, the close every ending but two runs; `reachEarnedLevels()` and `learnLevelAbilities()`, a member's levels and what they teach with the win's messages for them; `kWrapUpWaitFrames`, `kRareDropBelow` |
-| `src/battle/battle_state.h` | `BattleEndPart`, the parts an end plays in; `BattleEnding` and `BattleState::ending`, how far the end has played; `WinSoFar`, what a win has worked out for its later parts; `AbilityMessagesShown` |
+| `src/battle/battle_state.h` | `BattleEndPart`, the parts an end plays in; `BattleEnding` and `BattleState::ending`, how far the end has played; `WinSoFar`, what a win has worked out for its later parts; `AbilityMessagesShown`; `BattleState::monsterItemsRun`, the run the drops are read from; `kNoMonsterIndex` and `monsterIndexWord()`, a monster slot's index word |
+| `src/data/monster_items.h` | `droppedItem()`, a drop read from the item table's run through a slot's index word; `MonsterItemsRun`, `compiledMonsterItemsRun()` ([monster-tables.md](../data-layer/monster-tables.md#the-run-the-wins-drop-reads)) |
 | `src/battle/command_executor.h` | `CommandExecutor::continueBattleEnd()`, which calls `continueBattleEnd()` |
 | `src/battle/battle_requests.h` | `VictoryFanfare`, the fanfare a win asks for |
 | `src/battle/items_obtained.h` | `ItemsObtained`, `obtainItem()`, `mergeItemsObtained()`, `itemsObtainedAtBattleStart()`, `itemsObtainedTail()`, `itemsObtainedTailAtPowerOn()`; `ItemRecord`, an item's five-byte form on the cartridge, with `itemIn()`, `quantityIn()`, `kEmptyItemRecord`, `kEmptyItemsObtainedTail`, `itemRecordFor()`, `battleItemFromRecord()` and `recordOf()`; `kMostOfOneItem` |
@@ -201,8 +202,7 @@ The win, in order:
 7. for each living party member, last slot first: its levels, told of once, with what each teaches; then
    each spell it has just learned, told of;
 8. the lores Strago saw, the last first; Mog's dance; the Cursed Shield's curse lifted;
-9. the drops: one random number per fallen monster, highest slot first — below `kRareDropBelow` (32) its
-   rare drop, otherwise its common one — gathered per item, then each obtained, merged and told of;
+9. the drops: one random number per fallen monster slot, highest slot first — below `kRareDropBelow` (32) its rare drop, otherwise its common one, read with `droppedItem()` from `BattleState::monsterItemsRun` at the slot's index word — gathered per item, then each obtained, merged and told of. A slot a formation change emptied keeps its fallen status and holds no monster, its index word `kNoMonsterIndex`, so its drop is read from the run's last two bytes, 64 KB past the table: on the FF3 1.1 (U) cartridge a Thunderblade for a common drop and a Jewel Ring for a rare one;
 10. the gold, told of and added to the party's gil, held to `kMaxGil`.
 
 Every message is its own `RunBattleScript` holding one `BattleMessage`, with the numbers its text shows: an

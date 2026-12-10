@@ -48,7 +48,6 @@ inline constexpr std::uint32_t kWindowPalettes = kWorkRam + 0x1D57;
 inline constexpr std::uint32_t kWindowPaletteBytes = 112;
 // The battle switches' twenty variables.
 inline constexpr std::uint32_t kSwitchVariables = kWorkRam + 0x3EB4;
-inline constexpr std::uint16_t kEmptyMonsterSlot = 0xFFFF;
 
 inline constexpr std::size_t kItemsBelowEmpty = 255;
 inline constexpr std::size_t kActors = 16;

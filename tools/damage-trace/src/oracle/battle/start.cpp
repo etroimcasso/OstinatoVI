@@ -123,7 +123,7 @@ void DamageOracle::layTheMonsters() {
     for (int position = 0; position < battle::kMonsterSlots; ++position) {
         const battle::BattlerSlot slot = battle::BattlerSlot::monster(position);
         const std::uint16_t monster = readWord(kMonsterIndex + slotIndex(slot));
-        if (monster != kEmptyMonsterSlot) {
+        if (monster != battle::kNoMonsterIndex) {
             placed.at(slot).monster = static_cast<MonsterId>(monster);
         }
     }

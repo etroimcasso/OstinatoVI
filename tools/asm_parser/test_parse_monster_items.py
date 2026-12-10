@@ -18,6 +18,8 @@ import os
 import tempfile
 import unittest
 
+import common
+import parse_battle_main_tables as pbmt
 import parse_monster_items as pmi
 from common import ParseError
 
@@ -210,6 +212,94 @@ class EndToEndTests(unittest.TestCase):
     def test_empty_slot_byte_is_ff(self):
         self.assertEqual(
             self.symbols.item_value("EMPTY", "const.inc", 0), 0xFF)
+
+
+# --- the run the win's drop reads ----------------------------------------------
+
+@unittest.skipUnless(_find_source_root(),
+                     "original-src monster_items.asm not present "
+                     "(rip output absent)")
+class MonsterItemsRunPlacementTests(unittest.TestCase):
+    """place_monster_items_run() over an image of zeros holding the real
+    source's item table and WinBattle's long load from two bytes into it, each
+    where the case puts it."""
+
+    IMAGE_SIZE = 0x300000
+    TABLE_AT = 0xCF3000
+    OTHER_TABLE_AT = 0xCF8000
+    # WinBattle's read of the drop pair (battle/battle_main.asm:15494, c2/5f2d).
+    READ_AT = 0xC25F2D
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = _find_source_root()
+        cls.table = pmi.read_monster_items_bytes(cls.root)
+
+    def _image(self, tables, reads):
+        rom = bytearray(self.IMAGE_SIZE)
+        for at in tables:
+            offset = common.hirom_file_offset(at)
+            rom[offset:offset + len(self.table)] = self.table
+        target = self.TABLE_AT + 2
+        read = bytes([pbmt.LDA_LONG_X, target & 0xFF, (target >> 8) & 0xFF,
+                      target >> 16])
+        for read_at in reads:
+            offset = common.hirom_file_offset(read_at)
+            rom[offset:offset + len(read)] = read
+        return rom
+
+    def test_the_table_is_384_records_of_four_bytes(self):
+        self.assertEqual(len(self.table), 1536)
+
+    def test_the_run_is_64_kb(self):
+        self.assertEqual(pmi.MONSTER_ITEMS_RUN, 65536)
+
+    def test_placed_once_from_the_tables_start(self):
+        placed = pmi.place_monster_items_run(
+            self.root, self._image([self.TABLE_AT], [self.READ_AT]))
+        self.assertEqual([(p.language, p.begin, p.size, p.proved)
+                          for p in placed],
+                         [("en", self.TABLE_AT, 65536, 1536)])
+
+    def test_not_placed_without_a_cartridge(self):
+        with self.assertRaises(ParseError) as caught:
+            pmi.place_monster_items_run(self.root, None)
+        self.assertIn("FF6_VANILLA_ROM", str(caught.exception))
+
+    def test_the_table_found_twice_is_refused(self):
+        rom = self._image([self.TABLE_AT, self.OTHER_TABLE_AT], [self.READ_AT])
+        with self.assertRaises(ParseError) as caught:
+            pmi.place_monster_items_run(self.root, rom)
+        self.assertIn("occur 2 times", str(caught.exception))
+
+    def test_a_missing_long_load_is_refused(self):
+        with self.assertRaises(ParseError) as caught:
+            pmi.place_monster_items_run(self.root,
+                                        self._image([self.TABLE_AT], []))
+        self.assertIn("0 long loads of MonsterItems+2", str(caught.exception))
+
+
+@unittest.skipUnless(_find_source_root() and common.find_vanilla_rom(_find_source_root()),
+                     "original-src or the vanilla ROM not present")
+class CartridgeTests(unittest.TestCase):
+    """The run on the cartridge itself."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = _find_source_root()
+        cls.rom = common.load_vanilla_rom(cls.root)
+
+    def test_the_run_begins_at_the_table(self):
+        placed = pmi.place_monster_items_run(self.root, self.rom)
+        self.assertEqual([(p.language, p.begin, p.size, p.proved)
+                          for p in placed],
+                         [("en", 0xCF3000, 65536, 1536)])
+
+    def test_a_slot_holding_no_monster_reads_a_thunderblade_and_a_jewel_ring(self):
+        # A common drop at $FFFF reads MonsterItems+$FFFE, a rare one +$FFFF
+        # (battle/battle_main.asm:15487-15494): item 15 and item 181.
+        self.assertEqual(self.rom[common.hirom_file_offset(0xCF3000 + 0xFFFE)], 15)
+        self.assertEqual(self.rom[common.hirom_file_offset(0xCF3000 + 0xFFFF)], 181)
 
 
 if __name__ == "__main__":

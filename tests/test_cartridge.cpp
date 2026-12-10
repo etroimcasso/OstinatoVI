@@ -23,6 +23,7 @@
 #include "data/character.h"
 #include "data/esper_properties.h"
 #include "data/level_up.h"
+#include "data/monster_items.h"
 #include "data/rng_table.h"
 #include "data/rom_regions.h"
 #include "ostinato/battle_background_id.h"
@@ -294,6 +295,24 @@ TEST(Cartridge, TheLevelUpExpRunIsTwoBytesTheStepsAndTheBytesAfterThem) {
                   experienceNeededToLevelUp(compiled, static_cast<std::uint8_t>(level)))
             << level;
     }
+}
+
+// The item table's run (WinBattle :15487-15494): its first 1,536 bytes are the compiled table, and a slot holding
+// no monster reads the run's last two — on FF3 1.1 (U) a Thunderblade for a common drop and a Jewel Ring for a
+// rare one, two bytes of the attack animation scripts.
+TEST(Cartridge, TheMonsterItemsRunIsTheTableAndTheBytesAfterThem) {
+    const std::vector<std::uint8_t> rom = test::vanillaRom();
+    const assets::IngestedContent content = assets::ingestCartridge(rom);
+    ASSERT_EQ(content.monsterItemsRun.size(), kMonsterItemsRunBytes);
+    const MonsterItemsRun compiled = compiledMonsterItemsRun();
+    constexpr std::size_t kTableBytes = 384 * sizeof(MonsterItems);
+    for (std::size_t at = 0; at < kTableBytes; ++at) {
+        EXPECT_EQ(content.monsterItemsRun[at], compiled[at]) << at;
+    }
+    const MonsterItemsRun cartridge{content.monsterItemsRun.data(), kMonsterItemsRunBytes};
+    constexpr std::uint16_t kNoMonster = 0xFFFF;
+    EXPECT_EQ(droppedItem(cartridge, kNoMonster, false), ItemId::THUNDERBLADE);
+    EXPECT_EQ(droppedItem(cartridge, kNoMonster, true), ItemId::JEWEL_RING);
 }
 
 // InitSpellList :14101-14121 over the cartridge's run: the places the eight settings give the fifty-four spells

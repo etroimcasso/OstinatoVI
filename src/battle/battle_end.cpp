@@ -170,9 +170,11 @@ void learnTheRest(BattleState& state, const WinSoFar& flags) {
     }
 }
 
-// One random draw per fallen monster, highest slot first: below kRareDropBelow its rare drop,
-// otherwise its common one. Each item goes into the first place, highest first, already holding it
-// or empty; then each place, highest first, joins the items obtained, is merged and is told of.
+// One random draw per fallen monster slot, highest first: below kRareDropBelow its rare drop,
+// otherwise its common one, read from the item table's run through the slot's index word
+// (droppedItem()). A slot holding no monster, which a formation change leaves fallen, reads two bytes
+// 64 KB past the table. Each item goes into the first place, highest first, already holding it or
+// empty; then each place, highest first, joins the items obtained, is merged and is told of.
 void dropItems(BattleState& state) {
     std::array<DropPlace, kMonsterSlots> places{};
     for (int position = kMonsterSlots - 1; position >= 0; --position) {
@@ -181,11 +183,7 @@ void dropItems(BattleState& state) {
             continue;
         }
         const bool rare = state.rng.next() < kRareDropBelow;
-        if (!monster.monster) {
-            continue;
-        }
-        const MonsterItems& items = getMonsterItems(*monster.monster);
-        const ItemId drop = rare ? items.rareDrop : items.commonDrop;
+        const ItemId drop = droppedItem(state.monsterItemsRun, monsterIndexWord(monster.monster), rare);
         if (drop == ItemId::EMPTY) {
             continue;
         }

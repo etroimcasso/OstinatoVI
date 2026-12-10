@@ -467,6 +467,39 @@ TEST(Win, DropsComeByOneDrawPerFallenMonsterHighestSlotFirst) {
     }
 }
 
+// :15482-15497: the drop takes every fallen slot, its item read through the slot's index word. A slot a formation
+// change emptied keeps its Wound and holds no monster (Cmd_20 :13219-13228), its word $FFFF, so its drop is read 64 KB
+// past the table: the run's second-to-last byte for a common drop, its last for a rare one.
+TEST(Win, AFallenSlotWithNoMonsterDropsTheByteReadPastTheTable) {
+    static const std::array<std::uint8_t, kMonsterItemsRunBytes> pastTheTable = [] {
+        std::array<std::uint8_t, kMonsterItemsRunBytes> bytes{};
+        bytes.fill(static_cast<std::uint8_t>(ItemId::EMPTY));
+        bytes[0xFFFE] = static_cast<std::uint8_t>(ItemId::THUNDERBLADE);
+        bytes[0xFFFF] = static_cast<std::uint8_t>(ItemId::JEWEL_RING);
+        return bytes;
+    }();
+    const auto emptied = [](Win& win) {
+        win.monster(2, monsterWithNoDrops(), 0, 0);
+        battle::Battler& slot = win.state.at(BattlerSlot::monster(2));
+        slot.present = false;
+        slot.monster.reset();
+    };
+    for (const bool rare : {false, true}) {
+        Win win({CharacterPropId::LOCKE});
+        emptied(win);
+        win.state.monsterItemsRun = MonsterItemsRun{pastTheTable};
+        win.state.rng = battle::BattleRng(drawingRare(rare));
+        const ItemId dropped = rare ? ItemId::JEWEL_RING : ItemId::THUNDERBLADE;
+        EXPECT_EQ(messages(win.play()),
+                  (std::vector<std::string>{"message 32 first " + std::to_string(static_cast<int>(dropped))}))
+            << rare;
+    }
+    // Over the compiled run the bytes past the table are nothing.
+    Win compiled({CharacterPropId::LOCKE});
+    emptied(compiled);
+    EXPECT_TRUE(messages(compiled.play()).empty());
+}
+
 TEST(Win, NoGoldEndsTheWinUntoldAndTheGilIsHeldToItsCap) {
     Win none({CharacterPropId::LOCKE});
     none.monster(0, monsterWithNoDrops(), 0, 0);

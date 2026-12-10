@@ -49,8 +49,30 @@ struct MonsterItems {
 static_assert(sizeof(MonsterItems) == 4);
 ```
 
-One 4-byte record per monster, all 384 monsters. `ItemId::EMPTY` marks a
-slot with nothing in it.
+One 4-byte record per monster, all 384 monsters. `ItemId::EMPTY` marks a slot with nothing in it.
+
+### The run the win's drop reads
+
+The win reads a fallen monster slot's drop through the slot's index word: four times the word, kept to sixteen bits, two bytes into the table. A word past the 384 monsters reads past the table's 1,536 bytes, so the header carries the table as that read sees it, 65,536 bytes from its start:
+
+```cpp
+inline constexpr std::size_t kMonsterItemsRunBytes = 65536;
+using MonsterItemsRun = std::span<const std::uint8_t, kMonsterItemsRunBytes>;
+
+MonsterItemsRun compiledMonsterItemsRun();  // the 384 records, then ItemId::EMPTY to the end
+ItemId droppedItem(MonsterItemsRun run, std::uint16_t monsterIndex, bool rare);
+```
+
+`droppedItem()` reads the byte at two plus four times the index, kept to sixteen bits, plus one for the drop pair's second byte. For an index under `$8000` the second byte is the common drop, so a monster's own number reads its record's `rareDrop` or `commonDrop`. For an index of `$8000` or more the index's top bit and the drop's pick meet in one bit, and the second byte is read for a rare drop instead. A slot holding no monster has the index word `$FFFF` (`battle::kNoMonsterIndex`, `battle::monsterIndexWord()`), which reads the run's last two bytes: the second-to-last for a common drop, the last for a rare one. On the FF3 1.1 (U) cartridge those two bytes lie in the attack animation scripts and read as item 15 (Thunderblade) and item 181 (Jewel Ring).
+
+```cpp
+const MonsterItemsRun run = compiledMonsterItemsRun();
+droppedItem(run, static_cast<std::uint16_t>(MonsterId::GUARD), true);  // ItemId::TONIC, Guard's rare drop
+droppedItem(run, 0x4000, true);   // ItemId::TONIC as well: four times $4000 is 0 in sixteen bits
+droppedItem(run, 0xFFFF, false);  // ItemId::EMPTY: past the table the compiled run holds nothing
+```
+
+The compiled run holds `ItemId::EMPTY` everywhere past the table, the byte the drop takes as nothing, so a battle started with no cartridge drops nothing from past the table. A battle started from the cartridge reads the cartridge's own run (`IngestedContent::monsterItemsRun`, read in place from `RomAsset::MONSTER_ITEMS_RUN`), takes it as `BattleStart::monsterItemsRun` and keeps it as `BattleState::monsterItemsRun`.
 
 ## Rage, Sketch, and Control attacks
 
@@ -150,22 +172,21 @@ under `tests/fixtures/` (`monster_items_expected.h`,
 `monster_control_expected.h`, `monster_special_anim_expected.h`,
 `monster_align_expected.h`), which carry the original ROM bytes.
 
+The win's drops in a battle started from the cartridge come from the cartridge's run, the table's own 1,536 bytes included, so an edit to `monster_items_data.inc` changes the steals every battle loads and the drops of a battle started without a cartridge. The run's place is the `RomAsset::MONSTER_ITEMS_RUN` row of the region table (`src/data/generated/rom_regions_data.inc`).
+
 For the tables' consumer semantics — which game routines read each table
 and how — see `docs/contracts/monster-data.md`.
 
 ## What's tested
 
-`tests/test_monster_tables.cpp` — every record of all six tables compared
-in full against its fixture (no subsets); the rage and control
-BATTLE-slot-0 invariant on every row; control's `NONE` padding; and
-hand-traced spot checks (Guard's steal/drop line, Ninja's sketch and
-control rows, Guard/Mag Roader animations, Guard/Trapper/Pterodon
-alignments).
+`tests/test_monster_tables.cpp` — every record of all six tables compared in full against its fixture (no subsets); the rage and control BATTLE-slot-0 invariant on every row; control's `NONE` padding; hand-traced spot checks (Guard's steal/drop line, Ninja's sketch and control rows, Guard/Mag Roader animations, Guard/Trapper/Pterodon alignments); the compiled run (the table's bytes, then `ItemId::EMPTY`), every monster's two drops read from it, and the reads at the indices `$4000`, `$7FFF`, `$8000`, `$8001` and `$FFFF`. `tests/test_cartridge.cpp` reads the cartridge's run: the table's bytes, and the Thunderblade and the Jewel Ring at its end.
 
 ## Used by
 
 A battle's start ([battle/start.md](../battle/start.md)): `loadMonster()` reads a monster's steal items and its special-attack animation.
 
 Rage ([battle/commands.md](../battle/commands.md#sketch-rage-and-control)): `setRage()` reads the special-attack animation of the monster raged as.
+
+A win ([battle/rewards.md](../battle/rewards.md)): `dropItems()` reads each fallen monster slot's drop with `droppedItem()` from `BattleState::monsterItemsRun`.
 
 A monster that picks its own attack ([battle/commands.md](../battle/commands.md#automatic-actions)): `chooseMonsterAction()` takes one of its four `getMonsterControl()` attacks. A raging party member acting on its own, or one whose Rage chose no attack, makes one of the two `getMonsterRage()` attacks (`chooseRageAttack()`).

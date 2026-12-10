@@ -54,13 +54,18 @@ void setByteAboveRngPosition(StartScenario& scenario, const assets::HiRomImage& 
     const assets::HiRomImage& cartridge);
 
 // The tables `cartridge` holds that a battle reads past their own rows — the character, esper and command
-// properties, the spell-order run, the random pick's run and the experience run — read from the cartridge once
-// and kept for the program's life, set on `start` as a start from the cartridge takes the ingested ones.
+// properties, the spell-order run, the random pick's run, the experience run and the item table's run — read
+// from the cartridge once and kept for the program's life, set on `start` as a start from the cartridge takes
+// the ingested ones.
 void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImage& cartridge);
 
 // The experience run the level check reads on `cartridge` (data/level_up.h): the 65,536 bytes from two before
 // the experience steps, as a battle started from the cartridge takes it.
 [[nodiscard]] LevelUpExpRun levelUpExpRunOf(const assets::HiRomImage& cartridge);
+
+// The item table's run the win's drop reads on `cartridge` (data/monster_items.h): the 65,536 bytes from the
+// table's start, as a battle started from the cartridge takes it.
+[[nodiscard]] MonsterItemsRun monsterItemsRunOf(const assets::HiRomImage& cartridge);
 
 // The battle's cells, $7E:0000-3FFF, one byte per cell.
 using BattleCells = std::array<std::uint8_t, 0x4000>;

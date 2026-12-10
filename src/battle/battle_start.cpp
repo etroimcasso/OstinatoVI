@@ -609,6 +609,7 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     state.magicOrderRun = start.magicOrderRun;
     state.randomPickRun = start.randomPickRun;
     state.levelUpExpRun = start.levelUpExpRun;
+    state.monsterItemsRun = start.monsterItemsRun;
     state.playClockFrames = start.playTimeFrames;
     state.frameCount = start.frameCount;
     state.formation = chooseFormation(state, start.formation);

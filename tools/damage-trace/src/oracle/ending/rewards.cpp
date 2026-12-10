@@ -136,8 +136,7 @@ void DamageOracle::writeRewardScenario(const RewardScenario& scenario) {
                variables);
     for (int position = 0; position < battle::kMonsterSlots; ++position) {
         const std::optional<MonsterId>& monster = scenario.monsters[static_cast<std::size_t>(position)];
-        writeWord(kMonsterIndex + slotIndex(battle::BattlerSlot::monster(position)),
-                  monster ? static_cast<std::uint16_t>(*monster) : kEmptyMonsterSlot);
+        writeWord(kMonsterIndex + slotIndex(battle::BattlerSlot::monster(position)), battle::monsterIndexWord(monster));
     }
 }
 
@@ -272,7 +271,7 @@ RewardScenario DamageOracle::readRewardScenario() {
     for (int position = 0; position < battle::kMonsterSlots; ++position) {
         const std::uint16_t monster = readWord(kMonsterIndex + slotIndex(battle::BattlerSlot::monster(position)));
         s.monsters[static_cast<std::size_t>(position)] =
-            monster == kEmptyMonsterSlot ? std::nullopt : std::optional<MonsterId>(static_cast<MonsterId>(monster));
+            monster == battle::kNoMonsterIndex ? std::nullopt : std::optional<MonsterId>(static_cast<MonsterId>(monster));
     }
     return s;
 }

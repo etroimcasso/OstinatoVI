@@ -318,8 +318,7 @@ void DamageOracle::writeEndingScenario(const EndingScenario& scenario) {
             }
         } else {
             const auto monster = static_cast<std::uint32_t>(slot.position() * 2);
-            writeWord(kMonsterIndex + at,
-                      battler.monster ? static_cast<std::uint16_t>(*battler.monster) : kEmptyMonsterSlot);
+            writeWord(kMonsterIndex + at, battle::monsterIndexWord(battler.monster));
             writeWord(kMonsterExperience + monster, battler.experience);
             writeWord(kMonsterGold + monster, battler.gold);
         }
@@ -464,7 +463,7 @@ EndingScenario DamageOracle::readEndingScenario() {
         } else {
             const auto monster = static_cast<std::uint32_t>(slot.position() * 2);
             const std::uint16_t index = readWord(kMonsterIndex + at);
-            if (index != kEmptyMonsterSlot) {
+            if (index != battle::kNoMonsterIndex) {
                 battler.monster = static_cast<MonsterId>(index);
             }
             battler.present = battler.monster.has_value();

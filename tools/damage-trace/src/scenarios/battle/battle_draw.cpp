@@ -106,7 +106,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 39> kReachRows{{
+constexpr std::array<std::string_view, 40> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -139,6 +139,7 @@ constexpr std::array<std::string_view, 39> kReachRows{{
     "the random pick dropping a row past the menu's commands",
     "the random pick skipping a removed row",
     "a formation change a script's step ran",
+    "a fallen slot a formation change emptied, dropping from past the item table",
     "the first member's Clear look taken at the opening",
     "the first member's sheet Esper Terra's and back",
     "the first member's sheet the imp's and back",
@@ -181,6 +182,7 @@ enum ReachRow : std::size_t {
     kPickDropsARowPastTheMenusRow,
     kPickSkipsARemovedRow,
     kScriptFormationChangeRow,
+    kDropPastTheTableRow,
     kFirstMembersClearAtTheOpeningRow,
     kFirstMembersSheetEsperTerrasAndBackRow,
     kFirstMembersSheetTheImpsAndBackRow,
@@ -793,6 +795,11 @@ std::string_view aimName(BattleAim aim) {
 }
 
 std::optional<BattleAim> aimFor(std::string_view row) {
+    // Only a formation change leaves a fallen slot holding no monster, and the aim at a script's change makes the
+    // monsters fall before it, so that aim serves the drop's row too.
+    if (row == kReachRows[kDropPastTheTableRow]) {
+        return BattleAim::FormationChangeByAScript;
+    }
     for (const BattleAim aim : {BattleAim::Dancing, BattleAim::GauTurnsUp, BattleAim::ShadowWalksOff,
                                 BattleAim::FinalStageScrolledOn, BattleAim::MorphTimerRevert,
                                 BattleAim::SeatThroughARecord, BattleAim::SeatThroughInventoryItemIds,
@@ -1099,9 +1106,18 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
             }
         }
         // The fanfare off by the formation's flag, or because Shadow has just left.
-        const battle::BattleState& last = port.closed ? *port.closed : port.steps.back();
-        if (getFormationAux(last.formation).fanfareDisabled() || last.noVictoryFanfare) {
+        if (getFormationAux(closed.formation).fanfareDisabled() || closed.noVictoryFanfare) {
             reach(kFanfareOffWinRow);
+        }
+        // A fallen monster slot holding no monster, which a formation change leaves: the drop reads its item past
+        // the item table. The drop takes a slot Wounded, Petrified or a Zombie (WinBattle :15482-15484).
+        constexpr StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
+        for (int position = 0; position < battle::kMonsterSlots; ++position) {
+            const battle::Battler& slot = closed.at(battle::BattlerSlot::monster(position));
+            if (!slot.monster && slot.status.hasAny(kFallen)) {
+                reach(kDropPastTheTableRow);
+                break;
+            }
         }
     } else if (std::holds_alternative<battle::BattleLost>(outcome)) {
         reach(kLostRow);

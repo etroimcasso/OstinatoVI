@@ -47,7 +47,8 @@ over the same party the port is given (`tools/damage-trace/src/oracle/damage_ora
 | The list's last three places at power-on | `DecompCutsceneProg` (`src/cutscene/cutscene_main.asm:81-122`), `src/cutscene/opening.asm:1302-1314` | `itemsObtainedTailAtPowerOn()` |
 | The switch the win reads | `:15321-15323` | `game::kMagicPointsEarnedSwitch` (67) |
 | The Cursed Shield's count | `$3ec0`, battle variable 12 | `game::BattleSwitches::cursedShieldBattles()` |
-| The tables | `BattleMagicPoints`, `LevelUpExp`, `NaturalMagic`, `BushidoLevelTbl`, `BattleBGDance`, `ItemProp` | `magicPointsForBattle()`, `levelUpExp()`, `kNaturalMagicTerra`/`kNaturalMagicCeles`, `abilityLearnLevels()`, `backgroundDance()`, `getItemProperties()` |
+| The drops | `WinBattle :15474-15530`, the read `:15487-15494` | `dropItems()` (`src/battle/battle_end.cpp`), `droppedItem()` (`src/data/monster_items.h`) |
+| The tables | `BattleMagicPoints`, `LevelUpExp`, `NaturalMagic`, `BushidoLevelTbl`, `BattleBGDance`, `ItemProp`, `MonsterItems` and the 64,000 bytes after it | `magicPointsForBattle()`, `levelUpExp()`, `kNaturalMagicTerra`/`kNaturalMagicCeles`, `abilityLearnLevels()`, `backgroundDance()`, `getItemProperties()`, `MonsterItemsRun` (`RomAsset::MONSTER_ITEMS_RUN`, `compiledMonsterItemsRun()`) |
 
 ## A. What each ending runs
 
@@ -413,11 +414,7 @@ of it, with the spell and the member's party slot.
 
 Six places, empty, each with a count of 0 (`$f0-$fb`).
 
-1. For monster slots 5 to 0 with Dead, Petrify or Zombie (`$3eec,x & $c2`, `:15482-15484`), **one random
-   number is drawn** (`Rand`, `:15485`): below 32 (`kRareDropBelow`) the monster's rare drop, otherwise
-   its common one (`MonsterItems+2` or `+3`, `:15486-15494`, the index built from the compare's carry). A
-   drop of `$ff` is nothing. An empty slot is never fallen: the battle's start leaves its status 0 and its
-   monster `$ffff` (measured on the first fight in Narshe).
+1. For monster slots 5 to 0 with Dead, Petrify or Zombie (`$3eec,x & $c2`, `:15482-15484`), **one random number is drawn** (`Rand`, `:15485`): below 32 (`kRareDropBelow`) the rare drop, otherwise the common one. The compare's carry goes into bit 15 (`ror`), the slot's index word is added (`adc $2001,y`) and the sum is shifted left twice through the carry (`asl`, `rol`, `:15487-15493`), so X is four times the sum kept to sixteen bits with the sum's bit 15 in bit 0; the item is read with a long indexed read from `MonsterItems+2` (`:15494`), the address crossing into the next bank where the sum does. For an index under `$8000` that is the monster's rare drop (`+2`) or common one (`+3`); for an index of `$8000` or more the index's top bit and the carry meet in bit 15, and a rare drop reads the second byte. A drop of `$ff` is nothing. The battle's start fills every slot's index with `$ffff` and leaves its status 0 (`InitBattle :6056-6067`; measured on the first fight in Narshe), and a formation change writes `$ffff` into every slot's index and leaves the status (`Cmd_20 :13219-13228`), so a slot the change empties whose monster had fallen keeps its Wound with an index of `$ffff`. X is then `$fffc` for a common drop and `$fffd` for a rare one, and the read lands 64 KB past the table, at `MonsterItems+$fffe` and `+$ffff`: on FF3 1.1 (U) `$d02ffe-$d02fff`, in the attack animation scripts, item 15 (Thunderblade) for a common drop and item 181 (Jewel Ring) for a rare one, read off the cartridge. The port reads the table and the bytes after it in place (`RomAsset::MONSTER_ITEMS_RUN`, `droppedItem()`); with no cartridge every byte past the table is `$ff`.
 2. The drop goes to the first place, 5 to 0, holding the same item or empty (`:15498-15511`), and that
    place's count goes up.
 3. Places 5 to 0, each not empty (`:15514-15530`): the item joins the items obtained with that count and

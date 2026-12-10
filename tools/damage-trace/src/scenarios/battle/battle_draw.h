@@ -198,7 +198,8 @@ struct LoopStep {
 [[nodiscard]] std::string_view aimName(BattleAim aim);
 
 // The aim for a row of the reach table that no odds make likely, or nothing for a row the draws reach on
-// their own. A sweep draws for each row its draws left at zero.
+// their own. A sweep draws for each row its draws left at zero. The drop past the item table is the aim at a
+// script's formation change's.
 [[nodiscard]] std::optional<BattleAim> aimFor(std::string_view row);
 
 // One line naming what a drawn battle is: the start (describe()), each member's part, and whether the
@@ -213,7 +214,8 @@ struct LoopStep {
 // off by a member, a seat no record holds refreshed through each kind of place its record index names, such
 // a seat taken from the party, the random pick letting each of the battle's own commands it can through,
 // dropping a row past the menu's commands and skipping a removed row other than an empty one, a formation
-// change a script's step ran, and the party's looks: the first member's Clear look taken at the opening, its
+// change a script's step ran, a win with a fallen slot a formation change emptied, whose drop is read past
+// the item table, and the party's looks: the first member's Clear look taken at the opening, its
 // sheet Esper Terra's and back, its sheet the imp's and back, a second member's Clear look waiting on the
 // first's fade, a first seat no record holds under Morph, a later final-battle stage with the first slot
 // seated and another empty, and a win with a seat no record holds.

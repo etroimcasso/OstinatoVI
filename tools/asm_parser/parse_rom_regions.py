@@ -87,6 +87,7 @@ import parse_char_prop
 import parse_font_metrics
 import parse_genju_prop
 import parse_level_up
+import parse_monster_items
 import parse_monster_sprites
 import parse_world_anim
 from common import ParseError
@@ -241,6 +242,14 @@ def _resolve_level_up_exp_run(source_root, _rip_rows):
                                                  _load_rom_if_present(source_root))
 
 
+def _resolve_monster_items_run(source_root, _rip_rows):
+    """The 65,536 bytes the win's drop reads from the monster item table's
+    start: English only, found by the table's bytes and WinBattle's long load
+    from two bytes into it."""
+    return parse_monster_items.place_monster_items_run(source_root,
+                                                       _load_rom_if_present(source_root))
+
+
 # The families sourced from the assembly: the world animation frames, whose
 # artwork upstream rips but whose arrangements it leaves in the assembly; the
 # dialog font's width table, between two ripped fonts; the choice-cursor
@@ -256,9 +265,10 @@ def _resolve_level_up_exp_run(source_root, _rip_rows):
 # and the battle command properties, which the battle reads past their rows for
 # an esper number or a command byte past them; the spell-order tables, which
 # the last two settings read past; the random pick's two command tables,
-# which its tests read past for a command byte of 32 and up; and the experience
+# which its tests read past for a command byte of 32 and up; the experience
 # steps with the two bytes before them, which the level check reads on into
-# the next bank for a level of 0.
+# the next bank for a level of 0; and the monster item table, which the win's
+# drop reads on into the next bank for a slot holding no monster.
 _ASM_REGIONS = (
     AsmRegion(asset="WORLD_ANIM_FRAMES",
               path="src/world/world_anim.asm",
@@ -308,6 +318,9 @@ _ASM_REGIONS = (
     AsmRegion(asset="LEVEL_UP_EXP_RUN",
               path="src/field/event.asm",
               resolve=_resolve_level_up_exp_run),
+    AsmRegion(asset="MONSTER_ITEMS_RUN",
+              path="src/battle/monster_items.asm",
+              resolve=_resolve_monster_items_run),
 )
 
 # Upstream ROM names -> the GameVersion enumerator each is. Every name the CRC

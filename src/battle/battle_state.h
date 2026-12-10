@@ -38,6 +38,7 @@
 #include "data/esper_properties.h"
 #include "data/item_properties.h"
 #include "data/level_up.h"
+#include "data/monster_items.h"
 #include "data/monster_sprites.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
@@ -283,6 +284,12 @@ inline constexpr StatusSet kAllStatuses{{0xFF, 0xFF, 0xFF, 0xFF}};
 inline constexpr MonsterSpecialAttack kNoMonsterSpecialAttack =
     MonsterSpecialAttack::removeReflect(13).withCantDodge().withNoDamage();
 
+// The index word of a monster slot holding no monster: the battle's start fills every slot's with it
+// (InitBattle :6061-6067), and a formation change writes it into every slot before the new formation's
+// monsters load over the ones they fill (Cmd_20 :13222-13224). The win's drop reads a fallen slot's item
+// through it (droppedItem(), data/monster_items.h).
+inline constexpr std::uint16_t kNoMonsterIndex = 0xFFFF;
+
 // The low byte of a monster chosen by no one: the start's fill of the monster a battler fights as
 // (InitBattle :6061-6067), which a Rage copies or draws in place of.
 inline constexpr std::uint8_t kNoRage = 0xFF;
@@ -293,6 +300,11 @@ inline constexpr std::uint8_t kNoRage = 0xFF;
 // 256 and $FF is a monster chosen by no one.
 constexpr std::uint8_t rageNumber(std::optional<MonsterId> fightsAs) {
     return fightsAs ? static_cast<std::uint8_t>(*fightsAs) : kNoRage;
+}
+
+// A monster slot's index word: its monster's number, kNoMonsterIndex for none.
+constexpr std::uint16_t monsterIndexWord(std::optional<MonsterId> monster) {
+    return monster ? static_cast<std::uint16_t>(*monster) : kNoMonsterIndex;
 }
 
 // A party slot's equipment-change flag as a final-battle stage after the first starts it: the byte the
@@ -438,7 +450,9 @@ struct Battler {
     AiResume counterResume;
 
     // --- a monster's record -------------------------------------------------------------------
-    std::optional<MonsterId> monster;     // which monster it is
+    // Which monster it is; none for a slot holding no monster, whose index word is kNoMonsterIndex
+    // (monsterIndexWord()). A formation change resets it and leaves the status.
+    std::optional<MonsterId> monster;
     // The monster it fights as: a monster's own, written when it is loaded, and a party member's rage,
     // written by the Rage menu, the random draw and the copy of the last rager's. Its special attack is
     // that monster's, and a special attack it makes is named for it. Empty for a battler no load and no
@@ -949,6 +963,8 @@ struct BattleState {
     RandomPickRun randomPickRun = compiledRandomPickRun();
     // The experience run the level check reads at a win, from BattleStart::levelUpExpRun.
     LevelUpExpRun levelUpExpRun = compiledLevelUpExpRun();
+    // The item table's run the win's drop reads for every fallen slot, from BattleStart::monsterItemsRun.
+    MonsterItemsRun monsterItemsRun = compiledMonsterItemsRun();
 
     // What the battle's actions have used up or learned so far.
     BattlerSet desperationUsed;                           // party members who have used theirs

@@ -289,6 +289,10 @@ IngestedContent ingestCartridge(std::span<const std::uint8_t> rawImage) {
     if (const auto run = romRegion(RomAsset::LEVEL_UP_EXP_RUN, spoken)) {
         levelUpExpRun = art.read(*run);
     }
+    std::span<const std::uint8_t> monsterItemsRun;
+    if (const auto run = romRegion(RomAsset::MONSTER_ITEMS_RUN, spoken)) {
+        monsterItemsRun = art.read(*run);
+    }
 
     IngestedContent content{
         .version = *version,
@@ -327,6 +331,7 @@ IngestedContent ingestCartridge(std::span<const std::uint8_t> rawImage) {
         .magicOrderRun = magicOrderRun,
         .randomPickRun = randomPickRun,
         .levelUpExpRun = levelUpExpRun,
+        .monsterItemsRun = monsterItemsRun,
         .routines = std::move(routines),
     };
     return content;
