@@ -228,9 +228,6 @@ public:
     // itself rather than through the frame.
     void returnToFrame(const TracedRoutine& routine);
 
-    // Close the open snapshot of `routine` at its first return site: for a caller that called it itself.
-    void returnFromSnapshot(const SnapshotRoutine& routine);
-
     // The actor and level the next abilities line names: for a caller that hands them to the routine
     // itself rather than reading them from a record first.
     void readForAbilities(std::uint8_t actor, std::uint8_t level);
@@ -255,7 +252,6 @@ public:
 private:
     struct Places;
     std::unique_ptr<Places> places_;
-    retropp::Vm* vm_ = nullptr;
     Line line_;
     Frame frame_;
     int open_ = 0;

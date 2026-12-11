@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <random>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -40,6 +41,9 @@ struct RoutineOnAStep {
     BattleCells after{};
     std::set<std::uint32_t> writes;
     std::vector<UnwrittenRead> reads;
+    // For a routine run on the frame its callers give it (DamageOracle::runOnTheLoopsFrame()), the lowest cell of
+    // the stack page the frame holds; a read below it is a byte the frame does not lay.
+    std::optional<std::uint16_t> frameBottom;
 };
 
 // Records waiting to be taken in: the step's state holds one to four in BattleState::chosenActions, each

@@ -243,8 +243,12 @@ TEST_F(RewardsTraceTest, EveryTracedEndingReplays) {
         std::mt19937 endingRng{trace::kSweepSeed};
         std::mt19937 winRng{trace::kSweepSeed};
         for (int draw = 0; draw < kDraws; ++draw) {
-            const EndingScenario ending = trace::drawEndingScenario(endingRng);
-            const EndingScenario won = trace::drawWinScenario(winRng);
+            // A refresh pending at the end is laid from the whole battle, which an ending's replay does not
+            // rebuild from the trace: each is replayed with no flag pending.
+            EndingScenario ending = trace::drawEndingScenario(endingRng, oracle.cartridge());
+            EndingScenario won = trace::drawWinScenario(winRng, oracle.cartridge());
+            ending.state.equipmentChangeFlags.fill(0);
+            won.state.equipmentChangeFlags.fill(0);
             oracle.trace(true);
             (void)oracle.wrapUp(ending);
             (void)oracle.win(won);

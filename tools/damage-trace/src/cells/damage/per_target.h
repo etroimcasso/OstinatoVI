@@ -132,7 +132,9 @@ inline constexpr std::uint8_t kParamsBlockSize = 16;
 // Per battler, at twice the battler's index.
 inline constexpr std::uint32_t kOnTheField = kWorkRam + 0x3AA0;        // bit 0
 inline constexpr std::uint32_t kCharmedBy = kWorkRam + 0x3395;
+inline constexpr std::uint32_t kVigor = kWorkRam + 0x3B2C;
 inline constexpr std::uint32_t kStamina = kWorkRam + 0x3B40;
+inline constexpr std::uint32_t kMagicPower = kWorkRam + 0x3B41;
 inline constexpr std::uint32_t kEvadeAndMagicBlock = kWorkRam + 0x3B54;  // evade, then magic block
 inline constexpr std::uint32_t kBlockGraphics = kWorkRam + 0x3CE4;       // a blow's, then a spell's
 inline constexpr std::uint32_t kRetort = kWorkRam + 0x3E4C;              // bit 0

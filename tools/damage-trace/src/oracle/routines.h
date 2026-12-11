@@ -83,6 +83,19 @@ inline constexpr std::uint32_t kWrapUp = 0xC24903;
 inline constexpr std::uint32_t kWinBattle = 0xC25D57;
 inline constexpr std::uint32_t kLoseBattle = 0xC25FCA;
 inline constexpr std::uint32_t kUpdateSram = 0xC24936;
+// The calls that reach them from the loop, whose returns lie on the frame each ending check runs on
+// (DamageOracle::wrapUp(), win(), loss()): the loop's `jsr CheckBattleEnd` (battle_main.asm:113); the end check's
+// `jsr WinBattle` (:11960) and `jsr LoseBattle` (:11921), and BattleEnd_04's `jsr _c24903` (:11984), which the
+// end check reaches with no call; and WinBattle's and LoseBattle's own calls of the wrap-up (:15296, :15592).
+inline constexpr std::uint32_t kBattleLoopEndCheckCall = 0xC20081;
+inline constexpr std::uint32_t kWinBattleCall = 0xC2488C;
+inline constexpr std::uint32_t kLoseBattleCall = 0xC2482E;
+inline constexpr std::uint32_t kBattleEnd04WrapUpCall = 0xC248A1;
+inline constexpr std::uint32_t kWinBattleWrapUpCall = 0xC25D71;
+inline constexpr std::uint32_t kLoseBattleWrapUpCall = 0xC25FD0;
+// Where the three ending checks end (kReturnLandings): the write-back's first instruction, which the end check's
+// path reaches after each of the three returns.
+inline constexpr const char* kEndCheckAtTheWriteBackKey = "the end check at the write-back";
 inline constexpr std::uint32_t kDecompCutsceneProg = 0xC26828;
 inline constexpr std::uint32_t kExecBtlGfx = 0xC26411;
 inline constexpr std::uint32_t kExecBtlGfxExt = 0xC10000;
@@ -109,6 +122,52 @@ inline constexpr const char* kLoopFrameWaitKey = "the loop's frame wait";
 // BtlGfx_01's two wide index registers and `jsr WaitVblank` (btlgfx_main.asm:393-395) below the field's stack top.
 // Measured on the real machine.
 inline constexpr std::uint16_t kLoopsFrameWaitStackPointer = 0x15E7;
+// The calls whose returns lie on the frames the loop's routines run on below the loop's own
+// (DamageOracle::runOnTheLoopsFrame()), each the address of its first byte, and where each routine's return lands
+// (kReturnLandings):
+// - a command's body and the command rows and spells worked out after it: ExecAction's `jsr ExecCmd` (:267), below
+//   its `pea BattleLoop-1` (:197) and above ExecCmd's `phx` and `php` (:3091-3092); ExecCmd's `jsr AfterAction2`
+//   (:3124); and AfterAction2's `jsr UpdateCmdList` (:1360) and `jsr UpdateEnabledMagic` (:1344), whose returns
+//   land on the `asl $3204,x` after each (:1361, :1345);
+// - the player's records taken in: the loop's `jsr ExecBtlGfx` (:73), ExecBtlGfx's `jsl ExecBtlGfx_ext`
+//   (:16383) below its `phx`, `phy` and `php` (:16370-16372), BtlGfx_01's `jsl UpdateBattleTime_ext`
+//   (btlgfx_main.asm:406) below its two wide index registers (:393-394), and UpdateBattleTime's
+//   `jsr GetPlayerAction` (:2671) below its `php` (:2669), whose return lands on `lda $2f41` (:2672);
+// - a command's advance wait: a party member's from QueueAction's routines, `jsr CalcCmdDelay` (:567) or, for
+//   Rage, Dance and Magitek, (:607), each landing on the `jmp CreateNormalAction` after it (:568, :608); a
+//   monster's from its script, ExecMonsterAction's `jsr ExecAI` (:457), ExecAI's `jsr ExecAICmd` (:4224) below
+//   its `phx` and `php` (:4216-4217) and the script command's `jsr CalcCmdDelay` (:4442), landing on the
+//   `jsr CreateDefaultAction` after it (:4443).
+inline constexpr std::uint32_t kExecActionCommandCall = 0xC201A0;
+inline constexpr std::uint32_t kExecCmdAfterActionCall = 0xC2141D;
+inline constexpr std::uint32_t kAfterAction2CommandListCall = 0xC20895;
+inline constexpr std::uint32_t kAfterTheCommandList = 0xC20898;
+inline constexpr const char* kAfterTheCommandListKey = "AfterAction2 after the command list";
+inline constexpr std::uint32_t kAfterAction2EnabledMagicCall = 0xC2086C;
+inline constexpr std::uint32_t kAfterTheEnabledMagic = 0xC2086F;
+inline constexpr const char* kAfterTheEnabledMagicKey = "AfterAction2 after the enabled magic";
+inline constexpr std::uint32_t kLoopFrameWaitCall = 0xC20025;
+inline constexpr std::uint32_t kExecBtlGfxExtCall = 0xC26425;
+inline constexpr std::uint32_t kBtlGfx01ClockCall = 0xC1021F;
+inline constexpr std::uint32_t kUpdateBattleTimeIntakeCall = 0xC2111E;
+inline constexpr std::uint32_t kAfterTheIntake = 0xC21121;
+inline constexpr const char* kAfterTheIntakeKey = "UpdateBattleTime after the intake";
+inline constexpr std::uint32_t kQueueActionDelayCall = 0xC203B3;
+inline constexpr std::uint32_t kAfterTheMembersDelay = 0xC203B6;
+inline constexpr const char* kAfterTheMembersDelayKey = "a member's action after its delay";
+inline constexpr std::uint32_t kQueueActionRandomDelayCall = 0xC203DE;
+inline constexpr std::uint32_t kAfterTheRandomDelay = 0xC203E1;
+inline constexpr const char* kAfterTheRandomDelayKey = "a random action after its delay";
+inline constexpr std::uint32_t kExecMonsterActionAiCall = 0xC202F1;
+inline constexpr std::uint32_t kExecAiCommandCall = 0xC21A3D;
+inline constexpr std::uint32_t kAiCommandDelayCall = 0xC21B3E;
+inline constexpr std::uint32_t kAfterTheScriptsDelay = 0xC21B41;
+inline constexpr const char* kAfterTheScriptsDelayKey = "a script's command after its delay";
+// ExecCmd's `sta $3417` (:3115), the second instruction after a command body's return: the first, `lda #$ff` at
+// $C21401 (:3114), is where the trace's three scripted commands return (trace_log.h) and loads a register alone;
+// the store writes a cell, so the exit stands at it before it runs.
+inline constexpr std::uint32_t kExecCmdAfterTheBody = 0xC21403;
+inline constexpr const char* kAfterTheCommandBodyKey = "ExecCmd after the body";
 // The loop's `jsr UpdateCharProp` (:74), five bytes past kLoopFrameWait — its two instructions, `lda #$01` of
 // two bytes and `jsr ExecBtlGfx` of three — where the regions parser places BATTLE_LOOP_UPDATE_CHAR_PROP_CALL
 // (src/data/generated/rom_regions_data.inc); and the instruction after the call's three bytes (`lda $3a58`,
@@ -270,7 +329,7 @@ struct RoutineOpening {
     std::size_t length;
 };
 // Each routine's first instruction, as the cartridge holds it.
-inline constexpr std::array<RoutineOpening, 77> kOpenings{{
+inline constexpr std::array<RoutineOpening, 104> kOpenings{{
     {"FieldMain's call of ExecBattle", kExecBattleCall, {0x20, 0x3E, 0xC1, 0x4C, 0x7F}, 5},  // jsr ExecBattle; jmp
     {"ExecBattle after its calls", kExecBattleAfterItsCalls, {0xAE, 0x03, 0x08, 0x8E, 0xA6}, 5},  // ldx $0803; stx
     {"ExecBattle's call of the battle", kExecBattleBattleCall, {0x22, 0x00, 0x00, 0xC2, 0x2B}, 5},  // jsl Battle_ext; pld
@@ -350,20 +409,63 @@ inline constexpr std::array<RoutineOpening, 77> kOpenings{{
     {"UpdateCharPal", kUpdateCharPal, {0xAD, 0x98, 0x00, 0x1A, 0x29}, 5},            // lda $0098; inc; and
     {"the look refresh", kRefreshALook, {0xAD, 0x78, 0x7B, 0x29, 0x03}, 5},          // lda $7b78; and #$03
     {"the statuses copied for the graphics", kCopyStatusesForGraphics, {0x7B, 0xAA, 0xCA, 0x86, 0x10}, 5},  // tdc; tax; dex; stx $10
-    // Where the return of a routine run on the loop's frame lands (kReturnLandings).
+    // Where the return of a routine run on the loop's frame lands (kReturnLandings); the ending checks' exit is
+    // UpdateSRAM's own row above.
     {"the loop after the refresh", kBattleLoopAfterTheRefresh, {0xAD, 0x58, 0x3A, 0xF0, 0x03}, 5},  // lda $3a58; beq
+    {"AfterAction2 after the command list", kAfterTheCommandList, {0x1E, 0x04, 0x32}, 3},     // asl $3204,x
+    {"AfterAction2 after the enabled magic", kAfterTheEnabledMagic, {0x1E, 0x04, 0x32}, 3},   // asl $3204,x
+    {"ExecCmd after the body", kExecCmdAfterTheBody, {0x8D, 0x17, 0x34, 0x20, 0x9B}, 5},       // sta $3417; jsr _c2629b
+    {"UpdateBattleTime after the intake", kAfterTheIntake, {0xAD, 0x41, 0x2F}, 3},            // lda $2f41
+    {"a member's action after its delay", kAfterTheMembersDelay, {0x4C, 0xCB, 0x4E}, 3},      // jmp CreateNormalAction
+    {"a random action after its delay", kAfterTheRandomDelay, {0x4C, 0xCB, 0x4E}, 3},         // jmp CreateNormalAction
+    {"a script's command after its delay", kAfterTheScriptsDelay, {0x20, 0xAD, 0x4E}, 3},     // jsr CreateDefaultAction
+    // The calls whose returns lie on the loop's routines' frames.
+    {"ExecAction's call of ExecCmd", kExecActionCommandCall, {0x20, 0xD3, 0x13}, 3},           // jsr ExecCmd
+    {"ExecCmd's call of AfterAction2", kExecCmdAfterActionCall, {0x20, 0x3F, 0x08}, 3},        // jsr AfterAction2
+    {"AfterAction2's call of UpdateCmdList", kAfterAction2CommandListCall, {0x20, 0x7D, 0x52}, 3},  // jsr UpdateCmdList
+    {"AfterAction2's call of UpdateEnabledMagic", kAfterAction2EnabledMagicCall, {0x20, 0x63, 0x57}, 3},
+    {"the loop's call of ExecBtlGfx", kLoopFrameWaitCall, {0x20, 0x11, 0x64}, 3},              // jsr ExecBtlGfx
+    {"ExecBtlGfx's call of the graphics program", kExecBtlGfxExtCall, {0x22, 0x00, 0x00, 0xC1}, 4},  // jsl
+    {"BtlGfx_01's call of the clock", kBtlGfx01ClockCall, {0x22, 0x03, 0x00, 0xC2}, 4},        // jsl UpdateBattleTime_ext
+    {"UpdateBattleTime's call of GetPlayerAction", kUpdateBattleTimeIntakeCall, {0x20, 0x1F, 0x4D}, 3},
+    {"a member's call of CalcCmdDelay", kQueueActionDelayCall, {0x20, 0xE4, 0x03}, 3},         // jsr CalcCmdDelay
+    {"a random action's call of CalcCmdDelay", kQueueActionRandomDelayCall, {0x20, 0xE4, 0x03}, 3},
+    {"ExecMonsterAction's call of ExecAI", kExecMonsterActionAiCall, {0x20, 0x2F, 0x1A}, 3},   // jsr ExecAI
+    {"ExecAI's call of ExecAICmd", kExecAiCommandCall, {0x20, 0xAF, 0x1A}, 3},                // jsr ExecAICmd
+    {"a script command's call of CalcCmdDelay", kAiCommandDelayCall, {0x20, 0xE4, 0x03}, 3},
+    // The calls whose returns lie on an ending check's frame.
+    {"the loop's call of the end check", kBattleLoopEndCheckCall, {0x20, 0xED, 0x47, 0xA9, 0xFF}, 5},  // jsr; lda #$ff
+    {"the end check's call of the win", kWinBattleCall, {0x20, 0x57, 0x5D}, 3},       // jsr WinBattle
+    {"the end check's call of the loss", kLoseBattleCall, {0x20, 0xCA, 0x5F}, 3},     // jsr LoseBattle
+    {"BattleEnd_04's call of the wrap-up", kBattleEnd04WrapUpCall, {0x20, 0x03, 0x49}, 3},  // jsr _c24903
+    {"the win's call of the wrap-up", kWinBattleWrapUpCall, {0x20, 0x03, 0x49}, 3},   // jsr _c24903
+    {"the loss's call of the wrap-up", kLoseBattleWrapUpCall, {0x20, 0x03, 0x49}, 3},  // jsr _c24903
 }};
 
-// Where the return of a routine run on the frame its callers give it lands (DamageOracle::runOnTheLoopsFrame()):
-// an escape stands at the instruction after the call, in place of it, and ends the call with no step ended. Each
-// place is the call's address plus its length, from the listing's local labels and the instruction lengths, and
-// is proved by a kOpenings row of the bytes there.
+// Where the return of a routine run on the frame its callers give it lands (DamageOracle::runOnTheLoopsFrame()): an
+// escape stands at the first instruction on the caller's path after the return where no other escape is declared —
+// the machine holds one escape per address — and before the caller writes any cell, in place of that instruction,
+// and ends the call with no step ended. The caller's instructions between the return and the exit run as the
+// cartridge's own — a branch, a call's push into the frame, a register load — and none writes a cell. Each place is
+// derived from the listing's local labels and the instruction lengths and proved by a kOpenings row of the bytes
+// there.
 struct ReturnLanding {
     const char* key;
     std::uint32_t at;
 };
-inline constexpr std::array<ReturnLanding, 1> kReturnLandings{{
+inline constexpr std::array<ReturnLanding, 9> kReturnLandings{{
     {kLoopAfterTheRefreshKey, kBattleLoopAfterTheRefresh},  // the loop's `jsr UpdateCharProp`, :74
+    {kAfterTheCommandListKey, kAfterTheCommandList},        // AfterAction2's `jsr UpdateCmdList`, :1360
+    {kAfterTheEnabledMagicKey, kAfterTheEnabledMagic},      // AfterAction2's `jsr UpdateEnabledMagic`, :1344
+    {kAfterTheCommandBodyKey, kExecCmdAfterTheBody},        // ExecCmd's `jsr (CmdTbl,x)`, :3113
+    {kAfterTheIntakeKey, kAfterTheIntake},                  // UpdateBattleTime's `jsr GetPlayerAction`, :2671
+    {kAfterTheMembersDelayKey, kAfterTheMembersDelay},      // `jsr CalcCmdDelay`, :567
+    {kAfterTheRandomDelayKey, kAfterTheRandomDelay},        // `jsr CalcCmdDelay`, :607
+    {kAfterTheScriptsDelayKey, kAfterTheScriptsDelay},      // the script command's `jsr CalcCmdDelay`, :4442
+    // The end check's `jsr UpdateSRAM` (:11961), which the win's return runs into (:11960) and the loss's (:11922)
+    // and BattleEnd_04's (:11985) branch to — the exit of all three ending checks, at the write-back's first
+    // instruction before it runs, the `jsr`'s push inside the end check's frame.
+    {kEndCheckAtTheWriteBackKey, kUpdateSram},
 }};
 
 // The frame the battle program calls them in: data bank $7E and direct page $0000, so every cell is

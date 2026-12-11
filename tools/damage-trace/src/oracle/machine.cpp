@@ -140,8 +140,8 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
             kOwnActions[i], {.inputs = {retropp::snes::Y, retropp::snes::P, retropp::snes::DB, retropp::snes::D},
                              .isa = retropp::Isa::Wdc65816});
     }
-    // The commands' bodies, found through the cartridge's own table: each entered as the command call enters
-    // it, the actor in Y.
+    // The commands' bodies, where the cartridge's own table points (kCommandBodies), each run on the frame ExecCmd
+    // gives it (DamageOracle::commandAsItStands()).
     const std::vector<std::uint8_t> commandTable = machine_.read(
         retropp::MemoryRegion{.at = kCommandTable, .size = static_cast<std::uint32_t>(kCommandBodies.size() * 2)});
     for (std::size_t command = 0; command < kCommandBodies.size(); ++command) {
@@ -150,19 +150,7 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
             throw std::runtime_error("the cartridge's table of command bodies does not point where the US "
                                      "cartridges' does at command " + std::to_string(command));
         }
-        commandBodies_[command] = machine_.bindRoutine<Call>(
-            kBattleProgramBank | word, {.inputs = {retropp::snes::Y, retropp::snes::P, retropp::snes::DB, retropp::snes::D},
-                                        .isa = retropp::Isa::Wdc65816});
     }
-    getPlayerAction_ = machine_.bindRoutine<Call>(kGetPlayerAction, byteWide);
-    // The command in the accumulator's low byte and its attack in the high byte, the battler in X.
-    calcCmdDelay_ = machine_.bindRoutine<TargetCall>(
-        kCalcCmdDelay, {.inputs = {retropp::snes::C, retropp::snes::X, retropp::snes::P, retropp::snes::DB, retropp::snes::D},
-                        .isa = retropp::Isa::Wdc65816});
-    updateCharProp_ = machine_.bindRoutine<Call>(kUpdateCharProp, byteWide);
-    // The party member's index times two in X.
-    updateCmdList_ = machine_.bindRoutine<Call>(kUpdateCmdList, byteWide);
-    updateEnabledMagic_ = machine_.bindRoutine<Call>(kUpdateEnabledMagic, byteWide);
     execSelfAttack_ = machine_.bindRoutine<Call>(kExecSelfAttack, byteWide);
     execAttack_ = machine_.bindRoutine<Call>(kExecAttack, byteWide);
 
@@ -191,11 +179,6 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
     }
     addItemObtained_ = machine_.bindRoutine<Call>(retropp::snes::rtl(handlers[kAddItemObtained]), byteWide);
     mergeItemsObtained_ = machine_.bindRoutine<Call>(retropp::snes::rtl(handlers[kMergeItemsObtained]), byteWide);
-    wrapUp_ = machine_.bindRoutine<Call>(kWrapUp, byteWide);
-    winBattle_ = machine_.bindRoutine<Call>(kWinBattle, byteWide);
-    loseBattle_ = machine_.bindRoutine<AbilitiesCall>(
-        kLoseBattle, {.inputs = {retropp::snes::C, retropp::snes::P, retropp::snes::DB, retropp::snes::D},
-                      .isa = retropp::Isa::Wdc65816});
     updateSram_ = machine_.bindRoutine<Call>(kUpdateSram, byteWide);
     decompCutsceneProg_ = machine_.bindRoutine<Call>(kDecompCutsceneProg, byteWide);
     // The field's call of the battle, and a routine run on the loop's frame, entered with its own accumulator,
@@ -204,7 +187,6 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
         kBattleExt, {.inputs = {retropp::snes::C, retropp::snes::X, retropp::snes::Y, retropp::snes::P,
                                 retropp::snes::DB, retropp::snes::D},
                      .isa = retropp::Isa::Wdc65816});
-    gaugeFull_ = machine_.bindRoutine<Call>(kGaugeFull, byteWide);
     updateBattleTime_ = machine_.bindRoutine<Call>(retropp::snes::rtl(kUpdateBattleTimeExt), byteWide);
     const retropp::RoutineBinding graphicsRoutine{
         .inputs = {retropp::snes::C, retropp::snes::P, retropp::snes::DB, retropp::snes::D},
@@ -282,8 +264,8 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
                              .at = kMagicEventUndodgeable,
                              .handler = [this](retropp::Vm&, std::uint32_t) { magicEventUndodgeableNext(); },
                              .armed = false}));
-    // A routine run on the frame its callers give it (runOnTheLoopsFrame()) ends where its return lands, in place
-    // of the instruction there and with no step ended.
+    // A routine run on the frame its callers give it (runOnTheLoopsFrame()) ends at the exit its kReturnLandings
+    // row names, in place of the instruction there and with no step ended.
     retropp::EscapeMap landings;
     for (const ReturnLanding& landing : kReturnLandings) {
         landings.declarations.push_back(retropp::GuestEscape{
@@ -360,6 +342,11 @@ void DamageOracle::answerGraphics(const GraphicsCall& call) {
     }
     if (whole_) {
         answerInWholeBattle(call);
+    }
+    // A routine run on its callers' frame waits where they do: the interrupt leaves its byte at $15DB at each
+    // frame wait (an ending's wrap-up).
+    if (fieldStack_ && fieldStack_->routine && call.command == kOneFrame) {
+        layWhatTheInterruptLeavesAtTheWait(call);
     }
     if (readingStanceScript_ && call.command == kPlayBattleScript) {
         stanceScript_ = scriptAsItStands(call);

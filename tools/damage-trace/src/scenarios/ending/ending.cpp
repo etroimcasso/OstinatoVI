@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "battle/battle_end.h"
+#include "battle/battle_hooks.h"
 #include "battle/battle_inventory.h"
 #include "battle/battle_script.h"
 #include "battle/battle_start.h"
@@ -24,6 +25,8 @@
 #include "battle/battler_set.h"
 #include "battle/command_executor.h"
 #include "battle/items_obtained.h"
+#include "battle/party_setup.h"
+#include "battle/record_index.h"
 #include "data/ai_scripts.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
@@ -35,6 +38,9 @@
 #include "ostinato/status_id.h"
 
 #include "cells/ending/party.h"
+#include "data/monster_sprites.h"
+#include "scenarios/battle/equipment_change.h"
+#include "scenarios/battle/start.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/ending/records_shared.h"
@@ -202,12 +208,43 @@ std::vector<EndingCall> portCalls(std::span<const battle::BattleRequest> request
     return calls;
 }
 
-// The port's battle for an ending: the scenario's battle with the scenario's party.
+// The port's battle for an ending: the scenario's battle with the scenario's party, and the byte the frame's
+// work left below the first record taken as the battle takes it from its host.
 battle::BattleState portState(const EndingScenario& scenario) {
     battle::BattleState state = scenario.state;
     state.party = scenario.cells.party;
     state.requests.clear();
+    state.actorLeftBelowTheRecords = scenario.actorLeftByTheFrame;
     return state;
+}
+
+// What the refresh left, for the slots whose flag the scenario has pending.
+EndingRefresh portRefresh(const EndingScenario& scenario, const battle::BattleState& state) {
+    EndingRefresh refresh;
+    for (const int position : slotsPendingARefresh(scenario)) {
+        const battle::Battler& slot = state.at(battle::BattlerSlot::character(position));
+        refresh.slots[static_cast<std::size_t>(position)] = RefreshedSlot{
+            .vigor = slot.vigor,
+            .speed = slot.speed,
+            .stamina = slot.stamina,
+            .magicPower = slot.magicPower,
+            .evadeFactor = slot.evadeFactor,
+            .magicBlockFactor = slot.magicBlockFactor,
+            .weaponHandBattlePower = slot.weaponHand.battlePower,
+            .shieldHandBattlePower = slot.shieldHand.battlePower,
+            .defense = slot.defense,
+            .magicDefense = slot.magicDefense,
+            .runFactor = slot.runFactor,
+            .commands = slot.commands,
+            .mayHoldTwoWeapons = slot.mayHoldTwoWeapons,
+        };
+    }
+    refresh.lastAttackLevel = state.lastAttackLevel;
+    refresh.lastAttackStat = state.lastAttackStat;
+    refresh.lastAttackPhysical = state.lastAttackPhysical;
+    refresh.partyRelicEffects2 = state.partyRelicEffects2.bits;
+    refresh.pastTheRecords = state.pastTheRecords;
+    return refresh;
 }
 
 EndingResult portEndingResult(const EndingScenario& scenario, const battle::BattleState& state, bool win) {
@@ -226,9 +263,55 @@ EndingResult portEndingResult(const EndingScenario& scenario, const battle::Batt
     result.holdingItem = state.holdingItem.characters.bits;
     result.menusDisabled = state.menusDisabled;
     result.calls = portCalls(state.requests, win);
+    if (!slotsPendingARefresh(scenario).empty()) {
+        result.refresh = portRefresh(scenario, state);
+    }
     return result;
 }
+
+// The battle's own executor, as the battle loop gives the ending: a refresh of a slot rebuilds its command rows
+// through it.
+struct EndingExecutor {
+    battle::BattleHooks hooks;
+    MonsterSprites sprites{};
+    battle::CommandExecutor executor{hooks, noText(), sprites};
+};
+
+// One refreshed slot's fields where the two parted, one per line.
+void addRefreshedSlotLines(std::string& out, const std::string& of, const RefreshedSlot& port,
+                           const RefreshedSlot& guest) {
+    addLine(out, ("vigor" + of).c_str(), port.vigor, guest.vigor);
+    addLine(out, ("speed" + of).c_str(), port.speed, guest.speed);
+    addLine(out, ("stamina" + of).c_str(), port.stamina, guest.stamina);
+    addLine(out, ("magic power" + of).c_str(), port.magicPower, guest.magicPower);
+    addLine(out, ("evade" + of).c_str(), port.evadeFactor, guest.evadeFactor);
+    addLine(out, ("magic block" + of).c_str(), port.magicBlockFactor, guest.magicBlockFactor);
+    addLine(out, ("weapon hand's battle power" + of).c_str(), port.weaponHandBattlePower, guest.weaponHandBattlePower);
+    addLine(out, ("shield hand's battle power" + of).c_str(), port.shieldHandBattlePower, guest.shieldHandBattlePower);
+    addLine(out, ("defense" + of).c_str(), port.defense, guest.defense);
+    addLine(out, ("magic defense" + of).c_str(), port.magicDefense, guest.magicDefense);
+    addLine(out, ("run factor" + of).c_str(), port.runFactor, guest.runFactor);
+    for (std::size_t row = 0; row < port.commands.size(); ++row) {
+        const std::string field = "command row " + std::to_string(row) + of;
+        addLine(out, (field + " command").c_str(), static_cast<int>(port.commands[row].command),
+                static_cast<int>(guest.commands[row].command));
+        addLine(out, (field + " usable").c_str(), port.commands[row].usable, guest.commands[row].usable);
+        addLine(out, (field + " targeting").c_str(), port.commands[row].targeting.bits,
+                guest.commands[row].targeting.bits);
+    }
+    addLine(out, ("may hold two weapons" + of).c_str(), port.mayHoldTwoWeapons, guest.mayHoldTwoWeapons);
+}
 }  // namespace
+
+std::vector<int> slotsPendingARefresh(const EndingScenario& scenario) {
+    std::vector<int> pending;
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        if (scenario.state.equipmentChangeFlags[static_cast<std::size_t>(position)] != 0) {
+            pending.push_back(position);
+        }
+    }
+    return pending;
+}
 
 WriteBackResult portWriteBack(const EndingScenario& scenario) {
     battle::BattleState state = portState(scenario);
@@ -309,24 +392,24 @@ std::string differences(const WriteBackResult& port, const WriteBackResult& gues
 
 EndingResult portWrapUp(const EndingScenario& scenario) {
     battle::BattleState state = portState(scenario);
-    battle::NullExecutor executor;
+    EndingExecutor battle;
     // The wrap-up alone is the one a special ending reaches (BattleEnd_04, battle_main.asm:11984).
-    battle::wrapUpBattle(state, executor, battle::WrapUpCaller::ASpecialEnding);
+    battle::wrapUpBattle(state, battle.executor, battle::WrapUpCaller::ASpecialEnding);
     return portEndingResult(scenario, state, false);
 }
 
 EndingResult portWin(const EndingScenario& scenario) {
     battle::BattleState state = portState(scenario);
-    battle::NullExecutor executor;
-    battle::playBattleEnd(state, executor, battle::BattleWon{});
+    EndingExecutor battle;
+    battle::playBattleEnd(state, battle.executor, battle::BattleWon{});
     return portEndingResult(scenario, state, true);
 }
 
 EndingResult portLoss(const EndingScenario& scenario, std::optional<std::uint8_t> message) {
     battle::BattleState state = portState(scenario);
-    battle::NullExecutor executor;
+    EndingExecutor battle;
     const battle::BattleOutcome outcome = battle::BattleLost{.message = message};
-    battle::playBattleEnd(state, executor, outcome);
+    battle::playBattleEnd(state, battle.executor, outcome);
     state.outcome = outcome;
     EndingResult result = portEndingResult(scenario, state, false);
     // The defeat switch as the write-back sets it; Doom Gaze's HP is the write-back's own, which the
@@ -366,6 +449,25 @@ std::string differences(const EndingResult& port, const EndingResult& guest) {
         if (ours != theirs) {
             out += "shown " + std::to_string(i) + ": port " + ours + ", cartridge " + theirs + "\n";
         }
+    }
+    addLine(out, "a refresh read", port.refresh.has_value(), guest.refresh.has_value());
+    if (port.refresh && guest.refresh) {
+        for (std::size_t position = 0; position < port.refresh->slots.size(); ++position) {
+            const std::optional<RefreshedSlot>& ours = port.refresh->slots[position];
+            const std::optional<RefreshedSlot>& theirs = guest.refresh->slots[position];
+            const std::string of = " of refreshed party slot " + std::to_string(position);
+            addLine(out, ("refreshed" + of).c_str(), ours.has_value(), theirs.has_value());
+            if (ours && theirs) {
+                addRefreshedSlotLines(out, of, *ours, *theirs);
+            }
+        }
+        addLine(out, "the last attack's level", port.refresh->lastAttackLevel, guest.refresh->lastAttackLevel);
+        addLine(out, "the last attack's stat", port.refresh->lastAttackStat, guest.refresh->lastAttackStat);
+        addLine(out, "the last attack's physical flag", port.refresh->lastAttackPhysical,
+                guest.refresh->lastAttackPhysical);
+        addLine(out, "the party's second relic effects", port.refresh->partyRelicEffects2,
+                guest.refresh->partyRelicEffects2);
+        out += differences(port.refresh->pastTheRecords, guest.refresh->pastTheRecords);
     }
     return out;
 }
@@ -463,9 +565,56 @@ battle::ItemsObtained drawItemsObtained(std::mt19937& rng) {
     list.added = static_cast<std::uint8_t>(list.merged + upTo(rng, 4));
     return list;
 }
-}  // namespace
 
-EndingScenario drawEndingScenario(std::mt19937& rng) {
+// The flag the battle's Item menu leaves for a party member whose hands it opened (btlgfx_main.asm:21434-21435,
+// :21542-21543).
+constexpr std::uint8_t kChangedInTheMenu = 1;
+
+// The flags pending at the battle's end: one case in eight a party member with a record flagged, its hands
+// first the ones its record names and its equipment worked out from the record, then as the Item menu leaves
+// them; one case in eight where the party leaves a slot empty, that slot flagged; and where a slot flagged is
+// refreshed from the record below the first, one case in two a byte the frame's work left there.
+void drawRefreshesPending(std::mt19937& rng, EndingScenario& s) {
+    battle::BattleState& state = s.state;
+    std::vector<battle::BattlerSlot> withARecord;
+    std::vector<battle::BattlerSlot> empty;
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
+        const battle::Battler& member = state.at(slot);
+        if (!member.actor) {
+            empty.push_back(slot);
+        } else if (member.record) {
+            withARecord.push_back(slot);
+        }
+    }
+    if (!withARecord.empty() && oneIn(rng, 8)) {
+        const battle::BattlerSlot slot = withARecord[rng() % withARecord.size()];
+        const auto position = static_cast<std::size_t>(slot.position());
+        const game::CharacterRecord& record = state.party.characters[*state.at(slot).record];
+        state.inventory.weaponHands[position] = battle::battleItem(state, record.weapon, 1);
+        state.inventory.shieldHands[position] = battle::battleItem(state, record.shield, 1);
+        battle::applyDerivedStats(state, slot, battle::deriveEquipment(record));
+        drawHandsAsTheItemMenuLeavesThem(rng, state, slot);
+        state.equipmentChangeFlags[position] = kChangedInTheMenu;
+    }
+    if (!empty.empty() && oneIn(rng, 8)) {
+        const battle::BattlerSlot slot = empty[rng() % empty.size()];
+        state.equipmentChangeFlags[static_cast<std::size_t>(slot.position())] = kChangedInTheMenu;
+    }
+    for (const int position : slotsPendingARefresh(s)) {
+        const battle::Battler& slot = state.at(battle::BattlerSlot::character(position));
+        if (std::holds_alternative<battle::TheRecordBelowTheFirst>(slot.recordIndex.refreshRecordPlace())) {
+            if (oneIn(rng, 2)) {
+                s.actorLeftByTheFrame = byte(rng);
+            }
+            break;
+        }
+    }
+    s.cells.party = state.party;
+}
+
+// A battle at its end with no flag pending (drawEndingScenario()).
+EndingScenario drawEndingBattle(std::mt19937& rng) {
     EndingScenario s;
     s.cells = drawPartyCells(rng);
     battle::BattleState& state = s.state;
@@ -497,6 +646,14 @@ EndingScenario drawEndingScenario(std::mt19937& rng) {
     state.party = s.cells.party;
     return s;
 }
+}  // namespace
+
+EndingScenario drawEndingScenario(std::mt19937& rng, const assets::HiRomImage& cartridge) {
+    EndingScenario s = drawEndingBattle(rng);
+    takeTheCartridgesTables(s.state, cartridge);
+    drawRefreshesPending(rng, s);
+    return s;
+}
 namespace {
 
 constexpr std::size_t kFormationIds = 576;
@@ -518,8 +675,9 @@ std::size_t drawRecord(std::mt19937& rng) {
 }
 }  // namespace
 
-EndingScenario drawWinScenario(std::mt19937& rng) {
-    EndingScenario s = drawEndingScenario(rng);
+EndingScenario drawWinScenario(std::mt19937& rng, const assets::HiRomImage& cartridge) {
+    EndingScenario s = drawEndingBattle(rng);
+    takeTheCartridgesTables(s.state, cartridge);
     battle::BattleState& state = s.state;
     game::Party& party = s.cells.party;
 
@@ -638,6 +796,7 @@ EndingScenario drawWinScenario(std::mt19937& rng) {
         party.gil = kMaxGil - static_cast<std::uint32_t>(upTo(rng, 5000));  // the gold often reaching the cap
     }
     state.party = party;
+    drawRefreshesPending(rng, s);
     return s;
 }
 
@@ -669,7 +828,12 @@ std::string describe(const EndingScenario& s) {
     }
     const auto empty = std::count_if(state.inventory.items.begin(), state.inventory.items.end(),
                                      [](const battle::BattleItem& slot) { return slot.item == ItemId::EMPTY; });
-    text += " empty slots " + std::to_string(empty);
+    text += " empty slots " + std::to_string(empty) + " flags";
+    for (const std::uint8_t flag : state.equipmentChangeFlags) {
+        text += " " + std::to_string(flag);
+    }
+    text += " left below the first " +
+            (s.actorLeftByTheFrame ? std::to_string(*s.actorLeftByTheFrame) : std::string{"-"});
     return text;
 }
 

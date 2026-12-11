@@ -1,5 +1,5 @@
-// The cartridge's endings, write-back and items obtained run over a battle, and a traced ending
-// replayed.
+// The cartridge's endings, write-back and items obtained run over a battle — each ending on the frame its callers
+// give it, a refresh pending read back — and a traced ending replayed.
 
 #include "oracle/damage_oracle.h"
 
@@ -26,12 +26,14 @@
 #include "data/formations.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
+#include "ostinato/battle_command_id.h"
 #include "ostinato/character_prop_id.h"
 #include "ostinato/formation_id.h"
 #include "ostinato/game_version.h"
 #include "ostinato/item_id.h"
 #include "ostinato/monster_id.h"
 #include "ostinato/status_set.h"
+#include "ostinato/targeting.h"
 
 #include "cells/battle/state.h"
 #include "cells/damage/frame.h"
@@ -132,13 +134,6 @@ std::array<battle::ItemRecord, N> placesOf(std::span<const std::uint8_t> bytes) 
     }
     return places;
 }
-
-// The endings among kSnapshotRoutines, closed by the oracle when it calls one itself.
-const SnapshotRoutine& kSnapshotWin = kSnapshotRoutines[0];
-const SnapshotRoutine& kSnapshotLoss = kSnapshotRoutines[1];
-const SnapshotRoutine& kSnapshotWrapUp = kSnapshotRoutines[2];
-static_assert(kSnapshotRoutines[0].entry == kWinBattle && kSnapshotRoutines[1].entry == kLoseBattle &&
-              kSnapshotRoutines[2].entry == kWrapUp);
 
 // The battle script command a step back is.
 constexpr std::uint8_t kStepBackScriptCommand = 0x0D;
@@ -383,39 +378,118 @@ EndingResult DamageOracle::readEndingResult() {
     return result;
 }
 
-EndingResult DamageOracle::callEnding(const EndingScenario& scenario, const SnapshotRoutine& snapshot,
-                                      const std::function<void()>& routine) {
+EndingResult DamageOracle::callEnding(const EndingScenario& scenario, const std::function<void()>& routine) {
+    // A flag pending refreshes its slot, which reads the battle beyond the ending's cells: the whole state is laid
+    // under the ending's.
+    const std::vector<int> refreshed = slotsPendingARefresh(scenario);
+    if (!refreshed.empty()) {
+        writeBattleState(scenario.state);
+    }
     writeEndingScenario(scenario);
+    actorLeftByTheFrame_ = scenario.actorLeftByTheFrame;
+    struct Done {
+        std::optional<std::uint8_t>& handed;
+        ~Done() { handed.reset(); }
+    } done{actorLeftByTheFrame_};
     graphicsCalls_.clear();
     unansweredGraphics_.reset();
     machine_.escapes()[kGraphicsKey].armed(true);
-    call([&] {
-        routine();
-        trace_->returnFromSnapshot(snapshot);
-    });
+    call(routine);
     machine_.escapes()[kGraphicsKey].armed(false);
     if (unansweredGraphics_) {
         throw std::runtime_error("the ending called graphics command " + std::to_string(*unansweredGraphics_) +
                                  ", which the oracle has no answer for");
     }
-    return readEndingResult();
+    EndingResult result = readEndingResult();
+    if (!refreshed.empty()) {
+        result.refresh = readEndingRefresh(refreshed);
+    }
+    return result;
+}
+
+EndingRefresh DamageOracle::readEndingRefresh(const std::vector<int>& refreshed) {
+    EndingRefresh refresh;
+    for (const int position : refreshed) {
+        const std::uint32_t at = slotIndex(battle::BattlerSlot::character(position));
+        RefreshedSlot slot{
+            .vigor = readByte(kVigor + at),
+            .speed = readByte(kSpeed + at),
+            .stamina = readByte(kStamina + at),
+            .magicPower = readByte(kMagicPower + at),
+            .evadeFactor = readByte(kEvadeAndMagicBlock + at),
+            .magicBlockFactor = readByte(kEvadeAndMagicBlock + at + 1),
+            .weaponHandBattlePower = readByte(kHandPower + at),
+            .shieldHandBattlePower = readByte(kHandPower + at + 1),
+            .defense = readByte(kDefenses + at),
+            .magicDefense = readByte(kDefenses + at + 1),
+            .runFactor = readByte(kRunFactor + at),
+        };
+        // Each command row: the command, the row grayed in its second byte's top bit, and the targeting.
+        const std::uint32_t menu = kCommandMenus + static_cast<std::uint32_t>(position) * kCommandMenuSize;
+        for (std::size_t row = 0; row < slot.commands.size(); ++row) {
+            const std::uint32_t first = menu + static_cast<std::uint32_t>(row) * kCommandRowSize;
+            battle::MenuCommand& command = slot.commands[row];
+            command.command = static_cast<BattleCommandId>(readByte(first));
+            command.usable = (readByte(first + 1) & kGrayBit) == 0;
+            command.targeting = Targeting{readByte(first + 2)};
+        }
+        slot.mayHoldTwoWeapons = (readByte(kGenjiGlove + static_cast<std::uint32_t>(position)) & kGenjiGloveByte) != 0;
+        refresh.slots[static_cast<std::size_t>(position)] = slot;
+    }
+    refresh.lastAttackLevel = readByte(kLastAttackLevel);
+    refresh.lastAttackStat = readByte(kLastAttackStat);
+    refresh.lastAttackPhysical = (readByte(kAttackRecordFlags) & kPhysicalHitBit) != 0;
+    refresh.partyRelicEffects2 = readByte(kPartyRelicEffects2);
+    refresh.pastTheRecords = pastTheRecordsAsTheyStand();
+    return refresh;
+}
+
+EndingResult DamageOracle::endingOnItsFrame(const EndingScenario& scenario, const RoutineOnTheLoopsFrame& routine) {
+    return callEnding(scenario, [&] {
+        runOnTheLoopsFrame(routine, [&] {
+            fieldCall_(routine.in.a, routine.in.x, routine.in.y, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        });
+    });
 }
 
 EndingResult DamageOracle::wrapUp(const EndingScenario& scenario) {
-    return callEnding(scenario, kSnapshotWrapUp,
-                      [&] { wrapUp_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    // The wrap-up alone, as BattleEnd_04 calls it (:11984) from the end check the loop calls (:113): its waits
+    // fall at a stack pointer of $15E3.
+    std::vector<std::uint8_t> callers = returnBytes(kBattleLoopEndCheckCall);
+    const std::vector<std::uint8_t> wrapUpCall = returnBytes(kBattleEnd04WrapUpCall);
+    callers.insert(callers.end(), wrapUpCall.begin(), wrapUpCall.end());
+    return endingOnItsFrame(scenario, RoutineOnTheLoopsFrame{.to = kWrapUp,
+                                                             .belowTheLoop = callers,
+                                                             .in = {},
+                                                             .partyZLevel = scenario.state.partyZLevel,
+                                                             .exitKey = kEndCheckAtTheWriteBackKey});
 }
 
 EndingResult DamageOracle::win(const EndingScenario& scenario) {
-    return callEnding(scenario, kSnapshotWin,
-                      [&] { winBattle_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    // The win, as the end check calls it (:11960) from the loop (:113): WinBattle's own `php` and call of the
+    // wrap-up put the wrap-up's waits at a stack pointer of $15E0.
+    std::vector<std::uint8_t> callers = returnBytes(kBattleLoopEndCheckCall);
+    const std::vector<std::uint8_t> winCall = returnBytes(kWinBattleCall);
+    callers.insert(callers.end(), winCall.begin(), winCall.end());
+    return endingOnItsFrame(scenario, RoutineOnTheLoopsFrame{.to = kWinBattle,
+                                                             .belowTheLoop = callers,
+                                                             .in = {},
+                                                             .partyZLevel = scenario.state.partyZLevel,
+                                                             .exitKey = kEndCheckAtTheWriteBackKey});
 }
 
 EndingResult DamageOracle::loss(const EndingScenario& scenario, std::optional<std::uint8_t> message) {
-    return callEnding(scenario, kSnapshotLoss, [&] {
-        trace_->handOverLossMessage(message);
-        loseBattle_(message.value_or(kNoOne), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-    });
+    // The loss, as the end check calls it (:11921) with the message in the accumulator: LoseBattle's own `pha`
+    // and call of the wrap-up put the wrap-up's waits at a stack pointer of $15E0.
+    trace_->handOverLossMessage(message);
+    std::vector<std::uint8_t> callers = returnBytes(kBattleLoopEndCheckCall);
+    const std::vector<std::uint8_t> lossCall = returnBytes(kLoseBattleCall);
+    callers.insert(callers.end(), lossCall.begin(), lossCall.end());
+    return endingOnItsFrame(scenario, RoutineOnTheLoopsFrame{.to = kLoseBattle,
+                                                             .belowTheLoop = callers,
+                                                             .in = {.a = message.value_or(kNoOne)},
+                                                             .partyZLevel = scenario.state.partyZLevel,
+                                                             .exitKey = kEndCheckAtTheWriteBackKey});
 }
 
 EndingScenario DamageOracle::readEndingScenario() {

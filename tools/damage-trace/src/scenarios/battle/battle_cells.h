@@ -53,6 +53,8 @@ struct CellsNotCompared {
 // Whether `cell` is the stack's or the interrupts' jump code ($7E:1500-15FF): a return reads back what
 // its own call pushed, so a read there is never carried from a comparison point.
 [[nodiscard]] bool onTheStack(std::uint32_t cell);
+// Whether `cell` lies on the battle's stack page below `frameBottom`, the lowest cell a frame laid there holds.
+[[nodiscard]] bool onTheStackBelow(std::uint32_t cell, std::uint16_t frameBottom);
 
 // Cells a routine reads that no scenario writes, left as the machine has them: `count` cells from
 // `at`, `stride` apart. Each is a cell whose value reaches nothing the battle holds — read and put back,

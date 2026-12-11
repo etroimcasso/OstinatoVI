@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -17,7 +18,6 @@
 #include "retropp/memory_region.h"
 
 #include "cells/battle/state.h"
-#include "oracle/battle/interrupt_frame.h"
 #include "oracle/routines.h"
 
 namespace ostinato::trace {
@@ -111,12 +111,35 @@ void DamageOracle::runOnTheFieldsStack(const std::function<void()>& work) {
     work();
 }
 
+std::vector<std::uint8_t> DamageOracle::execCmdsFrame(std::uint8_t actorOffset) {
+    const auto battleLoopReturn = static_cast<std::uint16_t>((kBattleLoop - 1) & 0xFFFF);
+    return frameOf({{static_cast<std::uint8_t>(battleLoopReturn >> 8), static_cast<std::uint8_t>(battleLoopReturn & 0xFF)},
+                    returnBytes(kExecActionCommandCall),
+                    {actorOffset, kByteWideStatus}});
+}
+
+std::vector<std::uint8_t> DamageOracle::frameOf(std::initializer_list<std::vector<std::uint8_t>> parts) {
+    std::vector<std::uint8_t> frame;
+    for (const std::vector<std::uint8_t>& part : parts) {
+        frame.insert(frame.end(), part.begin(), part.end());
+    }
+    return frame;
+}
+
+void DamageOracle::callOnItsFrame(const RoutineOnTheLoopsFrame& routine) {
+    runOnTheLoopsFrame(routine, [&] {
+        fieldCall_(routine.in.a, routine.in.x, routine.in.y, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+    });
+}
+
 void DamageOracle::runOnTheLoopsFrame(RoutineOnTheLoopsFrame routine, const std::function<void()>& work) {
     // The routine's return lands where its exit escape ends the call (kReturnLandings).
     if (routine.exitKey == nullptr) {
         throw std::invalid_argument("a routine run on the loop's frame names the escape its return lands on");
     }
     const char* exitKey = routine.exitKey;
+    lastFrameBottom_ =
+        static_cast<std::uint16_t>(kFieldStackTop + 1 - kLoopsFrameBytes - routine.belowTheLoop.size());
     fieldStack_.emplace();
     fieldStack_->routine = std::move(routine);
     struct Done {
@@ -174,8 +197,8 @@ std::uint16_t DamageOracle::enterTheBattle(std::uint16_t stackPointer) {
     if (run.routine) {
         // A routine of the battle: the loop's ten bytes laid as the real machine holds them, the bytes the
         // routine's callers leave below them, top first, the byte the frame interrupt saved at the loop's frame
-        // wait below everything, and the routine entered just below its callers' bytes, so that its own pushes
-        // land where the real machine's do.
+        // wait below everything (or the check's own byte the frame's work left over it), and the routine entered
+        // just below its callers' bytes, so that its own pushes land where the real machine's do.
         const std::array<std::uint8_t, kLoopsFrameBytes> frame = loopsFrame(run.routine->partyZLevel);
         const auto loopBottom = static_cast<std::uint16_t>(kFieldStackTop + 1 - kLoopsFrameBytes);
         writeBytes(retropp::MemoryRegion{.at = kWorkRam + loopBottom, .size = kLoopsFrameBytes}, frame);
@@ -184,7 +207,7 @@ std::uint16_t DamageOracle::enterTheBattle(std::uint16_t stackPointer) {
             --below;
             writeByte(kWorkRam + below, byte);
         }
-        writeByte(kBelowTheRecordsActor, byteTheInterruptLeaves(kBelowTheRecordsActor, kLoopsFrameWaitStackPointer));
+        layTheActorBelowTheRecordsAtAWait(kLoopsFrameWaitStackPointer);
         top = static_cast<std::uint16_t>(below - 1);
         to = run.routine->to;
     } else if (!run.loopStack) {

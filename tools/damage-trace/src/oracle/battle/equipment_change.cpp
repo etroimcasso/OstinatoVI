@@ -5,6 +5,7 @@
 #include "oracle/damage_oracle.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "battle/battle_state.h"
@@ -33,12 +34,14 @@ DamageOracle::EquipmentChangeRun DamageOracle::equipmentChange(const EquipmentCh
     EquipmentChangeRun run;
     // The refresh runs on the frame the loop calls it from (BattleLoop :74): an empty slot's refresh reads the
     // record below the first out of that frame.
+    // The byte the case's frame work left below the first record lies over the interrupt's.
     const RoutineOnTheLoopsFrame refresh = theRefreshOnTheLoopsFrame(c.step.state.partyZLevel);
-    run.refresh = runOnALaidStep(c.step, [] {}, [&] {
-        runOnTheLoopsFrame(refresh, [&] {
-            fieldCall_(refresh.in.a, refresh.in.x, refresh.in.y, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-        });
-    });
+    actorLeftByTheFrame_ = c.actorLeftByTheFrame;
+    struct Done {
+        std::optional<std::uint8_t>& handed;
+        ~Done() { handed.reset(); }
+    } done{actorLeftByTheFrame_};
+    run.refresh = runOnALaidStep(c.step, [] {}, [&] { callOnItsFrame(refresh); });
     // The command after it reads the cells as the refresh left them: what the laying wrote is held as the
     // command check holds it, and a read of a cell the refresh wrote is carried from the refresh, for the
     // carried-read gate to hold against the state the port's refresh left.
@@ -51,7 +54,7 @@ DamageOracle::EquipmentChangeRun DamageOracle::equipmentChange(const EquipmentCh
     commandAfterARefresh_ = true;
     magicEventUndodgeablePending_ = false;
     machine_.escapes()[kMagicEventUndodgeableKey].armed(true);
-    run.command = commandAsItStands(c.actor, c.command);
+    run.command = commandAsItStands(c.actor, c.command, c.step.state.partyZLevel);
     machine_.escapes()[kMagicEventUndodgeableKey].armed(false);
     magicEventUndodgeablePending_ = false;
     commandAfterARefresh_ = false;
@@ -69,15 +72,29 @@ std::string DamageOracle::checkEquipmentChange(const EquipmentChangeCase& c) {
 }
 
 RoutineOnAStep DamageOracle::commandList(const CommandListsCase& c, battle::BattlerSlot member) {
-    return runOnALaidStep(c.step, [] {}, [&] {
-        updateCmdList_(slotIndex(member), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-    });
+    // AfterAction2 works out the member's rows (:1360) after the action ExecCmd made (:3124).
+    const auto offset = static_cast<std::uint8_t>(slotIndex(member));
+    const RoutineOnTheLoopsFrame frame{
+        .to = kUpdateCmdList,
+        .belowTheLoop = frameOf({execCmdsFrame(offset), returnBytes(kExecCmdAfterActionCall),
+                                 returnBytes(kAfterAction2CommandListCall)}),
+        .in = {.x = offset},
+        .partyZLevel = c.step.state.partyZLevel,
+        .exitKey = kAfterTheCommandListKey};
+    return runOnALaidStep(c.step, [] {}, [&] { callOnItsFrame(frame); });
 }
 
 RoutineOnAStep DamageOracle::enabledMagic(const CommandListsCase& c, battle::BattlerSlot member) {
-    return runOnALaidStep(c.step, [] {}, [&] {
-        updateEnabledMagic_(slotIndex(member), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-    });
+    // AfterAction2 works out the member's spells (:1344) after the action ExecCmd made (:3124).
+    const auto offset = static_cast<std::uint8_t>(slotIndex(member));
+    const RoutineOnTheLoopsFrame frame{
+        .to = kUpdateEnabledMagic,
+        .belowTheLoop = frameOf({execCmdsFrame(offset), returnBytes(kExecCmdAfterActionCall),
+                                 returnBytes(kAfterAction2EnabledMagicCall)}),
+        .in = {.x = offset},
+        .partyZLevel = c.step.state.partyZLevel,
+        .exitKey = kAfterTheEnabledMagicKey};
+    return runOnALaidStep(c.step, [] {}, [&] { callOnItsFrame(frame); });
 }
 
 std::string DamageOracle::checkCommandLists(const CommandListsCase& c) {

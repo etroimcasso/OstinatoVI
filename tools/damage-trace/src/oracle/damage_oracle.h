@@ -38,6 +38,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <optional>
@@ -240,13 +241,19 @@ public:
     const std::vector<GraphicsCall>& graphicsCommand(std::uint8_t command);
 
     // The battle's end as every ending but two begins it (_c24903), from the scenario's cells, both
-    // register widths narrow, with the graphics program answered as above.
+    // register widths narrow, with the graphics program answered as above: on the frame BattleEnd_04's call
+    // lays below the loop's call of the end check, its waits at a stack pointer of $15E3. Each ending ends at
+    // the write-back's entry, where the end check goes on after it, and the trace logs its return as the guest
+    // passes it. A slot whose equipment-change flag the scenario has pending is refreshed, the whole battle
+    // laid under the ending's cells for it, and the refresh read back (EndingResult::refresh).
     [[nodiscard]] EndingResult wrapUp(const EndingScenario& scenario);
 
-    // The win, whole (WinBattle), the same way, the accumulator narrow.
+    // The win, whole (WinBattle), the same way, on the frame the end check's call of it lays, the wrap-up's
+    // waits at a stack pointer of $15E0.
     [[nodiscard]] EndingResult win(const EndingScenario& scenario);
 
-    // The loss (LoseBattle), the message in the accumulator — $FF for none.
+    // The loss (LoseBattle), the message in the accumulator — $FF for none — on the frame the end check's call
+    // of it lays, the wrap-up's waits at a stack pointer of $15E0.
     [[nodiscard]] EndingResult loss(const EndingScenario& scenario, std::optional<std::uint8_t> message);
 
     // What the game keeps from the battle (UpdateSRAM), from the scenario's cells, both register widths
@@ -445,7 +452,8 @@ public:
 
     // A command run by its body on the cells as they stand, with nothing laid: the action's cells written as
     // command() writes them, then the body called as command() calls it.
-    [[nodiscard]] CommandRun commandAsItStands(battle::BattlerSlot actor, const battle::CommandAction& command);
+    [[nodiscard]] CommandRun commandAsItStands(battle::BattlerSlot actor, const battle::CommandAction& command,
+                                               std::uint8_t partyZLevel);
 
     // The case's equipment refresh (UpdateCharProp) as the loop's head makes it (BattleLoop :74): the case's
     // step laid, its flags among it, both register widths narrow; then the case's command, made by a member
@@ -739,6 +747,10 @@ private:
                                                  const PortCommand& port);
     // `after`, the port's state once its side of the routine ran, against the cells `run` left: the state
     // and the two gates.
+    // The below-the-frame gate: every read in `run` of a cell of the stack page below the frame the routine ran on
+    // (RoutineOnAStep::frameBottom), one line per cell naming it and the byte it found; empty for a routine run on
+    // no frame.
+    [[nodiscard]] static std::string readsBelowTheFrame(const RoutineOnAStep& run);
     [[nodiscard]] std::string stepRoutineDifferences(const LoopStep& step, const battle::BattleState& after,
                                                      const RoutineOnAStep& run);
     // While runOnALaidStep() calls its routine: the guest's writes are kept in writtenSincePoint_.
@@ -774,8 +786,12 @@ private:
     [[nodiscard]] ItemsObtainedResult callItemsObtained(const ItemsObtainedScenario& scenario, std::uint8_t command);
     void writeEndingScenario(const EndingScenario& scenario);
     [[nodiscard]] EndingResult readEndingResult();
-    [[nodiscard]] EndingResult callEnding(const EndingScenario& scenario, const SnapshotRoutine& snapshot,
-                                          const std::function<void()>& routine);
+    // What the wrap-up's equipment refresh left for the party slots in `refreshed` (EndingRefresh), read from the
+    // cells it writes.
+    [[nodiscard]] EndingRefresh readEndingRefresh(const std::vector<int>& refreshed);
+    // `routine` run over the scenario with the graphics program answered, its result read back; the trace logs
+    // the ending's entry and return itself as the guest passes them.
+    [[nodiscard]] EndingResult callEnding(const EndingScenario& scenario, const std::function<void()>& routine);
     void writeAiCells(const AiScenario& scenario);
     // The field's party played ($1A6D) and each record's party byte ($1850-$185F), which Gau's joining
     // reads and writes (MiscAIEffect_03 :5213-5227).
@@ -896,15 +912,6 @@ private:
     std::array<retropp::Routine<Call>, 3> aiCommands_;
     // Damage over time, a spell with no caster, status timers running out and Seize's drain.
     std::array<retropp::Routine<Call>, 4> ownActions_;
-    // The bodies of the commands $00 to $1E, by the command.
-    std::array<retropp::Routine<Call>, 31> commandBodies_;
-    // The player's records taken in, and a command's advance wait and aim at choice.
-    retropp::Routine<Call> getPlayerAction_;
-    retropp::Routine<TargetCall> calcCmdDelay_;
-    // The equipment refresh, and a party member's command rows and spells enabled or grayed.
-    retropp::Routine<Call> updateCharProp_;
-    retropp::Routine<Call> updateCmdList_;
-    retropp::Routine<Call> updateEnabledMagic_;
     retropp::Routine<Call> execSelfAttack_;
     retropp::Routine<Call> execAttack_;
     // A win's rewards, and the two graphics commands that keep the items obtained.
@@ -917,10 +924,7 @@ private:
     retropp::Routine<AbilitiesCall> execBtlGfx_;
     retropp::Routine<Call> addItemObtained_;
     retropp::Routine<Call> mergeItemsObtained_;
-    // The battle's end, and the title program's laying out.
-    retropp::Routine<Call> wrapUp_;
-    retropp::Routine<Call> winBattle_;
-    retropp::Routine<AbilitiesCall> loseBattle_;
+    // What the game keeps, and the title program's laying out.
     retropp::Routine<Call> updateSram_;
     retropp::Routine<Call> decompCutsceneProg_;
     // A battle run whole, on the field's stack as the shipped game runs it: one call made at Battle_ext
@@ -931,8 +935,7 @@ private:
     // accumulator, X and Y it is called with (runOnTheLoopsFrame()).
     using RegistersCall = void(std::uint16_t, std::uint16_t, std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
     retropp::Routine<RegistersCall> fieldCall_;
-    // _gaugefull, called by the ready stance's check, and the clock the graphics program calls.
-    retropp::Routine<Call> gaugeFull_;
+    // The clock the graphics program calls.
     retropp::Routine<Call> updateBattleTime_;
     // The graphics program's routines for the party's sheets and looks, each entered with the accumulator
     // narrow and clear and the index registers wide.
@@ -964,6 +967,15 @@ private:
     static std::vector<std::uint8_t> longReturnBytes(std::uint32_t call);
     // The refresh as the loop calls it (BattleLoop :74), its return landing on the loop's next instruction.
     static RoutineOnTheLoopsFrame theRefreshOnTheLoopsFrame(std::uint8_t partyZLevel);
+    // The bytes below the loop's down to ExecCmd's own pushes, top first, for an action of the battler at
+    // `actorOffset`: ExecAction's `pea BattleLoop-1` (:197), the return of its `jsr ExecCmd` (:267), and ExecCmd's
+    // `phx` and `php` (:3091-3092), the status the battle's narrow one.
+    static std::vector<std::uint8_t> execCmdsFrame(std::uint8_t actorOffset);
+    // A frame's bytes below the loop's, top first, from its parts in order.
+    static std::vector<std::uint8_t> frameOf(std::initializer_list<std::vector<std::uint8_t>> parts);
+    // An ending's routine run over the scenario on the frame its callers give it (callEnding()), ended at the
+    // write-back's entry.
+    [[nodiscard]] EndingResult endingOnItsFrame(const EndingScenario& scenario, const RoutineOnTheLoopsFrame& routine);
     // A battle being run on the field's stack (runOnTheFieldsStack()), or one routine of its loop
     // (runOnTheLoopsFrame()).
     struct FieldStackRun {
@@ -1005,6 +1017,13 @@ private:
     // (byteTheInterruptLeaves(), oracle/battle/interrupt_frame.h): the wait's stack pointer is the call's less
     // kGraphicsProgramBytesToTheWait.
     void layWhatTheInterruptLeavesAtTheWait(const GraphicsCall& call);
+    // The byte a check's frame work left at $15DB after the interrupt's (EndingScenario::actorLeftByTheFrame,
+    // EquipmentChangeCase::actorLeftByTheFrame), laid over the interrupt's at every wait of the check and at the
+    // loop's when a routine is entered on its frame; none outside such a check.
+    std::optional<std::uint8_t> actorLeftByTheFrame_;
+    // The byte the frame interrupt leaves at $15DB at a wait whose stack pointer is `waitStackPointer`, laid
+    // there, and the check's own byte laid over it when it has one.
+    void layTheActorBelowTheRecordsAtAWait(std::uint16_t waitStackPointer);
     // `work` with a battle run on the field's stack: the field's frame laid for its first step, and nothing
     // of the run kept after.
     void runOnTheFieldsStack(const std::function<void()>& work);
@@ -1015,6 +1034,12 @@ private:
     // routine's return lands where the routine's exit escape stands, which ends the call. Nothing of the run is
     // kept after.
     void runOnTheLoopsFrame(RoutineOnTheLoopsFrame routine, const std::function<void()>& work);
+    // `routine` called at Battle_ext on its frame (runOnTheLoopsFrame()) with its registers, both register widths
+    // narrow, in the battle's data bank and direct page.
+    void callOnItsFrame(const RoutineOnTheLoopsFrame& routine);
+    // The lowest cell of the stack page the last frame laid holds (RoutineOnAStep::frameBottom), until a routine
+    // run takes it.
+    std::optional<std::uint16_t> lastFrameBottom_;
     // A whole battle being run (wholeBattle()): its model, what it has made so far, and the step under way.
     struct WholeBattleRun {
         PresentationModel model;

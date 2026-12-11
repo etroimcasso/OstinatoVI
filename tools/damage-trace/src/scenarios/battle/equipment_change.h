@@ -11,6 +11,8 @@
 //     const std::string grayed = oracle.checkCommandLists(lists);      // against portCommandLists()
 #pragma once
 
+#include <cstdint>
+#include <optional>
 #include <random>
 #include <span>
 #include <string>
@@ -32,11 +34,14 @@ namespace ostinato::trace {
 
 // A loop step whose party slots' equipment-change flags (BattleState::equipmentChangeFlags) are set, and a
 // command made after the refresh by a party member it refreshed, with the command's attack, targets and
-// cost (CommandCase's).
+// cost (CommandCase's). A slot whose record index is none is refreshed from the record below the first, whose
+// actor is the byte the frame's work left there when `actorLeftByTheFrame` holds one and the frame interrupt's
+// otherwise (battle::BattleInput::actorLeftBelowTheRecords).
 struct EquipmentChangeCase {
     LoopStep step;
     battle::BattlerSlot actor = battle::BattlerSlot::character(0);
     battle::CommandAction command;
+    std::optional<std::uint8_t> actorLeftByTheFrame;
 };
 
 // One case drawn over drawLoopStep()'s state:
@@ -49,11 +54,20 @@ struct EquipmentChangeCase {
 // - one case in eight drawn instead at the final battle's second stage or later (drawLaterFinalStageStep())
 //   with every empty party slot's flag at $FF, as each stage's start leaves it;
 // - then a command of any of the 31 ids made by a member flagged and standing, drawn as drawCommandCase()
-//   draws a party member's command.
+//   draws a party member's command;
+// - and where a slot whose record index is none is flagged, one case in two a byte the frame's work left below
+//   the first record.
 [[nodiscard]] EquipmentChangeCase drawEquipmentChangeCase(std::mt19937& rng, const TextCorpus& text,
                                                           const MonsterSprites& sprites,
                                                           BattleBackgroundId noDanceBackground,
                                                           const assets::HiRomImage& cartridge);
+
+// The hands of the party member in `slot`, who holds a record, as the battle's Item menu leaves them, drawn as
+// drawEquipmentChangeCase() draws a flagged member's: a Genji Glove worn first one member in sixteen, then the
+// hands as they were one case in four, swapped one case in four, and otherwise one hand traded with a place of
+// the inventory, one case in four an empty place. A trade the inventory has no room for leaves the hands as
+// they were.
+void drawHandsAsTheItemMenuLeavesThem(std::mt19937& rng, battle::BattleState& state, battle::BattlerSlot slot);
 
 // A case drawn for a row of the equipment sweep's table, and whether it reached the row.
 struct AimedEquipmentChangeCase {
@@ -64,8 +78,9 @@ struct AimedEquipmentChangeCase {
 
 // One case drawn as drawEquipmentChangeCase() draws one, aimed at `row` (one of equipmentChangeReachRows()):
 // the hands traded, swapped, left or emptied for their rows, a flag of 2, two members flagged, a step at a
-// later final stage for an empty slot's row, the shield hand's item a second weapon, a shield or none for
-// theirs, and the command after it the row's for a command's row. Then drawn again whole — every draw from
+// later final stage for an empty slot's row and, with a byte left below the first record, for the handed row,
+// the shield hand's item a second weapon, a shield or none for theirs, and the command after it the row's for a
+// command's row. Then drawn again whole — every draw from
 // `rng`, in order — until equipmentChangeReached() names the row, at most kAimTries times; when none does, the
 // last drawn is the case, with `reached` false.
 [[nodiscard]] AimedEquipmentChangeCase drawAimedEquipmentChangeCase(std::mt19937& rng, const TextCorpus& text,

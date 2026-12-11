@@ -11,6 +11,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -21,14 +22,20 @@
 #include <string>
 #include <vector>
 
+#include "battle/battle_end.h"
 #include "battle/battle_inventory.h"
 #include "battle/items_obtained.h"
+#include "battle/party_setup.h"
+#include "battle/past_the_records.h"
 #include "battle/record_index.h"
 #include "data/battle_magic_points.h"
 #include "ostinato/equipped_esper.h"
 #include "ostinato/esper_id.h"
 #include "battle_end_oracle_cases.h"
 #include "oracle/damage_oracle.h"
+#include "oracle/routines.h"
+#include "scenarios/battle/start.h"
+#include "scenarios/common/graphics_commands.h"
 #include "game/character_record.h"
 #include "ostinato/character_prop_id.h"
 #include "ostinato/status_id.h"
@@ -215,12 +222,35 @@ TEST_F(BattleEndOracleTest, ItemsMergedSweep) {
     });
 }
 
+// The draws a sweep makes with a refresh pending: any, an empty slot's, and with a byte left below the first record.
+struct RefreshesDrawn {
+    int pending = 0;
+    int emptySlot = 0;
+    int handed = 0;
+
+    void count(const EndingScenario& s) {
+        const std::vector<int> refreshed = trace::slotsPendingARefresh(s);
+        pending += refreshed.empty() ? 0 : 1;
+        emptySlot += std::any_of(refreshed.begin(), refreshed.end(), [&](int position) {
+                         return !s.state.at(battle::BattlerSlot::character(position)).actor;
+                     }) ? 1 : 0;
+        handed += s.actorLeftByTheFrame ? 1 : 0;
+    }
+    void expectEachReached() const {
+        EXPECT_GT(pending, 0) << "no draw has a refresh pending";
+        EXPECT_GT(emptySlot, 0) << "no draw has an empty slot's refresh pending";
+        EXPECT_GT(handed, 0) << "no draw leaves a byte below the first record";
+    }
+};
+
 TEST_F(BattleEndOracleTest, WrapUpSweep) {
     OSTINATO_SKIP_WHEN_BRIEF();
     std::mt19937 rng{trace::kSweepSeed};
+    RefreshesDrawn drawn;
     withStartedOracle(image(), [&](DamageOracle& oracle) {
         for (int draw = 0; draw < kDraws; ++draw) {
-            const EndingScenario s = trace::drawEndingScenario(rng);
+            const EndingScenario s = trace::drawEndingScenario(rng, oracle.cartridge());
+            drawn.count(s);
             const std::string differs = trace::differences(trace::portWrapUp(s), oracle.wrapUp(s));
             ASSERT_EQ(differs, "") << "draw " << draw << ": " << trace::describe(s);
             for (const trace::UnwrittenRead& read : oracle.unwrittenReads()) {
@@ -228,6 +258,7 @@ TEST_F(BattleEndOracleTest, WrapUpSweep) {
             }
         }
     });
+    drawn.expectEachReached();
 }
 
 // --- the win, the loss and the write-back ---------------------------------------------------------
@@ -481,17 +512,251 @@ TEST_F(BattleEndOracleTest, ASeatWithNoRecordLearnsForItsActorUnderGogoAlone) {
     });
 }
 
+// --- an empty slot refreshed at the wrap-up, on the frame of the call that reached it ------------------------
+//
+// A slot whose equipment-change flag is pending at the battle's end is refreshed by the wrap-up (_c24903 :12086,
+// UpdateCharProp :5595-5631), and an empty slot, whose record index is none, from the record below the first
+// (UpdateEquip :2295-2362): bytes of the frame the call that reached the wrap-up gives it. byHand()'s party leaves
+// its fourth slot empty. Each case three ways: the cartridge on that frame, the port, and the record's sums worked
+// out from the listing's bytes.
+
+constexpr int kEmptySlot = 3;
+constexpr std::uint8_t kChangedInTheMenu = 1;
+
+// The record below the first as the wrap-up's refresh reads it at z-level 0, the listing's bytes: the actor at
+// $15DB; $15F5 00, the high byte of the loop's `jsr CheckBattleEnd` return (:113), as its vigor; $15F6, the status
+// ExecBattle pushes (field/battle.asm:75), $27 at z-level 0, as its speed and its armor; $15F7-$15F8 61 C1, the
+// battle program's call's return, as its stamina and magic power; the first status byte the caller leaves at
+// $15EF; $15FB-$15FC 00 00 as its shield and helmet; $15FE-$15FF 15 01, FieldMain's `jsr ExecBattle` return, as
+// its relics; and its weapon in bank $7F, past the records.
+game::CharacterRecord recordBelowTheFirstAtTheWrapUp(const EndingScenario& s, std::uint8_t actor, std::uint8_t status1) {
+    constexpr std::uint8_t kStatusAtZLevel0 = 0x27;
+    game::CharacterRecord record = battle::zeroedRecord();
+    record.actor = static_cast<CharacterPropId>(actor);
+    record.vigor = 0x00;
+    record.speed = kStatusAtZLevel0;
+    record.stamina = 0x61;
+    record.magicPower = 0xC1;
+    record.status.bytes[0] = status1;
+    record.weapon = s.state.pastTheRecords.weaponBelowTheFirst;
+    record.shield = static_cast<ItemId>(0x00);
+    record.helmet = static_cast<ItemId>(0x00);
+    record.armor = static_cast<ItemId>(kStatusAtZLevel0);
+    record.relic1 = static_cast<ItemId>(0x15);
+    record.relic2 = static_cast<ItemId>(0x01);
+    return record;
+}
+
+// The routes to the wrap-up: the first status byte each caller leaves at $15EF, the low byte of WinBattle's and
+// LoseBattle's `jsr _c24903` return (:15296, :15592) and at a special ending the bank of UpdateCharProp's
+// `jsl UpdateEquip` return (:5623); and the actor the frame interrupt leaves at $15DB at the wrap-up's waits
+// (BattleNMI btlgfx_main.asm:1632-1633), the accumulator's high byte after a win or a loss and X's low byte at a
+// special ending.
+struct WrapUpRoute {
+    battle::WrapUpCaller caller;
+    std::uint8_t status1;
+    std::uint8_t interruptsActor;
+};
+constexpr WrapUpRoute kTheWin{.caller = battle::WrapUpCaller::TheWin, .status1 = 0x73, .interruptsActor = 0x00};
+constexpr WrapUpRoute kTheLoss{.caller = battle::WrapUpCaller::TheLoss, .status1 = 0xD2, .interruptsActor = 0x00};
+constexpr WrapUpRoute kASpecialEnding{
+    .caller = battle::WrapUpCaller::ASpecialEnding, .status1 = 0xC2, .interruptsActor = 0x02};
+
+// The bytes the status window's steps leave at $15DB after the wrap-up's last frame wait (UpdateCharText
+// btlgfx_main.asm:9518-9536), each measured on the real machine: after a win, the high byte of the return of
+// DrawCharInfo_02's `jsr DrawGaugeText` ($C1:6890, :15891) where a member is at the gauge step's menu position,
+// and the low byte of the return of the blanking's `jsr DrawMenuLetter` ($C1:6827, :15802) where no one is; at a
+// special ending, the low byte of the return of DrawGaugeText's `jsr DrawMenuKana` ($C1:6864, :15859) on a
+// member's frame, and the high byte of the returns of DrawNum4's calls ($C1:693E, $C1:6941, :15976-15977) on the
+// frame of an empty position whose HP step drew a member's HP.
+constexpr std::uint8_t kGaugeCallsReturnHighByte = 0x68;
+constexpr std::uint8_t kBlankingCallsReturnLowByte = 0x27;
+constexpr std::uint8_t kGaugeLettersReturnLowByte = 0x64;
+constexpr std::uint8_t kDigitCallsReturnHighByte = 0x69;
+
+// byHand()'s battle with its empty slot's flag pending and `handed` left below the first record, ended by `route`'s
+// caller on both sides: the two the same, and the slot's refreshed stats on each the record's sums — the vigor
+// doubled up to 255, the speed, stamina, magic power, defense, magic defense, each hand's battle power and the run
+// factor — for the actor handed or the interrupt's.
+void expectTheEmptySlotRefreshedThroughItsFrame(DamageOracle& oracle, const WrapUpRoute& route,
+                                                std::optional<std::uint8_t> handed) {
+    EndingScenario s = byHand();
+    trace::takeTheCartridgesTables(s.state, oracle.cartridge());
+    s.state.equipmentChangeFlags[kEmptySlot] = kChangedInTheMenu;
+    s.actorLeftByTheFrame = handed;
+    trace::EndingResult port;
+    trace::EndingResult guest;
+    switch (route.caller) {
+        case battle::WrapUpCaller::TheWin:
+            port = trace::portWin(s);
+            guest = oracle.win(s);
+            break;
+        case battle::WrapUpCaller::TheLoss:
+            port = trace::portLoss(s, battle::kMessageAnnihilated);
+            guest = oracle.loss(s, battle::kMessageAnnihilated);
+            break;
+        case battle::WrapUpCaller::ASpecialEnding:
+            port = trace::portWrapUp(s);
+            guest = oracle.wrapUp(s);
+            break;
+    }
+    EXPECT_EQ(trace::differences(port, guest), "");
+    expectEveryReadWritten(oracle, "the wrap-up's refresh");
+
+    const std::uint8_t actor = handed.value_or(route.interruptsActor);
+    const game::CharacterRecord below = recordBelowTheFirstAtTheWrapUp(s, actor, route.status1);
+    const battle::DerivedStats sums =
+        battle::deriveEquipment(below, s.state.characterProperties[static_cast<std::size_t>(actor)]);
+    for (const trace::EndingResult* result : {&port, &guest}) {
+        SCOPED_TRACE(result == &port ? "the port" : "the cartridge");
+        ASSERT_TRUE(result->refresh.has_value());
+        const std::optional<trace::RefreshedSlot>& slot = result->refresh->slots[kEmptySlot];
+        ASSERT_TRUE(slot.has_value());
+        EXPECT_EQ(slot->vigor, std::min(0xFF, 2 * sums.vigor));
+        EXPECT_EQ(slot->speed, sums.speed);
+        EXPECT_EQ(slot->stamina, sums.stamina);
+        EXPECT_EQ(slot->magicPower, sums.magicPower);
+        EXPECT_EQ(slot->defense, sums.defense);
+        EXPECT_EQ(slot->magicDefense, sums.magicDefense);
+        EXPECT_EQ(slot->weaponHandBattlePower, sums.weaponHand.battlePower);
+        EXPECT_EQ(slot->shieldHandBattlePower, sums.shieldHand.battlePower);
+        EXPECT_EQ(slot->runFactor, sums.runFactor);
+    }
+}
+
+// After a win the first status byte is $73, whose Imp bit is set.
+TEST_F(BattleEndOracleTest, AWinsWrapUpRefreshesAnEmptySlotThroughTheWinsFrame) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    withStartedOracle(image(), [](DamageOracle& oracle) {
+        expectTheEmptySlotRefreshedThroughItsFrame(oracle, kTheWin, std::nullopt);
+    });
+}
+
+TEST_F(BattleEndOracleTest, ALossesWrapUpRefreshesAnEmptySlotThroughTheLossesFrame) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    withStartedOracle(image(), [](DamageOracle& oracle) {
+        expectTheEmptySlotRefreshedThroughItsFrame(oracle, kTheLoss, std::nullopt);
+    });
+}
+
+TEST_F(BattleEndOracleTest, ASpecialEndingsWrapUpRefreshesAnEmptySlotThroughItsFrame) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    withStartedOracle(image(), [](DamageOracle& oracle) {
+        expectTheEmptySlotRefreshedThroughItsFrame(oracle, kASpecialEnding, std::nullopt);
+    });
+}
+
+TEST_F(BattleEndOracleTest, AWinsWrapUpRefreshesAnEmptySlotAsTheGaugeCallLeftItsActor) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    withStartedOracle(image(), [](DamageOracle& oracle) {
+        expectTheEmptySlotRefreshedThroughItsFrame(oracle, kTheWin, kGaugeCallsReturnHighByte);
+    });
+}
+
+TEST_F(BattleEndOracleTest, AWinsWrapUpRefreshesAnEmptySlotAsTheBlankingCallLeftItsActor) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    withStartedOracle(image(), [](DamageOracle& oracle) {
+        expectTheEmptySlotRefreshedThroughItsFrame(oracle, kTheWin, kBlankingCallsReturnLowByte);
+    });
+}
+
+TEST_F(BattleEndOracleTest, ASpecialEndingsWrapUpRefreshesAnEmptySlotAsTheGaugeLettersLeftItsActor) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    withStartedOracle(image(), [](DamageOracle& oracle) {
+        expectTheEmptySlotRefreshedThroughItsFrame(oracle, kASpecialEnding, kGaugeLettersReturnLowByte);
+    });
+}
+
+TEST_F(BattleEndOracleTest, ASpecialEndingsWrapUpRefreshesAnEmptySlotAsTheDigitsLeftItsActor) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    withStartedOracle(image(), [](DamageOracle& oracle) {
+        expectTheEmptySlotRefreshedThroughItsFrame(oracle, kASpecialEnding, kDigitCallsReturnHighByte);
+    });
+}
+
+// --- the endings' returns in the trace ---------------------------------------------------------------
+//
+// Each ending check runs on its callers' frame and ends at the write-back's entry, past every return the trace
+// logs: the trace logs each ending's entry and its return as the guest passes them, the wrap-up's inside the win's
+// and the loss's (trace_log.h, kSnapshotRoutines).
+
+// The enter and return lines of the trace's snapshots, in order: routine, how, address.
+std::vector<std::string> snapshotLandings(const std::vector<std::string>& lines) {
+    std::vector<std::string> landings;
+    for (const std::string& line : lines) {
+        const std::size_t snapshot = line.find(" snapshot ");
+        if (snapshot == std::string::npos) {
+            continue;
+        }
+        const std::string rest = line.substr(snapshot + std::string{" snapshot "}.size());
+        if (rest.find(" enter $") != std::string::npos || rest.find(" return $") != std::string::npos) {
+            landings.push_back(rest);
+        }
+    }
+    return landings;
+}
+
+TEST_F(BattleEndOracleTest, TheTraceLogsAnEndingsReturnAtItsLanding) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    const EndingScenario s = byHand();
+    withStartedOracle(image(), [&](DamageOracle& oracle) {
+        oracle.trace(true);
+        (void)oracle.win(s);
+        EXPECT_EQ(snapshotLandings(oracle.takeTrace()),
+                  (std::vector<std::string>{"WinBattle enter $C2:5D57", "_c24903 enter $C2:4903",
+                                            "_c24903 return $C2:5D74", "WinBattle return $C2:488F"}));
+        (void)oracle.loss(s, battle::kMessageAnnihilated);
+        EXPECT_EQ(snapshotLandings(oracle.takeTrace()),
+                  (std::vector<std::string>{"LoseBattle enter $C2:5FCA", "_c24903 enter $C2:4903",
+                                            "_c24903 return $C2:5FD3", "LoseBattle return $C2:4831"}));
+        (void)oracle.wrapUp(s);
+        EXPECT_EQ(snapshotLandings(oracle.takeTrace()),
+                  (std::vector<std::string>{"_c24903 enter $C2:4903", "_c24903 return $C2:48A4"}));
+        oracle.trace(false);
+    });
+}
+
+// Each ending check waits where the shipped game's ending does: the wrap-up's frame waits inside the win and the
+// loss at a stack pointer of $15E0, below the end check's return, the caller's, its `php` or `pha` and the wrap-up's
+// own return; the wrap-up alone's at $15E3, below the end check's return and its own. Each wait lies the six bytes
+// BtlGfx_01 pushes below the graphics call's stack pointer (btlgfx_main.asm:393-395).
+TEST_F(BattleEndOracleTest, EachEndingCheckWaitsWhereItsCallersPutTheWait) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    const EndingScenario s = byHand();
+    withStartedOracle(image(), [&](DamageOracle& oracle) {
+        const auto expectTheWaitsAt = [&](std::uint16_t wait, const char* what) {
+            int waits = 0;
+            for (const trace::GraphicsCall& call : oracle.graphicsCalls()) {
+                if (call.command == trace::graphics::kOneFrame) {
+                    EXPECT_EQ(call.stackPointer - trace::routines::kGraphicsProgramBytesToTheWait, wait) << what;
+                    ++waits;
+                }
+            }
+            EXPECT_GT(waits, 0) << what;
+        };
+        (void)oracle.win(s);
+        expectTheWaitsAt(0x15E0, "the win");
+        (void)oracle.loss(s, battle::kMessageAnnihilated);
+        expectTheWaitsAt(0x15E0, "the loss");
+        (void)oracle.wrapUp(s);
+        expectTheWaitsAt(0x15E3, "the wrap-up alone");
+    });
+}
+
 template <typename Port, typename Guest>
 void sweep(DamageOracle& oracle, Port port, Guest guest) {
     std::mt19937 rng{trace::kSweepSeed};
+    RefreshesDrawn drawn;
     for (int draw = 0; draw < kDraws; ++draw) {
-        const EndingScenario s = trace::drawWinScenario(rng);
+        const EndingScenario s = trace::drawWinScenario(rng, oracle.cartridge());
+        drawn.count(s);
         const std::string differs = trace::differences(port(s), guest(oracle, s));
         ASSERT_EQ(differs, "") << "draw " << draw << ": " << trace::describe(s);
         for (const trace::UnwrittenRead& read : oracle.unwrittenReads()) {
             ASSERT_TRUE(trace::leftAsTheMachineHasIt(read.at)) << "draw " << draw << " read " << std::hex << read.at;
         }
     }
+    drawn.expectEachReached();
 }
 
 TEST_F(BattleEndOracleTest, WinSweep) {

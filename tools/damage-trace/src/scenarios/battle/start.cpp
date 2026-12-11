@@ -194,6 +194,18 @@ void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImag
     start.monsterItemsRun = monsterItemsRunOf(cartridge);
 }
 
+void takeTheCartridgesTables(battle::BattleState& state, const assets::HiRomImage& cartridge) {
+    battle::BattleStart start;
+    takeTheCartridgesTables(start, cartridge);
+    state.characterProperties = start.characterProperties;
+    state.esperProperties = start.esperProperties;
+    state.commandProperties = start.commandProperties;
+    state.magicOrderRun = start.magicOrderRun;
+    state.randomPickRun = start.randomPickRun;
+    state.levelUpExpRun = start.levelUpExpRun;
+    state.monsterItemsRun = start.monsterItemsRun;
+}
+
 LevelUpExpRun levelUpExpRunOf(const assets::HiRomImage& cartridge) {
     return LevelUpExpRun{cartridge.read(usRegion(RomAsset::LEVEL_UP_EXP_RUN, "experience steps")).data(),
                          kLevelUpExpRunBytes};

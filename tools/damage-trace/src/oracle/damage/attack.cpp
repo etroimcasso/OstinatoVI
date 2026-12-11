@@ -63,8 +63,6 @@ constexpr std::uint32_t kStragoSlot = kWorkRam + 0x3007;
 constexpr std::uint32_t kLoreBytes = 3;
 // The run difficulty, the byte after the monsters fallen (kMonstersFallen): read with it as a word.
 constexpr std::uint32_t kRunDifficulty = kWorkRam + 0x3A3B;
-constexpr std::uint32_t kVigor = kWorkRam + 0x3B2C;
-constexpr std::uint32_t kMagicPower = kWorkRam + 0x3B41;
 constexpr std::uint32_t kHandHitRate = kWorkRam + 0x3B7C;
 constexpr std::uint32_t kHandElement = kWorkRam + 0x3B90;
 constexpr std::uint32_t kHandWeaponFlags = kWorkRam + 0x3BA4;

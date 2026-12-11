@@ -59,8 +59,15 @@ std::uint8_t byteTheInterruptLeaves(std::uint32_t cell, std::uint16_t waitStackP
 }
 
 void DamageOracle::layWhatTheInterruptLeavesAtTheWait(const GraphicsCall& call) {
-    const auto wait = static_cast<std::uint16_t>(call.stackPointer - kGraphicsProgramBytesToTheWait);
-    writeByte(cells::kBelowTheRecordsActor, byteTheInterruptLeaves(cells::kBelowTheRecordsActor, wait));
+    layTheActorBelowTheRecordsAtAWait(static_cast<std::uint16_t>(call.stackPointer - kGraphicsProgramBytesToTheWait));
+}
+
+void DamageOracle::layTheActorBelowTheRecordsAtAWait(std::uint16_t waitStackPointer) {
+    writeByte(cells::kBelowTheRecordsActor, byteTheInterruptLeaves(cells::kBelowTheRecordsActor, waitStackPointer));
+    // The frame's own work, when it pushes as deep, writes the cell after the interrupt has.
+    if (actorLeftByTheFrame_) {
+        writeByte(cells::kBelowTheRecordsActor, *actorLeftByTheFrame_);
+    }
 }
 
 }  // namespace ostinato::trace

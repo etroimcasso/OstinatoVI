@@ -3,6 +3,7 @@
 
 #include "oracle/damage_oracle.h"
 
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -31,13 +32,16 @@ DamageOracle::StanceRun DamageOracle::stance(const StanceCase& c) {
     stanceScript_.clear();
     readingStanceScript_ = true;
     machine_.escapes()[kGraphicsKey].armed(true);
-    machine_.escapes()[kLoopHeadKey].armed(true);
+    // The loop jumps to the advance wait's end with the battler in X (:130) and the routine jumps back to the
+    // loop's head, where the call ends.
+    const RoutineOnTheLoopsFrame frame{.to = kGaugeFull,
+                                       .belowTheLoop = {},
+                                       .in = {.x = static_cast<std::uint8_t>(slotIndex(c.actor))},
+                                       .partyZLevel = c.step.state.partyZLevel,
+                                       .exitKey = kLoopHeadKey};
     StanceRun run;
-    run.cells = runAsItStands([] {}, [&] {
-        gaugeFull_(slotIndex(c.actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-    });
+    run.cells = runAsItStands([] {}, [&] { callOnItsFrame(frame); });
     machine_.escapes()[kGraphicsKey].armed(false);
-    machine_.escapes()[kLoopHeadKey].armed(false);
     readingStanceScript_ = false;
     byteAboveRngPosition_.reset();
     run.script = std::move(stanceScript_);

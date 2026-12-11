@@ -303,21 +303,21 @@ constexpr std::array<Sweep, 41> kSweeps{{
      }},
     {.name = "wrap-up",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::EndingScenario s = trace::drawEndingScenario(rng);
+         const trace::EndingScenario s = trace::drawEndingScenario(rng, oracle.cartridge());
          std::string differences = trace::differences(trace::portWrapUp(s), oracle.wrapUp(s));
          differences += unwrittenReadLines(oracle);
          return DrawResult{trace::describe(s), "", differences};
      }},
     {.name = "win",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::EndingScenario s = trace::drawWinScenario(rng);
+         const trace::EndingScenario s = trace::drawWinScenario(rng, oracle.cartridge());
          std::string differences = trace::differences(trace::portWin(s), oracle.win(s));
          differences += unwrittenReadLines(oracle);
          return DrawResult{trace::describe(s), "", differences};
      }},
     {.name = "loss",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::EndingScenario s = trace::drawWinScenario(rng);
+         const trace::EndingScenario s = trace::drawWinScenario(rng, oracle.cartridge());
          // The annihilated message, Banon's, or none.
          const std::optional<std::uint8_t> message =
              rng() % 3 == 0 ? std::nullopt
@@ -329,7 +329,7 @@ constexpr std::array<Sweep, 41> kSweeps{{
      }},
     {.name = "write-back",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::EndingScenario s = trace::drawWinScenario(rng);
+         const trace::EndingScenario s = trace::drawWinScenario(rng, oracle.cartridge());
          std::string differences = trace::differences(trace::portWriteBack(s), oracle.writeBack(s));
          differences += unwrittenReadLines(oracle);
          return DrawResult{trace::describe(s), "", differences};

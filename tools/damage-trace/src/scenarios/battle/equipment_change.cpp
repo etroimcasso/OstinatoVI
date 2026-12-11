@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "battle/actions.h"
@@ -24,6 +25,7 @@
 #include "battle/command_executor.h"
 #include "battle/command_menu.h"
 #include "battle/party_setup.h"
+#include "battle/record_index.h"
 #include "battle/spell_lists.h"
 #include "data/battle_commands.h"
 #include "data/item_properties.h"
@@ -72,7 +74,7 @@ enum class HandsChanged : std::uint8_t { Unchanged, Swapped, Traded, Emptied };
 
 // The hand rows name what the refresh meets: a member's hands against the items its record names, which the
 // refresh writes over (UpdateCharProp :5610-5618).
-constexpr std::array<std::string_view, 12> kChangeRows{{
+constexpr std::array<std::string_view, 13> kChangeRows{{
     "a member flagged with the hands its record names",
     "a member flagged with its record's hands swapped",
     "a member flagged holding an item its record does not name",
@@ -85,6 +87,7 @@ constexpr std::array<std::string_view, 12> kChangeRows{{
     "the last refreshed with nothing in its shield hand",
     "a member with a Genji Glove",
     "a member Imp",
+    "a slot with no record index refreshed with a byte left below the first record",
 }};
 
 enum ChangeRow : std::size_t {
@@ -100,8 +103,9 @@ enum ChangeRow : std::size_t {
     kNothingInTheShieldHandRow,
     kGenjiGloveRow,
     kImpRow,
+    kHandedRow,
 };
-static_assert(kImpRow + 1 == kChangeRows.size(), "one enumerator per equipment row");
+static_assert(kHandedRow + 1 == kChangeRows.size(), "one enumerator per equipment row");
 
 // The rows a command made after the refresh reaches: one per command of kCommandsWithABody, after the rows
 // above.
@@ -306,7 +310,7 @@ std::optional<EquipmentChangeCase> drawChangeOnce(std::mt19937& rng, const TextC
                                                   const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
                                                   const assets::HiRomImage& cartridge, std::string_view aimed) {
     const auto at = [&](ChangeRow row) { return aimed == kChangeRows[row]; };
-    const bool laterStage = at(kEmptySlotRow) || (aimed.empty() && oneIn(rng, 8));
+    const bool laterStage = at(kEmptySlotRow) || at(kHandedRow) || (aimed.empty() && oneIn(rng, 8));
     std::optional<LoopStep> drawn = laterStage
                                         ? drawLaterFinalStageStep(rng, text, sprites, noDanceBackground, cartridge)
                                         : std::optional<LoopStep>{drawLoopStep(rng, text, sprites, noDanceBackground, cartridge)};
@@ -378,7 +382,21 @@ std::optional<EquipmentChangeCase> drawChangeOnce(std::mt19937& rng, const TextC
     if (!made) {
         return std::nullopt;
     }
-    return EquipmentChangeCase{.step = std::move(made->step), .actor = made->actor, .command = made->command};
+    EquipmentChangeCase drawnCase{.step = std::move(made->step), .actor = made->actor, .command = made->command};
+    // A slot flagged whose record index reaches no record is refreshed from the record below the first: one case
+    // in two the frame's work left its actor byte.
+    const battle::BattleState& flagged = drawnCase.step.state;
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        const battle::Battler& slot = flagged.at(battle::BattlerSlot::character(position));
+        if (flagged.equipmentChangeFlags[static_cast<std::size_t>(position)] != 0 &&
+            std::holds_alternative<battle::TheRecordBelowTheFirst>(slot.recordIndex.refreshRecordPlace())) {
+            if (at(kHandedRow) || oneIn(rng, 2)) {
+                drawnCase.actorLeftByTheFrame = byte(rng);
+            }
+            break;
+        }
+    }
+    return drawnCase;
 }
 
 // The command rows the lists sweep aims at, and the commands they need in a menu.
@@ -582,6 +600,13 @@ std::optional<CommandListsCase> drawListsOnce(std::mt19937& rng, const TextCorpu
 
 }  // namespace
 
+void drawHandsAsTheItemMenuLeavesThem(std::mt19937& rng, battle::BattleState& state, battle::BattlerSlot slot) {
+    if (oneIn(rng, 16)) {
+        wearAGenjiGlove(state, slot);
+    }
+    static_cast<void>(changeTheHands(rng, state, slot, {}));
+}
+
 EquipmentChangeCase drawEquipmentChangeCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                                             BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge) {
     while (true) {
@@ -618,6 +643,7 @@ PortEquipmentChange portEquipmentChange(const EquipmentChangeCase& c) {
     battle::CommandExecutor executor{hooks, noText(), sprites};
     PortEquipmentChange port;
     port.refreshed = c.step.state;
+    port.refreshed.actorLeftBelowTheRecords = c.actorLeftByTheFrame;
     battle::applyEquipmentChanges(port.refreshed, executor);
     const CommandCase after{.step = LoopStep{.state = port.refreshed,
                                              .byteAboveRngPosition = c.step.byteAboveRngPosition},
@@ -640,6 +666,9 @@ std::string describe(const EquipmentChangeCase& c) {
     }
     if (state.finalBattleChain && state.formation != state.startingFormation) {
         text += ", a later final stage";
+    }
+    if (c.actorLeftByTheFrame) {
+        text += ", " + std::to_string(*c.actorLeftByTheFrame) + " left below the first record";
     }
     const CommandCase after{.step = c.step, .actor = c.actor, .command = c.command};
     return text + "; then " + describe(after);
@@ -694,6 +723,9 @@ std::vector<std::string_view> equipmentChangeReached(const EquipmentChangeCase& 
     }
     if (refreshed >= 2) {
         reached.push_back(kChangeRows[kTwoRefreshedRow]);
+    }
+    if (c.actorLeftByTheFrame) {
+        reached.push_back(kChangeRows[kHandedRow]);
     }
     if (const std::optional<battle::BattlerSlot> last = refreshedLast(state); last && state.at(*last).actor) {
         const battle::Hand& shield = port.refreshed.at(*last).shieldHand;

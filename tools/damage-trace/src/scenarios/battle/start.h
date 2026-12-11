@@ -60,6 +60,8 @@ void setByteAboveRngPosition(StartScenario& scenario, const assets::HiRomImage& 
 // from the cartridge once and kept for the program's life, set on `start` as a start from the cartridge takes
 // the ingested ones.
 void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImage& cartridge);
+// The same tables set on `state`, as a battle started from the cartridge holds them.
+void takeTheCartridgesTables(battle::BattleState& state, const assets::HiRomImage& cartridge);
 
 // The experience run the level check reads on `cartridge` (data/level_up.h): the 65,536 bytes from two before
 // the experience steps, as a battle started from the cartridge takes it.

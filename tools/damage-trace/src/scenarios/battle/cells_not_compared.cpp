@@ -285,4 +285,8 @@ bool onTheStack(std::uint32_t cell) {
     return (cell >= kStackFirst && cell < kStackEnd) || (cell >= kResetStackFirst && cell < kResetStackEnd);
 }
 
+bool onTheStackBelow(std::uint32_t cell, std::uint16_t frameBottom) {
+    return cell >= kStackFirst && cell < kWorkRam + frameBottom;
+}
+
 }  // namespace ostinato::trace
