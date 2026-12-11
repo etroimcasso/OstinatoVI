@@ -62,11 +62,14 @@ class AssembleTests(unittest.TestCase):
             (3, None, "lda", "$3ed9,x"),
             (4, None, "sta", "$1850,y"),
             (5, None, "stz", "$b2"),
-            (6, None, "jsr", "Near"),
-            (7, None, "jsl", "Far"),
+            (6, None, "trb", "$b0"),
+            (7, None, "tsb", "$3ebc"),
+            (8, None, "jsr", "Near"),
+            (9, None, "jsl", "Far"),
         ], self.LABELS)
         self.assertEqual(code, bytes([0x08, 0xA9, 0x01, 0xBD, 0xD9, 0x3E, 0x99, 0x50, 0x18,
-                                      0x64, 0xB2, 0x20, 0x34, 0x12, 0x22, 0xCD, 0xAB, 0xC2]))
+                                      0x64, 0xB2, 0x14, 0xB0, 0x0C, 0xBC, 0x3E,
+                                      0x20, 0x34, 0x12, 0x22, 0xCD, 0xAB, 0xC2]))
 
     def test_an_instruction_it_does_not_assemble_is_refused(self):
         with self.assertRaises(ParseError) as caught:
@@ -114,6 +117,12 @@ class WindowTests(unittest.TestCase):
         span = pcs.window("x.asm", self._lines(ROUTINE), _site(before=3))
         self.assertEqual(span[0][1:], (0x0010, "php", ""))
         self.assertEqual(span[1][1:], (None, "sep", "#$30"))
+
+    def test_a_directive_with_a_local_label_gives_its_address_to_the_next_instruction(self):
+        lines = ["Entry:\n", "@5d57:  .a8\n", "        php\n", "        jsr     Far\n"]
+        site = _site(routine="Entry", call="jsr", target="Far", before=1)
+        self.assertEqual(pcs.window("x.asm", lines, site),
+                         [(3, 0x5D57, "php", ""), (4, None, "jsr", "Far")])
 
     def test_too_few_instructions_before_the_call_is_refused(self):
         with self.assertRaises(ParseError) as caught:
@@ -192,11 +201,23 @@ def _find_source_root():
 
 
 class CallSitesTableTests(unittest.TestCase):
-    def test_the_six_calls_in_the_order_the_stack_holds_their_returns(self):
+    def test_the_nine_calls_in_the_order_the_stack_holds_their_returns(self):
         self.assertEqual([site.asset for site in pcs.CALL_SITES], [
             "FIELD_MAIN_EXEC_BATTLE_CALL", "EXEC_BATTLE_BATTLE_CALL", "BATTLE_MAIN_INIT_BATTLE_CALL",
             "INIT_CHARS_UPDATE_EQUIP_CALL", "BATTLE_LOOP_UPDATE_CHAR_PROP_CALL",
-            "UPDATE_CHAR_PROP_UPDATE_EQUIP_CALL"])
+            "UPDATE_CHAR_PROP_UPDATE_EQUIP_CALL", "BATTLE_LOOP_CHECK_BATTLE_END_CALL",
+            "WIN_BATTLE_WRAP_UP_CALL", "LOSE_BATTLE_WRAP_UP_CALL"])
+
+    def test_the_wrap_ups_three_calls_are_placed_by_the_instructions_before_them(self):
+        # battle_main.asm:111-113, :15294-15296 and :15590-15592: each window is the call and the two
+        # instructions before it.
+        sites = {site.asset: site for site in pcs.CALL_SITES}
+        for asset, routine, target in (("BATTLE_LOOP_CHECK_BATTLE_END_CALL", "BattleLoop", "CheckBattleEnd"),
+                                       ("WIN_BATTLE_WRAP_UP_CALL", "WinBattle", "_c24903"),
+                                       ("LOSE_BATTLE_WRAP_UP_CALL", "LoseBattle", "_c24903")):
+            site = sites[asset]
+            self.assertEqual((site.path, site.routine, site.call, site.target, site.before, site.segment),
+                             ("src/battle/battle_main.asm", routine, "jsr", target, 2, "battle_code"), asset)
 
 
 @unittest.skipUnless(_find_source_root(), "original-src battle_main.asm not present")

@@ -21,6 +21,7 @@
 #include "battle/battle_inventory.h"
 #include "battle/battle_start.h"
 #include "battle/items_obtained.h"
+#include "battle/party_setup.h"
 #include "battle/past_the_records.h"
 #include "battle/record_index.h"
 #include "battle/spell_lists.h"
@@ -33,6 +34,7 @@
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/character_gfx_id.h"
+#include "ostinato/game_version.h"
 #include "ostinato/item_effects.h"
 #include "ostinato/item_id.h"
 #include "ostinato/status_id.h"
@@ -50,9 +52,9 @@ BattleItem itemOf(ItemId id, std::uint8_t quantity) {
     return battle::battleItem(noParty, id, quantity);
 }
 
-BattleState wrappedUp(BattleState state) {
+BattleState wrappedUp(BattleState state, battle::WrapUpCaller caller = battle::WrapUpCaller::TheWin) {
     battle::NullExecutor executor;
-    battle::wrapUpBattle(state, executor);
+    battle::wrapUpBattle(state, executor, caller);
     return state;
 }
 
@@ -134,6 +136,98 @@ TEST(WrapUp, EquipmentTheItemMenuChangedTakesEffect) {
     EXPECT_EQ(state.equipmentChangeFlags[0], 0);
 }
 
+// Terra in the first slot and the other three empty, at z-level 2, as a battle's start leaves them.
+BattleState terraWithThreeEmptySlots() {
+    BattleState state = battleWithParty({CharacterPropId::TERRA});
+    state.partyZLevel = 2;
+    battle::placeParty(state, {});
+    battle::loadParty(state, {}, {});
+    battle::loadBattleInventory(state);
+    return state;
+}
+
+// The record below the first as UpdateEquip reads it: the bytes `below` names and the weapon past the records.
+game::CharacterRecord recordBelowTheFirst(const battle::RecordBelowTheFirst& below, ItemId weapon) {
+    game::CharacterRecord record = battle::zeroedRecord();
+    record.actor = static_cast<CharacterPropId>(below.actor);
+    record.vigor = below.vigor;
+    record.speed = below.speed;
+    record.stamina = below.stamina;
+    record.magicPower = below.magicPower;
+    record.status.bytes[0] = below.status1;
+    record.weapon = weapon;
+    record.shield = below.shield;
+    record.helmet = below.helmet;
+    record.armor = below.armor;
+    record.relic1 = below.relic1;
+    record.relic2 = below.relic2;
+    return record;
+}
+
+// The sums `below` gives a slot refreshed through it, for the actor it names.
+battle::DerivedStats sumsThrough(const BattleState& state, const battle::RecordBelowTheFirst& below) {
+    return battle::deriveEquipment(recordBelowTheFirst(below, state.pastTheRecords.weaponBelowTheFirst),
+                                   state.characterProperties[below.actor]);
+}
+
+void expectRefreshedWith(const battle::Battler& slot, const battle::DerivedStats& sums) {
+    EXPECT_EQ(slot.vigor, std::min(255, 2 * sums.vigor));
+    EXPECT_EQ(slot.speed, sums.speed);
+    EXPECT_EQ(slot.stamina, sums.stamina);
+    EXPECT_EQ(slot.magicPower, sums.magicPower);
+    EXPECT_EQ(slot.defense, sums.defense);
+    EXPECT_EQ(slot.magicDefense, sums.magicDefense);
+    EXPECT_EQ(slot.runFactor, sums.runFactor);
+    EXPECT_EQ(slot.weaponHand.battlePower, sums.weaponHand.battlePower);
+    EXPECT_EQ(slot.shieldHand.battlePower, sums.shieldHand.battlePower);
+}
+
+TEST(WrapUp, ASlotWithNoRecordIndexIsRefreshedThroughTheWrapUpsFrame) {
+    // _c24903 ends with `jmp UpdateCharProp` (:12086), so the wrap-up's refresh reads the frame of the call that
+    // reached it. After a win the first status byte of the record below the first is the low byte of WinBattle's
+    // `jsr _c24903` return, $73 (:15296), whose Imp bit is set, so an empty slot is summed as an Imp (UpdateEquip
+    // :2340 on: every item below the first is a weapon, which counts a power of 1 on an Imp, so the hands' battle
+    // power is an Imp's), where a loop step's is $CE. Handed the byte the frame's work left at $15DB, the actor whose
+    // properties the slot's battle power, defenses, evade, magic block and run factor come from is that byte.
+    constexpr std::uint8_t kGaugeStepsReturnByte = 0x68;
+    const battle::BattlerSlot empty = BattlerSlot::character(3);
+    BattleState state = terraWithThreeEmptySlots();
+    ASSERT_FALSE(state.at(empty).actor.has_value());
+    state.equipmentChangeFlags[3] = battle::kEquipmentChangeFlagFilled;
+
+    const battle::RecordBelowTheFirst afterAWin =
+        battle::recordBelowTheFirstAtTheWrapUp(battle::WrapUpCaller::TheWin, std::nullopt, 2, GameVersion::US_1_1);
+    const battle::DerivedStats winSums = sumsThrough(state, afterAWin);
+    const battle::DerivedStats loopSums =
+        sumsThrough(state, battle::recordBelowTheFirstAtALoopStep(std::nullopt, 2, GameVersion::US_1_1));
+    ASSERT_NE(winSums.weaponHand.battlePower, loopSums.weaponHand.battlePower);
+    const BattleState won = wrappedUp(state, battle::WrapUpCaller::TheWin);
+    EXPECT_EQ(won.equipmentChangeFlags[3], 0);
+    expectRefreshedWith(won.at(empty), winSums);
+
+    state.actorLeftBelowTheRecords = kGaugeStepsReturnByte;
+    battle::RecordBelowTheFirst handed = afterAWin;
+    handed.actor = kGaugeStepsReturnByte;
+    const battle::DerivedStats handedSums = sumsThrough(state, handed);
+    ASSERT_NE(handedSums.defense, winSums.defense);
+    expectRefreshedWith(wrappedUp(state, battle::WrapUpCaller::TheWin).at(empty), handedSums);
+}
+
+TEST(BattleEnd, EachOutcomeNamesItsWrapUpsCaller) {
+    // CheckBattleEnd calls WinBattle (:11960) and LoseBattle (:11921), each of which calls the wrap-up; every other
+    // ending with a wrap-up reaches it from BattleEnd_04 (:11984) or BattleEnd_06 (:12206).
+    using battle::BattleEndReason;
+    EXPECT_EQ(battle::wrapUpCallerOf(battle::BattleWon{}), battle::WrapUpCaller::TheWin);
+    EXPECT_EQ(battle::wrapUpCallerOf(battle::BattleLost{}), battle::WrapUpCaller::TheLoss);
+    EXPECT_EQ(battle::wrapUpCallerOf(battle::BattleLost{.message = battle::kMessageAnnihilated}),
+              battle::WrapUpCaller::TheLoss);
+    for (const BattleEndReason reason : {BattleEndReason::RanOutOfTime, BattleEndReason::EndNow,
+                                         BattleEndReason::TimerExpired, BattleEndReason::EatenByZoneEater,
+                                         BattleEndReason::FinalBattleNextStage}) {
+        EXPECT_EQ(battle::wrapUpCallerOf(battle::BattleEnded{.reason = reason}), battle::WrapUpCaller::ASpecialEnding)
+            << static_cast<int>(reason);
+    }
+}
 
 // --- what each ending runs -----------------------------------------------------------------------
 

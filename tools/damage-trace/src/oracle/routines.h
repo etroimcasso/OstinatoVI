@@ -104,6 +104,11 @@ inline constexpr std::uint32_t kGaugeFull = 0xC22188;
 // frame wait, the point a step's cells are read at.
 inline constexpr std::uint32_t kLoopFrameWait = 0xC20023;
 inline constexpr const char* kLoopFrameWaitKey = "the loop's frame wait";
+// The stack pointer the graphics program waits for the frame at when the loop calls it there: the loop's ten
+// bytes, its `jsr ExecBtlGfx` return, ExecBtlGfx's narrow X and Y, status and long return (:16369-16383) and
+// BtlGfx_01's two wide index registers and `jsr WaitVblank` (btlgfx_main.asm:393-395) below the field's stack top.
+// Measured on the real machine.
+inline constexpr std::uint16_t kLoopsFrameWaitStackPointer = 0x15E7;
 // The loop's `jsr UpdateCharProp` (:74), five bytes past kLoopFrameWait — its two instructions, `lda #$01` of
 // two bytes and `jsr ExecBtlGfx` of three — where the regions parser places BATTLE_LOOP_UPDATE_CHAR_PROP_CALL
 // (src/data/generated/rom_regions_data.inc); and the instruction after the call's three bytes (`lda $3a58`,
@@ -265,7 +270,7 @@ struct RoutineOpening {
     std::size_t length;
 };
 // Each routine's first instruction, as the cartridge holds it.
-inline constexpr std::array<RoutineOpening, 76> kOpenings{{
+inline constexpr std::array<RoutineOpening, 77> kOpenings{{
     {"FieldMain's call of ExecBattle", kExecBattleCall, {0x20, 0x3E, 0xC1, 0x4C, 0x7F}, 5},  // jsr ExecBattle; jmp
     {"ExecBattle after its calls", kExecBattleAfterItsCalls, {0xAE, 0x03, 0x08, 0x8E, 0xA6}, 5},  // ldx $0803; stx
     {"ExecBattle's call of the battle", kExecBattleBattleCall, {0x22, 0x00, 0x00, 0xC2, 0x2B}, 5},  // jsl Battle_ext; pld
@@ -345,6 +350,20 @@ inline constexpr std::array<RoutineOpening, 76> kOpenings{{
     {"UpdateCharPal", kUpdateCharPal, {0xAD, 0x98, 0x00, 0x1A, 0x29}, 5},            // lda $0098; inc; and
     {"the look refresh", kRefreshALook, {0xAD, 0x78, 0x7B, 0x29, 0x03}, 5},          // lda $7b78; and #$03
     {"the statuses copied for the graphics", kCopyStatusesForGraphics, {0x7B, 0xAA, 0xCA, 0x86, 0x10}, 5},  // tdc; tax; dex; stx $10
+    // Where the return of a routine run on the loop's frame lands (kReturnLandings).
+    {"the loop after the refresh", kBattleLoopAfterTheRefresh, {0xAD, 0x58, 0x3A, 0xF0, 0x03}, 5},  // lda $3a58; beq
+}};
+
+// Where the return of a routine run on the frame its callers give it lands (DamageOracle::runOnTheLoopsFrame()):
+// an escape stands at the instruction after the call, in place of it, and ends the call with no step ended. Each
+// place is the call's address plus its length, from the listing's local labels and the instruction lengths, and
+// is proved by a kOpenings row of the bytes there.
+struct ReturnLanding {
+    const char* key;
+    std::uint32_t at;
+};
+inline constexpr std::array<ReturnLanding, 1> kReturnLandings{{
+    {kLoopAfterTheRefreshKey, kBattleLoopAfterTheRefresh},  // the loop's `jsr UpdateCharProp`, :74
 }};
 
 // The frame the battle program calls them in: data bank $7E and direct page $0000, so every cell is
@@ -357,6 +376,17 @@ inline constexpr std::uint16_t kBattleDirectPage = 0x0000;
 inline constexpr std::uint8_t kByteWideStatus = 0x34;
 inline constexpr std::uint8_t kWideAccumulatorStatus = 0x14;
 inline constexpr std::uint8_t kWideIndexStatus = 0x24;
+
+// The graphics program's registers at its frame wait, which the frame interrupt saves (BattleNMI
+// btlgfx_main.asm:1632-1633; interrupt_frame.h): the accumulator holds the frame flag the wait loads (WaitVblank
+// :3567-3568), 1, under the high byte the graphics program's entry clears (ExecBtlGfx_ext :78); X holds the
+// frame wait's command doubled, its place in the command table (ExecBtlGfx_ext :80-81). Measured the same at all
+// 128 wrap-up waits of four routes.
+inline constexpr std::uint16_t kAccumulatorAtTheFrameWait = 0x0001;
+inline constexpr std::uint16_t kIndexAtTheFrameWait = 0x0002;
+// The bytes the graphics program lays between its entry and its frame wait: BtlGfx_01's two wide index registers
+// and its `jsr WaitVblank` (btlgfx_main.asm:393-395). The wait's stack pointer is the graphics call's less them.
+inline constexpr std::uint16_t kGraphicsProgramBytesToTheWait = 6;
 // The carry, in the status byte a routine is called or returns with.
 inline constexpr std::uint8_t kCarryBit = 0x01;
 

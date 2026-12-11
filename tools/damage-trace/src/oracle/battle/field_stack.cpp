@@ -1,6 +1,6 @@
 // A battle run on the field's stack, as the shipped game runs it: the field's call of the battle and the
 // frame it lays, and each loop step entered and left through escapes that seat the stack pointer; and one
-// routine of the loop run on the frame the loop calls it from, entered and left the same way.
+// routine of the battle run on the frame its callers give it below the loop's, entered and left the same way.
 
 #include "oracle/damage_oracle.h"
 
@@ -11,11 +11,13 @@
 #include <functional>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "retropp/memory_region.h"
 
 #include "cells/battle/state.h"
+#include "oracle/battle/interrupt_frame.h"
 #include "oracle/routines.h"
 
 namespace ostinato::trace {
@@ -57,20 +59,17 @@ std::uint8_t statusOfTheFieldsCall(std::uint8_t partyZLevel) {
     return status;
 }
 
-// The frame the loop calls a routine from, from the top of the field's stack down, as the real machine holds it
-// when the call lands: FieldMain's `jsr ExecBattle` return ($15FE-$15FF); ExecBattle's status, data bank and direct
-// page ($15FD, $15FC, $15FA-$15FB, field/battle.asm:77-79) and its `jsl Battle_ext` return ($15F7-$15F9, :80);
-// BattleMain's `php` ($15F6, battle/battle_main.asm:56); and the loop's call of the routine ($15F4-$15F5).
-constexpr std::size_t kLoopsFrameBytes = 12;
+// The ten bytes every routine of the loop runs below, from the bottom up, as the real machine holds them:
+// BattleMain's `php` ($15F6, battle/battle_main.asm:56); ExecBattle's `jsl Battle_ext` return ($15F7-$15F9,
+// field/battle.asm:80), direct page, data bank and status ($15FA-$15FB, $15FC, $15FD, :77-79); and FieldMain's
+// `jsr ExecBattle` return ($15FE-$15FF).
+constexpr std::size_t kLoopsFrameBytes = 10;
 
-std::array<std::uint8_t, kLoopsFrameBytes> loopsFrame(std::uint32_t callersJsr, std::uint8_t partyZLevel) {
+std::array<std::uint8_t, kLoopsFrameBytes> loopsFrame(std::uint8_t partyZLevel) {
     const std::uint8_t status = statusOfTheFieldsCall(partyZLevel);
-    const std::uint32_t loopReturn = callersJsr + kJsrLength - 1;
     const std::array<std::uint8_t, kRtlBytes> battleProgramCall = wayTo(kExecBattleBattleCall + kJslLength);
     const std::uint32_t fieldReturn = kExecBattleCall + kJsrLength - 1;
-    return {static_cast<std::uint8_t>(loopReturn & 0xFF),
-            static_cast<std::uint8_t>(loopReturn >> 8 & 0xFF),
-            status,
+    return {status,
             battleProgramCall[0],
             battleProgramCall[1],
             battleProgramCall[2],
@@ -84,6 +83,25 @@ std::array<std::uint8_t, kLoopsFrameBytes> loopsFrame(std::uint32_t callersJsr, 
 
 }  // namespace
 
+std::vector<std::uint8_t> DamageOracle::returnBytes(std::uint32_t call) {
+    const std::uint32_t lastByte = call + kJsrLength - 1;
+    return {static_cast<std::uint8_t>(lastByte >> 8 & 0xFF), static_cast<std::uint8_t>(lastByte & 0xFF)};
+}
+
+std::vector<std::uint8_t> DamageOracle::longReturnBytes(std::uint32_t call) {
+    const std::uint32_t lastByte = call + kJslLength - 1;
+    return {static_cast<std::uint8_t>(lastByte >> 16 & 0xFF), static_cast<std::uint8_t>(lastByte >> 8 & 0xFF),
+            static_cast<std::uint8_t>(lastByte & 0xFF)};
+}
+
+DamageOracle::RoutineOnTheLoopsFrame DamageOracle::theRefreshOnTheLoopsFrame(std::uint8_t partyZLevel) {
+    return RoutineOnTheLoopsFrame{.to = kUpdateCharProp,
+                                  .belowTheLoop = returnBytes(kBattleLoopRefreshCall),
+                                  .in = {},
+                                  .partyZLevel = partyZLevel,
+                                  .exitKey = kLoopAfterTheRefreshKey};
+}
+
 void DamageOracle::runOnTheFieldsStack(const std::function<void()>& work) {
     fieldStack_.emplace();
     struct Done {
@@ -94,23 +112,24 @@ void DamageOracle::runOnTheFieldsStack(const std::function<void()>& work) {
 }
 
 void DamageOracle::runOnTheLoopsFrame(RoutineOnTheLoopsFrame routine, const std::function<void()>& work) {
-    // The routine's return lands where an escape ends the call: the one place after a call of the loop's that
-    // has one.
-    if (routine.callersJsr != kBattleLoopRefreshCall) {
-        throw std::invalid_argument("a routine is run on the loop's frame only from the loop's call of the refresh");
+    // The routine's return lands where its exit escape ends the call (kReturnLandings).
+    if (routine.exitKey == nullptr) {
+        throw std::invalid_argument("a routine run on the loop's frame names the escape its return lands on");
     }
+    const char* exitKey = routine.exitKey;
     fieldStack_.emplace();
-    fieldStack_->routine = routine;
+    fieldStack_->routine = std::move(routine);
     struct Done {
         DamageOracle& oracle;
+        const char* exitKey;
         ~Done() {
             oracle.machine_.escapes()[kFieldCallKey].armed(false);
-            oracle.machine_.escapes()[kLoopAfterTheRefreshKey].armed(false);
+            oracle.machine_.escapes()[exitKey].armed(false);
             oracle.fieldStack_.reset();
         }
-    } done{*this};
+    } done{*this, exitKey};
     machine_.escapes()[kFieldCallKey].armed(true);
-    machine_.escapes()[kLoopAfterTheRefreshKey].armed(true);
+    machine_.escapes()[exitKey].armed(true);
     work();
 }
 
@@ -123,10 +142,10 @@ void DamageOracle::stepOnTheFieldsStack() {
         run.inTheField = true;
         machine_.escapes()[kFieldCodeEnteredKey].armed(true);
         machine_.escapes()[kBattleProgramBeginsKey].armed(true);
-        fieldCall_(0, kFieldCallStatus, kFieldDataBank, kFieldDirectPage);
+        fieldCall_(0, 0, 0, kFieldCallStatus, kFieldDataBank, kFieldDirectPage);
     } else {
         // The loop's head as the loop leaves it: both register widths narrow, data bank $7E.
-        fieldCall_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        fieldCall_(0, 0, 0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
     }
     machine_.escapes()[kFieldCallKey].armed(false);
     machine_.escapes()[kFieldCodeEnteredKey].armed(false);
@@ -153,14 +172,20 @@ std::uint16_t DamageOracle::enterTheBattle(std::uint16_t stackPointer) {
     std::uint16_t top = 0;
     std::uint32_t to = 0;
     if (run.routine) {
-        // A routine of the loop: the loop's frame laid as the real machine holds it when the loop's call of the
-        // routine lands, the byte the frame interrupt saved at the loop's frame wait below it, and the routine
-        // entered just below the loop's call, so that its own pushes land where the real machine's do.
-        const std::array<std::uint8_t, kLoopsFrameBytes> frame = loopsFrame(run.routine->callersJsr, run.routine->partyZLevel);
-        const auto frameBottom = static_cast<std::uint16_t>(kFieldStackTop + 1 - kLoopsFrameBytes);
-        writeBytes(retropp::MemoryRegion{.at = kWorkRam + frameBottom, .size = kLoopsFrameBytes}, frame);
-        writeByte(kBelowTheRecordsActor, kDirectPageHighByteTheInterruptSaves);
-        top = static_cast<std::uint16_t>(frameBottom - 1);
+        // A routine of the battle: the loop's ten bytes laid as the real machine holds them, the bytes the
+        // routine's callers leave below them, top first, the byte the frame interrupt saved at the loop's frame
+        // wait below everything, and the routine entered just below its callers' bytes, so that its own pushes
+        // land where the real machine's do.
+        const std::array<std::uint8_t, kLoopsFrameBytes> frame = loopsFrame(run.routine->partyZLevel);
+        const auto loopBottom = static_cast<std::uint16_t>(kFieldStackTop + 1 - kLoopsFrameBytes);
+        writeBytes(retropp::MemoryRegion{.at = kWorkRam + loopBottom, .size = kLoopsFrameBytes}, frame);
+        std::uint16_t below = loopBottom;
+        for (const std::uint8_t byte : run.routine->belowTheLoop) {
+            --below;
+            writeByte(kWorkRam + below, byte);
+        }
+        writeByte(kBelowTheRecordsActor, byteTheInterruptLeaves(kBelowTheRecordsActor, kLoopsFrameWaitStackPointer));
+        top = static_cast<std::uint16_t>(below - 1);
         to = run.routine->to;
     } else if (!run.loopStack) {
         // The field's frame: FieldMain's call of ExecBattle left its return at the top of the field's stack

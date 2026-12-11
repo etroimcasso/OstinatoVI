@@ -4,15 +4,17 @@
 // first hands its presentation the requests the battle has made, then passes the battle what the
 // presentation knows — whether battle time runs this frame (an attack animation lets it run; a battle
 // event or the opening animation stops it), whether the presentation is idle (no battle script still
-// playing), any commands the player finished choosing, and the bytes past the party's records when
-// the first party member's sprite sheet changed them this frame:
+// playing), any commands the player finished choosing, the bytes past the party's records when
+// the first party member's sprite sheet changed them this frame, and the byte the frame's work left
+// below the first record when it wrote one there after the frame interrupt:
 //
 //     BattleSim battle(start, party, switches, cartridge.text, cartridge.monsterSprites, executor);
 //     while (!battle.result()) {
 //         for (const BattleRequest& request : battle.takeRequests()) presentation.handle(request);
 //         battle.tick({.timeRunning = presentation.timeRuns(),
 //                      .presentationIdle = presentation.idle(),
-//                      .playerActions = menu.finishedActions()});
+//                      .playerActions = menu.finishedActions(),
+//                      .actorLeftBelowTheRecords = presentation.actorLeftBelowTheRecords()});
 //     }
 //     for (const BattleRequest& request : battle.takeRequests()) presentation.handle(request);  // the close
 //     party = battle.result()->party;
@@ -21,9 +23,9 @@
 // with its first request made — the scene's opening — so the first frame's presentation opens the
 // scene before the battle's first step.
 //
-// A tick first takes in the bytes the sheet left and the player's commands. Battle time then
-// advances on every tick; the battle loop takes its step only on a tick the presentation is idle. Once
-// the battle has an outcome the loop takes no more steps: on that tick and
+// A tick first takes in the bytes the sheet left, the byte the frame's work left and the player's
+// commands. Battle time then advances on every tick; the battle loop takes its step only on a tick the
+// presentation is idle. Once the battle has an outcome the loop takes no more steps: on that tick and
 // on every idle tick after it, the executor plays the battle's end on to the next script it asks for
 // (ActionExecutor::continueBattleEnd()), so the end's scripts take their frames with battle time
 // running through them. When the end has nothing left to play, the party is handed back and the scene
@@ -32,6 +34,7 @@
 // empty until then.
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -55,6 +58,10 @@ struct BattleInput {
     // when a load or a redraw of that sheet changed them (battle/party_looks.h): the battle takes them
     // in place of its own. Empty when the sheet changed nothing.
     std::optional<PastTheRecords> pastTheRecords;
+    // The actor of the record below the first (RecordBelowTheFirst::actor) as this frame's work left it, when
+    // that work wrote it after the frame interrupt did. A refresh this tick of a party slot whose record index
+    // is none reads it. Empty when the frame's work left the interrupt's byte standing.
+    std::optional<std::uint8_t> actorLeftBelowTheRecords;
 };
 
 class BattleSim {

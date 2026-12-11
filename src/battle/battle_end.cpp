@@ -265,12 +265,12 @@ void closeTheMenus(BattleState& state) {
 }
 
 // The wrap-up's second half: every hand put away, the items obtained merged, and the equipment changed in
-// the battle's Item menu put on.
-void putEverythingAway(BattleState& state, ActionExecutor& executor) {
+// the battle's Item menu put on, through the frame of the call that reached the wrap-up.
+void putEverythingAway(BattleState& state, ActionExecutor& executor, WrapUpCaller caller) {
     state.holdingItem = state.holdingItem | BattlerSet::allCharacters();
     putAwayItemsObtained(state);
     mergeItemsObtained(state);
-    applyEquipmentChanges(state, executor);
+    applyEquipmentChanges(state, executor, caller);
 }
 
 // Gau leaves the party once the battle is handed back, and is no longer one of the characters the
@@ -339,7 +339,7 @@ void playPart(BattleState& state, ActionExecutor& executor, const BattleOutcome&
         case BattleEndPart::Celebration: celebrate(state); return;
         case BattleEndPart::CloseMenus: closeTheMenus(state); return;
         case BattleEndPart::PutAway:
-            putEverythingAway(state, executor);
+            putEverythingAway(state, executor, wrapUpCallerOf(outcome));
             if (const auto* lost = std::get_if<BattleLost>(&outcome); lost != nullptr && lost->message) {
                 tell(state, {.message = *lost->message});
             } else if (won(outcome) && state.colosseum) {
@@ -392,9 +392,19 @@ bool reachEarnedLevels(BattleState& state, game::CharacterRecord& record, std::u
     return tellLevel;
 }
 
-void wrapUpBattle(BattleState& state, ActionExecutor& executor) {
+void wrapUpBattle(BattleState& state, ActionExecutor& executor, WrapUpCaller caller) {
     closeTheMenus(state);
-    putEverythingAway(state, executor);
+    putEverythingAway(state, executor, caller);
+}
+
+WrapUpCaller wrapUpCallerOf(const BattleOutcome& outcome) {
+    if (std::holds_alternative<BattleWon>(outcome)) {
+        return WrapUpCaller::TheWin;
+    }
+    if (std::holds_alternative<BattleLost>(outcome)) {
+        return WrapUpCaller::TheLoss;
+    }
+    return WrapUpCaller::ASpecialEnding;
 }
 
 bool continueBattleEnd(BattleState& state, ActionExecutor& executor, const BattleOutcome& outcome) {

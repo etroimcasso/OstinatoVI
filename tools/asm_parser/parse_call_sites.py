@@ -5,11 +5,14 @@ Port-time tooling (NOT a build/CI dependency), read by parse_rom_regions.py.
 
 The battle's equipment refresh of a party slot with no character record reads the
 record below the first record, whose bytes in the shipped game are the stack the
-battle runs on. Six calls leave their returns there: FieldMain's call of ExecBattle
+battle runs on. Nine calls leave their returns there: FieldMain's call of ExecBattle
 (field/reset.asm:127), ExecBattle's call of the battle (field/battle.asm:80),
 BattleMain's call of InitBattle (battle/battle_main.asm:64) and InitChars's call of
-UpdateEquip (:6215) at a battle's start, and BattleLoop's call of UpdateCharProp
-(:74) and UpdateCharProp's call of UpdateEquip (:5623) at a loop step.
+UpdateEquip (:6215) at a battle's start; BattleLoop's call of UpdateCharProp (:74)
+and UpdateCharProp's call of UpdateEquip (:5623) at a loop step; and at the wrap-up
+BattleLoop's call of CheckBattleEnd (:113), WinBattle's call of the wrap-up (:15296)
+and LoseBattle's (:15592), the wrap-up refreshing through UpdateCharProp's call of
+UpdateEquip again.
 
 Each call is assembled from the source together with the instructions before it
 in its routine, and must occur exactly once in the bank the linker loads its code
@@ -59,7 +62,7 @@ _MACROS = {
     "shorti": [("sep", "#$10")],
 }
 
-# Opcodes by mnemonic and operand shape: the instructions the six windows hold.
+# Opcodes by mnemonic and operand shape: the instructions the nine windows hold.
 _OPCODES = {
     ("php", "implied"): 0x08,
     ("phb", "implied"): 0x8B,
@@ -76,6 +79,7 @@ _OPCODES = {
     ("stx", "abs"): 0x8E,
     ("stz", "dp"): 0x64,
     ("tsb", "abs"): 0x0C,
+    ("trb", "dp"): 0x14,
     ("sep", "imm8"): 0xE2,
     ("jsr", "label"): 0x20,
     ("jsl", "label"): 0x22,
@@ -97,7 +101,8 @@ class CallSite(object):
         self.segment = segment    # the segment its code is linked into
 
 
-# The six calls, in the order the stack holds their returns from the top down.
+# The nine calls: the start's four, the loop step's two and the wrap-up's three, each
+# group in the order the stack holds their returns from the top down.
 CALL_SITES = (
     CallSite("FIELD_MAIN_EXEC_BATTLE_CALL", "src/field/reset.asm", "FieldMain",
              "jsr", "ExecBattle", 1, "field_code"),
@@ -111,6 +116,12 @@ CALL_SITES = (
              "jsr", "UpdateCharProp", 2, "battle_code"),
     CallSite("UPDATE_CHAR_PROP_UPDATE_EQUIP_CALL", "src/battle/battle_main.asm", "UpdateCharProp",
              "jsl", "UpdateEquip", 4, "battle_code"),
+    CallSite("BATTLE_LOOP_CHECK_BATTLE_END_CALL", "src/battle/battle_main.asm", "BattleLoop",
+             "jsr", "CheckBattleEnd", 2, "battle_code"),
+    CallSite("WIN_BATTLE_WRAP_UP_CALL", "src/battle/battle_main.asm", "WinBattle",
+             "jsr", "_c24903", 2, "battle_code"),
+    CallSite("LOSE_BATTLE_WRAP_UP_CALL", "src/battle/battle_main.asm", "LoseBattle",
+             "jsr", "_c24903", 2, "battle_code"),
 )
 
 
@@ -128,9 +139,12 @@ def _code_of(raw):
 def window(path, lines, site):
     """The site's call and the `before` instructions ahead of it in its routine, as a
     list of (lineno, local_address or None, mnemonic, operand), macros expanded; the
-    walk passes labels and directives by and stops at the call."""
+    walk passes labels and directives by and stops at the call. A directive carrying a
+    local label (`@5d57:  .a8`) emits no bytes, so its address is the next
+    instruction's."""
     seen = []
     inside = False
+    address_ahead = None
     for idx, raw in enumerate(lines):
         lineno = idx + 1
         code = _code_of(raw)
@@ -147,11 +161,14 @@ def window(path, lines, site):
             continue
         if not inside or code.startswith("."):
             continue
-        address = None
+        address, address_ahead = address_ahead, None
         local = _RE_LOCAL.match(code)
         if local is not None:
             address = int(local.group(1), 16)
             code = local.group(2).strip()
+            if code.startswith("."):
+                address_ahead = address
+                continue
         anonymous = _RE_ANONYMOUS.match(code)
         if anonymous is not None:
             code = anonymous.group(1).strip()
@@ -292,7 +309,7 @@ def place_call_sites(source_root, rom):
     battle_bank = parse_monster_sprites.read_segment_bank(source_root, "battle_code")
     labels = {name: listing_address(battle_path, battle_lines, name, battle_bank)
               for name in ("Battle_ext", "InitBattle", "UpdateEquip", "UpdateCharProp", "ExecBtlGfx",
-                           "InitRAM")}
+                           "InitRAM", "CheckBattleEnd", "_c24903")}
 
     placed = {}
     for site in sorted(CALL_SITES, key=lambda s: s.asset != "EXEC_BATTLE_BATTLE_CALL"):

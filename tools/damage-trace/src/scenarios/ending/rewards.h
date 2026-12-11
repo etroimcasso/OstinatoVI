@@ -34,6 +34,9 @@ struct GraphicsCall {
     std::array<std::uint8_t, 5> script{};
     std::array<std::uint8_t, 5> item{};
     std::array<std::uint8_t, 12> messageVariables{};
+    // The stack pointer the graphics program is entered with (ExecBtlGfx_ext), below what ExecBtlGfx pushes and
+    // its long call (battle_main.asm:16369-16383): a frame wait's lies kGraphicsProgramBytesToTheWait below it.
+    std::uint16_t stackPointer = 0;
 };
 
 // The graphics command that plays the battle script, and the script command that shows a message.

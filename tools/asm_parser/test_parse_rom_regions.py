@@ -563,7 +563,7 @@ class EndToEndTests(unittest.TestCase):
             # The character properties, found by their bytes and UpdateEquip's
             # four long loads of them; only English.
             ("CHAR_PROP", "en"): (0xED7CA0, 1408),
-            # The six calls whose returns lie on the stack the battle runs on,
+            # The nine calls whose returns lie on the stack the battle runs on,
             # each the call instruction, found by its assembled window; only
             # English.
             ("FIELD_MAIN_EXEC_BATTLE_CALL", "en"): (0xC00113, 3),
@@ -572,6 +572,9 @@ class EndToEndTests(unittest.TestCase):
             ("INIT_CHARS_UPDATE_EQUIP_CALL", "en"): (0xC22560, 4),
             ("BATTLE_LOOP_UPDATE_CHAR_PROP_CALL", "en"): (0xC20028, 3),
             ("UPDATE_CHAR_PROP_UPDATE_EQUIP_CALL", "en"): (0xC220CB, 4),
+            ("BATTLE_LOOP_CHECK_BATTLE_END_CALL", "en"): (0xC20081, 3),
+            ("WIN_BATTLE_WRAP_UP_CALL", "en"): (0xC25D71, 3),
+            ("LOSE_BATTLE_WRAP_UP_CALL", "en"): (0xC25FD0, 3),
             # The esper properties of all 128 esper numbers and the battle
             # command properties of all 128 command bytes, each found by its
             # table's bytes and the battle program's long loads of it; the
@@ -596,14 +599,15 @@ class EndToEndTests(unittest.TestCase):
         # Every English byte of the first three is compared with the
         # cartridge, and every English monster record's stencil number; every
         # English pointer, the palette's bytes, the decompressor's bytes and the
-        # dance table's ten are checked, and the 27 esper records', the 32
+        # dance table's ten are checked, and the nine call windows' instructions,
+        # the 27 esper records', the 32
         # command rows' and the three spell-order tables' bytes, and the random
         # pick's two tables and the ten bytes after them, the 98 experience
         # steps and the 384 monster item records; the Japanese rows are placed
         # by their neighbors alone.
         self.assertEqual(checked,
                          5294 + 256 + 12 + 416 + 504 + 224 + 32 + 147 + 10 + 1408 +
-                         5 + 24 + 13 + 13 + 8 + 15 + 27 * 11 + 32 * 2 + 18 + 18 + 98 * 2 +
+                         5 + 24 + 13 + 13 + 8 + 15 + 7 + 8 + 8 + 27 * 11 + 32 * 2 + 18 + 18 + 98 * 2 +
                          384 * 4)
 
     def test_run_check_only_ok(self):

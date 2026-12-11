@@ -927,8 +927,10 @@ private:
     // per step, which the field-call escape there turns into the field's own instructions from ExecBattle's
     // :71 on the field's frame (the first step) or the loop's head on the stack it ended at (every step
     // after). Each step ends at the loop's head or at BattleMain's last instruction, whose escapes return
-    // into this call's own return.
-    retropp::Routine<Call> fieldCall_;
+    // into this call's own return. A routine run on the loop's frame is entered the same way, with the
+    // accumulator, X and Y it is called with (runOnTheLoopsFrame()).
+    using RegistersCall = void(std::uint16_t, std::uint16_t, std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
+    retropp::Routine<RegistersCall> fieldCall_;
     // _gaugefull, called by the ready stance's check, and the clock the graphics program calls.
     retropp::Routine<Call> gaugeFull_;
     retropp::Routine<Call> updateBattleTime_;
@@ -938,13 +940,30 @@ private:
     retropp::Routine<AbilitiesCall> updateCharPal_;
     retropp::Routine<AbilitiesCall> refreshALook_;
     retropp::Routine<AbilitiesCall> copyStatusesForGraphics_;
-    // A routine the loop calls, run on the frame the loop calls it from (runOnTheLoopsFrame()): the routine, the
-    // loop's call of it, and the party's z-level the field called the battle with.
+    // The registers a routine run on the loop's frame is entered with: the accumulator wide, X and Y.
+    struct RoutineRegisters {
+        std::uint16_t a = 0;
+        std::uint16_t x = 0;
+        std::uint16_t y = 0;
+    };
+    // A routine run on the frame its callers give it, below the loop's own (runOnTheLoopsFrame()): the routine;
+    // the bytes its callers leave on the stack under the ten of the field's frame and the battle's status, top
+    // first (returnBytes(), longReturnBytes()); the registers it is entered with; the party's z-level the field
+    // called the battle with; and the key of the escape that ends the call where its return lands
+    // (kReturnLandings).
     struct RoutineOnTheLoopsFrame {
         std::uint32_t to = 0;
-        std::uint32_t callersJsr = 0;
+        std::vector<std::uint8_t> belowTheLoop;
+        RoutineRegisters in;
         std::uint8_t partyZLevel = 0;
+        const char* exitKey = nullptr;
     };
+    // The bytes a call leaves on the stack, top first: its return, the address of its last byte — the high byte,
+    // then the low — for a `jsr` at `call`; with the bank above them for a `jsl`.
+    static std::vector<std::uint8_t> returnBytes(std::uint32_t call);
+    static std::vector<std::uint8_t> longReturnBytes(std::uint32_t call);
+    // The refresh as the loop calls it (BattleLoop :74), its return landing on the loop's next instruction.
+    static RoutineOnTheLoopsFrame theRefreshOnTheLoopsFrame(std::uint8_t partyZLevel);
     // A battle being run on the field's stack (runOnTheFieldsStack()), or one routine of its loop
     // (runOnTheLoopsFrame()).
     struct FieldStackRun {
@@ -982,14 +1001,19 @@ private:
     // One step of the battle being run on the field's stack: its first, from the field's call, or the next
     // from the loop's head.
     void stepOnTheFieldsStack();
+    // The byte the frame interrupt leaves at $15DB at the frame wait `call` makes, laid there
+    // (byteTheInterruptLeaves(), oracle/battle/interrupt_frame.h): the wait's stack pointer is the call's less
+    // kGraphicsProgramBytesToTheWait.
+    void layWhatTheInterruptLeavesAtTheWait(const GraphicsCall& call);
     // `work` with a battle run on the field's stack: the field's frame laid for its first step, and nothing
     // of the run kept after.
     void runOnTheFieldsStack(const std::function<void()>& work);
-    // `work` with `routine` entered on the frame the loop calls it from, as the shipped game runs it. `work`
-    // makes the call at Battle_ext (fieldCall_); the field-call escape lays the field's frame, the field's call
-    // into the battle program, BattleMain's status, the loop's call of the routine and the byte the frame
-    // interrupt leaves at $15DB, and enters the routine below them; the routine's return lands on the loop's
-    // next instruction, whose escape ends the call. Nothing of the run is kept after.
+    // `work` with `routine` entered on the frame its callers give it, as the shipped game runs it. `work` makes
+    // the call at Battle_ext (fieldCall_) with the routine's registers; the field-call escape lays the field's
+    // frame, the field's call into the battle program, BattleMain's status, the bytes the routine's callers leave
+    // below them and the byte the frame interrupt leaves at $15DB, and enters the routine below them; the
+    // routine's return lands where the routine's exit escape stands, which ends the call. Nothing of the run is
+    // kept after.
     void runOnTheLoopsFrame(RoutineOnTheLoopsFrame routine, const std::function<void()>& work);
     // A whole battle being run (wholeBattle()): its model, what it has made so far, and the step under way.
     struct WholeBattleRun {

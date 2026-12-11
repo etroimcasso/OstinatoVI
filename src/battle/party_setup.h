@@ -155,11 +155,13 @@ void buildCommandList(BattleState& state, BattlerSlot slot);
 // hands' items and its first status byte into the record it is loaded through (BattleState::recordOf(): the
 // member's record, or the record past the records for a seat no record holds and for an empty slot), and is
 // refreshed through the place its record index reaches (RecordIndex::refreshRecordPlace()) — for an index of
-// none, the record below the first as a loop step leaves it (recordBelowTheFirstAtALoopStep()). The refresh
-// writes the place's boosts, the slot's battle stats, the last attack's level, attacker stat and physical flag,
-// the slot's command rows and the statuses it can be given, and marks its menu to be drawn again
-// (BattleState::menusToRefresh). An empty slot at a final-battle stage after the first is refreshed so, since
-// that stage starts with every flag set:
+// none, the record below the first as a loop step leaves it (recordBelowTheFirstAtALoopStep()), or, when
+// `atTheWrapUp` names the call that reached the battle's wrap-up, as that call leaves it
+// (recordBelowTheFirstAtTheWrapUp()); either way its actor is BattleState::actorLeftBelowTheRecords when the
+// frame's work left one. The refresh writes the place's boosts, the slot's battle stats, the last attack's level,
+// attacker stat and physical flag, the slot's command rows and the statuses it can be given, and marks its menu
+// to be drawn again (BattleState::menusToRefresh). An empty slot at a final-battle stage after the first is
+// refreshed so, since that stage starts with every flag set:
 //
 //     BattleState next = startNextFinalBattleStage(finished, writeBack(finished), start, text, sprites, executor);
 //     applyEquipmentChanges(next, executor);  // the stage's first step
@@ -167,7 +169,8 @@ void buildCommandList(BattleState& state, BattlerSlot slot);
 //
 // Throws std::runtime_error when a slot whose index is none is refreshed on a version whose call sites have no
 // known place (the Japanese cartridge).
-void applyEquipmentChanges(BattleState& state, ActionExecutor& executor);
+void applyEquipmentChanges(BattleState& state, ActionExecutor& executor,
+                           std::optional<WrapUpCaller> atTheWrapUp = std::nullopt);
 
 // Ask for the party member in `slot`'s equipment to be worked out again, as Imp going on or coming off
 // and Rage coming off do: one is added to the slot's flag and the byte above it as one sixteen-bit

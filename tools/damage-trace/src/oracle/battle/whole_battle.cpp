@@ -217,15 +217,17 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
             writeByte(kEndOfBattleEventsOn, kEventsOnByte);
             writeByte(kEndOfBattleEvent, kEndTheBattleNow);
         }
-        // The interrupt that ends this wait saves the direct page at $15DA-$15DB, the one byte of its frame the
-        // battle reads: the actor of the record below the first, at the loop's next equipment refresh.
-        writeByte(kBelowTheRecordsActor, kDirectPageHighByteTheInterruptSaves);
+        // The interrupt that ends this wait leaves one byte of its frame at $15DB, the actor of the record below
+        // the first, which the loop's next equipment refresh reads for a slot with no record index.
+        layWhatTheInterruptLeavesAtTheWait(call);
         runFrame(Frame{.clockCalled = true}, FrameWait::TheBattles);
         return;
     }
     // The wrap-up's frame waits (:12076-12080): the same routine as the loop's, a frame with the clock
-    // whoever asks (BtlGfx_01 btlgfx_main.asm:392-409).
+    // whoever asks (BtlGfx_01 btlgfx_main.asm:392-409), whose interrupt leaves its byte at $15DB at the
+    // wrap-up's depth.
     if (call.command == kOneFrame) {
+        layWhatTheInterruptLeavesAtTheWait(call);
         runFrame(Frame{.clockCalled = true}, FrameWait::TheBattles);
         return;
     }

@@ -951,6 +951,9 @@ struct BattleState {
     // What lies past the party's records (battle/past_the_records.h), from BattleStart::pastTheRecords, as the
     // battle has read and written it so far.
     PastTheRecords pastTheRecords;
+    // The actor the frame's work left below the first record this tick (BattleInput::actorLeftBelowTheRecords),
+    // or empty.
+    std::optional<std::uint8_t> actorLeftBelowTheRecords;
     // Each party member's statuses as the battle last told its presentation them: copied from the members'
     // statuses after every action's checks and as a jumper leaves the ground (copyStatusesForThePresentation(),
     // battle/battle_core.h). A status that changes at any other moment shows here from the next copy on. The

@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
+#include <vector>
 
 #include "battle/action_executor.h"
 #include "battle/battle_inventory.h"
@@ -26,9 +28,11 @@
 #include "ostinato/game_version.h"
 #include "ostinato/item_id.h"
 #include "ostinato/max_boost.h"
+#include "ostinato/rom_asset.h"
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
 #include "party_test_support.h"
+#include "vanilla_rom.h"
 
 namespace ostinato::test {
 namespace {
@@ -37,6 +41,7 @@ using battle::BattlerSlot;
 using battle::BattleState;
 using battle::RecordBelowTheFirst;
 using battle::RecordIndex;
+using battle::WrapUpCaller;
 
 const BattlerSlot kSecond = BattlerSlot::character(1);
 
@@ -89,7 +94,8 @@ TEST(RecordBelowTheFirst, AtALoopStepItIsTheFieldsFrameAndTheLoopsCalls) {
     };
     for (const Level level : {Level{.zLevel = 0, .status = 0x27}, Level{.zLevel = 2, .status = 0x25},
                               Level{.zLevel = 128, .status = 0xA5}}) {
-        const RecordBelowTheFirst below = battle::recordBelowTheFirstAtALoopStep(level.zLevel, GameVersion::US_1_1);
+        const RecordBelowTheFirst below =
+            battle::recordBelowTheFirstAtALoopStep(std::nullopt, level.zLevel, GameVersion::US_1_1);
         EXPECT_EQ(below.actor, 0x00);
         EXPECT_EQ(below.vigor, 0x00);
         EXPECT_EQ(below.speed, level.status) << int{level.zLevel};
@@ -105,8 +111,109 @@ TEST(RecordBelowTheFirst, AtALoopStepItIsTheFieldsFrameAndTheLoopsCalls) {
 }
 
 TEST(RecordBelowTheFirst, TheJapaneseCartridgesLoopStepThrows) {
-    EXPECT_THROW(static_cast<void>(battle::recordBelowTheFirstAtALoopStep(0, GameVersion::JP_1_0)),
+    EXPECT_THROW(static_cast<void>(battle::recordBelowTheFirstAtALoopStep(std::nullopt, 0, GameVersion::JP_1_0)),
                  std::runtime_error);
+}
+
+TEST(RecordBelowTheFirst, AtALoopStepTheActorIsWhatTheFrameLeft) {
+    // $15DB holds whatever was last left there: the frame interrupt's 0 at the loop's wait (BattleNMI
+    // btlgfx_main.asm:1636), or what the wait's own work wrote after it — measured once in 595 loop waits, the
+    // command the clock took in, $1D (GetPlayerAction :12626-12641).
+    constexpr std::uint8_t kCommandTheClockTookIn = 0x1D;
+    EXPECT_EQ(battle::recordBelowTheFirstAtALoopStep(std::nullopt, 2, GameVersion::US_1_1).actor, 0x00);
+    RecordBelowTheFirst handed = battle::recordBelowTheFirstAtALoopStep(kCommandTheClockTookIn, 2, GameVersion::US_1_1);
+    EXPECT_EQ(handed.actor, kCommandTheClockTookIn);
+    handed.actor = 0x00;
+    EXPECT_EQ(handed, battle::recordBelowTheFirstAtALoopStep(std::nullopt, 2, GameVersion::US_1_1));
+}
+
+TEST(RecordBelowTheFirst, AtTheWrapUpItIsTheEndChecksCallAndItsCallersOwn) {
+    // Measured at the wrap-up's refresh of an empty slot (z-level 2) on four routes: $15F5 00, the high byte of
+    // the loop's `jsr CheckBattleEnd` return (:113); $15EF 73 after a win and D2 after a loss, the low byte of
+    // WinBattle's and LoseBattle's `jsr _c24903` return (:15296, :15592), and C2 at either special ending, the
+    // bank of UpdateCharProp's `jsl UpdateEquip` return (:5623); $15F6-$15F8 25 61 C1 and $15FB-$15FF
+    // 00 00 25 15 01, as at a loop step. With nothing handed the actor is the frame interrupt's at the wrap-up's
+    // waits (BattleNMI btlgfx_main.asm:1632-1633): the accumulator's high byte, 0, after a win or a loss, and
+    // X's low byte, 2, at a special ending. Handed a byte, the actor is that byte.
+    struct Route {
+        WrapUpCaller caller;
+        std::uint8_t status1;
+        std::uint8_t actor;
+    };
+    struct Level {
+        std::uint8_t zLevel;
+        std::uint8_t status;
+    };
+    constexpr std::uint8_t kGaugeStepsReturnByte = 0x68;
+    for (const Route route : {Route{.caller = WrapUpCaller::TheWin, .status1 = 0x73, .actor = 0x00},
+                              Route{.caller = WrapUpCaller::TheLoss, .status1 = 0xD2, .actor = 0x00},
+                              Route{.caller = WrapUpCaller::ASpecialEnding, .status1 = 0xC2, .actor = 0x02}}) {
+        for (const Level level : {Level{.zLevel = 0, .status = 0x27}, Level{.zLevel = 2, .status = 0x25},
+                                  Level{.zLevel = 128, .status = 0xA5}}) {
+            const RecordBelowTheFirst below =
+                battle::recordBelowTheFirstAtTheWrapUp(route.caller, std::nullopt, level.zLevel, GameVersion::US_1_1);
+            const int caller = static_cast<int>(route.caller);
+            EXPECT_EQ(below.actor, route.actor) << caller;
+            EXPECT_EQ(below.vigor, 0x00) << caller;
+            EXPECT_EQ(below.speed, level.status) << caller << " " << int{level.zLevel};
+            EXPECT_EQ(below.stamina, 0x61) << caller;
+            EXPECT_EQ(below.magicPower, 0xC1) << caller;
+            EXPECT_EQ(below.status1, route.status1) << caller;
+            EXPECT_EQ(static_cast<std::uint8_t>(below.shield), 0x00) << caller;
+            EXPECT_EQ(static_cast<std::uint8_t>(below.helmet), 0x00) << caller;
+            EXPECT_EQ(static_cast<std::uint8_t>(below.armor), level.status) << caller << " " << int{level.zLevel};
+            EXPECT_EQ(static_cast<std::uint8_t>(below.relic1), 0x15) << caller;
+            EXPECT_EQ(static_cast<std::uint8_t>(below.relic2), 0x01) << caller;
+
+            RecordBelowTheFirst handed = battle::recordBelowTheFirstAtTheWrapUp(route.caller, kGaugeStepsReturnByte,
+                                                                                level.zLevel, GameVersion::US_1_1);
+            EXPECT_EQ(handed.actor, kGaugeStepsReturnByte) << caller;
+            handed.actor = route.actor;
+            EXPECT_EQ(handed, below) << caller;
+        }
+    }
+}
+
+TEST(RecordBelowTheFirst, TheJapaneseCartridgesWrapUpThrows) {
+    for (const WrapUpCaller caller : {WrapUpCaller::TheWin, WrapUpCaller::TheLoss, WrapUpCaller::ASpecialEnding}) {
+        EXPECT_THROW(static_cast<void>(battle::recordBelowTheFirstAtTheWrapUp(caller, std::nullopt, 0, GameVersion::JP_1_0)),
+                     std::runtime_error)
+            << static_cast<int>(caller);
+    }
+}
+
+TEST(RecordBelowTheFirst, EachCallSiteOnTheCartridgeIsACallOfItsNamedRoutine) {
+    // Each region is the call instruction whose return the record below the first is composed from: `jsr` ($20)
+    // with the routine's address in its bank, or `jsl` ($22) with the bank after it. The addresses are the
+    // listing's local labels in bank $C2 (battle/battle_main.asm), and ExecBattle's entry in bank $C0
+    // (field/battle.asm:66), which the listing gives no address for, as the call-site placement finds it.
+    constexpr std::uint8_t kJsr = 0x20;
+    constexpr std::uint8_t kJsl = 0x22;
+    struct Call {
+        RomAsset site;
+        std::uint8_t opcode;
+        std::uint32_t target;
+    };
+    const std::vector<std::uint8_t> image = test::vanillaRom();
+    for (const Call call : {Call{.site = RomAsset::FIELD_MAIN_EXEC_BATTLE_CALL, .opcode = kJsr, .target = 0xC0C13E},
+                            Call{.site = RomAsset::EXEC_BATTLE_BATTLE_CALL, .opcode = kJsl, .target = 0xC20000},
+                            Call{.site = RomAsset::BATTLE_MAIN_INIT_BATTLE_CALL, .opcode = kJsr, .target = 0xC223ED},
+                            Call{.site = RomAsset::INIT_CHARS_UPDATE_EQUIP_CALL, .opcode = kJsl, .target = 0xC20E77},
+                            Call{.site = RomAsset::BATTLE_LOOP_UPDATE_CHAR_PROP_CALL, .opcode = kJsr, .target = 0xC22095},
+                            Call{.site = RomAsset::UPDATE_CHAR_PROP_UPDATE_EQUIP_CALL, .opcode = kJsl, .target = 0xC20E77},
+                            Call{.site = RomAsset::BATTLE_LOOP_CHECK_BATTLE_END_CALL, .opcode = kJsr, .target = 0xC247ED},
+                            Call{.site = RomAsset::WIN_BATTLE_WRAP_UP_CALL, .opcode = kJsr, .target = 0xC24903},
+                            Call{.site = RomAsset::LOSE_BATTLE_WRAP_UP_CALL, .opcode = kJsr, .target = 0xC24903}}) {
+        const std::vector<std::uint8_t> bytes = test::romSlice(image, call.site);
+        const int site = static_cast<int>(call.site);
+        ASSERT_EQ(bytes.size(), call.opcode == kJsl ? 4U : 3U) << site;
+        EXPECT_EQ(bytes[0], call.opcode) << site;
+        EXPECT_EQ(bytes[1], call.target & 0xFF) << site;
+        EXPECT_EQ(bytes[2], call.target >> 8 & 0xFF) << site;
+        if (call.opcode == kJsl) {
+            EXPECT_EQ(bytes[3], call.target >> 16 & 0xFF) << site;
+        }
+    }
 }
 
 TEST(RecordBelowTheFirst, ASeatWhoseIndexIsNoneIsRefreshedThroughItAndItsBoostsWrittenPastTheRecords) {

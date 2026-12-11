@@ -28,6 +28,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include "game/character_record.h"
 #include "ostinato/game_version.h"
@@ -80,8 +81,10 @@ struct PastTheRecords {
 // the running program left there when the refresh reads it (recordBelowTheFirstAtTheStart()).
 struct RecordBelowTheFirst {
     // The record's actor ($15DB): any byte, read as a place in the character properties, past the
-    // sixty-four records the table holds for a byte of 64 and up (data/character.h). At a loop step it is the
-    // high byte of the direct page the frame interrupt saves while the loop waits for the frame: 0.
+    // sixty-four records the table holds for a byte of 64 and up (data/character.h). After the start it is
+    // whatever was last left there: the byte the frame interrupt saves at the frame wait before the refresh
+    // — 0 at a loop step's and at a win's or a loss's wrap-up, 2 at a special ending's — or, when that
+    // wait's own work pushed that deep after it, what the work left (BattleInput::actorLeftBelowTheRecords).
     std::uint8_t actor = 0;
     std::uint8_t vigor = 0;       // $15F5
     std::uint8_t speed = 0;       // $15F6
@@ -110,10 +113,33 @@ RecordBelowTheFirst recordBelowTheFirstAtTheStart(std::uint8_t actorBelowTheReco
 
 // The record below the first as an equipment refresh at a step of the battle's loop reads it, the field having
 // called the battle with the party at `partyZLevel`: the field's frame and the battle's own status as at the
-// start, the returns of the loop's call of the refresh and of the refresh's call of the equipment sums in place
-// of the start's, and an actor of 0, the high byte of the direct page the frame interrupt saves while the loop
-// waits for the frame before the step. A later stage of the final battle reads the same. Throws std::runtime_error for a version whose call
-// sites have no known place (the Japanese cartridge).
-RecordBelowTheFirst recordBelowTheFirstAtALoopStep(std::uint8_t partyZLevel, GameVersion version);
+// start, and the returns of the loop's call of the refresh and of the refresh's call of the equipment sums in
+// place of the start's. Its actor is `actorLeftByTheFrame` when the frame's work left a byte there after the
+// frame interrupt, and otherwise the interrupt's: 0, the high byte of the direct page it saves while the loop
+// waits for the frame before the step. A later stage of the final battle reads the same. Throws
+// std::runtime_error for a version whose call sites have no known place (the Japanese cartridge).
+RecordBelowTheFirst recordBelowTheFirstAtALoopStep(std::optional<std::uint8_t> actorLeftByTheFrame,
+                                                   std::uint8_t partyZLevel, GameVersion version);
+
+// Which call reached the battle's wrap-up (the close every ending but a Leap's and the rages' runs): the win
+// (WinBattle's, battle_main.asm:15296), the loss (LoseBattle's, :15592), or a special ending — an end-of-battle
+// event or the final battle's next stage (BattleEnd_04's, :11984, and BattleEnd_06's, :12206), whose two calls
+// lay the same frame. The wrap-up's equipment refresh runs on the frame of the call that reached it.
+enum class WrapUpCaller : std::uint8_t { TheWin, TheLoss, ASpecialEnding };
+
+// The record below the first as the wrap-up's equipment refresh reads it after `caller` reached the wrap-up,
+// the field having called the battle with the party at `partyZLevel`: the field's frame and the battle's own
+// status as at a loop step; the high byte of the loop's call of the end check's return as the vigor; and as
+// the first status byte the low byte of the win's or the loss's call of the wrap-up's return, or at a special
+// ending the bank of the refresh's call of the equipment sums' return. Its actor is `actorLeftByTheFrame` when
+// the frame's work left a byte there after the frame interrupt, and otherwise the interrupt's at the wrap-up's
+// frame waits: 0 after a win or a loss, 2 at a special ending. Throws std::runtime_error for a version whose
+// call sites have no known place (the Japanese cartridge).
+//
+//     const RecordBelowTheFirst below = recordBelowTheFirstAtTheWrapUp(WrapUpCaller::TheWin, std::nullopt, 2,
+//                                                                      GameVersion::US_1_1);
+//     // below.status1: 0x73, whose Imp bit is set, so an empty slot refreshed after a win sums as an Imp
+RecordBelowTheFirst recordBelowTheFirstAtTheWrapUp(WrapUpCaller caller, std::optional<std::uint8_t> actorLeftByTheFrame,
+                                                   std::uint8_t partyZLevel, GameVersion version);
 
 }  // namespace ostinato::battle

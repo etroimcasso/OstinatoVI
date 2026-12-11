@@ -691,7 +691,8 @@ void forEachRefreshOfAnEmptySlot(
 // The record below the first as a loop step's refresh reads it: the bytes the loop's frame holds there
 // (battle::recordBelowTheFirstAtALoopStep(), each measured on the real machine) and its weapon past the records.
 game::CharacterRecord recordBelowTheFirstAtALoopStep(const battle::BattleState& state) {
-    const battle::RecordBelowTheFirst below = battle::recordBelowTheFirstAtALoopStep(state.partyZLevel, state.version);
+    const battle::RecordBelowTheFirst below =
+        battle::recordBelowTheFirstAtALoopStep(state.actorLeftBelowTheRecords, state.partyZLevel, state.version);
     game::CharacterRecord record = battle::zeroedRecord();
     record.actor = static_cast<CharacterPropId>(below.actor);
     record.vigor = below.vigor;

@@ -5,16 +5,22 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdint>
+#include <optional>
 
 #include "battle/battle_inventory.h"
 #include "battle/command_menu.h"
 #include "battle/party_setup.h"
+#include "battle/past_the_records.h"
+#include "battle/record_index.h"
 #include "battle_test_support.h"
 #include "data/battle_commands.h"
 #include "data/battle_tables.h"
 #include "data/character.h"
 #include "data/formations.h"
 #include "data/item_properties.h"
+#include "ostinato/char_ai_id.h"
+#include "ostinato/game_version.h"
 #include "party_test_support.h"
 
 namespace ostinato::test {
@@ -1112,6 +1118,54 @@ TEST(EquipmentChanges, TheItemMenusSwapIsWrittenToTheRecordAndTheMemberReDerived
     EXPECT_EQ(state.at(kFirst).weaponHand.battlePower,
               getCharacterBaseStats(CharacterPropId::LOCKE).battlePower + item(ItemId::DIRK).power);
     EXPECT_NE(state.at(kFirst).weaponHand.battlePower, bare);
+}
+
+TEST(EquipmentChanges, ALoopStepRefreshesASeatWithNoRecordIndexAsTheActorTheFrameLeft) {
+    // The Vargas setup seats Sabin with no record and an index of none: a loop step refreshes him through the
+    // record below the first (UpdateEquip :2295-2362), whose actor is the byte last left at $15DB. Handed the
+    // byte the frame's work left there — the command the clock took in, $1D (GetPlayerAction :12626-12641) — his
+    // battle power, defenses, evade, magic block and run factor come from that actor's properties, not actor 0's.
+    constexpr std::uint8_t kCommandTheClockTookIn = 0x1D;
+    const battle::BattlerSlot sabin = battle::BattlerSlot::character(1);
+    battle::BattleState state = battleWithParty({CharacterPropId::EDGAR});
+    state.partyZLevel = 2;
+    const battle::BattlerSet fromSetup = battle::placeParty(state, {.scriptedSetup = CharAiId::VARGAS});
+    battle::loadParty(state, fromSetup, {}, battle::recordBelowTheFirstAtTheStart(0xAC, 2, GameVersion::US_1_1));
+    battle::loadBattleInventory(state);
+    ASSERT_EQ(state.at(sabin).recordIndex, battle::RecordIndex::none());
+
+    // The sums through the record below the first, for the actor it names.
+    const auto sumsFor = [&state](std::uint8_t actor) {
+        battle::RecordBelowTheFirst below =
+            battle::recordBelowTheFirstAtALoopStep(actor, state.partyZLevel, GameVersion::US_1_1);
+        game::CharacterRecord record = battle::zeroedRecord();
+        record.actor = static_cast<CharacterPropId>(below.actor);
+        record.vigor = below.vigor;
+        record.speed = below.speed;
+        record.stamina = below.stamina;
+        record.magicPower = below.magicPower;
+        record.status.bytes[0] = below.status1;
+        record.weapon = state.pastTheRecords.weaponBelowTheFirst;
+        record.shield = below.shield;
+        record.helmet = below.helmet;
+        record.armor = below.armor;
+        record.relic1 = below.relic1;
+        record.relic2 = below.relic2;
+        return battle::deriveEquipment(record, state.characterProperties[actor]);
+    };
+    const battle::DerivedStats handed = sumsFor(kCommandTheClockTookIn);
+    ASSERT_NE(handed.defense, sumsFor(0x00).defense);
+
+    state.actorLeftBelowTheRecords = kCommandTheClockTookIn;
+    state.equipmentChangeFlags[1] = 1;
+    battle::NullExecutor executor;
+    battle::applyEquipmentChanges(state, executor);
+    const battle::Battler& refreshed = state.at(sabin);
+    EXPECT_EQ(refreshed.defense, handed.defense);
+    EXPECT_EQ(refreshed.magicDefense, handed.magicDefense);
+    EXPECT_EQ(refreshed.runFactor, handed.runFactor);
+    EXPECT_EQ(refreshed.weaponHand.battlePower, handed.weaponHand.battlePower);
+    EXPECT_EQ(refreshed.shieldHand.battlePower, handed.shieldHand.battlePower);
 }
 
 TEST(EquipmentChanges, TheRefreshWritesTheBoostsIntoTheRecord) {

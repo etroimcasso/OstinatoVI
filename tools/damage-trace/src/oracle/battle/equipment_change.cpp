@@ -33,11 +33,11 @@ DamageOracle::EquipmentChangeRun DamageOracle::equipmentChange(const EquipmentCh
     EquipmentChangeRun run;
     // The refresh runs on the frame the loop calls it from (BattleLoop :74): an empty slot's refresh reads the
     // record below the first out of that frame.
-    const RoutineOnTheLoopsFrame refresh{.to = kUpdateCharProp,
-                                         .callersJsr = kBattleLoopRefreshCall,
-                                         .partyZLevel = c.step.state.partyZLevel};
+    const RoutineOnTheLoopsFrame refresh = theRefreshOnTheLoopsFrame(c.step.state.partyZLevel);
     run.refresh = runOnALaidStep(c.step, [] {}, [&] {
-        runOnTheLoopsFrame(refresh, [&] { fieldCall_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+        runOnTheLoopsFrame(refresh, [&] {
+            fieldCall_(refresh.in.a, refresh.in.x, refresh.in.y, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        });
     });
     // The command after it reads the cells as the refresh left them: what the laying wrote is held as the
     // command check holds it, and a read of a cell the refresh wrote is carried from the refresh, for the

@@ -205,6 +205,23 @@ TEST(BattleSim, TheBytesTheFirstMembersSheetLeftAreTakenInBeforeTheStep) {
     EXPECT_EQ(battle.state().pastTheRecords, later);
 }
 
+TEST(BattleSim, TheActorTheFrameLeavesIsTakenEachTick) {
+    // A refresh reads the byte last left below the first record (RecordBelowTheFirst::actor): the frame's work's
+    // when the host hands one, the frame interrupt's when it hands none. Each tick takes the frame's own, before
+    // its step, and keeps none from a tick before.
+    constexpr std::uint8_t kCommandTheClockTookIn = 0x1D;
+    battle::NullExecutor executor;
+    BattleSim battle(startFor(FormationId::LOBO), threeMembers(), {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(battle.state().actorLeftBelowTheRecords, std::nullopt);
+    battle.tick(BattleInput{.actorLeftBelowTheRecords = kCommandTheClockTookIn});
+    EXPECT_EQ(battle.state().actorLeftBelowTheRecords, kCommandTheClockTookIn);
+    battle.tick(BattleInput{});
+    EXPECT_EQ(battle.state().actorLeftBelowTheRecords, std::nullopt);
+    // On a tick the loop does not step, too.
+    battle.tick(BattleInput{.presentationIdle = false, .actorLeftBelowTheRecords = kCommandTheClockTookIn});
+    EXPECT_EQ(battle.state().actorLeftBelowTheRecords, kCommandTheClockTookIn);
+}
+
 TEST(BattleSim, StoppedTimeHoldsTheGaugesButTheLoopStillSteps) {
     battle::NullExecutor executor;
     BattleSim battle(startFor(FormationId::LOBO), threeMembers(), {}, noNames(), noSprites(), executor);

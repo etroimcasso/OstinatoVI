@@ -773,9 +773,10 @@ void loadParty(BattleState& state, BattlerSet joinedFromSetup, game::PlayTime sa
     }
 }
 
-void applyEquipmentChanges(BattleState& state, ActionExecutor& executor) {
+void applyEquipmentChanges(BattleState& state, ActionExecutor& executor, std::optional<WrapUpCaller> atTheWrapUp) {
     // A slot whose record index is none is refreshed through the record below the first, as the loop's call of
-    // the refresh leaves it; the cartridge's call sites are read only then.
+    // the refresh leaves it or, at the wrap-up, the call that reached the wrap-up; the cartridge's call sites are
+    // read only then.
     std::optional<RecordBelowTheFirst> belowTheFirst;
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
@@ -788,14 +789,19 @@ void applyEquipmentChanges(BattleState& state, ActionExecutor& executor) {
         // offset — the record holding its member, or the record past the records for a seat no record holds and
         // for an empty slot (:5610-5620) — and refreshes through the slot's record index (:5622-5623), an empty
         // slot's being none: at a final-battle stage after the first, whose start leaves every flag at the fill,
-        // an empty slot is refreshed from the record below the first.
+        // an empty slot is refreshed from the record below the first. The wrap-up's refresh reads the frame of the
+        // call that reached it, which in play refreshes a seated member alone. The record's actor is the byte last
+        // left below the first record, the interrupt's unless the frame's work wrote it after (past_the_records.h).
         game::CharacterRecord& stored = state.recordOf(slot);
         stored.weapon = state.inventory.weaponHands[static_cast<std::size_t>(position)].item;
         stored.shield = state.inventory.shieldHands[static_cast<std::size_t>(position)].item;
         stored.status = replaceStatuses(stored.status, battler.status, kFirstStatusByte);
         const RefreshRecordPlace place = battler.recordIndex.refreshRecordPlace();
         if (std::holds_alternative<TheRecordBelowTheFirst>(place) && !belowTheFirst) {
-            belowTheFirst = recordBelowTheFirstAtALoopStep(state.partyZLevel, state.version);
+            belowTheFirst = atTheWrapUp ? recordBelowTheFirstAtTheWrapUp(*atTheWrapUp, state.actorLeftBelowTheRecords,
+                                                                         state.partyZLevel, state.version)
+                                        : recordBelowTheFirstAtALoopStep(state.actorLeftBelowTheRecords,
+                                                                         state.partyZLevel, state.version);
         }
         const game::CharacterRecord refreshed =
             recordAtTheRefreshPlace(state, place, belowTheFirst.value_or(RecordBelowTheFirst{}));

@@ -41,7 +41,9 @@
 //   6. the items obtained are merged into the inventory (mergeItemsObtained() in
 //      battle/items_obtained.h);
 //   7. equipment changed in the battle's Item menu takes effect (applyEquipmentChanges() in
-//      battle/party_setup.h).
+//      battle/party_setup.h), through the frame of the call that reached the wrap-up: a slot whose
+//      record index is none is refreshed through the record below the first as that call leaves it
+//      (WrapUpCaller and recordBelowTheFirstAtTheWrapUp() in battle/past_the_records.h).
 //
 // The win, in order: the acting battler steps back; the party celebrates (every menu closes and a Wait
 // script of kCelebrationMenuCloseFrames passes, battle time running, then, unless the formation turns the
@@ -64,6 +66,7 @@
 
 #include "battle/action_executor.h"
 #include "battle/battle_state.h"
+#include "battle/past_the_records.h"
 #include "game/character_record.h"
 #include "ostinato/character_prop_id.h"
 
@@ -78,8 +81,14 @@ inline constexpr int kWrapUpWaitFrames = 32;
 // Below this, a monster's random draw at the win gives its rare drop; otherwise its common one.
 inline constexpr std::uint8_t kRareDropBelow = 32;
 
-// The wrap-up's two parts in a row, with no frame between them.
-void wrapUpBattle(BattleState& state, ActionExecutor& executor);
+// The wrap-up's two parts in a row, with no frame between them, as `caller` reached it.
+void wrapUpBattle(BattleState& state, ActionExecutor& executor, WrapUpCaller caller);
+
+// The call that reaches the wrap-up in `outcome`'s end: the win's, the loss's, or a special ending's for
+// every other end. A Leap and the end that teaches the rages run no wrap-up.
+//
+//     const WrapUpCaller caller = wrapUpCallerOf(BattleOutcome{BattleLost{}});  // WrapUpCaller::TheLoss
+WrapUpCaller wrapUpCallerOf(const BattleOutcome& outcome);
 
 // The abilities `actor` learns on reaching `level` (learnAbilitiesAtLevel() in battle/rewards.h),
 // and the first technique and the first blitz of the win told of; `shown` records which have been.

@@ -318,6 +318,7 @@ add_library(ostinato-damage-oracle STATIC
     tools/damage-trace/src/oracle/battle/stance.cpp
     tools/damage-trace/src/oracle/battle/equipment_change.cpp
     tools/damage-trace/src/oracle/battle/field_stack.cpp
+    tools/damage-trace/src/oracle/battle/interrupt_frame.cpp
     tools/damage-trace/src/oracle/battle/looks.cpp
     tools/damage-trace/src/oracle/battle/past_the_records.cpp
     tools/damage-trace/src/oracle/battle/intake.cpp
@@ -911,6 +912,7 @@ add_executable(ostinato-vi-battle-whole-tests
     tests/oracle/test_battle_whole_oracle.cpp
     tests/oracle/test_equipment_change_oracle.cpp
     tests/oracle/test_intake_oracle.cpp
+    tests/oracle/test_interrupt_frame.cpp
     tests/oracle/test_past_a_table_oracle.cpp
     tests/oracle/test_random_pick_oracle.cpp
     tests/oracle/test_stance_oracle.cpp)

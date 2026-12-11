@@ -198,7 +198,12 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
                       .isa = retropp::Isa::Wdc65816});
     updateSram_ = machine_.bindRoutine<Call>(kUpdateSram, byteWide);
     decompCutsceneProg_ = machine_.bindRoutine<Call>(kDecompCutsceneProg, byteWide);
-    fieldCall_ = machine_.bindRoutine<Call>(kBattleExt, byteWide);
+    // The field's call of the battle, and a routine run on the loop's frame, entered with its own accumulator,
+    // X and Y: the escape at Battle_ext keeps every register.
+    fieldCall_ = machine_.bindRoutine<RegistersCall>(
+        kBattleExt, {.inputs = {retropp::snes::C, retropp::snes::X, retropp::snes::Y, retropp::snes::P,
+                                retropp::snes::DB, retropp::snes::D},
+                     .isa = retropp::Isa::Wdc65816});
     gaugeFull_ = machine_.bindRoutine<Call>(kGaugeFull, byteWide);
     updateBattleTime_ = machine_.bindRoutine<Call>(retropp::snes::rtl(kUpdateBattleTimeExt), byteWide);
     const retropp::RoutineBinding graphicsRoutine{
@@ -267,16 +272,6 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
                              .handler = [this](retropp::Vm&, std::uint32_t) { reachedTheFrameWait(); },
                              .armed = false},
         retropp::GuestEscape{.key = kLoopHeadKey, .at = kBattleLoop, .replaces = stepEnd(false), .armed = false},
-        // A routine run on the loop's frame (runOnTheLoopsFrame()) ends where its return lands, the loop's
-        // instruction after its call of the refresh, in place of that instruction and with no step ended.
-        retropp::GuestEscape{.key = kLoopAfterTheRefreshKey,
-                             .at = kBattleLoopAfterTheRefresh,
-                             .replaces = retropp::routine(
-                                 retropp::RoutineBinding{.inputs = {retropp::snes::S}, .output = retropp::snes::S},
-                                 [this](std::uint16_t stackPointer) -> std::uint16_t {
-                                     return leaveTheStep(stackPointer);
-                                 }),
-                             .armed = false},
         retropp::GuestEscape{.key = kBattleClosedKey, .at = kTerminateBattleReturn, .replaces = stepEnd(true),
                              .armed = false},
         retropp::GuestEscape{.key = kTargetsCopyKey,
@@ -287,6 +282,19 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
                              .at = kMagicEventUndodgeable,
                              .handler = [this](retropp::Vm&, std::uint32_t) { magicEventUndodgeableNext(); },
                              .armed = false}));
+    // A routine run on the frame its callers give it (runOnTheLoopsFrame()) ends where its return lands, in place
+    // of the instruction there and with no step ended.
+    retropp::EscapeMap landings;
+    for (const ReturnLanding& landing : kReturnLandings) {
+        landings.declarations.push_back(retropp::GuestEscape{
+            .key = landing.key,
+            .at = landing.at,
+            .replaces = retropp::routine(
+                retropp::RoutineBinding{.inputs = {retropp::snes::S}, .output = retropp::snes::S},
+                [this](std::uint16_t stackPointer) -> std::uint16_t { return leaveTheStep(stackPointer); }),
+            .armed = false});
+    }
+    machine_.registerEscapes(landings);
     // A whole battle stops where it reads a table past its end: each index about to be taken is read from its
     // cells, and where it lands past the table the jump after it ends the step in place of the jump, returning
     // from the stack pointer leaveTheStep() gives.
@@ -313,18 +321,20 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
                              .armed = false}));
 
     // While a reward routine runs, the graphics program's entry answers here: the command in the
-    // accumulator, the cells the graphics program reads at their places.
+    // accumulator, the cells the graphics program reads at their places, and the stack pointer it is entered
+    // with.
     const auto cell = [](std::uint32_t at) { return retropp::Location::memory(kWorkRam | at); };
     machine_.registerEscapes(retropp::escapes(retropp::GuestEscape{
         .key = kGraphicsKey,
         .at = retropp::snes::rtl(kExecBtlGfxExt),
         .replaces = retropp::routine(
             retropp::RoutineBinding{.inputs = {retropp::snes::A, cell(0x0010), cell(0x2D6E), cell(0x2D72),
-                                               cell(0x2E72), cell(0x2E76), cell(0x2F35), cell(0x2F39), cell(0x2F3D)}},
+                                               cell(0x2E72), cell(0x2E76), cell(0x2F35), cell(0x2F39), cell(0x2F3D),
+                                               retropp::snes::S}},
             [this](std::uint8_t command, std::uint8_t slot, std::uint32_t script, std::uint8_t scriptEnd,
                    std::uint32_t item, std::uint8_t itemLast, std::uint32_t first4, std::uint32_t middle4,
-                   std::uint32_t last4) {
-                GraphicsCall call{.command = command, .slot = slot};
+                   std::uint32_t last4, std::uint16_t stackPointer) {
+                GraphicsCall call{.command = command, .slot = slot, .stackPointer = stackPointer};
                 const auto unpack = [](auto& bytes, std::size_t from, std::uint32_t word) {
                     for (std::size_t i = 0; i < 4; ++i) {
                         bytes[from + i] = static_cast<std::uint8_t>(word >> (8 * i) & 0xFF);

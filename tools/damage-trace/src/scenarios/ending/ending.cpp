@@ -310,7 +310,8 @@ std::string differences(const WriteBackResult& port, const WriteBackResult& gues
 EndingResult portWrapUp(const EndingScenario& scenario) {
     battle::BattleState state = portState(scenario);
     battle::NullExecutor executor;
-    battle::wrapUpBattle(state, executor);
+    // The wrap-up alone is the one a special ending reaches (BattleEnd_04, battle_main.asm:11984).
+    battle::wrapUpBattle(state, executor, battle::WrapUpCaller::ASpecialEnding);
     return portEndingResult(scenario, state, false);
 }
 

@@ -88,6 +88,10 @@ void DamageOracle::answerInBattle(const GraphicsCall& call) {
         writeByte(kEndOfBattleEventsOn, kEventsOnByte);
         writeByte(kEndOfBattleEvent, kEndTheBattleNow);
     }
+    // Every frame wait's interrupt leaves its byte at $15DB, the loop's and the wrap-up's alike.
+    if (call.command == kOneFrame) {
+        layWhatTheInterruptLeavesAtTheWait(call);
+    }
 }
 
 void DamageOracle::layTheOpening() {
