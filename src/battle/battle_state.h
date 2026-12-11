@@ -277,6 +277,11 @@ struct AiResume {
 // Every status, for a battler that can be given any of them.
 inline constexpr StatusSet kAllStatuses{{0xFF, 0xFF, 0xFF, 0xFF}};
 
+// The statuses a battler is off the field with for the battle's checks — Wounded, Petrified or a Zombie — which the
+// win's drop, the end check, the targeting and the looks test a slot by (the battle program's `bit #$c2` on the first
+// status byte, eleven places in battle_main.asm, WinBattle :15483 among them).
+inline constexpr StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
+
 // The special attack of a battler no monster's record has given one: it deals no damage, cannot be
 // dodged and lifts Reflect (the battle's start leaves every bit of the byte set, InitBattle
 // :6061-6067; CalcAttackEffect :8185-8235 reads it). A monster's load, a Rage and a caught Sketch

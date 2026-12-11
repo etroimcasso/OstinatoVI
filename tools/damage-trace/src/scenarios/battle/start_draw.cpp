@@ -257,6 +257,32 @@ const std::vector<int>& formationsGauMayFollow() {
     return ids;
 }
 
+// The steps of a monster's script a walk of a formation's changes reads.
+enum class ScriptSteps : std::uint8_t { TurnAndCounterattack, Counterattack };
+
+// Whether a monster in one of `id`'s slots has, among the steps `read` names, a step that changes the formation
+// (ai::ChangeBattle) for which `keep` holds, given the slot the monster stands in and the change.
+bool aMonsterChangesTheFormation(FormationId id, ScriptSteps read,
+                                 bool (*keep)(std::size_t slot, const ai::ChangeBattle& change)) {
+    const Formation& formation = getFormation(id);
+    for (std::size_t slot = 0; slot < static_cast<std::size_t>(battle::kMonsterSlots); ++slot) {
+        if (formation.slotEmpty(slot) || static_cast<std::size_t>(formation.monsterId(slot)) >= aiScripts().size()) {
+            continue;
+        }
+        const AiScript& script = aiScript(formation.monsterId(slot));
+        const auto changes = [&](std::span<const AiStep> steps) {
+            return std::any_of(steps.begin(), steps.end(), [&](const AiStep& step) {
+                const ai::ChangeBattle* change = step.as<ai::ChangeBattle>();
+                return change != nullptr && keep(slot, *change);
+            });
+        };
+        if ((read == ScriptSteps::TurnAndCounterattack && changes(script.turn)) || changes(script.counter)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 int pick(std::mt19937& rng, const std::vector<int>& from) { return from[rng() % from.size()]; }
 
 // The battle type and strike a drawn start aims its play clock at.
@@ -329,9 +355,7 @@ void seatStanding(std::mt19937& rng, game::Party& party, int count) {
                                                     .enabled = true,
                                                     .visible = true};
         game::CharacterRecord& record = party.characters[r];
-        for (const StatusId fallen : {StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE}) {
-            record.status.clear(fallen);
-        }
+        record.status = record.status.without(battle::kFallen);
         record.maxHp = std::max<std::uint16_t>(record.maxHp, 1);
         record.hp = std::max<std::uint16_t>(record.hp, 1);
     }
@@ -363,21 +387,18 @@ const std::vector<int>& fieldFormationsWithAScriptedSetup() { return setupFormat
 
 const std::vector<int>& fieldFormationsWhoseScriptsChangeTheFormation() {
     static const std::vector<int> ids = formationsWhere([](FormationId id) {
-        const Formation& formation = getFormation(id);
-        for (std::size_t slot = 0; slot < static_cast<std::size_t>(battle::kMonsterSlots); ++slot) {
-            if (formation.slotEmpty(slot) ||
-                static_cast<std::size_t>(formation.monsterId(slot)) >= aiScripts().size()) {
-                continue;
-            }
-            const AiScript& script = aiScript(formation.monsterId(slot));
-            for (const std::span<const AiStep> steps : {script.turn, script.counter}) {
-                if (std::any_of(steps.begin(), steps.end(),
-                                [](const AiStep& step) { return step.as<ai::ChangeBattle>() != nullptr; })) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return aMonsterChangesTheFormation(id, ScriptSteps::TurnAndCounterattack,
+                                           [](std::size_t, const ai::ChangeBattle&) { return true; });
+    });
+    return ids;
+}
+
+const std::vector<int>& fieldFormationsWhoseCounterattackScriptsEmptyTheirSlot() {
+    static const std::vector<int> ids = formationsWhere([](FormationId id) {
+        return aMonsterChangesTheFormation(id, ScriptSteps::Counterattack,
+                                           [](std::size_t slot, const ai::ChangeBattle& change) {
+                                               return getFormation(change.formation).slotEmpty(slot);
+                                           });
     });
     return ids;
 }

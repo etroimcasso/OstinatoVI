@@ -593,6 +593,7 @@ EndingScenario drawWinScenario(std::mt19937& rng) {
         monster.hp = static_cast<std::uint16_t>(rng() & 0xFFFF);
         if (!oneIn(rng, 3)) {
             static constexpr std::array<StatusId, 3> kFallenBy{StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE};
+            static_assert(StatusSet::of(kFallenBy[0], kFallenBy[1], kFallenBy[2]) == battle::kFallen);
             monster.status.set(kFallenBy[rng() % kFallenBy.size()]);
         } else {
             state.alive.add(slot);

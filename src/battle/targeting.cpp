@@ -21,7 +21,6 @@ namespace {
 
 // A party member is off the field when dead; a monster also when petrified or a zombie.
 const StatusSet kCharacterFallen = StatusSet::of(StatusId::DEAD);
-const StatusSet kMonsterFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
 
 // The statuses that keep the target of a blow from being covered or a battler from covering it.
 const StatusSet kCannotCover =
@@ -68,7 +67,7 @@ const ItemProperties& aimItem(AttackInFlight& attack, ItemId item) {
     attack.scratch.lastItem = item;
     const ItemProperties& properties = getItemProperties(item);
     attack.targeting = properties.targeting;
-    if (!itemStatuses(properties).hasAny(StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE))) {
+    if (!itemStatuses(properties).hasAny(kFallen)) {
         attack.rules.mayTargetTheFallen = false;
     }
     return properties;
@@ -321,7 +320,7 @@ BattlerSet removeAbsentTargets(const BattleState& state, BattlerSet targets) {
             continue;
         }
         const Battler& battler = state.at(slot);
-        const StatusSet& fallen = slot.isCharacter() ? kCharacterFallen : kMonsterFallen;
+        const StatusSet& fallen = slot.isCharacter() ? kCharacterFallen : kFallen;
         if (!battler.present || battler.status.hasAny(fallen) || battler.status.has(StatusId::HIDE)) {
             targets.remove(slot);
         }

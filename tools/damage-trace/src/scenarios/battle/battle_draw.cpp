@@ -289,9 +289,7 @@ std::optional<std::size_t> bringIntoTheParty(game::Party& party, CharacterPropId
         }
     }
     game::CharacterRecord& standing = party.characters[record];
-    for (const StatusId fallen : {StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE}) {
-        standing.status.clear(fallen);
-    }
+    standing.status = standing.status.without(battle::kFallen);
     standing.maxHp = std::max<std::uint16_t>(standing.maxHp, 1);
     standing.hp = std::max<std::uint16_t>(standing.hp, 1);
     return record;
@@ -469,10 +467,8 @@ bool seatWithNoRecord(StartScenario& start, const std::vector<CastSeat>& seats, 
     return true;
 }
 
-// The start made one of the formations a monster's script changes from, drawn, with no colosseum and no final battle.
-// False when there is none.
-bool startAtAScriptedChange(StartScenario& start, std::mt19937& rng) {
-    const std::vector<int>& formations = fieldFormationsWhoseScriptsChangeTheFormation();
+// The start made one of `formations`, drawn, with no colosseum and no final battle. False when there is none.
+bool startAtAScriptedChange(StartScenario& start, const std::vector<int>& formations, std::mt19937& rng) {
     if (formations.empty()) {
         return false;
     }
@@ -524,8 +520,13 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     }
     const bool winWithNoRecord = aim == BattleAim::WinWithASeatNoRecordHolds &&
                                  seatWithNoRecord(scenario.start, seatsWithAMonsterToDefeat(everyCastSeat()), rng);
-    // A formation a monster's script changes from.
-    const bool scriptedChange = aim == BattleAim::FormationChangeByAScript && startAtAScriptedChange(scenario.start, rng);
+    // A formation a monster's script changes from, or one whose monster's counterattack changes it to one leaving
+    // that monster's own slot empty.
+    const bool scriptedChange =
+        (aim == BattleAim::FormationChangeByAScript &&
+         startAtAScriptedChange(scenario.start, fieldFormationsWhoseScriptsChangeTheFormation(), rng)) ||
+        (aim == BattleAim::WinWithAFallenSlotAFormationChangeEmptied &&
+         startAtAScriptedChange(scenario.start, fieldFormationsWhoseCounterattackScriptsEmptyTheirSlot(), rng));
     const bool colosseum = scenario.start.start.colosseum.has_value();
 
     // A dancer and a rager each have one to choose from.
@@ -777,6 +778,7 @@ std::string_view aimName(BattleAim aim) {
         case BattleAim::SeatThroughTheRecordBelowTheFirst: return kReachRows[kSeatThroughTheRecordBelowTheFirstRow];
         case BattleAim::ShadowWithNoRecordWalksOff: return kReachRows[kSeatTakenFromThePartyRow];
         case BattleAim::FormationChangeByAScript: return kReachRows[kScriptFormationChangeRow];
+        case BattleAim::WinWithAFallenSlotAFormationChangeEmptied: return kReachRows[kDropPastTheTableRow];
         case BattleAim::PickLetsTheFormationChangeThrough: return kReachRows[kPickLetsTheFormationChangeThroughRow];
         case BattleAim::PickLetsTheSpellWithNoCasterThrough: return kReachRows[kPickLetsTheSpellWithNoCasterThroughRow];
         case BattleAim::PickLetsTheAiEffectThrough: return kReachRows[kPickLetsTheAiEffectThroughRow];
@@ -795,16 +797,13 @@ std::string_view aimName(BattleAim aim) {
 }
 
 std::optional<BattleAim> aimFor(std::string_view row) {
-    // Only a formation change leaves a fallen slot holding no monster, and the aim at a script's change makes the
-    // monsters fall before it, so that aim serves the drop's row too.
-    if (row == kReachRows[kDropPastTheTableRow]) {
-        return BattleAim::FormationChangeByAScript;
-    }
     for (const BattleAim aim : {BattleAim::Dancing, BattleAim::GauTurnsUp, BattleAim::ShadowWalksOff,
                                 BattleAim::FinalStageScrolledOn, BattleAim::MorphTimerRevert,
                                 BattleAim::SeatThroughARecord, BattleAim::SeatThroughInventoryItemIds,
                                 BattleAim::SeatThroughTheRecordBelowTheFirst, BattleAim::ShadowWithNoRecordWalksOff,
-                                BattleAim::FormationChangeByAScript, BattleAim::PickLetsTheFormationChangeThrough,
+                                BattleAim::FormationChangeByAScript,
+                                BattleAim::WinWithAFallenSlotAFormationChangeEmptied,
+                                BattleAim::PickLetsTheFormationChangeThrough,
                                 BattleAim::PickLetsTheSpellWithNoCasterThrough, BattleAim::PickLetsTheAiEffectThrough,
                                 BattleAim::PickDropsARowPastTheMenusCommands, BattleAim::PickSkipsARemovedRow,
                                 BattleAim::FirstMemberInClearAtTheOpening,
@@ -1111,10 +1110,9 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
         }
         // A fallen monster slot holding no monster, which a formation change leaves: the drop reads its item past
         // the item table. The drop takes a slot Wounded, Petrified or a Zombie (WinBattle :15482-15484).
-        constexpr StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
         for (int position = 0; position < battle::kMonsterSlots; ++position) {
             const battle::Battler& slot = closed.at(battle::BattlerSlot::monster(position));
-            if (!slot.monster && slot.status.hasAny(kFallen)) {
+            if (!slot.monster && slot.status.hasAny(battle::kFallen)) {
                 reach(kDropPastTheTableRow);
                 break;
             }

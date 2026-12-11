@@ -34,9 +34,6 @@ namespace ostinato::battle {
 
 namespace {
 
-// A monster drops something when it has fallen: dead, petrified or a zombie.
-constexpr StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
-
 // Battles numbered from here on give no magic points.
 constexpr std::uint16_t kBattlesWithMagicPoints = 512;
 

@@ -73,8 +73,6 @@ constexpr std::uint8_t kStatMax = 255;
 // The statuses a won final-battle stage takes off the fighters going on to the next.
 const StatusSet kClearedBetweenStages = StatusSet::of(StatusId::DANCE, StatusId::RAGE, StatusId::CHANT);
 
-const StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
-
 // The lasting statuses a party member's record keeps from the fourth status byte.
 const StatusSet kRecordedFromFourthByte = StatusSet::of(StatusId::INTERCEPTOR, StatusId::FLOAT);
 

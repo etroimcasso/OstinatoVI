@@ -30,8 +30,12 @@ void giveTheCastRecords(StartScenario& scenario);
 [[nodiscard]] const std::vector<int>& fieldFormationsWithAScriptedSetup();
 
 // The field's formations holding a monster whose script, on its turn or as a counterattack, has a step that
-// changes the formation (ai::ChangeBattle), by number.
+// changes the formation (ai::ChangeBattle), by number; and the field's formations holding a monster whose
+// counterattack script has a step that changes the formation to one leaving that monster's own slot empty, by
+// number. A counterattack runs after the blow that fells its monster, so such a change leaves the slot fallen and
+// holding no monster.
 [[nodiscard]] const std::vector<int>& fieldFormationsWhoseScriptsChangeTheFormation();
+[[nodiscard]] const std::vector<int>& fieldFormationsWhoseCounterattackScriptsEmptyTheirSlot();
 
 // One battle start drawn whole from `rng`: sixteen drawn records with commands the game holds, any
 // items in their hands and relics, sparse statuses, any inventory, settings and battle switches, and

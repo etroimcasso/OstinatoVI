@@ -48,6 +48,9 @@ enum class BattleAim : std::uint8_t {
     SeatThroughTheRecordBelowTheFirst,
     ShadowWithNoRecordWalksOff,
     FormationChangeByAScript,  // a start at a formation one of whose monsters' scripts changes the formation
+    // A won battle at a formation whose monster's counterattack script changes the formation to one leaving its own,
+    // fallen, slot empty, whose drop reads past the item table.
+    WinWithAFallenSlotAFormationChangeEmptied,
     // The random pick, through the first record of the party played, Muddled, its four command rows written whole:
     // the pick letting each of the battle's own commands it can through, dropping a row past the menu's commands, and
     // skipping a removed row other than an empty one.
@@ -143,6 +146,10 @@ struct AimedBattle {
 //   - a script's formation change: the start made one of the formations a monster's script changes from
 //     (fieldFormationsWhoseScriptsChangeTheFormation()), drawn, with no colosseum and no final battle, every seat
 //     Berserk and the monsters' HP cut further;
+//   - a win with a fallen slot a formation change emptied: the start made one of the field formations holding a
+//     monster whose counterattack script changes the formation to one leaving its own slot empty
+//     (fieldFormationsWhoseCounterattackScriptsEmptyTheirSlot()), drawn, with no colosseum and no final battle, every
+//     seat Berserk and the monsters' HP cut further;
 //   - the random pick's rows: the first record of the party played Muddled, with no Umaro and no Chain Saw, its four
 //     command rows written whole — rowsOf() each of the formation change, the spell with no caster and the AI's
 //     effect for the pick letting it through; everyRow() of the row the confused test drops (the menu's $22) for a
@@ -198,8 +205,7 @@ struct LoopStep {
 [[nodiscard]] std::string_view aimName(BattleAim aim);
 
 // The aim for a row of the reach table that no odds make likely, or nothing for a row the draws reach on
-// their own. A sweep draws for each row its draws left at zero. The drop past the item table is the aim at a
-// script's formation change's.
+// their own. A sweep draws for each row its draws left at zero.
 [[nodiscard]] std::optional<BattleAim> aimFor(std::string_view row);
 
 // One line naming what a drawn battle is: the start (describe()), each member's part, and whether the

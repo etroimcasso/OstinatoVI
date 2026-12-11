@@ -32,7 +32,6 @@ constexpr std::uint8_t kBlackBeltBelow = 192;
 
 constexpr int kAlliesForShadowOrGau = 2;
 
-const StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
 const StatusSet kKeepsTheMenuShut =
     StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE, StatusId::SLEEP, StatusId::CONFUSE,
                   StatusId::BERSERK, StatusId::DANCE, StatusId::HIDE, StatusId::RAGE);

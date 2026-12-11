@@ -31,9 +31,6 @@ constexpr std::uint8_t kWoundedPose = 0x0a;
 constexpr std::uint8_t kConfusedPose = 0x25;
 constexpr std::uint8_t kIdlePose = 6;
 
-// The statuses that take a monster off the list of names (battle_main :15202-15204).
-const StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
-
 // --- the text ----------------------------------------------------------------------------------
 
 constexpr std::uint8_t raw(AttackId id) { return static_cast<std::uint8_t>(id); }

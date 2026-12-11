@@ -28,9 +28,6 @@ namespace {
 // Experience and gil are kept in three bytes.
 constexpr std::uint32_t kLow24Bits = 0xFFFFFF;
 
-// A monster gives its experience and gold when it has fallen: dead, petrified or a zombie.
-constexpr StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
-
 // The Morph supply holds at most this.
 constexpr int kMostMorphSupply = 255;
 

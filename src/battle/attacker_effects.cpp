@@ -463,7 +463,6 @@ void quadra(BattleState&, AttackInFlight& attack, BattlerSlot, BattleScriptBuild
 // Bababreath blows away a fallen party member: the lowest one dead, petrified or a zombie, still on
 // the field and not away from it. With none, it goes on as aimed while two or more party members
 // fight, and hits no one otherwise.
-const StatusSet kBlownAway = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
 constexpr int kBababreathAllies = 2;
 
 void bababreath(BattleState& state, AttackInFlight& attack, BattlerSlot attacker, BattleScriptBuilder&) {
@@ -471,7 +470,7 @@ void bababreath(BattleState& state, AttackInFlight& attack, BattlerSlot attacker
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         const Battler& battler = state.at(slot);
-        if (battler.present && battler.status.hasAny(kBlownAway) && !state.awayFromTheField.has(slot)) {
+        if (battler.present && battler.status.hasAny(kFallen) && !state.awayFromTheField.has(slot)) {
             fallen = slot;
         }
     }

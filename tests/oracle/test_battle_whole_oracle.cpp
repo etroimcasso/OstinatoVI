@@ -50,6 +50,7 @@
 #include "battle/party_setup.h"
 #include "battle/past_the_records.h"
 #include "cells/battle/state.h"
+#include "data/formations.h"
 #include "data/item_properties.h"
 #include "data/monster_items.h"
 #include "cells/damage/per_target.h"
@@ -61,6 +62,7 @@
 #include "ostinato/character_gfx_id.h"
 #include "ostinato/character_prop_id.h"
 #include "ostinato/equipped_esper.h"
+#include "ostinato/formation_id.h"
 #include "machine/machine_state.h"
 #include "oracle/damage_oracle.h"
 #include "ostinato/item_id.h"
@@ -74,6 +76,7 @@
 #include "scenarios/battle/battle_draw.h"
 #include "scenarios/battle/presentation_model.h"
 #include "scenarios/battle/start.h"
+#include "scenarios/battle/start_draw.h"
 #include "scenarios/battle/whole_battle.h"
 #include "scenarios/damage/damage.h"
 #include "items_obtained_test_support.h"
@@ -1999,45 +2002,23 @@ TEST_F(BattleWholeOracleTest, ASeatNoRecordHoldsIsWrittenBackIntoTheFirstMembers
 // A monster slot a script's formation change emptied keeps the Wound its last monster had and holds $FFFF as its
 // index (Cmd_20 battle_main.asm:13219-13228), and the win's drop reads its item at four times that word, kept to
 // sixteen bits, from the item table's second byte on (WinBattle :15482-15497): two bytes 64 KB past the table, a
-// Thunderblade for a common drop and a Jewel Ring for a rare one on FF3 1.1 (U) — three ways.
+// Thunderblade for a common drop and a Jewel Ring for a rare one on FF3 1.1 (U) — three ways, over the one battle
+// drawn for the aim at a win with such a slot, which reaches it.
 TEST_F(BattleWholeOracleTest, AFallenSlotAFormationChangeEmptiedDropsTheItemReadPastTheTable) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
         ready(oracle);
-        const CharacterBattleSheets sheets = trace::characterSheetsOf(oracle.cartridge());
         const MonsterItemsRun run = trace::monsterItemsRunOf(oracle.cartridge());
         const std::array<ItemId, 2> pastTheTable{droppedItem(run, battle::kNoMonsterIndex, false),
                                                  droppedItem(run, battle::kNoMonsterIndex, true)};
-        const StatusSet fallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
-        const auto aFallenSlotHoldingNoMonster = [&](const battle::BattleState& state) {
-            for (int position = 0; position < battle::kMonsterSlots; ++position) {
-                const battle::Battler& slot = state.at(battle::BattlerSlot::monster(position));
-                if (!slot.monster && slot.status.hasAny(fallen)) {
-                    return true;
-                }
-            }
-            return false;
-        };
-        // The aim's draws, to the first whose port side ends won with such a slot.
         std::mt19937 rng{trace::kSweepSeed};
-        std::optional<trace::BattleScenario> scenario;
-        for (int tried = 0; tried < trace::kAimTries && !scenario; ++tried) {
-            const trace::AimedBattle drawn =
-                trace::drawAimedBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
-                                               oracle.cartridge(), trace::BattleAim::FormationChangeByAScript);
-            if (!drawn.reached) {
-                continue;
-            }
-            const trace::PortBattle port =
-                trace::portBattle(drawn.scenario, content().text, content().monsterSprites, sheets);
-            if (port.result && port.closed && std::holds_alternative<battle::BattleWon>(port.result->outcome) &&
-                aFallenSlotHoldingNoMonster(*port.closed)) {
-                scenario = drawn.scenario;
-            }
-        }
-        ASSERT_TRUE(scenario.has_value()) << "no aimed battle is won with a fallen slot holding no monster";
-        const trace::BattleCheck check = checkedWhole(oracle, *scenario);
+        const trace::AimedBattle drawn = trace::drawAimedBattleScenario(
+            rng, content().text, content().monsterSprites, *content().noDanceBackground, oracle.cartridge(),
+            trace::BattleAim::WinWithAFallenSlotAFormationChangeEmptied);
+        ASSERT_TRUE(drawn.reached) << "no battle of " << trace::kAimTries << " aimed at "
+                                   << trace::aimName(drawn.aim) << " reached it";
+        const trace::BattleCheck check = checkedWhole(oracle, drawn.scenario);
         const trace::PortBattle& port = check.port;
         // The port's win tells of getting one of the two, which the comparison has found the cartridge telling of
         // too, and the item is in the inventory both sides keep.
@@ -2243,6 +2224,21 @@ TEST_F(BattleWholeOracleTest, AShadowSeatAimLaysWhatTheRowNeeds) {
         EXPECT_TRUE(aMonsterToDefeat) << "seed " << seed << ": formation " << start.start.formation.raw;
         EXPECT_TRUE(shadowWithNoRecord) << "seed " << seed << ": " << trace::describe(drawn.scenario);
     }
+}
+
+// Of the field's formations, SrBehemoth's alone holds a monster whose counterattack changes the formation to one that
+// leaves the monster's own slot empty: once he has fallen, his counterattack script changes to the formation of the
+// undead SrBehemoth (ai_script.asm:5338-5346), whose first slot is empty. Kefka's field formations are on the list of
+// every scripted change too, though his changes, on his turn and behind battles the field never starts (:5365-5376),
+// leave no slot of his empty.
+TEST_F(BattleWholeOracleTest, OnlySrBehemothsCounterattackLeavesHisSlotEmpty) {
+    const auto number = [](FormationId id) { return static_cast<int>(id); };
+    EXPECT_TRUE(getFormation(FormationId::SRBEHEMOTH_UNDEAD).slotEmpty(0));
+    EXPECT_EQ(trace::fieldFormationsWhoseCounterattackScriptsEmptyTheirSlot(),
+              (std::vector<int>{number(FormationId::SRBEHEMOTH)}));
+    EXPECT_EQ(trace::fieldFormationsWhoseScriptsChangeTheFormation(),
+              (std::vector<int>{number(FormationId::SRBEHEMOTH), number(FormationId::KEFKA_1),
+                                number(FormationId::KEFKA_1_2)}));
 }
 
 TEST_F(BattleWholeOracleTest, DrawnBattlesAreThePorts) {
