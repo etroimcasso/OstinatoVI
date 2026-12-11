@@ -16,9 +16,11 @@
 //     config.gaugeShown;                         // false: bit 7 hides the gauge
 //     config.battleWallpaper();                  // WallpaperId::WALLPAPER_3
 //
-// A default Configuration holds the settings a new game writes. The new game's window palettes are the
-// cartridge's art, so a default Configuration's palettes are zero: text::defaultWindowPalettes()
-// (text/window_art.h) reads them from the cartridge.
+// A default Configuration holds the settings a new game writes, but for the window palettes: a new game
+// copies those from the cartridge, so a default Configuration's are zero until they are written.
+// text::defaultWindowPalettes() (text/window_art.h) gives the eight a new game writes:
+//
+//     config.windowPalettes = text::defaultWindowPalettes(content.windowArt);
 #pragma once
 
 #include <array>
@@ -129,7 +131,9 @@ struct Configuration {
     std::uint8_t colorSelected = 0; // the color the config menu edits: 0 the font, c the window's color c
     std::uint8_t spellOrder = 0;    // 0 to 7; the config menu offers 0 to 5 and shows them 1-6
 
+    // The color a battle's and the field's text draw in.
     CartridgeColor fontColor = kNewGameFontColor;
+    // The palette each wallpaper's windows draw through, wallpaper w's at index w.
     std::array<WindowPalette, kWallpaperCount> windowPalettes{};
 
     // The wallpaper a battle's windows and the field's dialog window draw: the low three bits of

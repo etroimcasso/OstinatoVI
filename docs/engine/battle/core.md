@@ -26,7 +26,7 @@ How a battle is built before its first frame — the party, the monsters, the ba
 
 ## Driving a battle
 
-`BattleSim` runs a battle from start to finish off the host's frame tick. Each frame, pass what the presentation knows and take the requests:
+`BattleSim` runs a battle from start to finish off the host's frame tick. Each frame, hand the presentation the requests the battle has made, then pass the battle what the presentation knows:
 
 ```cpp
 #include "battle/battle_sim.h"
@@ -36,15 +36,29 @@ using namespace ostinato::battle;
 
 BattleSim battle(start, party, switches, cartridge.text, cartridge.monsterSprites, executor);
 while (!battle.result()) {
-    battle.tick({.timeRunning = presentation.timeRuns(),
-                 .presentationIdle = !presentation.playingScript(),
-                 .playerActions = menu.finishedActions()});
     for (const BattleRequest& request : battle.takeRequests()) {
         presentation.handle(request);
     }
+    battle.tick({.timeRunning = presentation.timeRuns(),
+                 .presentationIdle = presentation.idle(),
+                 .playerActions = menu.finishedActions()});
+}
+for (const BattleRequest& request : battle.takeRequests()) {
+    presentation.handle(request);  // the close
 }
 party = battle.result()->party;
 ```
+
+A host's frame is the presentation's step and then the battle's: the requests a tick makes are taken on the next frame, before that frame's tick. The battle is built with its first request made — the scene's opening — so the first frame's presentation opens the scene before the battle's first step. `BattleInput::pastTheRecords` carries the bytes past the party's records when the first party member's sprite sheet changed them this frame, and is empty otherwise ([start.md](start.md#a-seat-no-record-holds), [presentation.md](presentation.md)); With the port's own presentation, `battleInput(shown)` builds the input from its state (`BattlePresentationState`), the bytes included, and the host adds the player's actions:
+
+```cpp
+const std::vector<BattleRequest> requests = battle.takeRequests();
+tickBattlePresentation(shown, battle.state(), requests, context, confirmPressed);
+BattleInput input = battleInput(shown);
+input.playerActions = menu.finishedActions();
+battle.tick(input);
+```
+ A tick takes those bytes and the player's commands in first.
 
 `tick()` runs battle time every frame and one loop step on a frame the presentation is idle. Once the battle has an outcome the loop takes no more steps: on that frame and on every idle frame after it, `tick()` plays the end on through the executor (`ActionExecutor::continueBattleEnd()`) to the next script it asks for, so the end's scripts — the step back, the celebration's wait as its menus close and its frames before battle event 1, the wrap-up's 32-frame wait, every message of a win — take their frames with battle time running ([rewards.md](rewards.md), The battle's end; the celebration's frames, [presentation.md](presentation.md)). When the end has nothing left to play, `tick()` hands the party back (`result()`, a `BattleResult`) and requests `CloseBattleScene`; `result()` is empty until then, so the loop above runs through the end's frames. A won stage of the final battle requests `ScrollFinalBattleBackground` and carries straight on into the next stage instead, its play clock and frame count going on from where the end left them. After the result is set, `tick()` does nothing.
 
@@ -57,6 +71,10 @@ A host can also drive the two clocks itself. Battle time runs on every displayed
 using namespace ostinato::battle;
 
 void runBattleFrame(BattleState& state, ActionExecutor& executor, Presentation& presentation) {
+    for (const BattleRequest& request : state.requests) {
+        presentation.handle(request);  // last frame's requests; a RunBattleScript starts a script playing
+    }
+    state.requests.clear();
     tickBattleTime(state, presentation.timeRuns(), executor);
     if (!presentation.playingScript()) {
         // Once the battle has an outcome, stepBattle() hands it back without stepping, and the end plays
@@ -67,10 +85,6 @@ void runBattleFrame(BattleState& state, ActionExecutor& executor, Presentation& 
             }
         }
     }
-    for (const BattleRequest& request : state.requests) {
-        presentation.handle(request);  // a RunBattleScript starts a script playing
-    }
-    state.requests.clear();
 }
 ```
 
@@ -100,16 +114,18 @@ The fields of `Battler` group as follows.
 |---|---|
 | Whose turn it is | `present`, `takesMenuInput`, `inBattleMenu`, `atbStopped`, `heldByStatus`, `heldByControl`, `actionQueued`, `menuMayOpen`, `skipAdvanceWait`, `defending`, `dotActionPending`, `emptyGaugeAfterAction`, `requeuePending`, `pendingUpdates`, `nearFatalSpellAvailable`, `airAnchored`, `mayActAfterJump` |
 | The clocks | `gauge`, `atbRate`, `advanceWait`, `advanceWaitCounter`, `statusTimer`, `statusTimerStep`, `stopTimer`, `reflectTimer`, `freezeTimer`, `sleepTimer`, `condemnedNumber`, `damageOverTimePhase`, `morphGauge`, `turnTimer`, `runProgress`, `runFactor` |
-| Who it is | `actor`, `record`, `graphics`, `level`, `hp`, `maxHp`, `mp`, `maxMp`, `speed`, `vigor`, `stamina`, `magicPower`, `defense`, `magicDefense`, `evadeFactor`, `magicBlockFactor`, `status`, `equipmentStatuses`, `inflictableStatuses`, `instantDeathProtected`, `backRow`, `human`, `undead`, `triggers`, `actsAsEnemy`, `aiTakesTurns`, `hasCounterScript`, `aiScript` |
+| Who it is | `actor`, `record`, `recordIndex` (the index the battle keeps for a party slot's record, [start.md](start.md#a-seat-no-record-holds)), `graphics` (none for a seat no record holds and for an empty seat), `level`, `hp`, `maxHp`, `mp`, `maxMp`, `speed`, `vigor`, `stamina`, `magicPower`, `defense`, `magicDefense`, `evadeFactor`, `magicBlockFactor`, `status`, `equipmentStatuses`, `inflictableStatuses`, `instantDeathProtected`, `backRow`, `human`, `undead`, `triggers`, `actsAsEnemy`, `aiTakesTurns`, `hasCounterScript`, `aiScript` |
 | A monster's record | `monster`, `fightsAs` (the monster it fights as: a monster's own from its load, a party member's rage from the Rage menu, the random draw or the copy of the last rager's; its special attack is that monster's and is named for it; a formation change leaves it, so a slot the change empties keeps it), `monsterFlags` (first strike, harder to run from, can't run, the immunities), `diesAtZeroMp`, `impCritical`, `nameHidden`, `nameGroup`, `rareSteal`, `commonSteal`, `experience`, `gold`, `metamorph`, `specialAttack`, `specialAttackAnimation` |
 | Its two hands | `weaponHand`, `shieldHand`: a party member's weapon and shield slots as its equipment refresh lays them; a monster's attack graphic in its weapon hand (`ItemId::EMPTY` for 183 monsters) and the fill in its shield hand; a rager's monster's attack graphic in both. A hand nothing has written holds `kHandItemFilled`, item 0 — a monster's off hand, both hands of a monster slot the formation leaves empty and of a party seat no one sits in |
-| A party member's equipment | `relics`, the four element sets, `physicalBlockGraphics`, `magicBlockGraphics`, `relicEffects1`-`5`, `mayHoldTwoWeapons`, `equipsAs`, `commands`, `spells`, `spellCount` |
+| A party member's equipment | `relics`, the four element sets, `physicalBlockGraphics`, `magicBlockGraphics`, `relicEffects1`-`5`, `mayHoldTwoWeapons` (a Genji Glove; `kMayHoldTwoWeaponsFilled`, true, until the member's equipment refresh writes it), `equipsAs`, `commands` (four `MenuCommand`s: a row nothing built is the start's fill — `NONE`, not usable, `kTargetingFilled` — which an empty slot keeps; a command taken away at the start is `kMenuRowRemoved`), `spells`, `spellCount` |
 | What its command took up | `itemInHand`, `dance` |
 | Links | `controlledBy`, `charmedBy`, `seizing`, `seizedBy`, `lastAttacker`, `retaliationPending`, `bodyguard` (who takes its hits for a Love Token) |
 | What the action being run does to it | `statusesToSet`, `statusesToClear`, `statusForCounter` (the statuses it is to have, for its answer to an attack), `lastHit` (who last hit it, with which command, spell, item and elements) |
 | What it has waiting | `actions`, `counterActions` |
 
-`BattleState` holds the ten battlers and the battle as a whole: the lines (`advanceWaitQueue`, `actionQueue`, `counterQueue`, `immediateActions`), the top action slot (`topActionSlot`), who is mid-turn (`actingBattler`, `counteringBattler`), Quick (`quickTarget`, `quickTurnsLeft`), the clocks, the sets of who is alive, joining, leaving, standing and fallen, the battle's flags, the story facts its end depends on, the action's report (`scratch`), Mimic's memory (`mimic`), the player's finished commands waiting to come in (`chosenActions`), the requests, and the outcome. It also holds the battle's copy of the party (`party`) and of the battle switches (`switches`), the battle inventory, what the party knows, the formation and the one the battle began with, the monster slots a monster was loaded into (`monsterSlotsLoaded`) and where the monsters being loaded take their HP from (`monsterHp`), the colosseum match, Doom Gaze's slot and the characters Possess has taken ([start.md](start.md)). What the commands use up or learn is there too: the desperation attacks used, the lores Strago saw, the last rager and the Golem's HP; and so are the monsters a monster's AI has hidden from aiming and which way each battler faces, which aiming reads ([targeting.md](targeting.md)).
+`kFallen` is the set of statuses a battler is off the field with for the battle's checks — Wounded, Petrified or a Zombie: `battler.status.hasAny(kFallen)`.
+
+`BattleState` holds the ten battlers and the battle as a whole: the lines (`advanceWaitQueue`, `actionQueue`, `counterQueue`, `immediateActions`), the top action slot (`topActionSlot`), who is mid-turn (`actingBattler`, `counteringBattler`), Quick (`quickTarget`, `quickTurnsLeft`), the clocks, the sets of who is alive, joining, leaving, standing and fallen, the battle's flags, the story facts its end depends on, the action's report (`scratch`), Mimic's memory (`mimic`), the player's finished commands waiting to come in (`chosenActions`), the requests, and the outcome. It also holds the battle's copy of the party (`party`) and of the battle switches (`switches`), the battle inventory, what the party knows, the formation and the one the battle began with, the monster slots a monster was loaded into (`monsterSlotsLoaded`) and where the monsters being loaded take their HP from (`monsterHp`), the colosseum match, Doom Gaze's slot and the characters Possess has taken ([start.md](start.md)). What the commands use up or learn is there too: the desperation attacks used, the lores Strago saw, the last rager and the Golem's HP; and so are the monsters a monster's AI has hidden from aiming and which way each battler faces, which aiming reads ([targeting.md](targeting.md)). The settings it runs with are `config` (`BattleConfig`, copied from the party's configuration at the start). What the field handed it it keeps beside the party: what lies past the party's records (`pastTheRecords`), the party's z-level (`partyZLevel`), the byte after the background, the field's battle flags and the seven bytes after them (`byteAfterTheBackground`, `fieldFlags`, `bytesAfterTheFieldFlags`) and the field's direct page cells it writes (`fieldDirectPage`). The tables it reads past their rows are spans and runs over the cartridge's bytes (`characterProperties`, `esperProperties`, `commandProperties`, `magicOrderRun`, `randomPickRun`, `levelUpExpRun`, `monsterItemsRun`, [start.md](start.md)). `statusesForThePresentation` is each party member's statuses as the battle last copied them for its picture — after every action's checks and as a jumper leaves the ground — which the party's looks follow ([presentation.md](presentation.md)).
 
 ## The ATB gauge
 

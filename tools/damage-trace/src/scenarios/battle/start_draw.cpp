@@ -19,6 +19,7 @@
 #include "battle/battle_state.h"
 #include "data/ai_scripts.h"
 #include "data/battle_tables.h"
+#include "data/cartridge_color.h"
 #include "data/char_ai.h"
 #include "data/formations.h"
 #include "data/text_corpus.h"
@@ -95,6 +96,11 @@ constexpr std::uint8_t kFlagsNoProgramReads = 0xF4;
 constexpr std::uint32_t kConfigurationPlace = 6;
 constexpr int kMessageSpeeds = 6;
 constexpr int kWallpapersOffered = 8;
+// The generator of its own the font color and the window palettes are drawn from: a new game's one start in two —
+// white and the cartridge's palettes — and otherwise every color any word, as a won battle's spell learning or an
+// edited save leaves them.
+constexpr std::uint32_t kColorsPlace = 7;
+constexpr unsigned kNewGameColorsOneIn = 2;
 constexpr int kByteMost = 255;
 
 // The formation's possible battle types, as ChooseBattleType tests them (battle_main.asm:7556-7578).
@@ -512,6 +518,20 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
         party.config.spellOrder = drawn.spellOrder;
         party.config.messageSpeed = static_cast<std::uint8_t>(settings() % kMessageSpeeds);
         party.config.wallpaper = static_cast<std::uint8_t>(settings() % kWallpapersOffered);
+    }
+    {
+        std::mt19937 colors = generatorOfItsOwn(rng, kColorsPlace);
+        if (oneIn(colors, kNewGameColorsOneIn)) {
+            party.config.fontColor = game::kNewGameFontColor;
+            party.config.windowPalettes = newGameWindowPalettesOf(cartridge);
+        } else {
+            party.config.fontColor.word = static_cast<std::uint16_t>(colors());
+            for (game::WindowPalette& palette : party.config.windowPalettes) {
+                for (CartridgeColor& color : palette) {
+                    color.word = static_cast<std::uint16_t>(colors());
+                }
+            }
+        }
     }
     // The SwdTechs' names as a new game writes them: the first 48 bytes of the SwdTech names' table
     // (field/init.asm:129-135).

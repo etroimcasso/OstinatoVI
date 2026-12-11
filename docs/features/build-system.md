@@ -99,12 +99,10 @@ How much of the cartridge a run asks is chosen when the tests run, by `OSTINATO_
 
 | Run | Passed / total / skipped |
 |---|---|
-| Everything (`OSTINATO_CARTRIDGE_CHECKS` unset) — a developer's machine | 2166/2174/8 |
-| Brief (`OSTINATO_CARTRIDGE_CHECKS=brief`) — every CI build job | 2040/2174/134 |
+| Everything (`OSTINATO_CARTRIDGE_CHECKS` unset) — a developer's machine | 2576/2584/8 |
+| Brief (`OSTINATO_CARTRIDGE_CHECKS=brief`) — every CI build job | 2361/2584/223 |
 
-Eight skips are in both runs: the Japanese-cartridge cases, until a Japanese cartridge is available.
-The brief run's other 126 are the tests that host the cartridge and have nothing but the cartridge to
-check.
+Eight skips are in both runs: the Japanese-cartridge cases, until a Japanese cartridge is available. The brief run's other 215 are the tests that host the cartridge and have nothing but the cartridge to check.
 
 ### C++ standard & compiler minimums
 

@@ -396,6 +396,7 @@ The commands:
 | `ReflectedAttackShown` | a spell bouncing on from the battlers it bounced off: by each one's slot, the battler it went on to; the bounces that hit; the party's blocks |
 | `ScatteredHitsShown` | a Launcher's or Super Ball's hits flying from the attacker, one target per hit, missed hits included |
 | `ReadyStance`, `StepBack` | written by the battle core |
+| `Wait`, `BattleWait` | nothing new for `frames` frames: a `Wait` is the script's own, a `BattleWait` the battle itself waiting as between its loop's steps, a party member's look refreshed on each of its frames (the battle's end waits this way before it puts the party's items away) |
 
 How long each command takes on screen is [presentation.md](presentation.md).
 

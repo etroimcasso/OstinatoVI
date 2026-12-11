@@ -17,7 +17,9 @@
 //
 // The party is Terra, Locke and Edgar at level 1 unless --party names others; the background is
 // the first field one unless --background names another; the message speed is the new game's
-// unless --message-speed names another, 0 (fastest) to 5.
+// unless --message-speed names another, 0 (fastest) to 5. Every other setting is a new game's, the
+// window palettes the cartridge's, and the windows and the text draw through the wallpaper, the window
+// palette and the font color it names.
 //
 // The wiring only: the engine, the cartridge read, a battle per formation with its presentation,
 // the art decoded and uploaded once per background, monster and party member, and the screen
@@ -80,13 +82,13 @@
 #include "data/monster_image.h"
 #include "data/monster_sprites.h"
 #include "game/character_record.h"
+#include "game/configuration.h"
 #include "ostinato/battle_background_id.h"
 #include "ostinato/character_prop_id.h"
 #include "ostinato/formation_id.h"
 #include "ostinato/formation_ref.h"
 #include "ostinato/ostinato.h"
 #include "ostinato/window_tile.h"
-#include "ostinato/wallpaper_id.h"
 #include "render/battle/layout.h"
 #include "render/screen_border.h"
 #include "scripted_player.h"
@@ -115,11 +117,8 @@ constexpr std::array<std::pair<std::string_view, CharacterPropId>, 16> kPartyNam
     {"LEO", CharacterPropId::LEO},
 }};
 
-// The font color and the window's wallpaper are the player's to choose; these are a new game's.
 // The dialog font's shadow is always black.
-constexpr CartridgeColor kFontColor{0x7FFF};
 constexpr retropp::Rgba8 kShadowColor{.r = 0, .g = 0, .b = 0};
-constexpr WallpaperId kPreviewWallpaper = WallpaperId::WALLPAPER_0;
 
 // In the window: the empty pause between one battle and the next.
 constexpr int kWindowBattleGapFrames = text::kSecondFrames;
@@ -157,9 +156,19 @@ std::optional<assets::IngestedContent> readCartridge() {
 
 // --- the battle ----------------------------------------------------------------------------------
 
-game::Party partyOf(std::span<const CharacterPropId> actors, const TextCorpus& text, std::uint8_t messageSpeed) {
+// The configuration the run's party plays with: a new game's, the window palettes the cartridge's, at
+// the run's message speed. The windows and the font draw through it.
+game::Configuration configurationOf(const assets::IngestedContent& content, std::uint8_t messageSpeed) {
+    game::Configuration config;
+    config.windowPalettes = text::defaultWindowPalettes(content.windowArt);
+    config.messageSpeed = messageSpeed;
+    return config;
+}
+
+game::Party partyOf(std::span<const CharacterPropId> actors, const TextCorpus& text,
+                    const game::Configuration& config) {
     game::Party party;
-    party.config.messageSpeed = messageSpeed;
+    party.config = config;
     for (std::size_t i = 0; i < actors.size(); ++i) {
         game::CharacterRecord& record = party.characters[i];
         record = game::startingRecord(actors[i]);
@@ -194,14 +203,14 @@ struct Fight {
     int frames = 0;
 
     Fight(FormationId formation, BattleBackgroundId background, std::span<const CharacterPropId> actors,
-          const assets::IngestedContent& content, std::uint8_t messageSpeed)
+          const assets::IngestedContent& content, const game::Configuration& config)
         : executor(hooks, content.text, content.monsterSprites),
           sim(battle::BattleStart{.formation = FormationRef::of(formation),
                                   .background = background,
                                   .itemsObtainedTail = powerOnItemsObtainedTail(content),
                                   .noDanceBackground = *content.noDanceBackground},
-              partyOf(actors, content.text, messageSpeed), {}, content.text, content.monsterSprites, executor),
-          player(messageHoldFrames(messageSpeed)) {}
+              partyOf(actors, content.text, config), {}, content.text, content.monsterSprites, executor),
+          player(messageHoldFrames(config.messageSpeed)) {}
 
     // One frame: the presentation plays the requests the battle has made, the scripted player answering
     // them, and then the battle ticks with what the presentation reports and the player's answers.
@@ -313,10 +322,12 @@ retropp::PaletteId uploadNumeralColors(retropp::Renderer& renderer, std::size_t 
 
 // Everything the screen draws that does not change from battle to battle: the backdrop, the death
 // colors, the small font and its palettes, the windows' wallpaper and colors, the dialog font and
-// the numerals.
-preview::BattleSheets uploadFixedSheets(retropp::Renderer& renderer, const assets::IngestedContent& content) {
+// the numerals. The wallpaper, the windows' colors and the font color are the ones `config` names, the
+// windows' colors brightened as a battle draws them.
+preview::BattleSheets uploadFixedSheets(retropp::Renderer& renderer, const assets::IngestedContent& content,
+                                        const game::Configuration& config) {
     preview::BattleSheets sheets;
-    const text::SmallFontPalettes fontPalettes = text::smallFontPalettes(content.smallFontColors, kFontColor);
+    const text::SmallFontPalettes fontPalettes = text::smallFontPalettes(content.smallFontColors, config.fontColor);
 
     const std::vector<std::uint8_t> solid(static_cast<std::size_t>(assets::kTilePx * assets::kTilePx), 1);
     sheets.backdrop = renderer.uploadAtlas(solid.data(), assets::kTilePx, assets::kTilePx,
@@ -336,13 +347,13 @@ preview::BattleSheets uploadFixedSheets(retropp::Renderer& renderer, const asset
         sheets.fontPalettes[palette] = uploadColors(renderer, fontPalettes[palette]);
     }
 
-    const text::IndexedImage wallpaper = text::buildWindowSheet(content.windowArt, kPreviewWallpaper);
+    const text::IndexedImage wallpaper = text::buildWindowSheet(content.windowArt, config.battleWallpaper());
     sheets.wallpaper = renderer.uploadAtlas(wallpaper.pixels.data(), wallpaper.width, wallpaper.height,
                                             retropp::AssetDimensions{text::kWindowTilePx, text::kWindowTilePx},
                                             retropp::ContentKind::Tileset, retropp::ReadOrder::LeftRightThenDown,
                                             static_cast<int>(kWindowTileCount));
-    const text::WindowColors colors =
-        text::battleWindowColors(text::defaultWindowColors(content.windowArt, kPreviewWallpaper));
+    const text::WindowColors colors = text::battleWindowColors(
+        text::windowColors(config.windowPalettes[static_cast<std::size_t>(config.battleWallpaper())]));
     std::array<retropp::Rgba8, text::kWindowColorCount + 1> windowPalette{};
     for (std::size_t i = 0; i < colors.size(); ++i) {
         windowPalette[i + 1] = colors[i];
@@ -357,7 +368,7 @@ preview::BattleSheets uploadFixedSheets(retropp::Renderer& renderer, const asset
                                          retropp::ContentKind::Tileset, retropp::ReadOrder::LeftRightThenDown,
                                          static_cast<int>(dialog.glyphCount()), glyphHole);
     std::array<retropp::Rgba8, 2> ink{};
-    ink[text::kInkPixel] = kFontColor.toRgba8();
+    ink[text::kInkPixel] = config.fontColor.toRgba8();
     std::array<retropp::Rgba8, 2> shadow{};
     shadow[text::kInkPixel] = kShadowColor;
     sheets.ink = renderer.uploadPalette(ink);
@@ -587,11 +598,12 @@ int runCapture(const Run& run, const assets::IngestedContent& content, const std
     int status = 0;
     {
         retropp::Renderer renderer{device, nullptr};
-        preview::BattleSheets sheets = uploadFixedSheets(renderer, content);
+        const game::Configuration config = configurationOf(content, run.messageSpeed);
+        preview::BattleSheets sheets = uploadFixedSheets(renderer, content, config);
         Uploaded uploaded;
         const battle::BattlePresentationContext context = contextFor(content);
         for (const FormationId formation : run.formations) {
-            Fight fight{formation, run.background, run.party, content, run.messageSpeed};
+            Fight fight{formation, run.background, run.party, content, config};
             const battle::BattleState start = fight.sim.state();
             addBattleSheets(sheets, renderer, content, fight.sim.state(), uploaded);
             std::set<std::string_view> seen;
@@ -632,7 +644,8 @@ int runWindow(const Run& run, const assets::IngestedContent& content) {
     retropp::Renderer renderer{platform.device(), platform.sdlWindow()};
 
     const battle::BattlePresentationContext context = contextFor(content);
-    preview::BattleSheets sheets = uploadFixedSheets(renderer, content);
+    const game::Configuration config = configurationOf(content, run.messageSpeed);
+    preview::BattleSheets sheets = uploadFixedSheets(renderer, content, config);
     Uploaded uploaded;
     std::size_t current = 0;
     int gapFrames = 0;
@@ -640,7 +653,7 @@ int runWindow(const Run& run, const assets::IngestedContent& content) {
     std::unique_ptr<Fight> fight;
 
     const auto start = [&](FormationId formation) {
-        fight = std::make_unique<Fight>(formation, run.background, run.party, content, run.messageSpeed);
+        fight = std::make_unique<Fight>(formation, run.background, run.party, content, config);
         addBattleSheets(sheets, renderer, content, fight->sim.state(), uploaded);
         std::cout << "Formation " << static_cast<int>(formation) << "\n";
     };

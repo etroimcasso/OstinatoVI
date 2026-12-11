@@ -25,7 +25,7 @@ What the checks cover so far, as each part of the game is built:
 - [x] **Cartridge install** — your ROM identified and copied once, then read in place on every launch, for all three releases
 - [x] **Game text** — the whole script and every name table, loaded and decoded
 - [x] **Field dialog text** — typing, word wrap, choices, the page wipe and the map title, drawn in the game's own font, with a self-playing preview
-- [x] **Field dialog window** — the box the text types into, drawn from the cartridge's own art: opening and closing, top or bottom placement, text-only messages, the map-title box
+- [x] **Field dialog window** — the box the text types into, drawn from the cartridge's own art in the player's saved window colors and font color: opening and closing, top or bottom placement, text-only messages, the map-title box
 - [ ] **Battle engine** *(in progress)*
   - [x] **The battle's clock and turns** — the battle's start from its formation (pincers, back and side attacks), the ATB gauges at every battle speed, Slow, Haste and Stop, who acts when, running away, and the battle's end
   - [x] **Every command** — Fight and the desperation attacks, Item, Throw and Tools, Magic, Steal, Leap, Control, Sketch, Rage, Dance, Blitz, Bushido, Jump, Slot, GP Rain, Morph, Runic and the rest, with who each one can reach and whether it hits
@@ -41,7 +41,7 @@ What the checks cover so far, as each part of the game is built:
     - [x] **The player's commands** — every command one action at a time, the commands taken in from the menu, who a command is aimed at when it is chosen, and the equipment, command rows and spells worked out again during a battle
     - [ ] **Battles with a player, and recorded fights** — whole battles with a player's commands, and real fights recorded from their start to their end and replayed
 - [ ] **Battle presentation** *(in progress)*
-  - [x] **The battle scene** — the background, the monsters and the party drawn where the battle stands them, the windows, the damage numerals and the death fade, from the cartridge's own art, with a self-playing preview
+  - [x] **The battle scene** — the background, the monsters and the party drawn where the battle stands them, the party in the look their statuses give them (Morph, an imp, the Clear look and its fade), the windows in the player's colors, the damage numerals and the death fade, from the cartridge's own art, with a self-playing preview
   - [ ] **Attack animations**
   - [ ] **Background effects and the battle transition**
   - [ ] **The battle menu**
@@ -94,14 +94,7 @@ For the same reason, this port will not be adding the convenience features commo
 | `scripts/` | Development tooling |
 | `media/` | The screenshots on this page |
 
-> **The disassembly, for development only:** the data parsers under `tools/asm_parser/` read the upstream disassembly from `original-src/`, which is not part of this repository. Clone it there at the commit the parsers are written against:
->
-> ```sh
-> git clone https://github.com/everything8215/ff6.git original-src
-> git -C original-src checkout 1ea47b50dae4549362c7bef8fa887895fc378209
-> ```
->
-> Much of its data corpus is generated locally by its `make rip` step against a user-supplied ROM.
+> **The disassembly, for development only:** the data parsers under `tools/asm_parser/` read the upstream disassembly from `original-src/`, which is not part of this repository. Clone it there at the commit the parsers are written against: > > ```sh > git clone https://github.com/everything8215/ff6.git original-src > git -C original-src checkout 1ea47b50dae4549362c7bef8fa887895fc378209 > ``` > > Much of its data corpus is generated locally by its `make rip` step against a user-supplied ROM.
 
 ## Building
 

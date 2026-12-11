@@ -20,6 +20,8 @@
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
 #include "game/battle_switches.h"
+#include "game/configuration.h"
+#include "ostinato/wallpaper_id.h"
 
 #include "scenarios/battle/battle_cells.h"
 #include "scenarios/ending/rewards.h"
@@ -66,6 +68,11 @@ void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImag
 // The item table's run the win's drop reads on `cartridge` (data/monster_items.h): the 65,536 bytes from the
 // table's start, as a battle started from the cartridge takes it.
 [[nodiscard]] MonsterItemsRun monsterItemsRunOf(const assets::HiRomImage& cartridge);
+
+// The window palettes a new game writes into the saved game on `cartridge`: colors 1 to 7 of each wallpaper's
+// palette (text::defaultWindowPalettes()).
+[[nodiscard]] std::array<game::WindowPalette, kWallpaperCount> newGameWindowPalettesOf(
+    const assets::HiRomImage& cartridge);
 
 // The battle's cells, $7E:0000-3FFF, one byte per cell.
 using BattleCells = std::array<std::uint8_t, 0x4000>;

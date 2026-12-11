@@ -1,20 +1,12 @@
 # Battle espers
 
-What an equipped esper does for a party member when a battle is won. The spells the esper teaches
-are learned a little further, by the battle's magic points; and each level-up the battle's experience
-brings adds the esper's level-up bonus — more HP or MP gained, or a stat raised by 1 or 2.
+What an equipped esper does for a party member when a battle is won. The spells the esper teaches are learned a little further, by the battle's magic points; and each level-up the battle's experience brings adds the esper's level-up bonus — more HP or MP gained, or a stat raised by 1 or 2.
 
-Both are free functions over the party's records, `game::CharacterRecord` and `game::SpellProgress`
-(`src/game/character_record.h`): they read and write a record and a spell list and nothing of a battle
-in progress. They hold the rules a won battle's end applies to each party member, after the battle's
-experience and magic points are worked out; the battle loop does not call them, so a host that wins a
-battle applies them itself.
+Both are free functions over the party's records, `game::CharacterRecord` and `game::SpellProgress` (`src/game/character_record.h`): they read and write a record and a spell list and nothing of a battle in progress. They hold the rules a won battle's end applies to each party member, after the battle's experience and magic points are worked out; the battle loop does not call them, so a host that wins a battle applies them itself.
 
-Both are checked against the cartridge's own routines, run on the engine's SNES machine over the same
-records.
+Both are checked against the cartridge's own routines, run on the engine's SNES machine over the same records.
 
-The rules, and the line of the original each is read from, are in
-[`docs/contracts/battle_espers.md`](../../contracts/battle_espers.md).
+The rules, and the line of the original each is read from, are in [`docs/contracts/battle_espers.md`](../../contracts/battle_espers.md).
 
 ## Files
 
@@ -31,9 +23,7 @@ The rules, and the line of the original each is read from, are in
 
 ## Learning spells
 
-Each of the first twelve characters has a learned percentage for each of the 54 spells an esper or
-an item can teach, Fire to Life 3: `Party::spells[actor]`. A won battle raises each spell the
-character's esper teaches by its learn rate times the battle's magic points, kept to a byte:
+Each of the first twelve characters has a learned percentage for each of the 54 spells an esper or an item can teach, Fire to Life 3: `Party::spells[actor]`. A won battle raises each spell the character's esper teaches by its learn rate times the battle's magic points, kept to a byte:
 
 ```cpp
 #include "battle/spell_learning.h"
@@ -48,9 +38,7 @@ if (record.esper) {
 // Ramuh with 5 magic points: Bolt +50, Bolt 2 +10, Poison +25.
 ```
 
-A spell that reaches 100 % or more is learned, and holds `SpellProgress::kSpellJustLearned` (128)
-until the battle shows its "learned" message, which makes it `kSpellLearned` (255). `knows()` is true
-only at 255. A spell already learned is left as it is.
+A spell that reaches 100 % or more is learned, and holds `SpellProgress::kSpellJustLearned` (128) until the battle shows its "learned" message, which makes it `kSpellLearned` (255). `knows()` is true only at 255. A spell already learned is left as it is.
 
 An item that teaches a spell raises it the same way, one spell at a time:
 
@@ -58,8 +46,7 @@ An item that teaches a spell raises it the same way, one spell at a time:
 battle::addSpellProgress(spells, AttackId::CURE, learnRate, magicPoints);
 ```
 
-Both return whether a percentage was stored. A store counts even with 0 magic points, when the
-percentage stays as it was; a rate of 0 or a spell already learned stores nothing.
+Both return whether a percentage was stored. A store counts even with 0 magic points, when the percentage stays as it was; a rate of 0 or a spell already learned stores nothing.
 
 ## Leveling up
 
@@ -76,13 +63,9 @@ if (record.level < kMaxLevel) {
 // From level 69: level 70, maxHp + 162, maxMp + 8 — and with Bahamut equipped, maxHp + 243.
 ```
 
-The level goes up first, and the gains are the new level's: `levelUpHp(level)` and
-`levelUpMp(version, level)`. The MP curve depends on the release, so the call takes the
-`GameVersion`. The bonus is applied to the gains, and the new maximums stop at `game::kMaxHp` (9,999)
-and `game::kMaxMp` (999). Experience that reaches more than one level is one `levelUp()` per level.
+The level goes up first, and the gains are the new level's: `levelUpHp(level)` and `levelUpMp(version, level)`. The MP curve depends on the release, so the call takes the `GameVersion`. The bonus is applied to the gains, and the new maximums stop at `game::kMaxHp` (9,999) and `game::kMaxMp` (999). Experience that reaches more than one level is one `levelUp()` per level.
 
-`CharacterRecord::maxHp` and `maxMp` are the character's own maximums; equipment that raises them is
-applied when a battle starts and is not part of the record.
+`CharacterRecord::maxHp` and `maxMp` are the character's own maximums; equipment that raises them is applied when a battle starts and is not part of the record.
 
 ## The esper's bonus
 
@@ -105,12 +88,7 @@ battle::applyEsperBonus(EsperBonus::HP_30, gains, record);
 | `MAGPWR_1`, `MAGPWR_2` | magic power +1 or +2 within its byte, at most 128 |
 | `LV_30`, `LV_50`, `NONE` | nothing |
 
-A stat bonus raises the stat of the `StatBonusTargets` it is given. A record the party holds raises its
-own (`ownStatBonusTargets()`, what the record forms of `applyEsperBonus()` and `levelUp()` use). A seated
-character no record holds levels up through the record past the party's records
-(`battle/past_the_records.h`), whose stats past vigor lie where the party's first record's do: its vigor
-bonus raises its own vigor, and its speed, stamina and magic power bonuses raise the first record's
-vigor, speed and stamina.
+A stat bonus raises the stat of the `StatBonusTargets` it is given. A record the party holds raises its own (`ownStatBonusTargets()`, what the record forms of `applyEsperBonus()` and `levelUp()` use). A seated character no record holds levels up through the record past the party's records (`battle/past_the_records.h`), whose stats past vigor lie where the party's first record's do: its vigor bonus raises its own vigor, and its speed, stamina and magic power bonuses raise the first record's vigor, speed and stamina.
 
 ```cpp
 game::CharacterRecord& past = state.pastTheRecords.recordForNoRecord;
@@ -123,10 +101,7 @@ A won battle's level-ups (`reachEarnedLevels()`, `battle/battle_end.h`) choose t
 
 ## Checking against the cartridge
 
-`DamageOracle::learnFromEsper()` and `DamageOracle::levelUp()` run the cartridge's own routines over a
-`RecordScenario`: the record is written at its place among the sixteen, the character's spells at
-theirs, and the battle's magic points beside them. `portLearnFromEsper()` and `portLevelUp()` run the
-port's, and `differences()` names each field where they part:
+`DamageOracle::learnFromEsper()` and `DamageOracle::levelUp()` run the cartridge's own routines over a `RecordScenario`: the record is written at its place among the sixteen, the character's spells at theirs, and the battle's magic points beside them. `portLearnFromEsper()` and `portLevelUp()` run the port's, and `differences()` names each field where they part:
 
 ```cpp
 #include "oracle/damage_oracle.h"
@@ -146,42 +121,24 @@ trace::runOnLoop([&] {
 });
 ```
 
-The cartridge keeps a record's HP and MP boosts from equipment in the top two bits of its maximum HP
-and MP. `RecordScenario::hpBoostBits` and `mpBoostBits` write them there, and `LevelUpResult` reads
-them back, so a check shows the level-up leaves them as they were. `drawLevelUpScenario()` and
-`drawLearningScenario()` draw scenarios from a seeded generator, and `ostinato-damage-trace --check`
-runs them as `level-up` and `esper-learning`.
+The cartridge keeps a record's HP and MP boosts from equipment in the top two bits of its maximum HP and MP. `RecordScenario::hpBoostBits` and `mpBoostBits` write them there, and `LevelUpResult` reads them back, so a check shows the level-up leaves them as they were. `drawLevelUpScenario()` and `drawLearningScenario()` draw scenarios from a seeded generator, and `ostinato-damage-trace --check` runs them as `level-up` and `esper-learning`.
 
-The damage trace records every call of both routines in a played battle, with the cells each one read
-and wrote, and `DamageOracle::replay()` works each call out again with the port. A level-up takes its
-record from the record cells the call touched. The spells learned take the character from the spell
-cells read, and the esper from which spells those are: each spell an esper teaches is read once,
-whatever its percentage, and no two espers teach the same spells.
+The damage trace records every call of both routines in a played battle, with the cells each one read and wrote, and `DamageOracle::replay()` works each call out again with the port. A level-up takes its record from the record cells the call touched. The spells learned take the character from the spell cells read, and the esper from which spells those are: each spell an esper teaches is read once, whatever its percentage, and no two espers teach the same spells.
 
 ## Gotchas
 
-- **The percentages are 256ths.** "+30%" adds 78/256 of the gain: 49 on a gain of 162, where 30 %
-  would be 48.6.
-- **A percentage bonus adds at least 1**, even to a gain too small for the fraction to reach 1.
-  "+100%" has no such floor; every HP gain is 11 or more.
+- **The percentages are 256ths.** "+30%" adds 78/256 of the gain: 49 on a gain of 162, where 30 % would be 48.6.
+- **A percentage bonus adds at least 1**, even to a gain too small for the fraction to reach 1. "+100%" has no such floor; every HP gain is 11 or more.
 - **The gains are the new level's.** A level-up from 9 gains level 10's HP.
-- **A spell learned twice in one win stays just learned.** An item and the esper can both teach it;
-  the second store leaves it at 128.
-- **0 magic points still count as progress.** `learnFromEsper()` returns true for an esper with a
-  spell still to learn even when nothing moves; the battle shows no magic-points message for a battle
-  that gives none.
-- **Only the first twelve characters learn spells.** `Party::spells` holds Terra to Gau; Gogo and Umaro
-  have no list, and the original's battle's end passes them over.
-- **A level the story gives a character is not a level-up.** It sums the curves with no esper bonus;
-  `levelUp()` is the battle's only.
-- **A stat bonus adds within the stat's byte.** A stat of 255 + 1 or 254 + 2 comes round to 0, and
-  255 + 2 to 1, as on the cartridge. No stat gets that high in play: the bonus stops at 128, and the
-  only other write sets a record's stats from the character property records, none above 80.
-- **The amount learned is the product's low byte.** A rate of 30 with 10 magic points adds 44, as on
-  the cartridge. No esper rate times a battle's magic points passes 255 in play.
+- **A spell learned twice in one win stays just learned.** An item and the esper can both teach it; the second store leaves it at 128.
+- **0 magic points still count as progress.** `learnFromEsper()` returns true for an esper with a spell still to learn even when nothing moves; the battle shows no magic-points message for a battle that gives none.
+- **Only the first twelve characters learn spells.** `Party::spells` holds Terra to Gau; Gogo and Umaro have no list, and the original's battle's end passes them over.
+- **A level the story gives a character is not a level-up.** It sums the curves with no esper bonus; `levelUp()` is the battle's only.
+- **A stat bonus adds within the stat's byte.** A stat of 255 + 1 or 254 + 2 comes round to 0, and 255 + 2 to 1, as on the cartridge. No stat gets that high in play: the bonus stops at 128, and the only other write sets a record's stats from the character property records, none above 80.
+- **The amount learned is the product's low byte.** A rate of 30 with 10 magic points adds 44, as on the cartridge. No esper rate times a battle's magic points passes 255 in play.
 - **`levelUp()` at level 99 is a mistake.** The game never calls it there; check `kMaxLevel` first.
-- **LV_30, LV_50 and HP_100 belong to no esper.** They work as listed, though no esper in the game has
-  them.
+- **A level up from 0 gains the curves' level-1 rows.** Only the record a seat no record holds is read through can hold level 0; `levelUp()` takes it to 1 with 70 HP and 88 MP before the esper's bonus, the bytes the cartridge keeps before each curve.
+- **LV_30, LV_50 and HP_100 belong to no esper.** They work as listed, though no esper in the game has them.
 
 ## Where to change
 

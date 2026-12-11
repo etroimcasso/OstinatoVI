@@ -2,10 +2,13 @@
 // docs/contracts/dialog_window.md § The picture.
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <set>
 
+#include "data/cartridge_color.h"
+#include "game/configuration.h"
 #include "ostinato/wallpaper_id.h"
 #include "ostinato/window_tile.h"
 #include "text/window_art.h"
@@ -97,6 +100,50 @@ TEST_F(WindowArtTest, DefaultColorsAreColorsOneToSevenOfThePalette) {
             EXPECT_EQ(colors[i].a, 255);
         }
     }
+}
+
+// A new game's window palette for a wallpaper is colors 1 to 7 of the wallpaper's palette, each word
+// whole, as the new game copies them into the saved game (menu_gfx.asm InitWindowPal :6bbc-6bd8, seven
+// words a palette, the rest of the sixteen skipped).
+TEST_F(WindowArtTest, ANewGamesPaletteIsColorsOneToSevenOfTheWallpapersPalette) {
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge_);
+    const std::array<game::WindowPalette, kWallpaperCount> all = defaultWindowPalettes(art());
+    for (const WallpaperId wallpaper : kAllWallpapers) {
+        const game::WindowPalette palette = defaultWindowPalette(art(), wallpaper);
+        const std::size_t base = static_cast<std::size_t>(wallpaper) * kWallpaperPaletteBytes;
+        for (std::size_t i = 0; i < kWindowColorCount; ++i) {
+            const std::size_t at = base + (i + 1) * kColorBytes;
+            const auto word = static_cast<std::uint16_t>(art().palettes[at] | art().palettes[at + 1] << 8);
+            EXPECT_EQ(palette[i].word, word) << "wallpaper " << static_cast<int>(wallpaper) << ", color " << i;
+        }
+        EXPECT_EQ(all[static_cast<std::size_t>(wallpaper)], palette) << "wallpaper " << static_cast<int>(wallpaper);
+    }
+}
+
+// A new game's palette draws in the cartridge's colors.
+TEST_F(WindowArtTest, ANewGamesPaletteDrawsInTheCartridgesColors) {
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge_);
+    for (const WallpaperId wallpaper : kAllWallpapers) {
+        EXPECT_EQ(windowColors(defaultWindowPalette(art(), wallpaper)), defaultWindowColors(art(), wallpaper))
+            << "wallpaper " << static_cast<int>(wallpaper);
+    }
+}
+
+// A saved palette's colors are its words' channels spread over 0-255; a word's top bit, which the
+// saved game may hold, draws nothing.
+TEST(WindowArt, ASavedPalettesColorsAreItsWordsChannels) {
+    const game::WindowPalette palette{
+        CartridgeColor{0x7FFF}, CartridgeColor{0x801F}, CartridgeColor{0x03E0}, CartridgeColor{0xFC00},
+        CartridgeColor{0x0000}, CartridgeColor{0x4210}, CartridgeColor{0x0421},
+    };
+    const WindowColors colors = windowColors(palette);
+    EXPECT_EQ(colors[0], (retropp::Rgba8{.r = 255, .g = 255, .b = 255}));
+    EXPECT_EQ(colors[1], (retropp::Rgba8{.r = 255, .g = 0, .b = 0}));
+    EXPECT_EQ(colors[2], (retropp::Rgba8{.r = 0, .g = 255, .b = 0}));
+    EXPECT_EQ(colors[3], (retropp::Rgba8{.r = 0, .g = 0, .b = 255}));
+    EXPECT_EQ(colors[4], (retropp::Rgba8{.r = 0, .g = 0, .b = 0}));
+    EXPECT_EQ(colors[5], (retropp::Rgba8{.r = 132, .g = 132, .b = 132}));  // 16 of 31
+    EXPECT_EQ(colors[6], (retropp::Rgba8{.r = 8, .g = 8, .b = 8}));        // 1 of 31
 }
 
 // Full and empty channels reach exactly 255 and 0.

@@ -1,17 +1,8 @@
 # Battle commands — properties and the command-keyed tables
 
-Every player battle command — FIGHT, MAGIC, STEAL, BLITZ, and the rest — has a
-row of properties and appears in a handful of small tables the battle engine
-consults: which commands a status still lets you use, which re-pick their target,
-which carry an attack number, how long each delays the ATB gauge, and how a relic
-swaps one command for another. This file covers all of that data and its
-accessors.
+Every player battle command — FIGHT, MAGIC, STEAL, BLITZ, and the rest — has a row of properties and appears in a handful of small tables the battle engine consults: which commands a status still lets you use, which re-pick their target, which carry an attack number, how long each delays the ATB gauge, and how a relic swaps one command for another. This file covers all of that data and its accessors.
 
-There are 30 real commands, `BattleCommandId::FIGHT` (0) through
-`BattleCommandId::MAGITEK` (29). Every table here is a simple mapping keyed by
-`BattleCommandId` — the command is the identity. The *dispatch* side (the jump
-tables that actually run a command, roll its random handler, or initialize its
-targeting) is the runtime battle engine and is not part of this data layer.
+There are 30 real commands, `BattleCommandId::FIGHT` (0) through `BattleCommandId::MAGITEK` (29). Every table here is a simple mapping keyed by `BattleCommandId` — the command is the identity. The *dispatch* side (the jump tables that actually run a command, roll its random handler, or initialize its targeting) is the runtime battle engine and is not part of this data layer.
 
 ## Public surface
 
@@ -32,8 +23,7 @@ ostinato::commandAdvanceWait(BattleCommandId::JUMP);    // 224
 ostinato::commandTargetingInit(BattleCommandId::SKETCH);  // {0x80}
 ```
 
-`battleCommandProperties()` (no argument) returns a span of all 30 entries in
-command-id order.
+`battleCommandProperties()` (no argument) returns a span of all 30 entries in command-id order.
 
 ## Command properties
 
@@ -46,11 +36,18 @@ struct BattleCommandProperties {
 struct BattleCommandPropertiesEntry { BattleCommandId command; BattleCommandProperties record; };
 ```
 
-`flags` is a [`FlagSet`](typed-wrappers.md) over `BattleCommandFlags` — `GOGO`
-(the command can be copied by Gogo), `MIMIC` (mimickable), `IMP` (usable while an
-imp), and `UNKNOWN`. `targeting` is a [`Targeting`](typed-wrappers.md) byte
-holding the default cursor mode (manual/auto, one target vs. group, default side,
-the `MENU`/`SELF` sentinels).
+`flags` is a [`FlagSet`](typed-wrappers.md) over `BattleCommandFlags` — `GOGO` (the command can be copied by Gogo), `MIMIC` (mimickable), `IMP` (usable while an imp), and `UNKNOWN`. `targeting` is a [`Targeting`](typed-wrappers.md) byte holding the default cursor mode (manual/auto, one target vs. group, default side, the `MENU`/`SELF` sentinels).
+
+### Every command byte a battle reads
+
+A battle reads a command's properties at every command byte under 128 (`kCommandBytes`), so a command past the cartridge's 32 rows reads the bytes that follow the table. `BattleCommandPropertiesByCommand` is those 128 rows:
+
+```cpp
+std::span<const BattleCommandProperties, kCommandBytes> compiledBattleCommandProperties();  // the 32, then zeros
+BattleCommandPropertiesByCommand battleCommandPropertiesFrom(std::span<const std::uint8_t> fromTheTable);
+```
+
+A battle started from the cartridge takes `assets::IngestedContent::commandProperties`, read in place from `RomAsset::BATTLE_CMD_PROP`'s region; with no cartridge, `compiledBattleCommandProperties()`. `BattleStart::commandProperties` and `BattleState::commandProperties` carry the span, and a party member's command rows and an Imp's grayed rows read it ([battle/start.md](../battle/start.md#battle-commands)); a reader the cartridge bounds under the table reads `battleCommandProperties(command)`.
 
 ## Command-membership masks
 
@@ -60,26 +57,18 @@ inline constexpr BattleCommandSet kBerserkAllowedCommands;   // berserk / zombie
 inline constexpr BattleCommandSet kRetargetCommands;         // re-pick target after selection
 ```
 
-A `BattleCommandSet` is a four-byte set — one bit per command 0-31 — with a
-single query:
+A `BattleCommandSet` is a four-byte set — one bit per command 0-31 — with a single query:
 
 ```cpp
 kConfusedAllowedCommands.has(BattleCommandId::FIGHT);   // true
 kRetargetCommands.has(BattleCommandId::DANCE);          // true
 ```
 
-The bit layout is the ROM's `GetBitPtr` order: command *n* lives in byte *n*/8,
-bit 1&nbsp;<<&nbsp;(*n*%8). You never need the layout to *use* the set — `has()`
-hides it — but it is why the four raw bytes are what they are, and the tests
-check membership both ways. `has()` and `set()` take a command under 32.
+The bit layout is the ROM's `GetBitPtr` order: command *n* lives in byte *n*/8, bit 1&nbsp;<<&nbsp;(*n*%8). You never need the layout to *use* the set — `has()` hides it — but it is why the four raw bytes are what they are, and the tests check membership both ways. `has()` and `set()` take a command under 32.
 
 ### The random pick's run
 
-A party member picking one of its own commands at random tests each row against
-the confused mask and, under the berserk rules, the berserk mask — and a row can
-hold any command byte under 128. A byte of 32 or more reads past the mask's four
-bytes, into what the cartridge keeps after the two masks. So the pick does not
-test through `has()`; it tests through the run (`src/data/battle_tables.h`):
+A party member picking one of its own commands at random tests each row against the confused mask and, under the berserk rules, the berserk mask — and a row can hold any command byte under 128. A byte of 32 or more reads past the mask's four bytes, into what the cartridge keeps after the two masks. So the pick does not test through `has()`; it tests through the run (`src/data/battle_tables.h`):
 
 ```cpp
 inline constexpr std::size_t kRandomPickTestedBytes = 16;  // the bytes a test reads from its mask's start
@@ -91,13 +80,7 @@ bool confusedPickAllows(RandomPickRun run, BattleCommandId command);  // bit n %
 bool berserkPickAllows(RandomPickRun run, BattleCommandId command);   // the same from the fifth byte
 ```
 
-For the menu's commands both tests answer as the masks do. Past them, the
-cartridge's twenty bytes (`IngestedContent::randomPickRun`, read in place from
-`RomAsset::CONFUSED_CMD_TBL`) let the confused test pass `$20`, `$26`, `$30` and
-twenty bytes past the command table, the two tests together `$30` and nine of
-those. With no cartridge, `compiledRandomPickRun()` holds the two masks and
-zeros: the confused test reads the berserk mask for a command of 32 to 63, as
-on the cartridge, and zeros from 64 on; the berserk test reads zeros from 32 on.
+For the menu's commands both tests answer as the masks do. Past them, the cartridge's twenty bytes (`IngestedContent::randomPickRun`, read in place from `RomAsset::CONFUSED_CMD_TBL`) let the confused test pass `$20`, `$26`, `$30` and twenty bytes past the command table, the two tests together `$30` and nine of those. With no cartridge, `compiledRandomPickRun()` holds the two masks and zeros: the confused test reads the berserk mask for a command of 32 to 63, as on the cartridge, and zeros from 64 on; the berserk test reads zeros from 32 on.
 
 ```cpp
 const RandomPickRun run = compiledRandomPickRun();
@@ -106,14 +89,11 @@ confusedPickAllows(run, static_cast<BattleCommandId>(0x20));  // true: the berse
 berserkPickAllows(run, static_cast<BattleCommandId>(0x20));   // false
 ```
 
-A battle takes the run as `BattleStart::randomPickRun` and keeps it as
-`BattleState::randomPickRun`. A command byte with bit 7 is a removed row; the
-pick skips it before either test, and both tests take a byte under 128.
+A battle takes the run as `BattleStart::randomPickRun` and keeps it as `BattleState::randomPickRun`. A command byte with bit 7 is a removed row; the pick skips it before either test, and both tests take a byte under 128.
 
 ## Command-id lists
 
-Three plain lists name the commands that get special handling; each entry names
-its own command, so the list reads directly:
+Three plain lists name the commands that get special handling; each entry names its own command, so the list reads directly:
 
 ```cpp
 inline constexpr std::array<BattleCommandId, 10> kRandomHandlerCommands;  // special random-use handler
@@ -121,9 +101,7 @@ inline constexpr std::array<BattleCommandId, 8>  kUpdateStateCommands;    // ena
 inline constexpr std::array<BattleCommandId, 6>  kInitFunctionCommands;   // init function on setup
 ```
 
-`kRandomHandlerCommands` is walked by the random-command consumer in interleaved
-even/odd pairs (Gogo and Mimic pick a random command and dispatch its handler);
-this layer is the flat list, the pairing is consumer math.
+`kRandomHandlerCommands` is walked by the random-command consumer in interleaved even/odd pairs (Gogo and Mimic pick a random command and dispatch its handler); this layer is the flat list, the pairing is consumer math.
 
 ## Per-command mappings
 
@@ -137,12 +115,8 @@ inline constexpr std::array<CommandAdvanceWaitEntry, 30>   kCommandAdvanceWait;
 inline constexpr std::array<CommandTargetingInitEntry, 30> kCommandTargetingInit;
 ```
 
-- `kCommandAdvanceWait` is the ATB advance-wait (in ticks, a decimal magnitude)
-  the command adds before its action runs — JUMP's 224 is the visible outlier.
-- `kCommandTargetingInit` is the command's aiming byte, wrapped in
-  `CommandTargetingInit`. It splits into three non-overlapping fields
-  (`$E1 | $18 | $06 == $FF`), read as raw fields (`directBits()`,
-  `initialTarget()`, `dispatchIndex()`) or by name:
+- `kCommandAdvanceWait` is the ATB advance-wait (in ticks, a decimal magnitude) the command adds before its action runs — JUMP's 224 is the visible outlier.
+- `kCommandTargetingInit` is the command's aiming byte, wrapped in `CommandTargetingInit`. It splits into three non-overlapping fields (`$E1 | $18 | $06 == $FF`), read as raw fields (`directBits()`, `initialTarget()`, `dispatchIndex()`) or by name:
 
   ```cpp
   auto t = ostinato::commandTargetingInit(BattleCommandId::MORPH);  // {0x18}
@@ -151,11 +125,7 @@ inline constexpr std::array<CommandTargetingInitEntry, 30> kCommandTargetingInit
   t.attackLoad();                // CommandAttackLoad::PlainHit ($06 field 0)
   ```
 
-  The `$E1` bits are `noCharacterTargets()` ($80), `randomTarget()` ($40),
-  `fallBackToEarlierTargets()` ($20) and `excludesTheUser()` ($01). The `$06`
-  field says how the command loads its attack: a plain hit, the item in hand, the
-  spell chosen, or a thrown item or tool. How aiming uses them is in
-  [battle/targeting.md](../battle/targeting.md).
+  The `$E1` bits are `noCharacterTargets()` ($80), `randomTarget()` ($40), `fallBackToEarlierTargets()` ($20) and `excludesTheUser()` ($01). The `$06` field says how the command loads its attack: a plain hit, the item in hand, the spell chosen, or a thrown item or tool. How aiming uses them is in [battle/targeting.md](../battle/targeting.md).
 
 ## Pair tables
 
@@ -169,18 +139,12 @@ inline constexpr std::array<RelicCommandSwap, 5>  kRelicCommandSwaps;
 inline constexpr std::array<CommandAttackBase, 5> kCommandAttackBases;
 ```
 
-- `kRelicCommandSwaps` — a relic replaces `from` with `to` (steal→capture,
-  slot→gp rain, sketch→control, magic→x-magic, fight→jump).
-- `kCommandAttackBases` — the base `AttackId` an attack-carrying command counts
-  up from (summon→Ramuh, lore→Condemned, magitek→Fire Beam, blitz→Pummel,
-  swdtech→Dispatch).
+- `kRelicCommandSwaps` — a relic replaces `from` with `to` (steal→capture, slot→gp rain, sketch→control, magic→x-magic, fight→jump).
+- `kCommandAttackBases` — the base `AttackId` an attack-carrying command counts up from (summon→Ramuh, lore→Condemned, magitek→Fire Beam, blitz→Pummel, swdtech→Dispatch).
 
 ## Backing data / where to change
 
-Rows live in `src/data/generated/` — `battle_cmd_prop_data.inc` (the property
-records, `#include`d into the array in `src/data/battle_commands.cpp`) and
-`battle_cmd_tables_data.inc` (the satellite tables, `#include`d at namespace
-scope in `battle_commands.h`). Every value is named:
+Rows live in `src/data/generated/` — `battle_cmd_prop_data.inc` (the property records, `#include`d into the array in `src/data/battle_commands.cpp`) and `battle_cmd_tables_data.inc` (the satellite tables, `#include`d at namespace scope in `battle_commands.h`). Every value is named:
 
 ```cpp
     { BattleCommandId::FIGHT, BattleCommandProperties{
@@ -189,25 +153,13 @@ scope in `battle_commands.h`). Every value is named:
         Targeting::of(TargetFlags::MANUAL, TargetFlags::INIT_SINGLE, TargetFlags::ENEMY) } },
 ```
 
-To change who can use a command or how it targets by default, edit its `flags` /
-`targeting` builders; to retune an ATB delay, edit its `wait`; to change a relic
-swap, edit its `from`/`to`. A deliberate change must also update the matching
-entry in the fixtures under `tests/fixtures/` (`battle_cmd_prop_expected.h`,
-`battle_cmd_tables_expected.h`), which hold the original ROM bytes.
+To change who can use a command or how it targets by default, edit its `flags` / `targeting` builders; to retune an ATB delay, edit its `wait`; to change a relic swap, edit its `from`/`to`. A deliberate change must also update the matching entry in the fixtures under `tests/fixtures/` (`battle_cmd_prop_expected.h`, `battle_cmd_tables_expected.h`), which hold the original ROM bytes.
 
-The ROM's command-properties and command-delay tables have 32 slots; the last
-two (`$1E`/`$1F`) are unused `NONE`/`MENU` padding with no command, so they are
-not modeled here — the fixtures still verify their raw bytes.
+The ROM's command-properties and command-delay tables have 32 slots; the last two (`$1E`/`$1F`) are unused `NONE`/`MENU` padding with no command, so they are not modeled here — the fixtures still verify their raw bytes.
 
 ## What's tested
 
-`tests/test_battle_commands.cpp` — every property record and every satellite
-table compared in full against its fixture (no subsets), the two padding rows
-verified as unused, the `GetBitPtr`-order membership on all three masks, the
-random pick's two tests over the cartridge's run for every byte under 128 and
-over the compiled run, the
-`CommandTargetingInit` field decode, and the accessors hand-traced to their ROM
-values.
+`tests/test_battle_commands.cpp` — every property record and every satellite table compared in full against its fixture (no subsets), the two padding rows verified as unused, the `GetBitPtr`-order membership on all three masks, the random pick's two tests over the cartridge's run for every byte under 128 and over the compiled run, the `CommandTargetingInit` field decode, and the accessors hand-traced to their ROM values.
 
 ## Used by
 

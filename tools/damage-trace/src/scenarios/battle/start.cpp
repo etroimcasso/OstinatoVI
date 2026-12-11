@@ -32,8 +32,10 @@
 #include "data/text_corpus.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
+#include "game/configuration.h"
 #include "ostinato/game_version.h"
 #include "ostinato/rom_asset.h"
+#include "text/window_art.h"
 
 #include "scenarios/ending/rewards_shared.h"
 
@@ -200,6 +202,11 @@ LevelUpExpRun levelUpExpRunOf(const assets::HiRomImage& cartridge) {
 MonsterItemsRun monsterItemsRunOf(const assets::HiRomImage& cartridge) {
     return MonsterItemsRun{cartridge.read(usRegion(RomAsset::MONSTER_ITEMS_RUN, "monster item table")).data(),
                            kMonsterItemsRunBytes};
+}
+
+std::array<game::WindowPalette, kWallpaperCount> newGameWindowPalettesOf(const assets::HiRomImage& cartridge) {
+    return text::defaultWindowPalettes(
+        text::WindowArt{.palettes = cartridge.read(usRegion(RomAsset::WINDOW_PAL, "window palettes"))});
 }
 
 battle::BattleState portStart(const StartScenario& scenario, const TextCorpus& text, const MonsterSprites& sprites) {

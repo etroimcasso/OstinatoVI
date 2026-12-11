@@ -1,18 +1,8 @@
 # The battle's picture
 
-Drawing a battle: the background on the battlefield, each monster and party member where the
-battle stands it and in the pose it stands in, in the order the battle draws them; the windows at
-the top of the screen with a name or a message; the HUD with the list of monster names and the
-party's names, HP and gauges; the damage numerals; and a monster fading out. Read this to put a
-battle on screen or to change how one looks.
+Drawing a battle: the background on the battlefield, each monster and party member where the battle stands it and in the pose it stands in, in the order the battle draws them; the windows at the top of the screen with a name or a message; the HUD with the list of monster names and the party's names, HP and gauges; the damage numerals; and a monster fading out. Read this to put a battle on screen or to change how one looks.
 
-The components here draw what [`docs/engine/assets/battle-art.md`](../assets/battle-art.md)
-decodes and what the battle's presentation ([`../battle/presentation.md`](../battle/presentation.md))
-says is shown, placed by the rules in
-[`docs/contracts/battle_presentation.md`](../../contracts/battle_presentation.md). Every one is a
-function named for the thing it draws, taking the state it shows and the uploaded sheets, and
-returning engine primitives ([components.md](components.md)). `tools/previews/battle/` is a whole
-screen built from them.
+The components here draw what [`docs/engine/assets/battle-art.md`](../assets/battle-art.md) decodes and what the battle's presentation ([`../battle/presentation.md`](../battle/presentation.md)) says is shown, placed by the rules in [`docs/contracts/battle_presentation.md`](../../contracts/battle_presentation.md). Every one is a function named for the thing it draws, taking the state it shows and the uploaded sheets, and returning engine primitives ([components.md](components.md)). `tools/previews/battle/` is a whole screen built from them.
 
 ## Files
 
@@ -51,8 +41,7 @@ line 219 │  └─────────────────────
 line 223 └────────────────────────────────────┘
 ```
 
-`ScreenBorder` cuts the whole frame to columns 8-247 and lines 4-218, so the engine's black
-backdrop shows around it — on every layer and every sprite at once, since it goes on the frame:
+`ScreenBorder` cuts the whole frame to columns 8-247 and lines 4-218, so the engine's black backdrop shows around it — on every layer and every sprite at once, since it goes on the frame:
 
 ```cpp
 #include "render/battle/layout.h"
@@ -61,13 +50,9 @@ backdrop shows around it — on every layer and every sprite at once, since it g
 retropp::FrameDrawState frame{.regions = ScreenBorder(kBattleTopBlankRows, kBattleBottomBlankRows)};
 ```
 
-The side columns are always `kScreenBorderPx`; the blank lines at the top and bottom are the
-screen's own, four and five for the battle.
+The side columns are always `kScreenBorderPx`; the blank lines at the top and bottom are the screen's own, four and five for the battle.
 
-The battle's backdrop — a layer of one color at `kBattleBackdropZ` — shows wherever nothing else
-draws inside the border: the background's see-through pixels and the lines below the HUD's
-windows. Its color is the first color of the first small-font palette, as the battle's is; it is
-black, the same as the border.
+The battle's backdrop — a layer of one color at `kBattleBackdropZ` — shows wherever nothing else draws inside the border: the background's see-through pixels and the lines below the HUD's windows. Its color is the first color of the first small-font palette, as the battle's is; it is black, the same as the border.
 
 Depths and keys, from `layers.h`:
 
@@ -97,14 +82,9 @@ frame.layers.push_back(TileLayer(kBattlefieldKey, kBattlefieldZ, BattleBackgroun
                                  {.scroll = {.y = kBattlefieldScrollPx}}));
 ```
 
-`BattleBackground` returns the tilemap's first 19 rows as cells, 32 across: each cell names the
-sheet, the tile its number maps to (`sheetTile`), the palette its two bits name, and its flips. A
-cell whose number no block holds draws the sheet's blank tile. The battle shows the tilemap from
-its second pixel row, so the layer scrolls down by `kBattlefieldScrollPx` and its 19 rows end on
-line 150, the battlefield's last.
+`BattleBackground` returns the tilemap's first 19 rows as cells, 32 across: each cell names the sheet, the tile its number maps to (`sheetTile`), the palette its two bits name, and its flips. A cell whose number no block holds draws the sheet's blank tile. The battle shows the tilemap from its second pixel row, so the layer scrolls down by `kBattlefieldScrollPx` and its 19 rows end on line 150, the battlefield's last.
 
-`BackgroundSheet` is the picture's tiles uploaded as one tileset with a blank tile appended, and
-the three palettes:
+`BackgroundSheet` is the picture's tiles uploaded as one tileset with a blank tile appended, and the three palettes:
 
 ```cpp
 // The tiles, sixteen to a row, with one blank tile after them; pixel 0 is a hole.
@@ -124,8 +104,7 @@ for (std::size_t p = 0; p < kBackgroundPalettes; ++p) {
 }
 ```
 
-Pixel 0 is a hole in the sheet, so the backdrop shows through it; the tilemap's priority bit is
-not read, since every battler is drawn above the background.
+Pixel 0 is a hole in the sheet, so the backdrop shows through it; the tilemap's priority bit is not read, since every battler is drawn above the background.
 
 ## Where the battlers stand
 
@@ -143,24 +122,11 @@ const PartyStanding terra = partyMemberStanding(state.battleType, /*slot=*/0, ba
 // terra.x, terra.y: the point the frame is placed by; terra.mirrored; terra.bottomEdge
 ```
 
-- **A monster** stands where its formation puts it, moved and mirrored by the battle type exactly
-  as the battle's own layout decides (`battle::placeMonster`,
-  [../battle/layout.md](../battle/layout.md)); unmirrored art faces right. Its feet, for the draw
-  order, are its bottom edge less one tile plus its own overlap shift. The colosseum's one monster
-  stands centered with its feet on the ground line, raised or lowered by its alignment;
-  `colosseumMonsterStanding` does that one.
-- **A party member** stands at the y its slot and the battle type give it
-  (`partyPlacement`), on a line fanning out from a point above the screen; `partyMemberX` is the
-  original's arithmetic to the pixel. A back-row member leans its line further out, a member
-  fighting against the party faces the other way, the Magitek train's background has its own y per
-  slot, and the colosseum's fighter stands at y 104. Unmirrored art faces left; its feet are 16
-  below its y.
-- **The draw order** is `battlerDrawOrder(bottomEdges)`: back to front by feet, the battler whose
-  feet are lowest on the screen in front; level feet keep slot order with the earlier slot in
-  front. Give each battler its own layer at `kBattlerBaseZ` plus its place in that order.
+- **A monster** stands where its formation puts it, moved and mirrored by the battle type exactly as the battle's own layout decides (`battle::placeMonster`, [../battle/layout.md](../battle/layout.md)); unmirrored art faces right. Its feet, for the draw order, are its bottom edge less one tile plus its own overlap shift. The colosseum's one monster stands centered with its feet on the ground line, raised or lowered by its alignment; `colosseumMonsterStanding` does that one.
+- **A party member** stands at the y its slot and the battle type give it (`partyPlacement`), on a line fanning out from a point above the screen; `partyMemberX` is the original's arithmetic to the pixel. A back-row member leans its line further out, a member fighting against the party faces the other way, the Magitek train's background has its own y per slot, and the colosseum's fighter stands at y 104. Unmirrored art faces left; its feet are 16 below its y.
+- **The draw order** is `battlerDrawOrder(bottomEdges)`: back to front by feet, the battler whose feet are lowest on the screen in front; level feet keep slot order with the earlier slot in front. Give each battler its own layer at `kBattlerBaseZ` plus its place in that order.
 
-Which monsters stand on the field is the presentation's `monstersShown`, not the battle's
-`monstersStanding`: a monster that has fallen stays shown until it has faded out.
+Which monsters stand on the field is the presentation's `monstersShown`, not the battle's `monstersStanding`: a monster that has fallen stays shown until it has faded out.
 
 ## The battlers
 
@@ -180,17 +146,22 @@ SpriteLayer("chr:0", kBattlerBaseZ + rank,
                              terra.mirrored != step.isMirrored(), terraSheet, terraPalette, 0)});
 ```
 
-`MonsterSprite` takes the monster's image uploaded as one cell (`ContentKind::Single`, pixel 0 a
-hole) and its sixteen colors as a palette. `CharacterSprite` takes a `CharacterSheet` — the
-standing frames uploaded as 32 cells of 16 × 32 (`ContentKind::SpriteSeries`) and the fallen frame
-as one cell of 32 × 16 — and a frame: a standing frame is placed `kStandingFrameRaisePx` above the
-point so its blank top row sits above it; the fallen frame lies `kFallenFrameDropPx` below and
-`kFallenFrameLeftPx` to the left, or `kFallenFrameMirroredLeftPx` when mirrored. A frame's own
-mirroring (`PoseFrame::isMirrored`) and the battler's facing combine with exclusive or. A pose step
-that shows nothing (`PoseFrame::isNone`) draws no sprite.
+`MonsterSprite` takes the monster's image uploaded as one cell (`ContentKind::Single`, pixel 0 a hole) and its sixteen colors as a palette. `CharacterSprite` takes a `CharacterSheet` — the standing frames uploaded as 32 cells of 16 × 32 (`ContentKind::SpriteSeries`) and the fallen frame as one cell of 32 × 16 — and a frame: a standing frame is placed `kStandingFrameRaisePx` above the point so its blank top row sits above it; the fallen frame lies `kFallenFrameDropPx` below and `kFallenFrameLeftPx` to the left, or `kFallenFrameMirroredLeftPx` when mirrored. A frame's own mirroring (`PoseFrame::isMirrored`) and the battler's facing combine with exclusive or. A pose step that shows nothing (`PoseFrame::isNone`) draws no sprite.
 
-Keys name the battler — `mon:<slot>`, `chr:<slot>` — never its place in the draw order, so a
-battler stepping in front of another stays the same object to the engine.
+A party member is drawn from the sheet its look shows (`battle::PartyLooks`, [../battle/presentation.md](../battle/presentation.md)): the sheet loaded for its slot (`PartyMemberLook::sheetLoaded` — its own graphics, Esper Terra's while it is morphed, the imp's while it is an imp; none for a member with no graphics and an empty slot, which draw nothing), redrawn in the Clear look while `clearLook` is on (`underTheClearLook(sheet)`: every pixel of color 1 stays 1, every other becomes 0). The first party slot's sheet carries the three tiles the battle writes into (`looks.firstSlotTiles`), drawn by `characterSheets.sheet(graphics, tiles)` as the last tile of frame 21 and the first two of frame 22.
+
+```cpp
+const battle::PartyMemberLook& look = shown.looks.members[slot];
+CharacterBattleSheet sheet = slot == 0 ? content.characterSheets.sheet(*look.sheetLoaded, shown.looks.firstSlotTiles)
+                                       : content.characterSheets.sheet(*look.sheetLoaded);
+if (look.clearLook) {
+    sheet = underTheClearLook(std::move(sheet));
+}
+```
+
+Upload a member's sheet again whenever what it is made from changes: the sheet loaded, the Clear look, and for the first slot the three tiles. The battle preview keys its uploads on all three (`sheetOfTheLook()` and `addPartySheets()` in `tools/previews/battle/main.cpp`).
+
+Keys name the battler — `mon:<slot>`, `chr:<slot>` — never its place in the draw order, so a battler stepping in front of another stays the same object to the engine.
 
 ### A monster fading out
 
@@ -205,11 +176,7 @@ if (dying) {
 }
 ```
 
-While it fades, the monster draws through the death palette (`content.monsterDeathColors`,
-uploaded once), each sprite added over what is behind it, its colors taken down by
-`fade->darkening()` 31sts per channel — 0 on the first frame in the death palette, 31 on the last.
-The darkening is a `ColorFill` region under a Subtract blend on each sprite, so it lands on the
-monster's own pixels only.
+While it fades, the monster draws through the death palette (`content.monsterDeathColors`, uploaded once), each sprite added over what is behind it, its colors taken down by `fade->darkening()` 31sts per channel — 0 on the first frame in the death palette, 31 on the last. The darkening is a `ColorFill` region under a Subtract blend on each sprite, so it lands on the monster's own pixels only.
 
 ## The windows
 
@@ -220,12 +187,18 @@ const BattleWindowEntry& box = battleWindow(BattleWindowId::MONSTER_NAMES, Langu
 Cells cells = MenuWindow(box.width, box.height, wallpaperSheet, battleWindowColors);
 ```
 
-`MenuWindow` returns a box of the wallpaper's tiles, `columns` by `rows`, border included: the
-four corners, the top and bottom edges alternating their two tiles from the left, the left and
-right edges alternating theirs from the top, and inside them the wallpaper's 4 × 4 pattern with its
-first column at the window's second. The sheet and colors are the dialog window's
-([../text/window.md](../text/window.md)), the colors brightened for battle by `battleWindowColors`.
-Where each window sits is `battleWindow` ([../data-layer/battle-gfx-tables.md](../data-layer/battle-gfx-tables.md)).
+`MenuWindow` returns a box of the wallpaper's tiles, `columns` by `rows`, border included: the four corners, the top and bottom edges alternating their two tiles from the left, the left and right edges alternating theirs from the top, and inside them the wallpaper's 4 × 4 pattern with its first column at the window's second. Where each window sits is `battleWindow` ([../data-layer/battle-gfx-tables.md](../data-layer/battle-gfx-tables.md)).
+
+The sheet and colors are the dialog window's ([../text/window.md](../text/window.md)), taken from the configuration the battle's party plays with ([../game/configuration.md](../game/configuration.md)): the wallpaper `battleWallpaper()` names, and that wallpaper's saved window palette brightened for battle. The text draws in the configuration's font color: the small font's palettes take it as the first palette's third color, and the message window's dialog font as its ink.
+
+```cpp
+const game::Configuration& config = state.party.config;
+const WallpaperId wallpaper = config.battleWallpaper();
+const text::IndexedImage wallpaperSheet = text::buildWindowSheet(content.windowArt, wallpaper);
+const text::WindowColors battleWindowColors = text::battleWindowColors(
+    text::windowColors(config.windowPalettes[static_cast<std::size_t>(wallpaper)]));
+const text::SmallFontPalettes fontPalettes = text::smallFontPalettes(content.smallFontColors, config.fontColor);
+```
 
 ### The window at the top of the screen
 
@@ -246,15 +219,7 @@ if (shown.message) {
 }
 ```
 
-A name shows in the narrow window, 18 × 4 tiles at column 7, row 1; a message in the wide one,
-30 × 4 at column 1, row 1. `MessageShading` darkens the window a 31st more every two lines from
-line 8, over the window's own rectangle. `MessageText` draws each letter in the dialog font with its
-shadow (`Glyph`, [components.md](components.md)), placed against the pen as the dialog's letters
-are: the wide window's pen from tile column 2, the narrow window's from column 9 moved right by the
-message's `centering`, a letter's artwork four rows into the 16-pixel line at line 15 and
-`text::kGlyphArtLeftOfPen` left of its pen, raised by its `rise` while a line break scrolls it
-away. `MessageTextClip` keeps only the line's tiles — 28 columns in the wide window, 22
-in the narrow — so a rising line disappears at the top of its line.
+A name shows in the narrow window, 18 × 4 tiles at column 7, row 1; a message in the wide one, 30 × 4 at column 1, row 1. `MessageShading` darkens the window a 31st more every two lines from line 8, over the window's own rectangle. `MessageText` draws each letter in the dialog font with its shadow (`Glyph`, [components.md](components.md)), placed against the pen as the dialog's letters are: the wide window's pen from tile column 2, the narrow window's from column 9 moved right by the message's `centering`, a letter's artwork four rows into the 16-pixel line at line 15 and `text::kGlyphArtLeftOfPen` left of its pen, raised by its `rise` while a line break scrolls it away. `MessageTextClip` keeps only the line's tiles — 28 columns in the wide window, 22 in the narrow — so a rising line disappears at the top of its line.
 
 ### The HUD
 
@@ -273,20 +238,12 @@ frame.layers.push_back(SpriteLayer(kHudTextKey, kHudTextZ,
                                     PartyStatus(battle, fontPalettes, smallFont)}));
 ```
 
-`HudWindows` lays the monster names' window and the party's window side by side into one grid,
-placed at the HUD's top line, 151; `HudShading` darkens them a 31st more every three lines from
-line 151, to 21 31sts on their last line, 214.
+`HudWindows` lays the monster names' window and the party's window side by side into one grid, placed at the HUD's top line, 151; `HudShading` darkens them a 31st more every three lines from line 151, to 21 31sts on their last line, 214.
 
-The HUD's letters are the small font's 8 × 8 glyphs, each one sprite (`HudText`), drawn through one
-of the font's eight palettes (`text::smallFontPalettes`, uploaded in order as `fontPalettes`). The
-four text lines fall twelve pixels apart from line 163 (`hudLineY`), every letter shown whole.
-`kHudBlank` holds a place and draws nothing.
+The HUD's letters are the small font's 8 × 8 glyphs, each one sprite (`HudText`), drawn through one of the font's eight palettes (`text::smallFontPalettes`, uploaded in order as `fontPalettes`). The four text lines fall twelve pixels apart from line 163 (`hudLineY`), every letter shown whole. `kHudBlank` holds a place and draws nothing.
 
 - `MonsterNameList` writes each line of the presentation's name list at the monster names' column.
-- `PartyStatus` writes one line per party slot with a member on the field: the name, the HP in four
-  places with the leading zeros blank, and the gauge — its caps around four cells, palette 2 when
-  full and 5 while filling, palette 6 for a member in Morph, or "~" and the max HP when the gauge
-  is turned off.
+- `PartyStatus` writes one line per party slot with a member on the field: the name, the HP in four places with the leading zeros blank, and the gauge — its caps around four cells, palette 2 when full and 5 while filling, palette 6 for a member in Morph, or "~" and the max HP when the gauge is turned off.
 
 ### Damage numerals
 
@@ -299,37 +256,23 @@ frame.layers.push_back(SpriteLayer(kDamageNumbersKey, kDamageNumbersZ,
                                    {DamageNumbers(shown, anchors, numeralSheet)}));
 ```
 
-Every numeral the presentation shows is drawn from its battler's anchor — a monster's center at the
-top of its bottom tile row, a party member's center 16 below its point — its digits left to right
-from the anchor less the numeral's offset, lifted by `damageNumberLift(frame)`. "Miss" is two cells
-and starts one cell further right than its offset. White numerals draw through `numerals.white`,
-healing ones through `numerals.green`. A battler with no anchor shows no numeral.
+Every numeral the presentation shows is drawn from its battler's anchor — a monster's center at the top of its bottom tile row, a party member's center 16 below its point — its digits left to right from the anchor less the numeral's offset, lifted by `damageNumberLift(frame)`. "Miss" is two cells and starts one cell further right than its offset. White numerals draw through `numerals.white`, healing ones through `numerals.green`. A battler with no anchor shows no numeral.
 
-`NumeralSheet` is the numerals' art ([../assets/battle-art.md](../assets/battle-art.md)) uploaded as
-twelve 8 × 8 cells — the digits 0 to 9, then "Miss" — with pixel 0 a hole, and two palettes of
-sixteen colors whose last four are party slot 0's and slot 1's status colors (`statusColors`).
+`NumeralSheet` is the numerals' art ([../assets/battle-art.md](../assets/battle-art.md)) uploaded as twelve 8 × 8 cells — the digits 0 to 9, then "Miss" — with pixel 0 a hole, and two palettes of sixteen colors whose last four are party slot 0's and slot 1's status colors (`statusColors`).
 
 ## A whole screen
 
-`tools/previews/battle/battle_preview.cpp` puts it together: the backdrop, the background, one
-`SpriteLayer` per battler in draw order, the window at the top while one is up, the HUD and the
-numerals; `tools/previews/battle/main.cpp` puts them on a frame with the screen border. Run `ostinato-preview-battle --capture <dir> 0 41 24` to fight Lobo, a pincer and
-a back attack to their ends and write the moments worth checking to `<dir>`.
+`tools/previews/battle/battle_preview.cpp` puts it together: the backdrop, the background, one `SpriteLayer` per battler in draw order, the window at the top while one is up, the HUD and the numerals; `tools/previews/battle/main.cpp` puts them on a frame with the screen border. Run `ostinato-preview-battle --capture <dir> 0 41 24` to fight Lobo, a pincer and a back attack to their ends and write the moments worth checking to `<dir>`.
 
 ### Reference frames from the cartridge
 
-`ostinato-frames` (`tools/frames/main.cpp`) is what the preview's captures are compared against. It
-hosts the cartridge on the engine's SNES machine with its video on, shows the machine's picture in a
-window at 3×, and takes the pad from the keyboard (arrows = d-pad, X = A, Z = B, S = X, A = Y, Q/W =
-L/R, Enter = Start, Right Shift = Select). Escapes on the cartridge's own code mark the moments to
-record; you choose them on the command line, at least one:
+`ostinato-frames` (`tools/frames/main.cpp`) is what the preview's captures are compared against. It hosts the cartridge on the engine's SNES machine with its video on, shows the machine's picture in a window at 3×, and takes the pad from the keyboard (arrows = d-pad, X = A, Z = B, S = X, A = Y, Q/W = L/R, Enter = Start, Right Shift = Select). Escapes on the cartridge's own code mark the moments to record; you choose them on the command line, at least one:
 
 ```sh
 ostinato-frames <rom> <directory> --record both --battles --gameloaded --fieldmenu
 ```
 
-`--record frames|durations|both` chooses whether it writes frames, the length of each span, or both;
-without it, frames are recorded.
+`--record frames|durations|both` chooses whether it writes frames, the length of each span, or both; without it, frames are recorded.
 
 | Trigger | Records | Files |
 |---|---|---|
@@ -337,30 +280,15 @@ without it, frames are recorded.
 | `--gameloaded` | from the moment the field is set up from a loaded save (`$C0:BD20`) until the window closes | `game<n>-f<offset>.ppm` |
 | `--fieldmenu` | each opening of the field's main menu, from `$C0:C636` to its return to the field at `$C0:C651` | `menu<n>-f<offset>.ppm`, the last one `-end` |
 
-When recording frames, every fifteenth frame of an open span is written 1:1 as a 256 × 224 PPM.
-`<directory>/frames.log` gets a line per frame, and a battle's lines also carry the scroll values the
-battle keeps in work RAM. When recording durations, `<directory>/durations.log` gets a line per span:
-its length in frames and in milliseconds, and the frames it began and ended on. The tool's own
-[README](../../../tools/frames/README.md) has the details. Every escape is printed and logged as it fires, with its address and frame
-number. The addresses are the US cartridges'. The machine keeps the cartridge's battery save between
-runs, so a game saved in the window is there to load next time.
+When recording frames, every fifteenth frame of an open span is written 1:1 as a 256 × 224 PPM. `<directory>/frames.log` gets a line per frame, and a battle's lines also carry the scroll values the battle keeps in work RAM. When recording durations, `<directory>/durations.log` gets a line per span: its length in frames and in milliseconds, and the frames it began and ended on. The tool's own [README](../../../tools/frames/README.md) has the details. Every escape is printed and logged as it fires, with its address and frame number. The addresses are the US cartridges'. The machine keeps the cartridge's battery save between runs, so a game saved in the window is there to load next time.
 
 ## Gotchas
 
-- **Every battler is its own layer.** A blend meant for one battler then touches only it, and the
-  engine eases nothing between battlers.
-- **Keep a shading region on its window.** A `ColorFill` region on a layer also lands on the
-  layer's see-through pixels inside it, so `MessageShading` and `HudShading` cover only their
-  windows' rectangles, and the death fade's darkening rides on the monster's sprites rather than on
-  its layer.
-- **The sheets are the caller's.** No component uploads anything; the preview's `uploadFixedSheets`
-  and `addBattleSheets` show the carves and holes each component expects, and upload each sheet
-  once. A sheet holds its room in the renderer's store until `releaseAtlas` retires it.
-- **A shown cell names palette 5, 6 or 7.** `BattleBackground` asserts it; every cartridge
-  background's shown rows do.
-- **The HUD's palettes are numbered as the battle numbers them.** `PartyStatus` indexes
-  `fontPalettes` by `kHudTextPalette`, `kFullGaugePalette`, `kFillingGaugePalette` and
-  `kMorphGaugePalette`, so upload all eight in order.
+- **Every battler is its own layer.** A blend meant for one battler then touches only it, and the engine eases nothing between battlers.
+- **Keep a shading region on its window.** A `ColorFill` region on a layer also lands on the layer's see-through pixels inside it, so `MessageShading` and `HudShading` cover only their windows' rectangles, and the death fade's darkening rides on the monster's sprites rather than on its layer.
+- **The sheets are the caller's.** No component uploads anything; the preview's `uploadFixedSheets` and `addBattleSheets` show the carves and holes each component expects, and upload each sheet once. A sheet holds its room in the renderer's store until `releaseAtlas` retires it.
+- **A shown cell names palette 5, 6 or 7.** `BattleBackground` asserts it; every cartridge background's shown rows do.
+- **The HUD's palettes are numbered as the battle numbers them.** `PartyStatus` indexes `fontPalettes` by `kHudTextPalette`, `kFullGaugePalette`, `kFillingGaugePalette` and `kMorphGaugePalette`, so upload all eight in order.
 
 ## Where to change things
 
@@ -373,6 +301,8 @@ runs, so a game saved in the window is there to load next time.
 | Change what a HUD line shows | `src/render/battle/party_status.cpp`, `monster_name_list.cpp` |
 | Change how a numeral is laid out | `src/render/battle/damage_numbers.cpp` |
 | Add a battle component | A function named for it under `src/render/battle/`, its depth and key in `src/render/layers.h` |
+| Change which wallpaper, window palette or font color a battle draws | the configuration the battle's party plays with (`state.party.config`); the preview builds a new game's (`configurationOf()` in `tools/previews/battle/main.cpp`) |
+| Change which sheet a party member's look shows | `battle/party_looks.cpp`, and the preview's `sheetOfTheLook()` |
 
 ## See also
 

@@ -1,24 +1,12 @@
 # Battle rewards
 
-What a won battle gives the party. The fallen monsters' experience is shared among the allies still
-standing and their gold goes to the party; each living party member gains its share, reaches the levels
-it has the experience for, and learns what those levels teach; equipment teaches its spells by the
-battle's magic points; Strago keeps the lores he saw, Mog the dance of the ground he fought on, Terra
-some Morph supply; and the monsters' rages are learned when Gau has leapt.
+What a won battle gives the party. The fallen monsters' experience is shared among the allies still standing and their gold goes to the party; each living party member gains its share, reaches the levels it has the experience for, and learns what those levels teach; equipment teaches its spells by the battle's magic points; Strago keeps the lores he saw, Mog the dance of the ground he fought on, Terra some Morph supply; and the monsters' rages are learned when Gau has leapt.
 
-Each rule is a free function in `src/battle/rewards.h`, over the party (`game::Party`) and, where the
-rule reads the battle, the `battle::BattleState` it was won in. A rule changes what it changes and
-returns what the player is told about — a level reached, a technique learned, a dance mastered — and
-shows nothing itself. The battle's end (`continueBattleEnd()` in `src/battle/battle_end.h`) calls them in
-the order the game does and tells of each as it goes, a part at a time with battle time running between
-the parts; `BattleSim` runs it through `CommandExecutor` from the tick the battle has an outcome until
-the party is handed back.
+Each rule is a free function in `src/battle/rewards.h`, over the party (`game::Party`) and, where the rule reads the battle, the `battle::BattleState` it was won in. A rule changes what it changes and returns what the player is told about — a level reached, a technique learned, a dance mastered — and shows nothing itself. The battle's end (`continueBattleEnd()` in `src/battle/battle_end.h`) calls them in the order the game does and tells of each as it goes, a part at a time with battle time running between the parts; `BattleSim` runs it through `CommandExecutor` from the tick the battle has an outcome until the party is handed back.
 
-Every rule with a routine of its own in the cartridge is checked against that routine, run on the
-engine's SNES machine over the same party.
+Every rule with a routine of its own in the cartridge is checked against that routine, run on the engine's SNES machine over the same party.
 
-The rules, and the line of the original each is read from, are in
-[`docs/contracts/battle_rewards.md`](../../contracts/battle_rewards.md).
+The rules, and the line of the original each is read from, are in [`docs/contracts/battle_rewards.md`](../../contracts/battle_rewards.md).
 
 ## Files
 
@@ -47,8 +35,7 @@ The rules, and the line of the original each is read from, are in
 
 ## Experience and gold
 
-`spoilsOf()` totals what the fallen give. A monster counts when it is dead, petrified or a zombie at
-the win; one that fled gives nothing. On the Veldt the monsters give their gold and no experience:
+`spoilsOf()` totals what the fallen give. A monster counts when it is dead, petrified or a zombie at the win; one that fled gives nothing. On the Veldt the monsters give their gold and no experience:
 
 ```cpp
 #include "battle/rewards.h"
@@ -70,9 +57,7 @@ A character at 99 still gains experience; only the levels stop.
 
 ## Levels and what they teach
 
-`earnedNextLevel()` says whether a record has the experience for its next level: 8 times the sum of the
-steps up to it. `reachEarnedLevels()` levels a record up for as long as it does — `levelUp()`, then
-`learnLevelAbilities()` for the new level — and tells of it as the win does:
+`earnedNextLevel(record, run)` says whether a record has the experience for its next level: 8 times the sum of the steps up to it, worked out by `experienceNeededToLevelUp()` ([../data-layer/level-up.md](../data-layer/level-up.md)) over `run`, the 65,536 bytes from two before the experience steps that a battle carries as `state.levelUpExpRun` — the cartridge's, read in place, or with no cartridge the compiled steps and zeros around them. A level of 0, which only the record a seat no record holds is read through can hold, needs the sum of every word of the run: 16,373,136 on FF3 1.1 (U). `reachEarnedLevels()` levels a record up for as long as it does — `levelUp()`, then `learnLevelAbilities()` for the new level — and tells of it as the win does:
 
 ```cpp
 #include "battle/battle_end.h"
@@ -81,18 +66,14 @@ battle::AbilityMessagesShown shown;   // one for the whole win, shared by every 
 for (int position = battle::kPartySlots - 1; position >= 0; --position) {
     const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
     const battle::Battler& member = state.at(slot);
-    if (state.alive.has(slot) && member.record) {   // each living member, last slot first
-        battle::reachEarnedLevels(state, state.party.characters[*member.record],
+    if (state.alive.has(slot)) {   // each living member, last slot first
+        battle::reachEarnedLevels(state, state.recordOf(slot),   // the record past the records for a seat no record holds
                                   static_cast<std::uint32_t>(position), true, shown);
     }
 }
 ```
 
-"Gained a level" is told once per member, naming its party slot, however many levels it gains; it is
-told only while the fourth argument is set, and the call returns whether it still is. "Mastered a new
-technique!" and "Devised a new blitz!" are told once per win: `AbilityMessagesShown` records which have
-been. `learnLevelAbilities()` is the step on its own — `learnAbilitiesAtLevel()` and those two messages
-— and `learnAbilitiesAtLevel()` learns with no messages at all.
+"Gained a level" is told once per member, naming its party slot, however many levels it gains; it is told only while the fourth argument is set, and the call returns whether it still is. "Mastered a new technique!" and "Devised a new blitz!" are told once per win: `AbilityMessagesShown` records which have been. `learnLevelAbilities()` is the step on its own — `learnAbilitiesAtLevel()` and those two messages — and `learnAbilitiesAtLevel()` learns with no messages at all.
 
 | Actor | At a level |
 |---|---|
@@ -101,13 +82,11 @@ been. `learnLevelAbilities()` is the step on its own — `learnAbilitiesAtLevel(
 | Sabin | the Blitz taught at the new level, if not known; `AbilitiesLearned::blitz` |
 | anyone else | nothing |
 
-A natural spell is not told of here: the win tells of every spell at `kSpellJustLearned` once the
-levels are done, and that makes it `kSpellLearned`.
+A natural spell is not told of here: the win tells of every spell at `kSpellJustLearned` once the levels are done, and that makes it `kSpellLearned`.
 
 ## Spells from equipment
 
-`learnFromEquipment()` raises the spells the record's six pieces of equipment teach, in the order
-weapon, shield, helmet, armor, relic 1, relic 2, each by its learn rate times the battle's magic points:
+`learnFromEquipment()` raises the spells the record's six pieces of equipment teach, in the order weapon, shield, helmet, armor, relic 1, relic 2, each by its learn rate times the battle's magic points:
 
 ```cpp
 game::SpellProgress& spells = state.party.spells[static_cast<std::size_t>(record.actor)];
@@ -117,11 +96,11 @@ const bool magicPointsEarned =
     learning.progressed && state.switches.isSet(game::kMagicPointsEarnedSwitch);
 ```
 
-The Cursed Shield counts the battles won with it in `BattleSwitches::cursedShieldBattles()`, one per
-slot holding it. When the count comes round to 0 — the 256th win — `curseDispelled` is true, the slot
-holds the Paladin Shield, and the Paladin Shield teaches its spell in that same win.
+The Cursed Shield counts the battles won with it in `BattleSwitches::cursedShieldBattles()`, one per slot holding it. When the count comes round to 0 — the 256th win — `curseDispelled` is true, the slot holds the Paladin Shield, and the Paladin Shield teaches its spell in that same win.
 
 Only the first twelve characters have spell lists: call it for Terra to Gau.
+
+An equipped esper's spells are learned the same way (`learnFromEsper()`, [espers.md](espers.md)), from row `esper.number()` of `state.esperProperties`. A spell byte of 54 or more raises a byte past the learner's own 54: another learner's progress, or a byte of the party after the twelve tables — the Morph supply, the abilities known, the SwdTechs' names, the configuration or the window palettes ([../game/party.md](../game/party.md#where-a-wins-spell-learning-lands)).
 
 ## Lores, the dance, the Morph supply and the rages
 
@@ -137,16 +116,11 @@ battle::gainMorphSupply(state.party, magicPoints);   // Terra in the party, with
 battle::learnRages(state.party, state);   // after a Leap, or a battle that ends by teaching rages
 ```
 
-`learnDance()` reads the background as it stands at the end: a dance changes it. It needs Mog in one of
-the party slots, fallen or not, and returns the dance only when the party did not know it.
-`learnRages()` takes every monster in the six slots, alive, fallen or gone, numbered below 256.
+`learnDance()` reads the background as it stands at the end: a dance changes it. It needs Mog in one of the party slots, fallen or not, and returns the dance only when the party did not know it. `learnRages()` takes every monster in the six slots, alive, fallen or gone, numbered below 256.
 
 ## The battle's end
 
-The end plays in parts, and battle time runs through it as it runs through a fight: each part runs to the
-battle scripts it asks for and stops, and the next runs once they have played, their frames passing
-first. `continueBattleEnd()` plays the end on from where it stands (`BattleState::ending`, set on the first
-call) to the next script a part asks for, and returns true on the call that finds nothing left:
+The end plays in parts, and battle time runs through it as it runs through a fight: each part runs to the battle scripts it asks for and stops, and the next runs once they have played, their frames passing first. `continueBattleEnd()` plays the end on from where it stands (`BattleState::ending`, set on the first call) to the next script a part asks for, and returns true on the call that finds nothing left:
 
 ```cpp
 #include "battle/battle_end.h"
@@ -186,33 +160,21 @@ A part that asks for no script goes straight on to the next in the same call.
 The win, in order:
 
 1. a `StepBack`;
-2. the celebration: a `CloseBattleMenu` for each party slot and a `Wait` script of
-   `kCelebrationMenuCloseFrames` (1), the menus closing with battle time running, whether or not the
-   fanfare plays; then — unless the formation turns the fanfare off or Shadow has just left — a
-   `VictoryFanfare` (not when the field's music plays on) and battle event 1 (`BattleEventPlays` of
-   `kVictoryEvent`), whose script the presentation holds for two frames with battle time running as the
-   fanfare starts, before the event ([presentation.md](presentation.md)). A morph's meter that runs out
-   in any of these frames leaves the Morph supply at nothing;
+2. the celebration: a `CloseBattleMenu` for each party slot and a `Wait` script of `kCelebrationMenuCloseFrames` (1), the menus closing with battle time running, whether or not the fanfare plays; then — unless the formation turns the fanfare off or Shadow has just left — a `VictoryFanfare` (not when the field's music plays on) and battle event 1 (`BattleEventPlays` of `kVictoryEvent`), whose script the presentation holds for two frames with battle time running as the fanfare starts, before the event ([presentation.md](presentation.md)). A morph's meter that runs out in any of these frames leaves the Morph supply at nothing;
 3. the wrap-up (below);
 4. in the colosseum, the prize — obtained, merged and told of — and nothing more;
-5. the experience each ally gets, told of; then for each living party member, last slot first, the first
-   Cat Hood doubling the gold, Terra's Morph supply, the experience (twice with an Exp. Egg), and for the
-   first twelve characters the spells its equipment and its esper teach;
+5. the experience each ally gets, told of; then for each living party member, last slot first, the first Cat Hood doubling the gold, Terra's Morph supply, the experience (twice with an Exp. Egg), and for the first twelve characters the spells its equipment and its esper teach;
 6. the magic points, told of when anyone learned a spell with them while the party holds magicite;
-7. for each living party member, last slot first: its levels, told of once, with what each teaches; then
-   each spell it has just learned, told of;
+7. for each living party member, last slot first: its levels, told of once, with what each teaches; then each spell it has just learned, told of;
 8. the lores Strago saw, the last first; Mog's dance; the Cursed Shield's curse lifted;
 9. the drops: one random number per fallen monster slot, highest slot first — below `kRareDropBelow` (32) its rare drop, otherwise its common one, read with `droppedItem()` from `BattleState::monsterItemsRun` at the slot's index word — gathered per item, then each obtained, merged and told of. A slot a formation change emptied keeps its fallen status and holds no monster, its index word `kNoMonsterIndex`, so its drop is read from the run's last two bytes, 64 KB past the table: on the FF3 1.1 (U) cartridge a Thunderblade for a common drop and a Jewel Ring for a rare one;
 10. the gold, told of and added to the party's gil, held to `kMaxGil`.
 
-Every message is its own `RunBattleScript` holding one `BattleMessage`, with the numbers its text shows: an
-item, a spell, a lore or a party slot as itself, an amount whole.
+Every message is its own `RunBattleScript` holding one `BattleMessage`, with the numbers its text shows: an item, a spell, a lore or a party slot as itself, an amount whole.
 
 ## The wrap-up
 
-The wrap-up closes a battle once it has an outcome, before the party is handed back. A win, a loss and
-every special ending but two run it; a Leap and a battle that ends by teaching its rages do not. It is the
-`CloseMenus` and `PutAway` parts of the end; `wrapUpBattle()` runs both in a row, with no frame between:
+The wrap-up closes a battle once it has an outcome, before the party is handed back. A win, a loss and every special ending but two run it; a Leap and a battle that ends by teaching its rages do not. It is the `CloseMenus` and `PutAway` parts of the end; `wrapUpBattle()` runs both in a row, with no frame between:
 
 ```cpp
 #include "battle/battle_end.h"
@@ -220,18 +182,11 @@ every special ending but two run it; a Leap and a battle that ends by teaching i
 battle::wrapUpBattle(state, executor);
 ```
 
-The first half keeps the Morph supply as the meter stands, closes the party's battle menus from slot 3 to
-slot 0 (a `CloseBattleMenu` request each), sets `BattleState::menusDisabled`, and asks for a 32-frame wait
-(a `RunBattleScript` holding one `Wait`). Once the wait has played, battle time running through it, the
-second half puts away every party member's hand (`putAwayItemsObtained()` with all four marked: an item
-chosen for Item or Throw and never used comes back), merges the items obtained into the inventory, and
-applies equipment changed in the Item menu.
+The first half keeps the Morph supply as the meter stands, closes the party's battle menus from slot 3 to slot 0 (a `CloseBattleMenu` request each), sets `BattleState::menusDisabled`, and asks for a 32-frame wait (a `RunBattleScript` holding one `Wait`). Once the wait has played, battle time running through it, the second half puts away every party member's hand (`putAwayItemsObtained()` with all four marked: an item chosen for Item or Throw and never used comes back), merges the items obtained into the inventory, and applies equipment changed in the Item menu.
 
 ## Items obtained
 
-An item the party comes away with does not go straight into the inventory. It waits in
-`BattleState::itemsObtained`, sixteen places used as a ring, and reaches `state.inventory` when the list is
-merged:
+An item the party comes away with does not go straight into the inventory. It waits in `BattleState::itemsObtained`, sixteen places used as a ring, and reaches `state.inventory` when the list is merged:
 
 ```cpp
 #include "battle/items_obtained.h"
@@ -240,10 +195,7 @@ battle::obtainItem(state, ItemId::POTION, 2);   // in place `added % 16`
 battle::mergeItemsObtained(state);              // held: added to, at most 99; not held: the first empty slot
 ```
 
-A battle starts with both counts at 0 and the first thirteen places empty; the last three are what the
-host hands it. The host carries them from one battle's result to the next battle's start, and starts a
-play session with what a console just switched on holds there, read out of the cartridge's own title
-program:
+A battle starts with both counts at 0 and the first thirteen places empty; the last three are what the host hands it. The host carries them from one battle's result to the next battle's start, and starts a play session with what a console just switched on holds there, read out of the cartridge's own title program:
 
 ```cpp
 #include "assets/cartridge.h"
@@ -258,10 +210,7 @@ start.itemsObtainedTail = result.itemsObtainedTail;   // the next battle
 
 A later stage of the final battle keeps the whole list and both counts.
 
-Each place is an `ItemRecord`, the five bytes the cartridge keeps it in: `itemIn()` and `quantityIn()` read
-its item and how many, and `kEmptyItemRecord` is an empty place. Other programs write over the last three
-places between battles, so the tail can hold bytes no item's record holds, and a battle that does not touch
-a place hands it back exactly as it came:
+Each place is an `ItemRecord`, the five bytes the cartridge keeps it in: `itemIn()` and `quantityIn()` read its item and how many, and `kEmptyItemRecord` is an empty place. Other programs write over the last three places between battles, so the tail can hold bytes no item's record holds, and a battle that does not touch a place hands it back exactly as it came:
 
 ```cpp
 const battle::ItemRecord leftThere{static_cast<std::uint8_t>(ItemId::POTION), 0x07, 0x00, 5, 0xF0};
@@ -270,26 +219,18 @@ start.itemsObtainedTail = {leftThere, battle::kEmptyItemRecord, battle::kEmptyIt
 result.itemsObtainedTail[0] == leftThere;   // every bit
 ```
 
-`obtainItem()` writes an item's record as the battle works it out, `itemRecordFor(state, item, quantity)`:
-`battleItem()`'s, with the fifth byte `0xFF` for an item of a type no hand check is made for (armor, a hat, a
-relic, a tool). Each record for an item also sets `state.inventory.lastRecordTargeting`, and the record
-for `ItemId::EMPTY` — a colosseum win with no prize — carries it: the empty item, flags `0x80`, that
-targeting (`0xFF` before the battle has made a record for an item), the quantity, and `0xFF`:
+`obtainItem()` writes an item's record as the battle works it out, `itemRecordFor(state, item, quantity)`: `battleItem()`'s, with the fifth byte `0xFF` for an item of a type no hand check is made for (armor, a hat, a relic, a tool). Each record for an item also sets `state.inventory.lastRecordTargeting`, and the record for `ItemId::EMPTY` — a colosseum win with no prize — carries it: the empty item, flags `0x80`, that targeting (`0xFF` before the battle has made a record for an item), the quantity, and `0xFF`:
 
 ```cpp
 state.inventory.lastRecordTargeting = Targeting{0x29};
 battle::obtainItem(state, ItemId::EMPTY, 1);   // {0xFF, 0x80, 0x29, 1, 0xFF}; the merge stops on it
 ```
 
-`battleItemFromRecord()` and `recordOf()` turn a record into the `BattleItem` an inventory
-slot holds, and back. A merge reads a place into a slot that way, so a slot filled from a place no record made keeps only
-what a `BattleItem` holds: the flags' low three bits and the fifth byte's high four do not reach it.
+`battleItemFromRecord()` and `recordOf()` turn a record into the `BattleItem` an inventory slot holds, and back. A merge reads a place into a slot that way, so a slot filled from a place no record made keeps only what a `BattleItem` holds: the flags' low three bits and the fifth byte's high four do not reach it.
 
 ## Checking against the cartridge
 
-The oracle runs the cartridge's own routine for each rule over a `RewardScenario` — the whole party in
-its cells, the battle switches, the record whose turn it is, the magic points and the win's flags — and
-`differences()` names every cell where the port's answer and the cartridge's part:
+The oracle runs the cartridge's own routine for each rule over a `RewardScenario` — the whole party in its cells, the battle switches, the record whose turn it is, the magic points and the win's flags — and `differences()` names every cell where the port's answer and the cartridge's part:
 
 ```cpp
 #include "oracle/damage_oracle.h"
@@ -309,29 +250,11 @@ trace::runOnLoop([&] {
 });
 ```
 
-A routine that tells the player something calls the graphics program. While one runs, the oracle
-answers that call at the graphics program's entry and records it as a `GraphicsCall`, with the cells the
-graphics program reads; a message is compared on the numbers its text shows (`messageShown()`). The
-commands that wait on the screen or the sound return at once; the two that keep the items obtained run
-as the cartridge holds them. `ostinato-damage-trace --check` runs the draws as `add-exp`,
-`item-learning`, `level-ups`, `abilities` and `rages`.
+A routine that tells the player something calls the graphics program. While one runs, the oracle answers that call at the graphics program's entry and records it as a `GraphicsCall`, with the cells the graphics program reads; a message is compared on the numbers its text shows (`messageShown()`). The commands that wait on the screen or the sound return at once; the two that keep the items obtained run as the cartridge holds them. `ostinato-damage-trace --check` runs the draws as `add-exp`, `item-learning`, `level-ups`, `abilities` and `rages`.
 
-`wrapUp()` runs the cartridge's wrap-up over an `EndingScenario` — the party in its cells and the battle at
-its end — and compares the party, the inventory, the list with both counts, the hands, the meters shown,
-the menus and what was shown, in order (`EndingCall`: a menu closing, a wait, an item put away). After it,
-`unwrittenReads()` names any cell the cartridge read that the scenario did not write.
-`addItemObtained()` and `mergeItemsObtained()` run the graphics program's own two commands over an
-`ItemsObtainedScenario`. `win()` and `loss()` run the cartridge's win and loss the same way, each message
-compared on the numbers its text shows and the celebration on whether the fanfare and the event play;
-`writeBack()` runs what the game keeps against `battle::writeBack()`. `--check` runs these as
-`items-obtained`, `items-merged`, `wrap-up`, `win`, `loss` and `write-back`.
+`wrapUp()` runs the cartridge's wrap-up over an `EndingScenario` — the party in its cells and the battle at its end — and compares the party, the inventory, the list with both counts, the hands, the meters shown, the menus and what was shown, in order (`EndingCall`: a menu closing, a wait, an item put away). After it, `unwrittenReads()` names any cell the cartridge read that the scenario did not write. `addItemObtained()` and `mergeItemsObtained()` run the graphics program's own two commands over an `ItemsObtainedScenario`. `win()` and `loss()` run the cartridge's win and loss the same way, each message compared on the numbers its text shows and the celebration on whether the fanfare and the event play; `writeBack()` runs what the game keeps against `battle::writeBack()`. `--check` runs these as `items-obtained`, `items-merged`, `wrap-up`, `win`, `loss` and `write-back`.
 
-The trace (`DamageTrace`) follows the same routines in a running game. `AddExp`, `LearnItemMagic`,
-`LearnAbilities` and `LearnRage` are logged call by call — every cell read and written — and the win, the
-loss and the wrap-up whole: every cell of `kEndingRanges` as the ending found it and as it left it,
-with each battle message shown between. `parseTrace()` and `parseEndings()` read a log back;
-`replay()` rebuilds a step as a `RewardScenario` and `replayEnding()` an ending as an `EndingScenario`,
-run the port over it and compare:
+The trace (`DamageTrace`) follows the same routines in a running game. `AddExp`, `LearnItemMagic`, `LearnAbilities` and `LearnRage` are logged call by call — every cell read and written — and the win, the loss and the wrap-up whole: every cell of `kEndingRanges` as the ending found it and as it left it, with each battle message shown between. `parseTrace()` and `parseEndings()` read a log back; `replay()` rebuilds a step as a `RewardScenario` and `replayEnding()` an ending as an `EndingScenario`, run the port over it and compare:
 
 ```cpp
 std::ifstream log{"tests/fixtures/damage-trace/rewards-win.log"};
@@ -346,58 +269,38 @@ trace::runOnLoop([&] {
 });
 ```
 
-`rewards-win.log` is the first fight in Narshe won with Terra one share short of level 6, which teaches
-her Antdot, and a guard dropping a Tonic; `rewards-loss.log` is the same fight lost.
-`tools/damage-trace/README.md` has the runs that made them.
+`rewards-win.log` is the first fight in Narshe won with Terra one share short of level 6, which teaches her Antdot, and a guard dropping a Tonic; `rewards-loss.log` is the same fight lost. `tools/damage-trace/README.md` has the runs that made them.
 
 ## Gotchas
 
 - **The share drops its remainder.** 301 experience between 4 allies is 75 each.
 - **On the Veldt there is no experience**, but the gold still comes.
-- **A sum past three bytes wraps before the cap.** 15,000,000 plus 3,145,728 is 1,368,512 — no share in
-  play gets near that.
+- **A sum past three bytes wraps before the cap.** 15,000,000 plus 3,145,728 is 1,368,512 — no share in play gets near that.
 - **One "gained a level" per member**, however many levels it gains.
-- **One technique message, and one blitz message, per win.** Cyan learning two SwdTechs in one win is
-  told of once; `AbilitiesLearned` says each was learned, and the caller keeps the once.
-- **A natural spell is learned at exactly its level.** A character set past that level by the story
-  does not learn it at the next level-up.
-- **A technique already known is not learned again**, and `learnAbilitiesAtLevel()` returns false for
-  it.
+- **One technique message, and one blitz message, per win.** Cyan learning two SwdTechs in one win is told of once; `AbilitiesLearned` says each was learned, and the caller keeps the once.
+- **A natural spell is learned at exactly its level.** A character set past that level by the story does not learn it at the next level-up.
+- **A technique already known is not learned again**, and `learnAbilitiesAtLevel()` returns false for it.
 - **The Paladin Shield teaches in the win that lifts the curse.**
-- **A second Cursed Shield counts twice.** The shield's own slot and any other slot holding one each add
-  a battle.
-- **Gogo, Umaro and the guests gain levels but learn nothing.** Their actors are past the twelve with
-  spell lists, and only Terra, Celes, Cyan and Sabin learn from a level.
+- **A second Cursed Shield counts twice.** The shield's own slot and any other slot holding one each add a battle.
+- **Gogo, Umaro and the guests gain levels but learn nothing.** Their actors are past the twelve with spell lists, and only Terra, Celes, Cyan and Sabin learn from a level.
 - **Mog learns a dance fallen.**
 - **The Morph supply's doubling keeps its low byte.** 128 magic points add 1, and 200 add 145.
 - **A rage is learned from a monster that fled.** Every monster in the slots counts.
 - **Switch 67 is the party having magicite, not Morph.** The Morph command reads switch 66.
-- **An item obtained waits until a merge.** `obtainItem()` alone leaves the inventory as it was; the
-  wrap-up, each drop, the colosseum's prize and a battle menu opening merge.
-- **A merge stops for good at a full inventory.** An item the party does not hold, with no empty slot,
-  stays in its place, and every item obtained after it waits behind it — held items too.
+- **An item obtained waits until a merge.** `obtainItem()` alone leaves the inventory as it was; the wrap-up, each drop, the colosseum's prize and a battle menu opening merge.
+- **A merge stops for good at a full inventory.** An item the party does not hold, with no empty slot, stays in its place, and every item obtained after it waits behind it — held items too.
 - **A held item's sum keeps its low byte before it is held to 99.** 200 plus 100 is 44.
 - **An item not held arrives in the number it was obtained in**, past 99 too.
-- **The thirteenth item obtained in one battle brings the last three places with it.** On a console just
-  switched on they hold 108 Thief Knives, 112 Silk Robes and 136 Excaliburs. The fourteenth to sixteenth
-  then wait until a twenty-ninth.
-- **The last three places outlast the battle.** Pass `BattleResult::itemsObtainedTail` into the next
-  `BattleStart`; a `BattleStart` left as it is starts them empty.
+- **The thirteenth item obtained in one battle brings the last three places with it.** On a console just switched on they hold 108 Thief Knives, 112 Silk Robes and 136 Excaliburs. The fourteenth to sixteenth then wait until a twenty-ninth.
+- **The last three places outlast the battle.** Pass `BattleResult::itemsObtainedTail` into the next `BattleStart`; a `BattleStart` left as it is starts them empty.
 - **The wrap-up puts away every hand**, not only the ones marked as holding an item.
-- **Battle time runs through the end.** The gauges, the timers and Morph's meter move in the frames of
-  the step back, the wrap-up's wait and every message. A meter that runs out there leaves the Morph supply
-  at nothing, even after the wrap-up saved it (`docs/Bugs.md`); a win's magic points added before it runs
-  out are lost with it.
-- **The party is handed back only once the end's last script has played.** `BattleSim::result()` stays
-  empty through the end.
-- **A Leap ends the battle with no wrap-up**, and so does a battle that ends by teaching its rages: the
-  Morph supply is not saved, a hand still holding an item keeps it, and items not yet merged are lost.
+- **Battle time runs through the end.** The gauges, the timers and Morph's meter move in the frames of the step back, the wrap-up's wait and every message. A meter that runs out there leaves the Morph supply at nothing, even after the wrap-up saved it (`docs/Bugs.md`); a win's magic points added before it runs out are lost with it.
+- **The party is handed back only once the end's last script has played.** `BattleSim::result()` stays empty through the end.
+- **A Leap ends the battle with no wrap-up**, and so does a battle that ends by teaching its rages: the Morph supply is not saved, a hand still holding an item keeps it, and items not yet merged are lost.
 - **The colosseum gives its prize and nothing else** — no experience, gold, learning or drops.
-- **The drops are the win's only random numbers**, one per fallen monster whether it drops anything or
-  not. The first drop told of is the highest monster slot's.
+- **The drops are the win's only random numbers**, one per fallen monster whether it drops anything or not. The first drop told of is the highest monster slot's.
 - **No gold, no gold message.** The win ends after the drops.
-- **Taken out of the party, a record's whole `PartyMembership` clears**: party, slot, row, enabled and
-  visible.
+- **Taken out of the party, a record's whole `PartyMembership` clears**: party, slot, row, enabled and visible.
 
 ## Where to change
 
