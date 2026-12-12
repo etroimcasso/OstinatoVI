@@ -49,7 +49,7 @@ for (const BattleRequest& request : battle.takeRequests()) {
 party = battle.result()->party;
 ```
 
-A host's frame is the presentation's step and then the battle's: the requests a tick makes are taken on the next frame, before that frame's tick. The battle is built with its first request made — the scene's opening — so the first frame's presentation opens the scene before the battle's first step. `BattleInput::pastTheRecords` carries the bytes past the party's records when the first party member's sprite sheet changed them this frame, and is empty otherwise ([start.md](start.md#a-seat-no-record-holds), [presentation.md](presentation.md)); With the port's own presentation, `battleInput(shown)` builds the input from its state (`BattlePresentationState`), the bytes included, and the host adds the player's actions:
+A host's frame is the presentation's step and then the battle's: the requests a tick makes are taken on the next frame, before that frame's tick. The battle is built with its first request made — the scene's opening — so the first frame's presentation opens the scene before the battle's first step. `BattleInput::pastTheRecords` carries the bytes past the party's records when the first party member's sprite sheet changed them this frame, and is empty otherwise ([start.md](start.md#a-seat-no-record-holds), [presentation.md](presentation.md)). With the port's own presentation, `battleInput(shown)` builds the input from its state (`BattlePresentationState`), the bytes included, and the host adds the player's actions:
 
 ```cpp
 const std::vector<BattleRequest> requests = battle.takeRequests();
@@ -58,7 +58,16 @@ BattleInput input = battleInput(shown);
 input.playerActions = menu.finishedActions();
 battle.tick(input);
 ```
- A tick takes those bytes and the player's commands in first.
+
+`BattleInput::actorLeftBelowTheRecords` carries the byte the frame's work left in the cell below the first record when that work wrote it after the frame interrupt, and is empty otherwise. A refresh on that tick of a party slot whose record index is none takes it as the actor of the record below the first, and takes the interrupt's byte when it is empty ([start.md](start.md#a-seat-no-record-holds)). `battleInput()` leaves it empty; a host that knows the byte sets it on that frame's input:
+
+```cpp
+BattleInput input = battleInput(shown);
+input.actorLeftBelowTheRecords = std::uint8_t{0x1D};  // this frame's work left $1D below the first record
+battle.tick(input);
+```
+
+A tick takes the bytes past the records, the byte left below the first record and the player's commands in first; the byte is kept in `BattleState::actorLeftBelowTheRecords` for that tick alone.
 
 `tick()` runs battle time every frame and one loop step on a frame the presentation is idle. Once the battle has an outcome the loop takes no more steps: on that frame and on every idle frame after it, `tick()` plays the end on through the executor (`ActionExecutor::continueBattleEnd()`) to the next script it asks for, so the end's scripts — the step back, the celebration's wait as its menus close and its frames before battle event 1, the wrap-up's 32-frame wait, every message of a win — take their frames with battle time running ([rewards.md](rewards.md), The battle's end; the celebration's frames, [presentation.md](presentation.md)). When the end has nothing left to play, `tick()` hands the party back (`result()`, a `BattleResult`) and requests `CloseBattleScene`; `result()` is empty until then, so the loop above runs through the end's frames. A won stage of the final battle requests `ScrollFinalBattleBackground` and carries straight on into the next stage instead, its play clock and frame count going on from where the end left them. After the result is set, `tick()` does nothing.
 

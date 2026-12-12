@@ -12,7 +12,7 @@ The rules, and the line of the original each is read from, are in [`docs/contrac
 | `src/game/battle_switches.h` | `game::BattleSwitches` and the switch numbers the battle uses |
 | `src/game/character_record.h`, `src/game/configuration.h` | `game::Party`, `game::CharacterRecord`, `game::Configuration` ([game/](../game/README.md)) |
 | `src/battle/record_index.h` | `RecordIndex` and the places it reaches, `removeFromTheParty()`, `joinTheParty()` |
-| `src/battle/past_the_records.h` | `PastTheRecords`, `RecordBelowTheFirst`, `zeroedRecord()`, `recordBelowTheFirstAtTheStart()`, `recordBelowTheFirstAtALoopStep()` |
+| `src/battle/past_the_records.h` | `PastTheRecords`, `RecordBelowTheFirst`, `zeroedRecord()`, `recordBelowTheFirstAtTheStart()`, `recordBelowTheFirstAtALoopStep()`, `WrapUpCaller`, `recordBelowTheFirstAtTheWrapUp()` |
 | `src/battle/field_battle_flags.h`, `src/battle/field_direct_page.h` | `FieldBattleFlags`, `kBytesAfterTheFieldFlags`; `FieldDirectPageWrites` |
 | `src/battle/party_setup.h` | `placeParty()`, `setupInForce()`, `loadParty()`, `loadPartyMember()`, `buildCommandList()`, `deriveEquipment()`, `applyDerivedStats()`, `hitCheckFactor()`, `applyDeathAndPoisonImmunity()`, `refreshStatusImmunity()`, `applyEquipmentChanges()`, `DerivedStats`, `MaxBoost`, `PartyLineup` |
 | `src/battle/spell_lists.h` | `SpellList`, `SpellListEntry`, `buildSpellLists()`, `loadSpellList()`, `refreshCastableSpells()` |
@@ -92,7 +92,24 @@ Every party slot keeps a record index (`Battler::recordIndex`, a `RecordIndex`):
 
 `PastTheRecords` is what lies past the party's records in work RAM's second bank: that record, the weapon and the maxima's high bytes of the record below the first, and four more bytes the first party member's sprite sheet reads. A battle starts from `BattleStart::pastTheRecords`, keeps it in `state.pastTheRecords` while it runs and hands it back in `BattleResult::pastTheRecords`; a `BattleStart` written by hand keeps the zeros a console just switched on holds (`zeroedRecord()`). In a battle the bytes are the first party slot's sprite sheet's: the presentation's loads and Clear redraws of that sheet write them, and the frame's `BattleInput::pastTheRecords` hands them to the battle, which takes them in place of its own ([presentation.md](presentation.md)).
 
-The record below the first is the battle's own stack in the shipped game, so each byte holds what the running program left there when the refresh reads it: `recordBelowTheFirstAtTheStart(actorBelowTheRecords, partyZLevel, version)` gives it as the battle's start reads it, and `recordBelowTheFirstAtALoopStep()` as a refresh at a loop step reads it, from the party's z-level and the cartridge's call sites (`state.partyZLevel`). Both throw `std::runtime_error` on a version whose call sites have no known place (the Japanese cartridge).
+The record below the first is the battle's own stack in the shipped game, so each byte holds what the running program left there when the refresh reads it: `recordBelowTheFirstAtTheStart(actorBelowTheRecords, partyZLevel, version)` gives it as the battle's start reads it, `recordBelowTheFirstAtALoopStep(actorLeftByTheFrame, partyZLevel, version)` as a refresh at a loop step reads it, and `recordBelowTheFirstAtTheWrapUp(caller, actorLeftByTheFrame, partyZLevel, version)` as the wrap-up's refresh reads it after the win, the loss or a special ending reached the wrap-up (`WrapUpCaller::TheWin`, `TheLoss`, `ASpecialEnding`), each from the party's z-level and the cartridge's call sites (`state.partyZLevel`). All three throw `std::runtime_error` on a version whose call sites have no known place (the Japanese cartridge).
+
+After the start, the record's actor is the byte last left in the cell below the first record. The frame interrupt writes it at the frame wait before the refresh — 0 at a loop step and after a win or a loss, 2 at a special ending, whose waits lie deeper on the stack — and a frame whose own work pushes that deep writes it again after the interrupt. The battle takes the byte the host hands it for the frame's work (`BattleInput::actorLeftBelowTheRecords`, kept for the tick in `state.actorLeftBelowTheRecords`) and the interrupt's when none is handed; the port's own presentation hands none ([core.md](core.md)). The actor picks the character properties row six of the refreshed slot's values come from: battle power, defense, magic defense, evade, magic block and the run factor. The two callers' bytes differ too:
+
+```cpp
+#include "battle/past_the_records.h"
+
+using namespace ostinato;
+
+const battle::RecordBelowTheFirst afterAWin =
+    battle::recordBelowTheFirstAtTheWrapUp(battle::WrapUpCaller::TheWin, std::nullopt, 2, GameVersion::US_1_1);
+// afterAWin.status1 == 0x73, the low byte of the win's call of the wrap-up, whose Imp bit is set
+// afterAWin.actor == 0, the interrupt's byte at the win's frame waits
+
+const battle::RecordBelowTheFirst handed =
+    battle::recordBelowTheFirstAtALoopStep(std::uint8_t{0x1D}, 2, GameVersion::US_1_1);
+// handed.actor == 0x1D, the byte the frame's work left
+```
 
 ## The party, step by step
 
@@ -200,7 +217,7 @@ The battle asks for a refresh itself in two other ways, and each adds one to the
 
 The members whose equipment changed are refreshed from slot 3 down, and the last one refreshed — the lowest slot — leaves three of the battle's own values behind: `state.lastAttackPhysical` is whether their stamina is odd, `state.lastAttackLevel` is the hit rate of what they hold in the shield hand (a second weapon's, the empty hand's 200, or 0 for a shield), and `state.lastAttackStat` the hit rate of what they hold in the weapon hand, the same way. A condemned count started before the next attack sets a level is worked out from the level, and a Possess made before the next attack sets a stat is made with the stat ([`docs/Bugs.md`](../../Bugs.md)). The battle's start refreshes every member the same way, then sets the level to 20 and leaves the stat, or 255 when it refreshes no one.
 
-A slot is refreshed whoever is in it. It stores its two hands' items and its first status byte into the record it is loaded through (`state.recordOf(slot)`: the member's record, or the record past the records for a seat no record holds and for an empty slot) and is worked out through the place its record index reaches (above): for an index of none, the record below the first as a loop step leaves it. So an empty slot at a final-battle stage after the first, whose byte starts set, is refreshed from that record: its stats, rows and Genji Glove flag come from the bytes found there, it leaves `lastAttackLevel`, `lastAttackStat` and `lastAttackPhysical` behind when it is the lowest slot refreshed, and a Possess made as the stage's first action is made with them ([`docs/Bugs.md`](../../Bugs.md)). A row nothing built holds the start's fill (`MenuCommand`'s default: `NONE`, not usable, `kTargetingFilled`), and `mayHoldTwoWeapons` the fill's `kMayHoldTwoWeaponsFilled`.
+A slot is refreshed whoever is in it. It stores its two hands' items and its first status byte into the record it is loaded through (`state.recordOf(slot)`: the member's record, or the record past the records for a seat no record holds and for an empty slot) and is worked out through the place its record index reaches (above): for an index of none, the record below the first as a loop step leaves it, or, when `applyEquipmentChanges(state, executor, caller)` is called from the battle's wrap-up, as the call that reached the wrap-up leaves it ([rewards.md](rewards.md#the-wrap-up)). So an empty slot at a final-battle stage after the first, whose byte starts set, is refreshed from that record: its stats, rows and Genji Glove flag come from the bytes found there, it leaves `lastAttackLevel`, `lastAttackStat` and `lastAttackPhysical` behind when it is the lowest slot refreshed, and a Possess made as the stage's first action is made with them ([`docs/Bugs.md`](../../Bugs.md)). A row nothing built holds the start's fill (`MenuCommand`'s default: `NONE`, not usable, `kTargetingFilled`), and `mayHoldTwoWeapons` the fill's `kMayHoldTwoWeaponsFilled`.
 
 ## The formation
 
@@ -320,6 +337,7 @@ The fighters standing go on in their slots with their statuses, less Dance, Rage
 | What the opening lays out | the end of `assembleBattle()` in `battle_start.cpp` |
 | How equipment adds up | `addItem()` and `settleHands()` in `party_setup.cpp` |
 | What reaches the battler | `applyDerivedStats()` in `party_setup.cpp` |
+| The record below the first, at the start, a loop step and the wrap-up | `recordBelowTheFirstAtTheStart()`, `recordBelowTheFirstAtALoopStep()`, `recordBelowTheFirstAtTheWrapUp()` and the interrupt's three actor bytes in `past_the_records.cpp`; the calls whose returns they read are placed on the cartridge by `CALL_SITES` in `tools/asm_parser/parse_call_sites.py` |
 | HP and MP caps, a joining character's heal | `loadPartyMember()` in `party_setup.cpp` |
 | The command rewrites and conditions | `buildCommandList()` in `party_setup.cpp` |
 | The spell layout, costs, castability | `spell_lists.cpp` |

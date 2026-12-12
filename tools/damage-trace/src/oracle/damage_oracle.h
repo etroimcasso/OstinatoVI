@@ -400,29 +400,37 @@ public:
     [[nodiscard]] BattleCheck checkBattle(const BattleScenario& scenario);
 
     // The case's records taken in (GetPlayerAction), called as the battle's clock calls it on every frame
-    // it runs (UpdateBattleTime :2671): the case's step laid (writeBattleState()), the records' ring read
-    // from the case's place in it, both register widths narrow.
+    // it runs (UpdateBattleTime :2671), on the frame the loop's frame wait gives it — the loop's call of the
+    // graphics program, BtlGfx_01's call of the clock and the clock's call of the intake, with the registers and
+    // statuses each saves — its return landing on the clock's next instruction (runOnTheLoopsFrame()): the case's
+    // step laid (writeBattleState()), the records' ring read from the case's place in it, both register widths
+    // narrow.
     [[nodiscard]] RoutineOnAStep intake(const IntakeCase& c);
 
     // The case's command given its advance wait and aimed (CalcCmdDelay), called as a party member's
-    // automatic chooser and a monster's script call it: the case's step laid, the command's targets where
-    // the chooser leaves them ($B8-$B9), the command in the accumulator's low byte and its attack in the
-    // high byte, the actor in X, both register widths narrow.
+    // automatic chooser and a monster's script call it, on that caller's frame: QueueAction's routines' call
+    // (:567), the call the Rage, Dance and Magitek choosers share (:607), or a monster's script command's
+    // (:4442) under ExecMonsterAction's and ExecAI's, its return landing on the caller's next instruction. The
+    // case's step laid, the command's targets where the chooser leaves them ($B8-$B9), the command in the
+    // accumulator's low byte and its attack in the high byte, the actor in X, both register widths narrow.
     [[nodiscard]] RoutineOnAStep aim(const AimCase& c);
 
     // The cartridge's intake over the case (intake()) against the port's (portIntake()), and the
     // cartridge's aim (aim()) against the port's (portAim()): the state after it (compareBattleState()),
-    // the aim's command, attack and targets as the call leaves them, and the two gates — every cell the
-    // routine wrote is covered (uncoveredWrites()), and every cell it read that the laying did not write is
-    // one the step's state holds (carriedReads()) — one line per difference, each gate's lines named.
+    // the aim's command, attack and targets as the call leaves them, and the three gates — every cell the
+    // routine wrote is covered (uncoveredWrites()), every cell it read that the laying did not write is one
+    // the step's state holds (carriedReads()), and it read nothing on the stack page below the frame it ran on
+    // (readsBelowTheFrame()) — one line per difference, each gate's lines named.
     [[nodiscard]] std::string checkIntake(const IntakeCase& c);
     [[nodiscard]] std::string checkAim(const AimCase& c);
 
     // The case's command run by its body alone, as the command call runs it (ExecCmd :3089-3113): the case's
     // step laid, a command's start (writeCommandStart()), the action's cells as InitPlayerAction leaves them —
     // the command and attack ($B5-$B6, $3A7C-$3A7D), the targets ($B8-$B9) and the cost's low byte ($3A4C) —
-    // the body called from the cartridge's table with the actor in Y, both register widths narrow. The script
-    // is the queue as the body left it, read as the graphics program reads it (readScript()).
+    // the body called from the cartridge's table on ExecCmd's frame (ExecAction's return under the loop's,
+    // ExecCmd's saved index and status, its call of the body) with the actor in X and Y, both register widths
+    // narrow, ending at ExecCmd's first store after the body's return (routines::kExecCmdAfterTheBody). The
+    // script is the queue as the body left it, read as the graphics program reads it (readScript()).
     struct CommandRun {
         RoutineOnAStep cells;
         std::vector<ScriptCommandRead> script;
@@ -431,13 +439,13 @@ public:
 
     // The cartridge's command (command()) against the port's (portCommand()): the state after it
     // (compareBattleState()), the script a command at a time as both sides show it (scriptShown()), and the
-    // two gates — one line per difference, each part's lines named. Needs useText().
+    // three gates — one line per difference, each part's lines named. Needs useText().
     [[nodiscard]] std::string checkCommand(const CommandCase& c);
 
     // A battler's advance wait ending (_gaugefull), as the loop runs it for the battler it takes from the
-    // front of the advance-wait line: the case's step laid, the battler in X, both register widths narrow;
-    // the graphics program's calls answered as a whole battle's are, with no frames, and the call ended where
-    // the routine jumps back to the loop's head. The script is the one it asked the graphics program to play
+    // front of the advance-wait line, on the loop's own frame (the loop jumps to it, :130): the case's step laid,
+    // the battler in X, both register widths narrow; the graphics program's calls answered as a whole battle's
+    // are, with no frames, and the call ended where the routine jumps back to the loop's head. The script is the one it asked the graphics program to play
     // (command $04), read as the graphics program reads it; none when it asked for none.
     struct StanceRun {
         RoutineOnAStep cells;
@@ -446,18 +454,21 @@ public:
     [[nodiscard]] StanceRun stance(const StanceCase& c);
 
     // The cartridge's stance (stance()) against the port's (portStance()): the script a command at a time as
-    // both sides show it (scriptShown()), the state after it (compareBattleState()) and the two gates, one
+    // both sides show it (scriptShown()), the state after it (compareBattleState()) and the three gates, one
     // line per difference, each part's lines named. Needs useText().
     [[nodiscard]] std::string checkStance(const StanceCase& c);
 
     // A command run by its body on the cells as they stand, with nothing laid: the action's cells written as
-    // command() writes them, then the body called as command() calls it.
+    // command() writes them, then the body called as command() calls it, on the frame of a battle the field
+    // called with the party at `partyZLevel`.
     [[nodiscard]] CommandRun commandAsItStands(battle::BattlerSlot actor, const battle::CommandAction& command,
                                                std::uint8_t partyZLevel);
 
-    // The case's equipment refresh (UpdateCharProp) as the loop's head makes it (BattleLoop :74): the case's
-    // step laid, its flags among it, both register widths narrow; then the case's command, made by a member
-    // the refresh took, on the cells the refresh left (commandAsItStands()).
+    // The case's equipment refresh (UpdateCharProp) as the loop's head makes it (BattleLoop :74), on the loop's
+    // frame, its return landing on the loop's next instruction: the case's step laid, its flags among it, the
+    // byte the case's frame work left below the first record (EquipmentChangeCase::actorLeftByTheFrame) laid over
+    // the interrupt's, both register widths narrow; then the case's command, made by a member the refresh took,
+    // on the cells the refresh left (commandAsItStands()).
     struct EquipmentChangeRun {
         RoutineOnAStep refresh;
         CommandRun command;
@@ -465,20 +476,21 @@ public:
     [[nodiscard]] EquipmentChangeRun equipmentChange(const EquipmentChangeCase& c);
 
     // The cartridge's refresh and command after it (equipmentChange()) against the port's
-    // (portEquipmentChange()): the state after the refresh and the two gates; then the command after it as
+    // (portEquipmentChange()): the state after the refresh and the three gates; then the command after it as
     // checkCommand() checks one, from the state the port's refresh left. One line per difference, each part's
     // lines named. Needs useText().
     [[nodiscard]] std::string checkEquipmentChange(const EquipmentChangeCase& c);
 
     // `member`'s command rows enabled or grayed (UpdateCmdList) and its spells, esper and lores enabled or
-    // grayed (UpdateEnabledMagic), each called as the refresh and the end of an action call them: the case's
-    // step laid, X the member's index times two, both register widths narrow.
+    // grayed (UpdateEnabledMagic), each called as AfterAction2 calls it after the action ExecCmd made (:1360,
+    // :1344), on that frame, its return landing on AfterAction2's next instruction: the case's step laid, X the
+    // member's index times two, both register widths narrow. The refresh's own calls of them are not laid.
     [[nodiscard]] RoutineOnAStep commandList(const CommandListsCase& c, battle::BattlerSlot member);
     [[nodiscard]] RoutineOnAStep enabledMagic(const CommandListsCase& c, battle::BattlerSlot member);
 
     // For each party member of the case (listedMembers()), the cartridge's rows (commandList()) against the
     // port's (portCommandList()) and the cartridge's spells (enabledMagic()) against the port's
-    // (portEnabledMagic()): the state after each and the two gates, one line per difference, each part's
+    // (portEnabledMagic()): the state after each and the three gates, one line per difference, each part's
     // lines named by the routine and the member.
     [[nodiscard]] std::string checkCommandLists(const CommandListsCase& c);
 
@@ -742,15 +754,16 @@ private:
     [[nodiscard]] RoutineOnAStep runAsItStands(const std::function<void()>& inFlight,
                                                const std::function<void()>& routine);
     // A command's run (command()) against the port's over it (portCommand()), from `step`, the state the
-    // command was made on: the script a command at a time, then the state after it and the two gates.
+    // command was made on: the script a command at a time, then the state after it and the three gates.
     [[nodiscard]] std::string commandDifferences(const LoopStep& step, const CommandRun& cartridge,
                                                  const PortCommand& port);
-    // `after`, the port's state once its side of the routine ran, against the cells `run` left: the state
-    // and the two gates.
     // The below-the-frame gate: every read in `run` of a cell of the stack page below the frame the routine ran on
     // (RoutineOnAStep::frameBottom), one line per cell naming it and the byte it found; empty for a routine run on
     // no frame.
     [[nodiscard]] static std::string readsBelowTheFrame(const RoutineOnAStep& run);
+    // `after`, the port's state once its side of the routine ran, against the cells `run` left: the state
+    // and the three gates — the write-set gate (uncoveredWrites()), the carried-read gate (carriedReads()) and
+    // the below-the-frame gate (readsBelowTheFrame()).
     [[nodiscard]] std::string stepRoutineDifferences(const LoopStep& step, const battle::BattleState& after,
                                                      const RoutineOnAStep& run);
     // While runOnALaidStep() calls its routine: the guest's writes are kept in writtenSincePoint_.

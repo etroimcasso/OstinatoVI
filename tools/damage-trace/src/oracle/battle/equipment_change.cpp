@@ -1,6 +1,7 @@
 // The equipment refresh and the command after it, and a party member's command rows and spells enabled or
-// grayed, each run on the cartridge over a laid loop step and checked against the port. The refresh runs on the
-// frame the loop calls it from; the rest on the machine as it is parked.
+// grayed, each run on the cartridge over a laid loop step and checked against the port. Each runs on the frame
+// its callers give it: the refresh on the loop's (BattleLoop :74), the command's body on ExecCmd's (:3113), and the
+// rows and spells on AfterAction2's (:1360, :1344).
 
 #include "oracle/damage_oracle.h"
 

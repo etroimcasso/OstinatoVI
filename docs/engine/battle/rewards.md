@@ -174,15 +174,17 @@ Every message is its own `RunBattleScript` holding one `BattleMessage`, with the
 
 ## The wrap-up
 
-The wrap-up closes a battle once it has an outcome, before the party is handed back. A win, a loss and every special ending but two run it; a Leap and a battle that ends by teaching its rages do not. It is the `CloseMenus` and `PutAway` parts of the end; `wrapUpBattle()` runs both in a row, with no frame between:
+The wrap-up closes a battle once it has an outcome, before the party is handed back. A win, a loss and every special ending but two run it; a Leap and a battle that ends by teaching its rages do not. It is the `CloseMenus` and `PutAway` parts of the end; `wrapUpBattle()` runs both in a row, with no frame between, as the call named reached it — the win's, the loss's or a special ending's (`WrapUpCaller`; `wrapUpCallerOf()` names it for an outcome):
 
 ```cpp
 #include "battle/battle_end.h"
 
-battle::wrapUpBattle(state, executor);
+battle::wrapUpBattle(state, executor, battle::wrapUpCallerOf(outcome));
 ```
 
-The first half keeps the Morph supply as the meter stands, closes the party's battle menus from slot 3 to slot 0 (a `CloseBattleMenu` request each), sets `BattleState::menusDisabled`, and asks for a 32-frame wait (a `RunBattleScript` holding one `Wait`). Once the wait has played, battle time running through it, the second half puts away every party member's hand (`putAwayItemsObtained()` with all four marked: an item chosen for Item or Throw and never used comes back), merges the items obtained into the inventory, and applies equipment changed in the Item menu.
+The first half keeps the Morph supply as the meter stands, closes the party's battle menus from slot 3 to slot 0 (a `CloseBattleMenu` request each), sets `BattleState::menusDisabled`, and asks for a 32-frame wait (a `RunBattleScript` holding one `Wait`). Once the wait has played, battle time running through it, the second half puts away every party member's hand (`putAwayItemsObtained()` with all four marked: an item chosen for Item or Throw and never used comes back), merges the items obtained into the inventory, and applies equipment changed in the Item menu (`applyEquipmentChanges(state, executor, caller)`).
+
+That refresh runs on the frame of the call that reached the wrap-up. A slot whose flag is set and whose record index is none is worked out through the record below the first as that call leaves it (`recordBelowTheFirstAtTheWrapUp()`, [start.md](start.md#a-seat-no-record-holds)): its vigor 0, its first status byte `$73` after a win — whose Imp bit is set, so the slot sums as an Imp — `$D2` after a loss and `$C2` at a special ending, and its actor the byte the host handed on the tick the second half plays (`BattleInput::actorLeftBelowTheRecords`), the tick after the wait has played, or the frame interrupt's at the wrap-up's waits when none is handed: 0 after a win or a loss and 2 at a special ending. In play the wrap-up refreshes a seated member whose Item-menu change landed on a frame of the last step's menu or monster-name update, and never a slot with no record index ([`docs/Bugs.md`](../../Bugs.md)).
 
 ## Items obtained
 

@@ -1,4 +1,5 @@
-// A battle command's body run on the cartridge over a laid loop step and checked against the port.
+// A battle command's body run on the cartridge over a laid loop step, on the frame ExecCmd gives it (:3113), and
+// checked against the port.
 
 #include "oracle/damage_oracle.h"
 

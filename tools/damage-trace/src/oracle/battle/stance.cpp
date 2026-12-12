@@ -1,5 +1,5 @@
-// A battler's advance wait ending, its ready stance among it, run on the cartridge over a laid loop step and
-// checked against the port.
+// A battler's advance wait ending, its ready stance among it, run on the cartridge over a laid loop step, on the
+// loop's own frame (the loop jumps to it, :130), and checked against the port.
 
 #include "oracle/damage_oracle.h"
 

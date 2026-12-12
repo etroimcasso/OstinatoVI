@@ -48,10 +48,12 @@ inline constexpr std::uint32_t kStepBytes = 3;
 // below the first character record, the record below the first's actor (UpdateEquip :2311).
 inline constexpr std::uint32_t kPartyZLevel = kWorkRam + 0x00B2;
 inline constexpr std::uint32_t kBelowTheRecordsActor = kWorkRam + 0x15DB;
-// What the frame interrupt leaves at kBelowTheRecordsActor at every loop step: the high byte of the direct page
-// it saves (`phd`, BattleNMI btlgfx_main.asm:1636). It interrupts the graphics program's frame wait (WaitVblank
+// What the frame interrupt leaves at kBelowTheRecordsActor at the loop's frame wait: the high byte of the direct
+// page it saves (`phd`, BattleNMI btlgfx_main.asm:1636). It interrupts the graphics program's frame wait (WaitVblank
 // :3566-3570), which the loop's `jsr ExecBtlGfx` (battle/battle_main.asm:72-73) reaches at a stack pointer of
-// $15E7, so the saved direct page lands at $15DA-$15DB. It is 0 because the battle runs on direct page 0.
+// $15E7, so the saved direct page lands at $15DA-$15DB. It is 0 because the battle runs on direct page 0. The
+// wrap-up's waits lie deeper and leave other registers' bytes there (oracle/battle/interrupt_frame.h), and a wait
+// whose own work pushes as deep writes the cell after the interrupt.
 inline constexpr std::uint8_t kDirectPageHighByteTheInterruptSaves = 0;
 // Past the party's records, in work RAM's second bank: the record a slot no record holds is read and written
 // through (the record offset $FFFF, $7F:15FF-$7F:1623), and the three bytes of the record below the first its
