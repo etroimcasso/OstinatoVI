@@ -478,16 +478,18 @@ void addPartySheets(preview::BattleSheets& sheets, retropp::Renderer& renderer, 
     }
 }
 
-// The battle's own sheets for `state` on top of the fixed ones: the background decoded through the
-// cartridge's decompressor, and every monster present — each uploaded the first time it is seen. The
-// party's sheets follow their looks, frame by frame (addPartySheets()).
+// The battle's own sheets for `state` on top of the fixed ones: the background shown (the setup's over the
+// battle's, battle::shownBackground()) decoded through the cartridge's decompressor, and every monster present —
+// each uploaded the first time it is seen. The party's sheets follow their looks, frame by frame
+// (addPartySheets()).
 void addBattleSheets(preview::BattleSheets& sheets, retropp::Renderer& renderer, const assets::IngestedContent& content,
                      const battle::BattleState& state, Uploaded& uploaded) {
-    auto background = uploaded.backgrounds.find(state.background);
+    const BattleBackgroundId shown = battle::shownBackground(state);
+    auto background = uploaded.backgrounds.find(shown);
     if (background == uploaded.backgrounds.end()) {
-        Uploaded::Background decoded{.picture = content.battleBackgrounds.load(state.background, *content.routines)};
+        Uploaded::Background decoded{.picture = content.battleBackgrounds.load(shown, *content.routines)};
         decoded.sheet = uploadBackground(renderer, decoded.picture);
-        background = uploaded.backgrounds.emplace(state.background, std::move(decoded)).first;
+        background = uploaded.backgrounds.emplace(shown, std::move(decoded)).first;
     }
     sheets.picture = background->second.picture;
     sheets.background = background->second.sheet;

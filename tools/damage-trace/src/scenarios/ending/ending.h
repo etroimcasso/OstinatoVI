@@ -92,6 +92,8 @@ struct EndingRefresh {
     std::uint8_t lastAttackStat = 0;
     bool lastAttackPhysical = false;
     std::uint8_t partyRelicEffects2 = 0;
+    // The field's equipment effects, which each slot's refresh ORs its items' into.
+    std::uint8_t fieldEquipmentEffects = 0;
     battle::PastTheRecords pastTheRecords;
 };
 
@@ -143,6 +145,8 @@ struct WriteBackResult {
     battle::FieldBattleFlags fieldFlags;
     std::array<std::uint8_t, battle::kBytesAfterTheFieldFlags> bytesAfterTheFieldFlags{};
     std::optional<std::array<std::uint8_t, battle::kFieldDirectPageCells>> fieldDirectPage;
+    // The field's equipment effects as the battle leaves them, every refresh's OR in them.
+    std::uint8_t fieldEquipmentEffects = 0;
 };
 
 // The port's side: battle::writeBack() over the scenario, the Veldt's battles being the scenario's

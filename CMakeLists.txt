@@ -732,10 +732,13 @@ add_executable(ostinato-vi-battle-core-tests
     tests/test_battle_state.cpp
     tests/test_character_record_bytes.cpp
     tests/test_configuration.cpp
+    tests/test_field_equipment_effects.cpp
+    tests/test_item_record_bits.cpp
     tests/test_party_setup.cpp
     tests/test_player_intake.cpp
     tests/test_record_index.cpp
     tests/test_refresh_places.cpp
+    tests/test_shown_party.cpp
     tests/test_spell_lists.cpp)
 target_compile_features(ostinato-vi-battle-core-tests PRIVATE cxx_std_20)
 target_compile_options(ostinato-vi-battle-core-tests PRIVATE ${_ostinato_warn})

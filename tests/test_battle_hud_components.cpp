@@ -184,6 +184,21 @@ TEST_F(BattleHudTest, EachPartyMembersNameSitsOnItsSlotsLine) {
     EXPECT_TRUE(part(sprites, "hud:name:3:").empty());  // no fourth member
 }
 
+// The lines follow the HUD's order (battle::hudLineOrder()): with the second slot shown out of the party, the third
+// slot's member takes line 1 and line 2 is empty (InitCharMenuOrder :2075-2127).
+TEST_F(BattleHudTest, EachLineShowsTheSlotTheHudsOrderGivesIt) {
+    state().slotsShownInTheParty.remove(BattlerSlot::character(1));
+    const Sprites sprites = PartyStatus(state(), fontPalettes(), smallFontSheet());
+    EXPECT_TRUE(part(sprites, "hud:name:1:").empty());
+    const auto edgar = part(sprites, "hud:name:2:");
+    ASSERT_FALSE(edgar.empty());
+    EXPECT_EQ(edgar[0]->y, hudLineY(1));
+    EXPECT_EQ(edgar[0]->tile, smallFontSheet()[state().party.characters[2].name[0]].tile);
+    for (const retropp::Sprite& sprite : sprites) {
+        EXPECT_NE(sprite.y, hudLineY(2)) << sprite.key.value;
+    }
+}
+
 // HP 7 shows as three blanks and a 7 ($b4 + 7) in the last of the four places.
 TEST_F(BattleHudTest, HpShowsFourPlacesWithLeadingZerosBlank) {
     state().at(BattlerSlot::character(0)).hp = 7;

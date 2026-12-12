@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <stdexcept>
+#include <string>
 
 #include "cells/battle/state.h"
 #include "oracle/battle/interrupt_frame.h"
@@ -61,6 +62,18 @@ TEST(InterruptFrame, ACellAnotherPushOrNoneCoversIsRefused) {
     EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(kBelowTheRecordsActor, 0x15EB)), std::logic_error);
     // A cell outside work RAM's first bank.
     EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(0x7F15DB, kLoopsWait)), std::logic_error);
+}
+
+// A refusal names the wait's stack pointer and the cell as the listing writes them, in hexadecimal.
+TEST(InterruptFrame, ARefusalNamesTheWaitAndTheCellInHexadecimal) {
+    try {
+        static_cast<void>(byteTheInterruptLeaves(kBelowTheRecordsActor, 0x15EB));
+        FAIL() << "no refusal";
+    } catch (const std::logic_error& refusal) {
+        const std::string what = refusal.what();
+        EXPECT_NE(what.find("$15EB"), std::string::npos) << what;
+        EXPECT_NE(what.find("$15DB"), std::string::npos) << what;
+    }
 }
 
 }  // namespace

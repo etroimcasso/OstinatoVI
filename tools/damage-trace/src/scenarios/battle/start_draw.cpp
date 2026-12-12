@@ -496,6 +496,9 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
     for (std::uint8_t& afterTheFlags : start.bytesAfterTheFieldFlags) {
         afterTheFlags = byte(fieldCells);
     }
+    // The field's equipment effects: any byte, the field's sum of whatever the party wears, which the start ORs
+    // every member's into.
+    start.fieldEquipmentEffects = FieldEffectSet{.bits = byte(fieldCells)};
     start.gauRecruited = oneIn(rng, 2);
     start.shadowAvailable = oneIn(rng, 2);
     party.config.battleMode = oneIn(rng, 2) ? game::BattleMode::Wait : game::BattleMode::Active;

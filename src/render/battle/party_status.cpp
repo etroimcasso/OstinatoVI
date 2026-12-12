@@ -1,12 +1,15 @@
 #include "render/battle/party_status.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "battle/presentation.h"
 #include "data/battle_gfx_tables.h"
+#include "game/character_record.h"
 #include "ostinato/game_version.h"
 #include "render/battle/hud_text.h"
 #include "render/battle/layout.h"
@@ -64,31 +67,34 @@ Sprites PartyStatus(const battle::BattleState& battle, const SmallFontPaletteIds
     const Language lang = language(battle.version);
     const auto columnX = [&](BattleTextPlacementId part) { return battleTextPlacement(part, lang).column * kBattleCellPx; };
     Sprites sprites;
-    const auto add = [&](const std::string& part, int slot, std::span<const std::uint8_t> codes, int x,
-                         std::size_t palette) {
-        const Sprites letters = HudText(std::string{kHudGlyphKey} + ":" + part + ":" + std::to_string(slot), codes, x,
-                                        hudLineY(slot), palettes[palette], smallFont);
-        sprites.insert(sprites.end(), letters.begin(), letters.end());
-    };
-    for (int slot = 0; slot < battle::kPartySlots; ++slot) {
+    const std::vector<int> order = battle::hudLineOrder(battle);
+    for (std::size_t line = 0; line < order.size(); ++line) {
+        const int slot = order[line];
+        const auto add = [&](const std::string& part, std::span<const std::uint8_t> codes, int x, std::size_t palette) {
+            const Sprites letters = HudText(std::string{kHudGlyphKey} + ":" + part + ":" + std::to_string(slot), codes,
+                                            x, hudLineY(static_cast<int>(line)), palettes[palette], smallFont);
+            sprites.insert(sprites.end(), letters.begin(), letters.end());
+        };
         const battle::Battler& member = battle.at(battle::BattlerSlot::character(slot));
-        if (!member.present || !member.record) {
-            continue;
+        // A slot no record holds keeps the name bytes the battle's start fills with blanks.
+        std::array<std::uint8_t, game::kNameBytes> name{};
+        name.fill(kHudBlank);
+        if (member.record) {
+            name = battle.party.characters[*member.record].name;
         }
-        add("name", slot, battle.party.characters[*member.record].name, columnX(BattleTextPlacementId::CHARACTER_NAMES),
-            kHudTextPalette);
-        add("hp", slot, numberCodes(member.hp, lang), columnX(BattleTextPlacementId::HP), kHudTextPalette);
+        add("name", name, columnX(BattleTextPlacementId::CHARACTER_NAMES), kHudTextPalette);
+        add("hp", numberCodes(member.hp, lang), columnX(BattleTextPlacementId::HP), kHudTextPalette);
         const int gaugeX = columnX(BattleTextPlacementId::GAUGES);
         if (member.morphGauge != 0) {
-            add("gauge", slot, gaugeCodes(member.morphGauge, lang), gaugeX, kMorphGaugePalette);
+            add("gauge", gaugeCodes(member.morphGauge, lang), gaugeX, kMorphGaugePalette);
         } else if (battle.config.gaugeShown) {
-            add("gauge", slot, gaugeCodes(member.gauge.fillLevel(), lang), gaugeX,
+            add("gauge", gaugeCodes(member.gauge.fillLevel(), lang), gaugeX,
                 member.gauge.isFull() ? kFullGaugePalette : kFillingGaugePalette);
         } else {
             std::vector<std::uint8_t> codes{kTildeGlyph};
             const std::vector<std::uint8_t> maxHp = numberCodes(member.maxHp, lang);
             codes.insert(codes.end(), maxHp.begin(), maxHp.end());
-            add("gauge", slot, codes, gaugeX, kHudTextPalette);
+            add("gauge", codes, gaugeX, kHudTextPalette);
         }
     }
     return sprites;

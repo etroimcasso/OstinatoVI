@@ -117,6 +117,21 @@ BattleItem battleItemFromRecord(std::span<const std::uint8_t, kItemRecordBytes> 
     };
 }
 
+std::uint8_t handCheckByte(const BattleItem& item) {
+    const auto cannotHold = static_cast<std::uint8_t>(~item.equippableBy.bits & kPartySlotBits);
+    // A broken weapon's hand keeps the weapon's byte (AttackerEffect_0e :10210-10218).
+    if (item.brokenFrom) {
+        return cannotHold;
+    }
+    // No item, or a type no hand check is made for: the byte LoadItemProp starts with (:13989-13994,
+    // :14016-14020).
+    if (item.item == ItemId::EMPTY ||
+        itemTypeBattleFlags(getItemProperties(item.item).typeAndUsage.type()).skipsEquippableCheck()) {
+        return kNoHandCheck;
+    }
+    return cannotHold;
+}
+
 ItemRecord recordOf(const BattleItem& item) {
     std::uint8_t flags = item.usableInBattle ? 0 : kNotUsableInBattle;
     flags |= item.throwable ? kThrowableFlag : 0;
@@ -127,7 +142,7 @@ ItemRecord recordOf(const BattleItem& item) {
         flags = kBrokenHandFlags;
     }
     return ItemRecord{static_cast<std::uint8_t>(item.item), flags, item.targeting.bits, item.quantity,
-                      static_cast<std::uint8_t>(~item.equippableBy.bits & kPartySlotBits)};
+                      handCheckByte(item)};
 }
 
 ItemRecord itemRecordFor(const BattleState& state, ItemId item, std::uint8_t quantity) {

@@ -26,4 +26,20 @@ inline constexpr std::uint32_t kClearLook = kWorkRam + 0x7B70;
 // $7B78: the slot the next look refresh is for, in its low two bits (:6701-6702, :6784).
 inline constexpr std::uint32_t kNextLookSlot = kWorkRam + 0x7B78;
 
+// The party block, $2EAE + 32 × slot, which the start fills $FF (battle/battle_main.asm InitBattle :6061-6067). The
+// battle program writes four of its parts: the graphics index (a record match, InitParty :7883-7887, and a Moogle
+// Suit's wearer, UpdateEquipBattle :6738-6745), the six name bytes and the actor (a record match, :7889-7899), and
+// the row (:7594-7606). The rest is the graphics program's own.
+inline constexpr std::uint32_t kPartyBlock = kWorkRam + 0x2EAE;
+inline constexpr std::uint32_t kPartyBlockBytes = 32;
+inline constexpr std::uint32_t kPartyBlockName = 1;
+inline constexpr std::uint32_t kPartyBlockNameBytes = 6;
+inline constexpr std::uint32_t kPartyBlockRow = 23;
+inline constexpr std::uint32_t kPartyBlockActor = 24;
+// What the battle program writes into a part no record match reached: the start's fill.
+inline constexpr std::uint8_t kPartyBlockFill = 0xFF;
+// $2F2E, after the block: 0 for the command window's Window setting, the start's fill $FF for Short (InitBattle
+// :6108-6110).
+inline constexpr std::uint32_t kCommandWindowSetting = kWorkRam + 0x2F2E;
+
 }  // namespace ostinato::trace::cells

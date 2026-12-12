@@ -75,9 +75,13 @@ inline constexpr std::size_t kRecordQuantityByte = 3;
 [[nodiscard]] constexpr std::uint8_t quantityIn(const ItemRecord& record) { return record[kRecordQuantityByte]; }
 
 [[nodiscard]] BattleItem battleItemFromRecord(std::span<const std::uint8_t, kItemRecordBytes> record);
-// The record for `item`. The fifth byte's high four bits, which nothing here reads, are 0. A hand whose
-// weapon broke (BattleItem::brokenFrom) is the empty item with every flag bit set and quantity 0, and
-// keeps the broken weapon's targeting and fifth byte.
+// A record's fifth byte as the battle builds it (LoadItemProp battle_main.asm:13989-14033): for a weapon, a
+// shield or a consumable item, one bit per party slot that cannot hold it in a hand under four zero bits; 0xFF
+// for no item and for a tool, armor, a helmet or a relic, which no hand check is made for. A hand whose weapon
+// broke keeps the weapon's.
+[[nodiscard]] std::uint8_t handCheckByte(const BattleItem& item);
+// The record for `item`, its fifth byte handCheckByte()'s. A hand whose weapon broke (BattleItem::brokenFrom) is
+// the empty item with every flag bit set and quantity 0, and keeps the broken weapon's targeting and fifth byte.
 [[nodiscard]] ItemRecord recordOf(const BattleItem& item);
 // The record the battle works out for `quantity` of `item`, for the party in `state`: battleItem()'s,
 // with the fifth byte 0xFF for an item of a type no hand check is made for (LoadItemProp

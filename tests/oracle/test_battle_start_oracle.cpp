@@ -577,6 +577,69 @@ TEST_F(BattleStartOracleTest, ASeatedCharacterWithNoRecordIsComparedWhole) {
     });
 }
 
+// --- the field's equipment effects ------------------------------------------------------------------
+
+// The first formation of plain monsters with no scripted setup that leaves the last monster slot empty: Gau can
+// come back from the Veldt to it (InitParty :7775-7792).
+FormationId aFormationLeavingTheLastMonsterSlot() {
+    for (int id = 0; id < kFormationCount; ++id) {
+        const auto formation = static_cast<FormationId>(id);
+        const Formation& record = getFormation(formation);
+        if (getFormationAux(formation).characterAiEnabled() || !record.slotEmpty(battle::kMonsterSlots - 1)) {
+            continue;
+        }
+        bool anyMonster = false;
+        bool plainMonsters = true;
+        for (std::size_t slot = 0; slot < battle::kMonsterSlots; ++slot) {
+            if (record.slotEmpty(slot)) continue;
+            anyMonster = true;
+            plainMonsters = plainMonsters && static_cast<int>(record.monsterId(slot)) < 256;
+        }
+        if (anyMonster && plainMonsters) {
+            return formation;
+        }
+    }
+    throw std::runtime_error("no formation leaves the last monster slot");
+}
+
+// Gau coming back from the Veldt is seated out of the party and refreshed with everyone else (InitParty
+// :7786-7844, InitChars :6107), and his relics' field effects reach the field's byte ($11DF, CalcEquipEffect
+// :2487-2488) though the field never summed them: a Moogle Charm in his record sets bit 1 over the byte the field
+// handed in, which the start clears none of. Three ways: the rule, the cartridge's cell and the port's state.
+TEST_F(BattleStartOracleTest, GauComingBackOrsHisRelicsIntoTheFieldsEquipmentEffects) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::StartScenario scenario = firstFightScenario();
+    scenario.start.formation = FormationRef::of(aFormationLeavingTheLastMonsterSlot());
+    scenario.start.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, /*onTheVeldt=*/true, false);
+    scenario.start.gauRecruited = false;
+    scenario.start.fieldEquipmentEffects = FieldEffectSet{};
+    game::Party& party = scenario.cells.party;
+    std::optional<std::size_t> gausRecord;
+    for (std::size_t record = game::kCharacterRecords; record-- > 0 && !gausRecord;) {
+        if (party.membership[record].party != party.currentParty) {
+            gausRecord = record;
+        }
+    }
+    ASSERT_TRUE(gausRecord) << "every record is in the party played";
+    party.characters[*gausRecord] = game::startingRecord(CharacterPropId::GAU);
+    party.characters[*gausRecord].relic1 = ItemId::MOOGLE_CHARM;
+
+    const trace::StartCheck check = checked(scenario);
+    EXPECT_EQ(check.differences, "");
+    std::optional<int> gau;
+    for (int position = 0; position < battle::kPartySlots && !gau; ++position) {
+        if (check.port.at(battle::BattlerSlot::character(position)).actor == CharacterPropId::GAU) {
+            gau = position;
+        }
+    }
+    ASSERT_TRUE(gau) << "Gau did not come back";
+    EXPECT_FALSE(check.port.at(battle::BattlerSlot::character(*gau)).present);
+    const auto moogleCharm = static_cast<std::uint8_t>(FieldEffect::MOOGLE_CHARM);
+    EXPECT_NE(check.cartridge.cells[cells::kFieldEquipmentEffectsCell - kWorkRam] & moogleCharm, 0);
+    EXPECT_TRUE(check.port.fieldEquipmentEffects.has(FieldEffect::MOOGLE_CHARM));
+    EXPECT_EQ(check.port.fieldEquipmentEffects.bits, check.cartridge.cells[cells::kFieldEquipmentEffectsCell - kWorkRam]);
+}
+
 // --- a seat no record holds, refreshed through its place --------------------------------------------
 
 // Formations whose scripted setup seats a character no record of the first fight's party holds, with the setup's

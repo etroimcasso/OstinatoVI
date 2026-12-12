@@ -125,6 +125,7 @@ void addItem(DerivedStats& stats, std::array<HandContents, 2>& hands, ItemId ite
     stats.relicEffects3 = unionOf(stats.relicEffects3, properties.relicEffects3);
     stats.relicEffects4 = unionOf(stats.relicEffects4, properties.relicEffects4);
     stats.relicEffects5 = unionOf(stats.relicEffects5, properties.relicEffects5);
+    stats.fieldEffects = unionOf(stats.fieldEffects, properties.fieldEffects);
 
     stats.vigor += properties.vigorSpeed.first();
     stats.speed += properties.vigorSpeed.second();
@@ -536,6 +537,9 @@ void applyDerivedStats(BattleState& state, BattlerSlot slot, const DerivedStats&
         battler.relicEffects4.clear(RelicEffect4::EQUIP_2_WEAPONS);
     }
     state.partyRelicEffects2 = unionOf(state.partyRelicEffects2, stats.relicEffects2);
+    // The field effects go into the field's own byte, which the battle never clears (CalcEquipEffect :2487-2488;
+    // UpdateEquip clears $11A0-$11DE, :2301-2304).
+    state.fieldEquipmentEffects = unionOf(state.fieldEquipmentEffects, stats.fieldEffects);
 
     battler.weaponHand = stats.weaponHand;
     battler.shieldHand = stats.shieldHand;
@@ -625,6 +629,71 @@ BattlerSet placeParty(BattleState& state, const PartyLineup& lineup) {
         }
     }
     return fromSetup;
+}
+
+MatchedCast matchTheCast(const BattleState& state, const CharAiSetup& setup) {
+    MatchedCast matched;
+    // An entry goes to `position`: its flags, and its place unless it gives none and the slot has one already
+    // (_c2be6e btlgfx_main.asm:41387-41411, :41430-41452).
+    const auto take = [&](std::size_t entry, int position) {
+        const CharAiSlot& cast = setup.slots[entry];
+        const BattlerSlot slot = BattlerSlot::character(position);
+        if (cast.character.isEnemy()) {
+            matched.shownAsAnEnemy = slot;
+        }
+        if (cast.character.isNotInParty()) {
+            matched.shownOutOfTheParty.add(slot);
+        }
+        std::optional<std::size_t>& placedBy = matched.entryOfSlot[static_cast<std::size_t>(position)];
+        if (cast.hasPlace() || !placedBy) {
+            placedBy = entry;
+        }
+    };
+    if (setup.flags.hidesPartyCharacters()) {
+        // Entry n goes to slot n; an unused entry sets nothing (:41427-41459).
+        for (std::size_t entry = 0; entry < setup.slots.size(); ++entry) {
+            if (!setup.slots[entry].isEmpty()) {
+                take(entry, static_cast<int>(entry));
+            }
+        }
+        return matched;
+    }
+    // Each entry to the first slot whose block holds its actor, which only a record match writes (InitParty
+    // :7868-7890); the first unused entry ends the walk (:41375-41377).
+    for (std::size_t entry = 0; entry < setup.slots.size(); ++entry) {
+        const CharAiSlot& cast = setup.slots[entry];
+        if (cast.isEmpty()) {
+            break;
+        }
+        const CharacterPropId actor = cast.character.characterProperties();
+        for (int position = 0; position < kPartySlots; ++position) {
+            const Battler& member = state.at(BattlerSlot::character(position));
+            if (member.record && member.actor == actor) {
+                take(entry, position);
+                break;
+            }
+        }
+    }
+    return matched;
+}
+
+void showTheParty(BattleState& state) {
+    BattlerSet outOfTheParty;
+    state.slotShownAsAnEnemy.reset();
+    if (state.scriptedSetup) {
+        const MatchedCast cast = matchTheCast(state, charAiSetup(*state.scriptedSetup));
+        state.slotShownAsAnEnemy = cast.shownAsAnEnemy;
+        outOfTheParty = cast.shownOutOfTheParty;
+    }
+    // A slot whose block holds Kefka's last form is shown out of the party, with a setup or without
+    // (scene_init btlgfx_main.asm:41314-41327).
+    for (int position = 0; position < kPartySlots; ++position) {
+        const Battler& member = state.at(BattlerSlot::character(position));
+        if (member.record && member.actor == CharacterPropId::KEFKA_7) {
+            outOfTheParty.add(BattlerSlot::character(position));
+        }
+    }
+    state.slotsShownInTheParty = BattlerSet::allCharacters().without(outOfTheParty);
 }
 
 void loadPartyMember(BattleState& state, BattlerSlot slot, bool joinedFromSetup) {

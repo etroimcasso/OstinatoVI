@@ -292,6 +292,52 @@ TEST(BattleStart, ASeatNoRecordHoldsHasNoGraphics) {
     EXPECT_EQ(state.at(BattlerSlot::character(3)).graphics, std::nullopt);
 }
 
+// The setup in force is the formation's own when it turns one on (LoadBattleProp :7973-7977), none when it turns
+// none on, and Gau's coming back when he does, written over the formation's bytes (InitParty :7786-7792).
+TEST(BattleStart, TheSetupInForceIsTheFormationsOrGaus) {
+    battle::NullExecutor executor;
+    const FormationId plain = findFormation(ordinary);
+    EXPECT_EQ(battle::startBattle(startFor(plain), threeMembers(), {}, noNames(), noSprites(), executor).scriptedSetup,
+              std::nullopt);
+
+    const FormationId withASetup = findFormation([](FormationId, const Formation&, const FormationAux& aux) {
+        return aux.characterAiEnabled() && static_cast<CharAiId>(aux.characterAiIndex()) == CharAiId::VARGAS;
+    });
+    EXPECT_EQ(battle::startBattle(startFor(withASetup), threeMembers(), {}, noNames(), noSprites(), executor).scriptedSetup,
+              CharAiId::VARGAS);
+
+    // Gau comes back to a formation leaving the last monster slot empty, over whatever setup it turns on.
+    const FormationId roomForGau = findFormation([](FormationId id, const Formation& record, const FormationAux& aux) {
+        return record.slotEmpty(battle::kMonsterSlots - 1) && ordinary(id, record, aux);
+    });
+    game::Party party = threeMembers();
+    party.characters[7] = startingRecord(CharacterPropId::GAU);
+    battle::BattleStart veldt = startFor(roomForGau);
+    veldt.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, /*onTheVeldt=*/true, false);
+    const BattleState gau = battle::startBattle(veldt, party, {}, noNames(), noSprites(), executor);
+    ASSERT_EQ(gau.at(BattlerSlot::character(3)).actor, CharacterPropId::GAU);
+    EXPECT_EQ(gau.scriptedSetup, CharAiId::GAU_VELDT);
+    EXPECT_EQ(gau.slotShownAsAnEnemy, BattlerSlot::character(3));
+}
+
+// A formation change runs LoadBattleProp again (Cmd_20 :13217), whose copy of the new formation's bytes replaces the
+// setup in force, Gau's coming back included (:7973-7977).
+TEST(BattleStart, AFormationChangeTakesTheNewFormationsSetup) {
+    battle::NullExecutor executor;
+    BattleState state = battle::startBattle(startFor(findFormation(ordinary)), threeMembers(), {}, noNames(),
+                                            noSprites(), executor);
+    state.scriptedSetup = CharAiId::GAU_VELDT;
+    battle::changeFormation(state, executor, findFormation(ordinary), battle::MonsterHp::FromRecord, noNames(),
+                            noSprites());
+    EXPECT_EQ(state.scriptedSetup, std::nullopt);
+
+    const FormationId vargas = findFormation([](FormationId, const Formation&, const FormationAux& aux) {
+        return aux.characterAiEnabled() && static_cast<CharAiId>(aux.characterAiIndex()) == CharAiId::VARGAS;
+    });
+    battle::changeFormation(state, executor, vargas, battle::MonsterHp::FromRecord, noNames(), noSprites());
+    EXPECT_EQ(state.scriptedSetup, CharAiId::VARGAS);
+}
+
 TEST(StartMonsters, VigorIsFiftySixPlusTheLowThreeBitsOfOneDraw) {
     // :7427-7431.
     for (std::uint8_t position : {std::uint8_t{0}, std::uint8_t{9}, std::uint8_t{128}}) {
@@ -986,6 +1032,29 @@ TEST(StartFinalBattle, TheFirstStageFieldsTheFirstFourInLine) {
     EXPECT_EQ(state.at(BattlerSlot::character(2)).actor, CharacterPropId::LOCKE);
     EXPECT_EQ(state.at(BattlerSlot::character(3)).actor, CharacterPropId::EDGAR);
     EXPECT_EQ(state.finalBattleReserve.size(), 2u);
+}
+
+// A later stage writes the setup in force again from its own formation (LoadBattleProp runs again, :7973-7977), and
+// keeps how the opening showed the party: scene_init runs once (btlgfx_main.asm:2201), a later stage runs
+// InitCharMenuOrder alone (:155-170).
+TEST(StartFinalBattle, TheNextStageWritesItsSetupAndKeepsHowTheOpeningShowedTheParty) {
+    battle::NullExecutor executor;
+    const battle::BattleStart start = finalBattle();
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(finished.scriptedSetup, std::nullopt);
+    EXPECT_EQ(finished.slotsShownInTheParty, battle::BattlerSet::allCharacters());
+    finished.slotsShownInTheParty.remove(BattlerSlot::character(2));
+    finished.slotShownAsAnEnemy = BattlerSlot::character(1);
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    const BattleState next = battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(),
+                                                               noSprites(), executor);
+    const FormationAux& aux = getFormationAux(kFinalBattleFormations[1]);
+    EXPECT_EQ(next.scriptedSetup, aux.characterAiEnabled()
+                                      ? std::optional<CharAiId>(static_cast<CharAiId>(aux.characterAiIndex()))
+                                      : std::nullopt);
+    EXPECT_EQ(next.slotsShownInTheParty, finished.slotsShownInTheParty);
+    EXPECT_EQ(next.slotShownAsAnEnemy, BattlerSlot::character(1));
 }
 
 TEST(StartFinalBattle, TheNextStageKeepsTheStandingAndReplacesTheFallen) {

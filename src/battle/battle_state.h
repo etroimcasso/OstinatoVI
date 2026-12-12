@@ -45,6 +45,7 @@
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_background_id.h"
 #include "ostinato/battle_command_id.h"
+#include "ostinato/char_ai_id.h"
 #include "ostinato/character_gfx_id.h"
 #include "ostinato/character_prop_id.h"
 #include "ostinato/dance_id.h"
@@ -877,6 +878,21 @@ struct BattleState {
     // The formation the battle began with. In the final battle it stays the first stage's.
     FormationId startingFormation{};
     BattleBackgroundId background{};
+    // The scripted setup in force (data/char_ai.h): the formation's own when its setup is turned on, or Gau coming
+    // back from the Veldt (CharAiId::GAU_VELDT), as the start seats the party (setupInForce(),
+    // battle/party_setup.h); none when no setup is in force. Each final-battle stage's start writes it again. The
+    // presentation shows the setup's background and hides the party's lines by it (shownBackground(),
+    // partyLinesHidden(), battle/presentation.h).
+    std::optional<CharAiId> scriptedSetup;
+    // How the presentation shows the party: the party slots shown as in the party, and the slot shown as an enemy.
+    // Worked out once, at the opening, by the setup in force's walk over the slots a record holds (showTheParty(),
+    // battle/party_setup.h), and kept through every final-battle stage. The HUD's party lines read them
+    // (hudLineOrder(), battle/presentation.h), as the entry and victory animations, a member's facing, the
+    // targeting and the menu cursor do. They differ from Battler::present and Battler::actsAsEnemy, which the
+    // setup gives every seat it fills: a seat no record holds is shown in the party and not as an enemy, and a
+    // record holding Kefka's last form is shown out of the party.
+    BattlerSet slotsShownInTheParty = BattlerSet::allCharacters();
+    std::optional<BattlerSlot> slotShownAsAnEnemy;
     // The byte after the background, the field's battle flags and the seven bytes after them, from
     // BattleStart, as the battle has written them so far: the start clears the flags' Gau bit where Gau cannot
     // turn up now, Gau turning up clears it, and a spell order of 6 or 7 writes spell numbers over all nine
@@ -887,6 +903,11 @@ struct BattleState {
     std::array<std::uint8_t, kBytesAfterTheFieldFlags> bytesAfterTheFieldFlags{};
     // The cells of the field's direct page the battle has written (battle/field_direct_page.h).
     FieldDirectPageWrites fieldDirectPage;
+    // The field's equipment effects, from BattleStart::fieldEquipmentEffects, with the field effects of every
+    // piece each equipment refresh sums OR'd in (applyDerivedStats(), battle/party_setup.h): nothing in the
+    // battle clears or reads them. A seat the field did not sum adds its own — a cast member out of the party,
+    // Gau coming back from the Veldt, the items the record place of a seat no record holds names.
+    FieldEffectSet fieldEquipmentEffects;
     bool finalBattleChain = false;
     // In the final battle, where the background scrolls to as a stage after the first arrives.
     std::optional<std::uint8_t> finalBattleScroll;

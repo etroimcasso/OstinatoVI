@@ -106,6 +106,11 @@
 
 namespace ostinato::trace {
 
+// The formation's four bytes as the battle keeps them at $2F48 (LoadBattleProp :7973-7977): the formation's own,
+// the second with the fanfare bit Shadow's leaving sets (:12000-12001), and the setup in force over the second's bit
+// 7 and the third, as Gau's coming back writes them (InitParty :7786-7792).
+[[nodiscard]] std::array<std::uint8_t, 4> formationBytesAsTheBattleKeepsThem(const battle::BattleState& state);
+
 // A clock that moves one tick per reading, so a loop run with it steps as fast as the host allows
 // instead of waiting for the wall clock.
 class TickClock final : public retropp::Clock {

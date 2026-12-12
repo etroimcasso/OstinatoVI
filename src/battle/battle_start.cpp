@@ -432,6 +432,11 @@ void fillStartingGauges(BattleState& state) {
 void changeFormation(BattleState& state, ActionExecutor& executor, FormationId formation, MonsterHp hp,
                      const TextCorpus& text, const MonsterSprites& sprites) {
     state.formation = chooseFormation(state, FormationRef::of(formation));
+    // The new formation's own bytes are copied again (Cmd_20 :13217, LoadBattleProp :7973-7977): its setup, or none,
+    // replaces the one in force, Gau's coming back included.
+    const FormationAux& aux = getFormationAux(state.formation);
+    state.scriptedSetup = aux.characterAiEnabled() ? std::optional<CharAiId>(static_cast<CharAiId>(aux.characterAiIndex()))
+                                                   : std::nullopt;
     // Every monster slot starts over: off the field and out of every stance (both bytes of flags
     // cleared), nothing pending but the start's recalculations, no monster in it yet.
     for (int position = kMonsterSlots - 1; position >= 0; --position) {
@@ -527,6 +532,9 @@ struct StageCarry {
     std::array<MonsterSpriteSize, kMonsterSlots> monsterSpriteSizes{};
     // The cells of the field's direct page the stages so far have written.
     FieldDirectPageWrites fieldDirectPage;
+    // How the presentation shows the party, as the opening worked it out.
+    BattlerSet slotsShownInTheParty = BattlerSet::allCharacters();
+    std::optional<BattlerSlot> slotShownAsAnEnemy;
 };
 
 // The settings a battle runs by, read from the player's configuration at every start, a final battle's
@@ -555,6 +563,7 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     state.byteAfterTheBackground = start.byteAfterTheBackground;
     state.fieldFlags = start.fieldFlags;
     state.bytesAfterTheFieldFlags = start.bytesAfterTheFieldFlags;
+    state.fieldEquipmentEffects = start.fieldEquipmentEffects;
     state.gauRecruited = start.gauRecruited;
     state.shadowAvailable = start.shadowAvailable;
     state.monstersStanding = BattlerSet::allMonsters();
@@ -616,6 +625,18 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
 
     const PartyLineup lineup = lineupFor(state, start, aux, carry != nullptr ? carry->standing : FinalBattleStage{});
     const BattlerSet fromSetup = placeParty(state, lineup);
+    // The setup in force as the party is seated: the formation's, or Gau's coming back, which InitParty writes
+    // over the formation's bytes (LoadBattleProp :7973-7977, InitParty :7786-7792) before the battle type can
+    // keep Gau away.
+    state.scriptedSetup = setupInForce(state, lineup);
+    // The presentation's view of the party is worked out at the opening alone; a later stage keeps it (scene_init
+    // runs once, btlgfx_main.asm:2201; a later stage runs InitCharMenuOrder alone, :155-170).
+    if (carry != nullptr) {
+        state.slotsShownInTheParty = carry->slotsShownInTheParty;
+        state.slotShownAsAnEnemy = carry->slotShownAsAnEnemy;
+    } else {
+        showTheParty(state);
+    }
     // A party member a scripted battle gives a script has it readied as soon as it is seated, before
     // any monster is loaded.
     for (int position = 0; position < kPartySlots; ++position) {
@@ -701,7 +722,7 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     }
 
     layOutMonsters(state, sprites);
-    layOutParty(state, lineup.scriptedSetup);
+    layOutParty(state);
     if (carry != nullptr) {
         state.facingRight = state.facingRight.monstersOnly() | carry->partyFacingRight;
         state.animationTargets = carry->animationTargets;
@@ -720,9 +741,9 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
         }
     }
     state.monstersStanding = present;
-    if (const std::optional<CharAiId> setup = setupInForce(state, lineup)) {
-        state.aiUntargetable =
-            BattlerSet::allMonsters().without(BattlerSet{BattleSlotMask(), charAiSetup(*setup).validMonsterTargets});
+    if (state.scriptedSetup) {
+        state.aiUntargetable = BattlerSet::allMonsters().without(
+            BattlerSet{BattleSlotMask(), charAiSetup(*state.scriptedSetup).validMonsterTargets});
     }
 
     if (state.finalBattleScroll) {
@@ -755,7 +776,8 @@ BattleResult writeBack(const BattleState& state) {
                         .byteAfterTheBackground = state.byteAfterTheBackground,
                         .fieldFlags = state.fieldFlags,
                         .bytesAfterTheFieldFlags = state.bytesAfterTheFieldFlags,
-                        .fieldDirectPage = state.fieldDirectPage};
+                        .fieldDirectPage = state.fieldDirectPage,
+                        .fieldEquipmentEffects = state.fieldEquipmentEffects};
     game::Party& party = result.party;
 
     for (int position = kPartySlots - 1; position >= 0; --position) {
@@ -871,6 +893,8 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
     carry.partyFacingRight = finished.facingRight.charactersOnly();
     carry.animationTargets = finished.animationTargets;
     carry.itemsObtained = finished.itemsObtained;
+    carry.slotsShownInTheParty = finished.slotsShownInTheParty;
+    carry.slotShownAsAnEnemy = finished.slotShownAsAnEnemy;
     for (int position = 0; position < kMonsterSlots; ++position) {
         carry.monsterSpriteSizes[static_cast<std::size_t>(position)] =
             finished.at(BattlerSlot::monster(position)).spriteSize;
@@ -915,6 +939,7 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
     nextStage.byteAfterTheBackground = handedBack.byteAfterTheBackground;
     nextStage.fieldFlags = handedBack.fieldFlags;
     nextStage.bytesAfterTheFieldFlags = handedBack.bytesAfterTheFieldFlags;
+    nextStage.fieldEquipmentEffects = handedBack.fieldEquipmentEffects;
     carry.fieldDirectPage = handedBack.fieldDirectPage;
     return assembleBattle(nextStage, handedBack.party, handedBack.switches, text, sprites, executor, &carry);
 }

@@ -16,6 +16,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <variant>
@@ -24,6 +25,7 @@
 #include "battle/max_boost.h"
 #include "battle/past_the_records.h"
 #include "battle/record_index.h"
+#include "data/char_ai.h"
 #include "data/character.h"
 #include "game/character_record.h"
 #include "ostinato/char_ai_id.h"
@@ -62,6 +64,7 @@ struct DerivedStats {
     RelicEffect3Set relicEffects3;
     RelicEffect4Set relicEffects4;
     RelicEffect5Set relicEffects5;
+    FieldEffectSet fieldEffects;   // the field effects of every piece worn, which the battle ORs into the field's
     BlockGraphicSet physicalBlockGraphics;
     BlockGraphicSet magicBlockGraphics;
     std::uint8_t runFactor = 0;    // 2-5: the most one escape attempt can add
@@ -132,6 +135,39 @@ BattlerSet placeParty(BattleState& state, const PartyLineup& lineup);
 // fights and Gau may appear, else the formation's own, if it has one. placeParty() stages it; the
 // battle's opening reads which monsters it leaves in reach.
 std::optional<CharAiId> setupInForce(const BattleState& state, const PartyLineup& lineup);
+
+// How a scripted setup's cast entries meet the party slots as the presentation shows them, by the setup's own
+// walk:
+//
+//   - when the setup hides the party, cast entry n goes to party slot n, an unused entry to none;
+//   - otherwise each cast entry in turn goes to the first slot whose member a record holds (Battler::record)
+//     and whose actor is the entry's character, until the first unused entry, which ends the walk; an entry
+//     no such slot holds goes nowhere, and so does every entry for a seat no record holds.
+//
+// An entry that goes to a slot shows it as an enemy if the entry is one, the last such entry's slot standing,
+// and shows it out of the party if the entry is not in the party. The slot stands on the entry's place when
+// the entry gives one (CharAiSlot::x not $FF); a later entry for the same slot with no place leaves an
+// earlier one's.
+struct MatchedCast {
+    // The entry, by index into CharAiSetup::slots, whose place the party slot stands on, or with no place the
+    // entry last matched to it; empty for a slot no entry went to.
+    std::array<std::optional<std::size_t>, kPartySlots> entryOfSlot{};
+    std::optional<BattlerSlot> shownAsAnEnemy;
+    BattlerSet shownOutOfTheParty;
+};
+
+// `setup`'s cast walked over the party slots of `state` as it stands (the actors and records placeParty()
+// seated). Takes the setup's record, so a setup the table does not hold can be walked.
+//
+//     const MatchedCast cast = matchTheCast(state, charAiSetup(*state.scriptedSetup));
+//     if (const auto entry = cast.entryOfSlot[slot]) { /* the slot stands on that entry's place */ }
+MatchedCast matchTheCast(const BattleState& state, const CharAiSetup& setup);
+
+// Work out how the presentation shows the party, once, as a battle opens (BattleState::slotsShownInTheParty,
+// BattleState::slotShownAsAnEnemy): the setup in force's matched cast (matchTheCast()), with every slot whose
+// member a record holds as Kefka's last form shown out of the party too, setup or none. A final-battle stage
+// after the first keeps the opening's.
+void showTheParty(BattleState& state);
 
 // Load every placed party member: the party's spell list, then for each, their equipment, HP, MP
 // and statuses, their own spell list and their battle commands. Each member's equipment is worked out

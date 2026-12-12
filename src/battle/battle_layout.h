@@ -9,7 +9,7 @@
 // toward the other side.
 //
 //     layOutMonsters(state, content.monsterSprites);   // every monster's place, center and facing
-//     layOutParty(state, scriptedSetup);               // every party member's place, center and facing
+//     layOutParty(state);                              // every party member's place, center and facing
 //     ...
 //     turnToFaceTargets(state, script);                // as each action's script is handed out
 //
@@ -208,9 +208,12 @@ void layOutMonsters(BattleState& state, const MonsterSprites& sprites);
 
 // Place every party member, all four slots whether or not anyone stands in them: its line, center
 // and side, and the way it faces as the battle starts. A party member fighting against the party
-// faces the other way. A scripted battle's setup (`scriptedSetup`) stands each of its cast that it
-// gives a place on that place's line, whatever its row.
-void layOutParty(BattleState& state, std::optional<CharAiId> scriptedSetup = std::nullopt);
+// faces the other way. The party stands on the Magitek train's lines when the background shown is
+// the train (shownBackground(), battle/presentation.h). The setup in force (BattleState::scriptedSetup)
+// stands a slot its cast walk gives an entry with a place on that place's line, whatever its row
+// (matchTheCast(), battle/party_setup.h); a seat no record holds is given none, and stands on its
+// slot's own line.
+void layOutParty(BattleState& state);
 
 // Party member `member` changes row: its line leans by its slot's back-row angle toward the row it
 // moves to, and its center moves with it.

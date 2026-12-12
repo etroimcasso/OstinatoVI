@@ -1,8 +1,12 @@
 #include "battle/battle_layout.h"
 
 #include <bit>
+#include <cstddef>
+#include <optional>
 #include <variant>
 
+#include "battle/party_setup.h"
+#include "battle/presentation.h"
 #include "data/battle_gfx_tables.h"
 #include "data/char_ai.h"
 #include "data/formations.h"
@@ -40,33 +44,15 @@ constexpr int kMonsterCenterYReadFrom = kMonsterSlots;
 // A party number past the four is read as the member that number less four names.
 constexpr int kPartyNumberMask = kPartySlots - 1;
 
-// A setup's cast entry with this x gives its member no place of its own.
-constexpr std::uint8_t kNoCastPlace = 0xFF;
-
-// The scripted battle's cast member standing in `member`, and the place its setup gives it: by slot
-// when the setup hides the party, else the first cast entry naming the member's character. None
-// when the setup gives the member no place.
-std::optional<PartyPlace> castPlace(const BattleState& state, int member, CharAiId scriptedSetup) {
-    const CharAiSetup& setup = charAiSetup(scriptedSetup);
-    const auto placeOf = [](const CharAiSlot& cast) -> std::optional<PartyPlace> {
-        if (cast.x == kNoCastPlace) {
-            return std::nullopt;
-        }
-        return PartyPlace{.angle = 2 * cast.x + kCastAngleBase, .y = 2 * cast.y};
-    };
-    if (setup.flags.hidesPartyCharacters()) {
-        return placeOf(setup.slots[static_cast<std::size_t>(member)]);
-    }
-    const std::optional<CharacterPropId>& actor = state.at(BattlerSlot::character(member)).actor;
-    if (!actor) {
+// The place the cast entry the matcher gave a party slot stands it on (matchTheCast(), battle/party_setup.h):
+// twice the entry's x past the angle's base and twice its y. None for a slot no entry went to, or whose entry
+// gives no place.
+std::optional<PartyPlace> castPlace(const CharAiSetup& setup, std::optional<std::size_t> entry) {
+    if (!entry || !setup.slots[*entry].hasPlace()) {
         return std::nullopt;
     }
-    for (const CharAiSlot& cast : setup.slots) {
-        if (!cast.isEmpty() && cast.character.characterProperties() == *actor) {
-            return placeOf(cast);
-        }
-    }
-    return std::nullopt;
+    const CharAiSlot& cast = setup.slots[*entry];
+    return PartyPlace{.angle = 2 * cast.x + kCastAngleBase, .y = 2 * cast.y};
 }
 
 }  // namespace
@@ -136,17 +122,23 @@ void layOutMonsters(BattleState& state, const MonsterSprites& sprites) {
     }
 }
 
-void layOutParty(BattleState& state, std::optional<CharAiId> scriptedSetup) {
+void layOutParty(BattleState& state) {
     const PartyLayoutRow& row = partyLayout(state.battleType);
-    const bool magitekTrain = state.background == BattleBackgroundId::MAGITEK_TRAIN;
+    // The train's places go by the background shown, the setup's over the battle's (InitCharGfxMain
+    // btlgfx_main.asm:8205-8208).
+    const bool magitekTrain = shownBackground(state) == BattleBackgroundId::MAGITEK_TRAIN;
+    std::optional<MatchedCast> cast;
+    if (state.scriptedSetup) {
+        cast = matchTheCast(state, charAiSetup(*state.scriptedSetup));
+    }
     for (int position = 0; position < kPartySlots; ++position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         Battler& battler = state.at(slot);
         const auto at = static_cast<std::size_t>(position);
         battler.partyPlace = partyPlace(state.battleType, at, battler.backRow, magitekTrain, state.colosseum);
-        if (scriptedSetup) {
-            if (const std::optional<PartyPlace> cast = castPlace(state, position, *scriptedSetup)) {
-                battler.partyPlace = *cast;
+        if (cast) {
+            if (const std::optional<PartyPlace> place = castPlace(charAiSetup(*state.scriptedSetup), cast->entryOfSlot[at])) {
+                battler.partyPlace = *place;
             }
         }
         battler.center = partyMemberCenter(battler.partyPlace);

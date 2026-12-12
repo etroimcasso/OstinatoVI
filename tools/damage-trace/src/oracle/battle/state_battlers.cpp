@@ -5,14 +5,18 @@
 
 #include "oracle/damage_oracle.h"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
+#include "game/configuration.h"
 #include "ostinato/item_id.h"
 #include "ostinato/status_id.h"
 
+#include "cells/battle/looks.h"
 #include "cells/battle/state.h"
 #include "cells/status/effects.h"
 #include "scenarios/common/bytes.h"
@@ -80,6 +84,28 @@ void DamageOracle::layBattlersAsTheCartridgeHoldsIt(const battle::BattleState& s
             leaveOut(kRelics + at, 2);
         }
     }
+
+    // The party block's parts the battle program writes: the graphics index (none, the fill, for a slot no record
+    // match reached and no Moogle Suit refreshed), and the name and the actor of the record a match found, the fill
+    // where none did. The row byte, written as the battle type is applied and not by the Row command, is left as
+    // the machine has it (kCellsNotCompared).
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        const battle::Battler& member = state.at(battle::BattlerSlot::character(position));
+        const std::uint32_t block = kPartyBlock + static_cast<std::uint32_t>(position) * kPartyBlockBytes;
+        layByteAsTheCartridgeHoldsIt(block, member.graphics ? static_cast<std::uint8_t>(*member.graphics) : kPartyBlockFill);
+        std::array<std::uint8_t, kPartyBlockNameBytes> name{};
+        name.fill(kPartyBlockFill);
+        if (member.record) {
+            const auto& recorded = state.party.characters[*member.record].name;
+            std::copy(recorded.begin(), recorded.end(), name.begin());
+        }
+        layAsTheCartridgeHoldsIt(block + kPartyBlockName, name);
+        layByteAsTheCartridgeHoldsIt(block + kPartyBlockActor,
+                                     member.record && member.actor ? static_cast<std::uint8_t>(*member.actor)
+                                                                   : kPartyBlockFill);
+    }
+    layByteAsTheCartridgeHoldsIt(kCommandWindowSetting,
+                                 state.party.config.commandSet == game::CommandSet::Window ? 0 : kPartyBlockFill);
 }
 
 }  // namespace ostinato::trace

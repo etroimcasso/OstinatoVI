@@ -60,6 +60,7 @@ std::string differences(const StartScenario& a, const StartScenario& b) {
         const std::string name = "byte " + std::to_string(i) + " after the field's battle flags";
         field(name.c_str(), x.bytesAfterTheFieldFlags[i], y.bytesAfterTheFieldFlags[i]);
     }
+    field("field's equipment effects", x.fieldEquipmentEffects.bits, y.fieldEquipmentEffects.bits);
     field("Gau recruited", x.gauRecruited, y.gauRecruited);
     field("Shadow available", x.shadowAvailable, y.shadowAvailable);
     field("play clock's frames", x.playTimeFrames, y.playTimeFrames);

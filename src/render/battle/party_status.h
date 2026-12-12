@@ -2,10 +2,10 @@
 //
 //     SpriteLayer(kHudTextKey, kHudTextZ, {PartyStatus(battle, palettes, font)});
 //
-// One line per party slot with a member on the field, slot 0 on the first HUD text line, each part
-// at the column the battle's text placements give it:
+// One line for each party slot battle::hudLineOrder() lists, the first it lists on the first HUD text line
+// and none when it lists none, each part at the column the battle's text placements give it:
 //
-//   - the member's name, six letters;
+//   - the member's name, six letters, from the record that holds the slot; blank for a slot no record holds;
 //   - its HP, four digits with the leading zeros left blank and the last digit always shown;
 //   - its ATB gauge — a left cap, four cells each filled a pixel column at a time, a right cap — in
 //     palette 2 when full and palette 5 while filling; a member in Morph shows its Morph gauge the

@@ -82,6 +82,11 @@ struct BattleStart {
     // console just switched on holds them.
     std::array<std::uint8_t, kBytesAfterTheFieldFlags> bytesAfterTheFieldFlags{};
 
+    // The field's equipment effects as the field holds them when it calls the battle: the Charm Bangle, the
+    // Moogle Charm, the Sprint Shoes and the Tintinabar the party wears, the field's own sum. The battle ORs every
+    // member's into it (BattleState::fieldEquipmentEffects). None by default.
+    FieldEffectSet fieldEquipmentEffects;
+
     // The characters the party can field now: whether Gau and Shadow are among them.
     bool gauRecruited = false;
     bool shadowAvailable = false;
@@ -195,6 +200,12 @@ struct BattleResult {
     // The cells of the field's direct page the battle wrote (battle/field_direct_page.h), for the field to
     // put into its page as it returns.
     FieldDirectPageWrites fieldDirectPage;
+
+    // The field's equipment effects as the battle leaves them, every member's OR'd in, a seat the field did not
+    // sum included (BattleState::fieldEquipmentEffects). The field sums them again as it reloads its map, before
+    // anything reads them; the world map reads the random-battle bits every step and never writes them, so a
+    // battle started from the world map leaves its OR in force until the next field map loads.
+    FieldEffectSet fieldEquipmentEffects;
 };
 
 // The battle the field asks for, ready for its first frame.

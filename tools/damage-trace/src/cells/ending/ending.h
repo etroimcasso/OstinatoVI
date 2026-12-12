@@ -41,8 +41,15 @@ inline constexpr std::uint8_t kOnTheVeldtBit = 0x02;
 // runs (field/battle.asm:69, :85), of which the battle writes $24-$2C and $8B-$9F.
 inline constexpr std::uint32_t kByteAfterTheBackgroundCell = kWorkRam + 0x11E3;
 inline constexpr std::uint32_t kBytesAfterTheFieldFlagsCell = kWorkRam + 0x11E5;
+// The field's equipment effects, which every equipment refresh ORs each summed item's field effects into
+// (CalcEquipEffect :2487-2488) and nothing in the battle clears or reads; the world map reads bits 0-1 after a
+// battle (field/battle.asm:157 from world/move.asm:883).
+inline constexpr std::uint32_t kFieldEquipmentEffectsCell = kWorkRam + 0x11DF;
 inline constexpr std::uint32_t kFieldDirectPageCopy = kWorkRam + 0x1200;
 inline constexpr std::uint32_t kFormationBytes = kWorkRam + 0x2F48;
+// The formation's third byte's bit 7 turns the scripted setup the fourth byte names on (LoadBattleProp
+// :7973-7977); Gau's coming back sets it over the fourth byte's GAU_VELDT (InitParty :7786-7792).
+inline constexpr std::uint8_t kScriptedSetupOnBit = 0x80;
 inline constexpr std::uint32_t kRecordBytes = battle::kItemRecordBytes;
 // The record LoadItemProp makes, from which each record it makes is copied (battle_main.asm:13964-14037);
 // its targeting byte is the last record made for an item's (BattleInventory::lastRecordTargeting), which

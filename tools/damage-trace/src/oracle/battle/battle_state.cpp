@@ -280,6 +280,9 @@ void DamageOracle::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& st
             layByteAsTheCartridgeHoldsIt(kFieldDirectPageCopy + static_cast<std::uint32_t>(cell), *byte);
         }
     }
+    // The field's equipment effects at $11DF, whole: the field's byte with every summed item's OR'd in by each
+    // equipment refresh (CalcEquipEffect :2487-2488), cleared by nothing in the battle.
+    layByteAsTheCartridgeHoldsIt(kFieldEquipmentEffectsCell, state.fieldEquipmentEffects.bits);
     // Counterattacks are on while $341A is not zero (:12530-12531); every command starts it at $FF
     // (ExecCmd :3106-3109) and a counterattack's end clears it (:9753).
     layByteAsTheCartridgeHoldsIt(kCountersEnabled, state.scratch.countersEnabled ? kFilled : 0);

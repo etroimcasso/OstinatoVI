@@ -243,6 +243,7 @@ EndingRefresh portRefresh(const EndingScenario& scenario, const battle::BattleSt
     refresh.lastAttackStat = state.lastAttackStat;
     refresh.lastAttackPhysical = state.lastAttackPhysical;
     refresh.partyRelicEffects2 = state.partyRelicEffects2.bits;
+    refresh.fieldEquipmentEffects = state.fieldEquipmentEffects.bits;
     refresh.pastTheRecords = state.pastTheRecords;
     return refresh;
 }
@@ -324,6 +325,7 @@ WriteBackResult portWriteBack(const EndingScenario& scenario) {
     result.byteAfterTheBackground = handedBack.byteAfterTheBackground;
     result.fieldFlags = handedBack.fieldFlags;
     result.bytesAfterTheFieldFlags = handedBack.bytesAfterTheFieldFlags;
+    result.fieldEquipmentEffects = handedBack.fieldEquipmentEffects.bits;
     result.inventory = handedBack.party.inventory;
     result.switches = handedBack.switches;
     if (handedBack.veldtFormation) {
@@ -367,6 +369,7 @@ std::string differences(const WriteBackResult& port, const WriteBackResult& gues
         const std::string field = "byte " + std::to_string(i) + " after the field's battle flags";
         addLine(out, field.c_str(), port.bytesAfterTheFieldFlags[i], guest.bytesAfterTheFieldFlags[i]);
     }
+    addLine(out, "the field's equipment effects", port.fieldEquipmentEffects, guest.fieldEquipmentEffects);
     if (port.fieldDirectPage && guest.fieldDirectPage) {
         for (std::size_t cell = 0; cell < battle::kFieldDirectPageCells; ++cell) {
             const std::string field = "the field's direct page cell " + std::to_string(cell);
@@ -467,6 +470,8 @@ std::string differences(const EndingResult& port, const EndingResult& guest) {
                 guest.refresh->lastAttackPhysical);
         addLine(out, "the party's second relic effects", port.refresh->partyRelicEffects2,
                 guest.refresh->partyRelicEffects2);
+        addLine(out, "the field's equipment effects", port.refresh->fieldEquipmentEffects,
+                guest.refresh->fieldEquipmentEffects);
         out += differences(port.refresh->pastTheRecords, guest.refresh->pastTheRecords);
     }
     return out;
@@ -763,6 +768,10 @@ EndingScenario drawWinScenario(std::mt19937& rng, const assets::HiRomImage& cart
     }
 
     state.formation = static_cast<FormationId>(rng() % kFormationIds);
+    // The setup in force is the formation's own, as its start leaves it.
+    if (const FormationAux& aux = getFormationAux(state.formation); aux.characterAiEnabled()) {
+        state.scriptedSetup = static_cast<CharAiId>(aux.characterAiIndex());
+    }
     state.startingFormation = oneIn(rng, 4) ? static_cast<FormationId>(rng() % 1024) : state.formation;
     const bool onTheVeldt = oneIn(rng, 4);
     const bool keepFieldMusic = oneIn(rng, 4);

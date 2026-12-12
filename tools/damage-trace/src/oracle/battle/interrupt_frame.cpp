@@ -4,6 +4,7 @@
 #include "oracle/battle/interrupt_frame.h"
 
 #include <cstdint>
+#include <cstdio>
 #include <stdexcept>
 #include <string>
 
@@ -32,6 +33,13 @@ std::uint8_t lowByte(std::uint16_t word) {
     return static_cast<std::uint8_t>(word & 0xFF);
 }
 
+// A stack address as the listing writes it: four hexadecimal digits.
+std::string hexWord(std::uint16_t word) {
+    char text[5];
+    std::snprintf(text, sizeof text, "%04X", word);
+    return text;
+}
+
 static_assert(cells::kDirectPageHighByteTheInterruptSaves == kBattleDirectPage >> 8,
               "the direct page the interrupt saves is the one the battle and the graphics program run on");
 
@@ -41,8 +49,8 @@ std::uint8_t byteTheInterruptLeaves(std::uint32_t cell, std::uint16_t waitStackP
     const auto place = static_cast<std::uint16_t>(cell & 0xFFFF);
     if ((cell & ~std::uint32_t{0xFFFF}) != cells::kWorkRam || place > waitStackPointer ||
         waitStackPointer - place > kFrameReachesBelow) {
-        throw std::logic_error("the frame interrupt's frame at a wait of $" + std::to_string(waitStackPointer) +
-                               " reaches no cell at $" + std::to_string(place));
+        throw std::logic_error("the frame interrupt's frame at a wait of $" + hexWord(waitStackPointer) +
+                               " reaches no cell at $" + hexWord(place));
     }
     switch (waitStackPointer - place) {
         case kAccumulatorHighByteBelow: return highByte(kAccumulatorAtTheFrameWait);
@@ -52,9 +60,9 @@ std::uint8_t byteTheInterruptLeaves(std::uint32_t cell, std::uint16_t waitStackP
         case kDirectPageHighByteBelow: return cells::kDirectPageHighByteTheInterruptSaves;
         case kDirectPageHighByteBelow + 1: return lowByte(kBattleDirectPage);
         default:
-            throw std::logic_error("the frame interrupt's frame at a wait of $" + std::to_string(waitStackPointer) +
+            throw std::logic_error("the frame interrupt's frame at a wait of $" + hexWord(waitStackPointer) +
                                    " puts Y, the data bank, a status, the CPU's own pushes or its zero word at $" +
-                                   std::to_string(place));
+                                   hexWord(place));
     }
 }
 

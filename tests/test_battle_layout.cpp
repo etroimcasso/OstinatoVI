@@ -899,12 +899,18 @@ TEST_F(BattleLayoutCartridgeTest, TheLayoutStandsEveryBattlerAtTheCentersTheTabl
             BattleState state;
             state.formation = entry.id;
             state.battleType = type;
+            state.scriptedSetup = setupId;
+            // Each cast member a record holds, in its entry's slot: the walk matches a setup's entries to the slots
+            // whose block a record match wrote (btlgfx_main.asm:41384-41386).
             for (std::size_t slot = 0; slot < 4; ++slot) {
                 const CharAiSlot& cast = setup.slots[slot];
-                state.at(BattlerSlot::character(static_cast<int>(slot))).actor =
-                    cast.isEmpty() ? std::nullopt : std::optional(cast.character.characterProperties());
+                battle::Battler& member = state.at(BattlerSlot::character(static_cast<int>(slot)));
+                member.actor = cast.isEmpty() ? std::nullopt : std::optional(cast.character.characterProperties());
+                if (member.actor) {
+                    member.record = slot;
+                }
             }
-            battle::layOutParty(state, setupId);
+            battle::layOutParty(state);
             for (std::size_t slot = 0; slot < 4; ++slot) {
                 const CharAiSlot& cast = setup.slots[slot];
                 if (cast.isEmpty() || cast.x == 0xFF) {

@@ -275,6 +275,7 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
     kept.byteAfterTheBackground = port.result->byteAfterTheBackground;
     kept.fieldFlags = port.result->fieldFlags;
     kept.bytesAfterTheFieldFlags = port.result->bytesAfterTheFieldFlags;
+    kept.fieldEquipmentEffects = port.result->fieldEquipmentEffects.bits;
     kept.fieldDirectPage = cartridge.fieldDirectPageBefore;
     for (std::size_t cell = 0; cell < battle::kFieldDirectPageCells; ++cell) {
         if (const auto byte = port.result->fieldDirectPage.cells[cell]) {

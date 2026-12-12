@@ -62,7 +62,6 @@ constexpr std::uint32_t kEquipmentChangedFlagCount = 4;
 // scripted setup, and the fourth byte names it.
 constexpr std::uint32_t kFormationScriptFlags = kWorkRam + 0x2F49;
 constexpr std::uint32_t kFormationScript = kWorkRam + 0x2F4A;
-constexpr std::uint8_t kFormationScriptOn = 0x80;
 constexpr std::uint8_t kPresentMonsters = 0x3F;
 constexpr std::uint8_t kEveryMonster = 0xFF;
 
@@ -112,7 +111,7 @@ void DamageOracle::layTheMonsters() {
     const auto formation = static_cast<FormationId>(readWord(kFormationCell));
     writeByte(kMonstersStanding, static_cast<std::uint8_t>(getFormation(formation).presentAndBg1 & kPresentMonsters));
     std::uint8_t targetable = kEveryMonster;
-    if ((readByte(kFormationScriptFlags) & kFormationScriptOn) != 0) {
+    if ((readByte(kFormationScriptFlags) & kScriptedSetupOnBit) != 0) {
         targetable = charAiSetup(static_cast<CharAiId>(readByte(kFormationScript))).validMonsterTargets.bits;
     }
     writeByte(kMonstersTargetable, targetable);
@@ -225,6 +224,7 @@ void DamageOracle::writeStartScenario(const StartScenario& scenario) {
     writeByte(kFieldFlags, start.fieldFlags.bits);
     writeBytes(retropp::MemoryRegion{.at = kBytesAfterTheFieldFlagsCell, .size = battle::kBytesAfterTheFieldFlags},
                start.bytesAfterTheFieldFlags);
+    writeByte(kFieldEquipmentEffectsCell, start.fieldEquipmentEffects.bits);
     const std::uint8_t story = readByte(kStoryFlags);
     writeByte(kStoryFlags, static_cast<std::uint8_t>(start.gauRecruited ? story | kGauRecruitedBit
                                                                         : story & ~kGauRecruitedBit));
@@ -279,6 +279,7 @@ StartScenario DamageOracle::readStartScenario() {
     const std::vector<std::uint8_t> afterTheFlags = machine_.read(
         retropp::MemoryRegion{.at = kBytesAfterTheFieldFlagsCell, .size = battle::kBytesAfterTheFieldFlags});
     std::copy(afterTheFlags.begin(), afterTheFlags.end(), start.bytesAfterTheFieldFlags.begin());
+    start.fieldEquipmentEffects = FieldEffectSet{.bits = readByte(kFieldEquipmentEffectsCell)};
     start.gauRecruited = (readByte(kStoryFlags) & kGauRecruitedBit) != 0;
     start.shadowAvailable = (readByte(kAvailableCharacters) & kShadowAvailableBit) != 0;
     start.playTimeFrames = readByte(kPlayClockFrames);

@@ -194,6 +194,15 @@ std::vector<EndingCall> guestCalls(std::span<const GraphicsCall> calls, std::uin
 }
 }  // namespace
 
+std::array<std::uint8_t, 4> formationBytesAsTheBattleKeepsThem(const battle::BattleState& state) {
+    const FormationAux& aux = getFormationAux(state.formation);
+    const auto flags = static_cast<std::uint8_t>((aux.flags & ~kScriptedSetupOnBit) |
+                                                 (state.noVictoryFanfare ? kFanfareOffBit : 0) |
+                                                 (state.scriptedSetup ? kScriptedSetupOnBit : 0));
+    const std::uint8_t setup = state.scriptedSetup ? static_cast<std::uint8_t>(*state.scriptedSetup) : aux.characterAi;
+    return {aux.entranceAndTypes, flags, setup, aux.audioFlags};
+}
+
 void DamageOracle::writeItemsObtained(const battle::ItemsObtained& list) {
     const std::vector<std::uint8_t> bytes = recordsOf(list.entries);
     writeBytes(retropp::MemoryRegion{.at = kItemsObtainedRecords, .size = static_cast<std::uint32_t>(bytes.size())},
@@ -339,10 +348,8 @@ void DamageOracle::writeEndingScenario(const EndingScenario& scenario) {
                state.bytesAfterTheFieldFlags);
     writeByte(kBackgroundCell, static_cast<std::uint8_t>(state.background));
     writeByte(kByteAfterTheBackgroundCell, state.byteAfterTheBackground);
-    const FormationAux& aux = getFormationAux(state.formation);
-    const std::array<std::uint8_t, 4> formation{
-        aux.entranceAndTypes, static_cast<std::uint8_t>(aux.flags | (state.noVictoryFanfare ? kFanfareOffBit : 0)),
-        aux.characterAi, aux.audioFlags};
+    writeByte(kFieldEquipmentEffectsCell, state.fieldEquipmentEffects.bits);
+    const std::array<std::uint8_t, 4> formation = formationBytesAsTheBattleKeepsThem(state);
     writeBytes(retropp::MemoryRegion{.at = kFormationBytes, .size = 4}, formation);
     writeByte(kTakenFromTheParty, state.takenFromTheParty.characters.bits);
     writeByte(kDoomGazeBattler, state.doomGaze ? static_cast<std::uint8_t>(slotIndex(*state.doomGaze)) : kNoOne);
@@ -440,6 +447,7 @@ EndingRefresh DamageOracle::readEndingRefresh(const std::vector<int>& refreshed)
     refresh.lastAttackStat = readByte(kLastAttackStat);
     refresh.lastAttackPhysical = (readByte(kAttackRecordFlags) & kPhysicalHitBit) != 0;
     refresh.partyRelicEffects2 = readByte(kPartyRelicEffects2);
+    refresh.fieldEquipmentEffects = readByte(kFieldEquipmentEffectsCell);
     refresh.pastTheRecords = pastTheRecordsAsTheyStand();
     return refresh;
 }
@@ -564,9 +572,13 @@ EndingScenario DamageOracle::readEndingScenario() {
     std::copy(afterTheFlags.begin(), afterTheFlags.end(), state.bytesAfterTheFieldFlags.begin());
     state.background = static_cast<BattleBackgroundId>(readByte(kBackgroundCell));
     state.byteAfterTheBackground = readByte(kByteAfterTheBackgroundCell);
+    state.fieldEquipmentEffects = FieldEffectSet{.bits = readByte(kFieldEquipmentEffectsCell)};
     // The fanfare is off by the formation, or by the battle once Shadow has left.
     state.noVictoryFanfare = (readByte(kFormationBytes + 1) & kFanfareOffBit) != 0 &&
                              (getFormationAux(state.formation).flags & kFanfareOffBit) == 0;
+    if ((readByte(kFormationBytes + 1) & kScriptedSetupOnBit) != 0) {
+        state.scriptedSetup = static_cast<CharAiId>(readByte(kFormationBytes + 2));
+    }
     state.takenFromTheParty = battle::BattlerSet{BattleSlotMask(readByte(kTakenFromTheParty)), BattleSlotMask{}};
     const std::uint8_t doomGaze = readByte(kDoomGazeBattler);
     if (doomGaze != kNoOne) {
@@ -654,6 +666,7 @@ WriteBackResult DamageOracle::readWriteBack() {
     const std::vector<std::uint8_t> afterTheFlags = machine_.read(
         retropp::MemoryRegion{.at = kBytesAfterTheFieldFlagsCell, .size = battle::kBytesAfterTheFieldFlags});
     std::copy(afterTheFlags.begin(), afterTheFlags.end(), result.bytesAfterTheFieldFlags.begin());
+    result.fieldEquipmentEffects = readByte(kFieldEquipmentEffectsCell);
     const std::vector<std::uint8_t> page =
         machine_.read(retropp::MemoryRegion{.at = kFieldDirectPageCopy, .size = battle::kFieldDirectPageCells});
     result.fieldDirectPage.emplace();

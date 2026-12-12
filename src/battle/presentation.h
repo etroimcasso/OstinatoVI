@@ -267,6 +267,24 @@ bool awaitingKey(const BattlePresentationState& shown);
 // many share it. At most kMonsterNameLines lines.
 MonsterNameList monsterNameList(const BattleState& battle);
 
+// Whether the HUD hides the party's lines: the scripted setup's flag for its names (CharAiFlags::hidesNames()),
+// read from the setup in force, or from the formation's own setup byte when none is in force, as the graphics
+// program reads it whatever turns the setup on. Six setups hide them, among them Terra's flashback.
+bool partyLinesHidden(const BattleState& battle);
+
+// The background the battle is shown on: the setup in force's own when it names one, else the battle's
+// (BattleState::background). Terra's flashback shows the burning building over whatever background the battle
+// was asked for.
+BattleBackgroundId shownBackground(const BattleState& battle);
+
+// The party slots the HUD shows a line for, line 0 first: in slot order, each slot whose member has a graphics
+// index, is shown in the party (BattleState::slotsShownInTheParty) and is not the slot shown as an enemy; none
+// when the party's lines are hidden. A seat no record holds has no graphics index, so has no line.
+//
+//     const std::vector<int> lines = hudLineOrder(battle);
+//     // lines[n] is the party slot shown on line n
+std::vector<int> hudLineOrder(const BattleState& battle);
+
 // The pose a party member stands in: fallen, asleep, confused, chanting, poisoned or near death
 // show their own; otherwise the pose it waits in before acting, or the idle pose.
 std::uint8_t partyMemberPose(const Battler& member, std::optional<std::uint8_t> waitingPose);

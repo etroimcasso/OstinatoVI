@@ -9,6 +9,8 @@
 #include <variant>
 
 #include "data/battle_gfx_tables.h"
+#include "data/char_ai.h"
+#include "data/formations.h"
 #include "data/text_codec.h"
 #include "data/text_metadata.h"
 #include "ostinato/attack_id.h"
@@ -716,6 +718,42 @@ std::vector<MessageStep> monsterDialogSteps(const MonsterDialogShown& dialog, co
 }
 
 // --- what the presentation works out ----------------------------------------------------------
+
+bool partyLinesHidden(const BattleState& battle) {
+    // InitCharMenuOrder reads the setup byte with no test of the bit that turns the setup on (btlgfx_main.asm
+    // :2115-2126): the setup in force, which Gau's coming back writes there, or the formation's own byte.
+    const CharAiId read = battle.scriptedSetup.value_or(
+        static_cast<CharAiId>(getFormationAux(battle.formation).characterAiIndex()));
+    return charAiSetup(read).flags.hidesNames();
+}
+
+BattleBackgroundId shownBackground(const BattleState& battle) {
+    // The opening takes the battle's background, and scene_init the setup's in its place when it names one
+    // (btlgfx_main.asm:2247-2248, :41253-41265).
+    if (battle.scriptedSetup) {
+        const BattleBackgroundId setups = charAiSetup(*battle.scriptedSetup).background;
+        if (setups != BattleBackgroundId::DEFAULT) {
+            return setups;
+        }
+    }
+    return battle.background;
+}
+
+std::vector<int> hudLineOrder(const BattleState& battle) {
+    // InitCharMenuOrder :2075-2127: the slots with a graphics index, in the party as shown and not the enemy as
+    // shown, in slot order; all hidden by the setup's flag.
+    std::vector<int> lines;
+    if (partyLinesHidden(battle)) {
+        return lines;
+    }
+    for (int position = 0; position < kPartySlots; ++position) {
+        const BattlerSlot slot = BattlerSlot::character(position);
+        if (battle.at(slot).graphics && battle.slotsShownInTheParty.has(slot) && battle.slotShownAsAnEnemy != slot) {
+            lines.push_back(position);
+        }
+    }
+    return lines;
+}
 
 MonsterNameList monsterNameList(const BattleState& battle) {
     MonsterNameList list{};
