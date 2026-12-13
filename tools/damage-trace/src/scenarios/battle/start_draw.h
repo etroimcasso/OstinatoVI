@@ -26,6 +26,11 @@ namespace ostinato::trace {
 // character has no record loads them through the record past the party's records (battle::PastTheRecords).
 void giveTheCastRecords(StartScenario& scenario);
 
+// The final battle's line drawn into `start`, as a start of that kind draws it: any four to twelve of the sixteen
+// records, in a drawn order, as battle::BattleStart::finalBattleOrder. The records are seated as the party cells
+// hold them.
+void drawTheFinalBattlesLine(std::mt19937& rng, battle::BattleStart& start);
+
 // The field's formations (every one below the colosseum's) that turn a scripted setup on, by number.
 [[nodiscard]] const std::vector<int>& fieldFormationsWithAScriptedSetup();
 

@@ -33,6 +33,7 @@
 #include "battle/spell_lists.h"
 #include "data/ai_scripts.h"
 #include "data/battle_commands.h"
+#include "data/battle_gfx_tables.h"
 #include "data/battle_tables.h"
 #include "data/character.h"
 #include "data/esper_properties.h"
@@ -906,9 +907,9 @@ struct BattleState {
     bool partyLinesHidden = false;
     // The background the battle is shown on, the presentation's own: a copy of the battle's at the opening and the
     // stage before's stepped by one at a later final-battle stage, with the setup's over it when the setup names
-    // one; a dance moves it to the dance's background unless it is one a dance keeps (danceKeepsBackground(),
-    // data/battle_gfx_tables.h). The previews draw it, and the party stands on the Magitek train's lines when it is
-    // the train.
+    // one; a dance moves it to the dance's background unless the run a dance reads keeps the one shown
+    // (danceKeepsBackground(), data/battle_gfx_tables.h), past the named backgrounds too. The previews draw it, and
+    // the party stands on the Magitek train's lines when it is the train.
     BattleBackgroundId backgroundShown{};
     // The byte after the background, the field's battle flags and the seven bytes after them, from
     // BattleStart, as the battle has written them so far: the start clears the flags' Gau bit where Gau cannot
@@ -1011,6 +1012,8 @@ struct BattleState {
     LevelUpExpRun levelUpExpRun = compiledLevelUpExpRun();
     // The item table's run the win's drop reads for every fallen slot, from BattleStart::monsterItemsRun.
     MonsterItemsRun monsterItemsRun = compiledMonsterItemsRun();
+    // The run a dance reads for the background shown, from BattleStart::danceKeptRun.
+    DanceKeptRun danceKeptRun = compiledDanceKeptRun();
 
     // What the battle's actions have used up or learned so far.
     BattlerSet desperationUsed;                           // party members who have used theirs

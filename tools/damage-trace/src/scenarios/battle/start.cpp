@@ -238,6 +238,7 @@ void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImag
         cartridge.read(usRegion(RomAsset::CONFUSED_CMD_TBL, "random pick's command tables")).data(), kRandomPickRunBytes};
     start.levelUpExpRun = levelUpExpRunOf(cartridge);
     start.monsterItemsRun = monsterItemsRunOf(cartridge);
+    start.danceKeptRun = danceKeptRunOf(cartridge);
 }
 
 void takeTheCartridgesTables(battle::BattleState& state, const assets::HiRomImage& cartridge) {
@@ -250,6 +251,7 @@ void takeTheCartridgesTables(battle::BattleState& state, const assets::HiRomImag
     state.randomPickRun = start.randomPickRun;
     state.levelUpExpRun = start.levelUpExpRun;
     state.monsterItemsRun = start.monsterItemsRun;
+    state.danceKeptRun = start.danceKeptRun;
 }
 
 LevelUpExpRun levelUpExpRunOf(const assets::HiRomImage& cartridge) {
@@ -260,6 +262,12 @@ LevelUpExpRun levelUpExpRunOf(const assets::HiRomImage& cartridge) {
 MonsterItemsRun monsterItemsRunOf(const assets::HiRomImage& cartridge) {
     return MonsterItemsRun{cartridge.read(usRegion(RomAsset::MONSTER_ITEMS_RUN, "monster item table")).data(),
                            kMonsterItemsRunBytes};
+}
+
+DanceKeptRun danceKeptRunOf(const assets::HiRomImage& cartridge) {
+    return DanceKeptRun{
+        cartridge.read(usRegion(RomAsset::DANCE_NO_CHANGE_BG_RUN, "backgrounds a dance keeps")).data(),
+        kDanceKeptRunBytes};
 }
 
 std::array<game::WindowPalette, kWallpaperCount> newGameWindowPalettesOf(const assets::HiRomImage& cartridge) {

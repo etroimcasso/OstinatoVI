@@ -152,6 +152,8 @@ static_assert(identitiesMatchPositions(kDanceKeptBackgrounds, [](const auto& e) 
               "kDanceKeptBackgrounds background fields must match array positions");
 static_assert(kDanceKeptBackgroundCount == kBattleBackgroundCount,
               "the dance's table holds one row per named background");
+static_assert(kDanceKeptRunBytes == std::size_t{1} << 8 * sizeof(BattleBackgroundId),
+              "the dance's run holds a byte for every value the background shown can hold");
 static_assert(identitiesMatchPositions(kMonsterAlignOffsets, [](const auto& e) { return e.alignment; }),
               "kMonsterAlignOffsets alignment fields must match array positions");
 static_assert(identitiesMatchPositions(kNumeralGlyphsEn, [](const auto& e) { return e.slot; }) &&
@@ -251,13 +253,23 @@ std::uint8_t messageHoldFrames(int setting) {
     return kMessageSpeedFrames[static_cast<std::size_t>(setting)].frames;
 }
 
-bool danceKeepsBackground(BattleBackgroundId background) {
-    const auto index = static_cast<std::size_t>(background);
-    assert(index < kDanceKeptBackgrounds.size() && "not a named background");
-    return kDanceKeptBackgrounds[index].kept;
+std::span<const DanceKeptBackgroundEntry> danceKeptBackgrounds() { return kDanceKeptBackgrounds; }
+
+DanceKeptRun compiledDanceKeptRun() {
+    static const std::array<std::uint8_t, kDanceKeptRunBytes> run = [] {
+        std::array<std::uint8_t, kDanceKeptRunBytes> bytes{};
+        bytes.fill(1);
+        for (std::size_t at = 0; at < kDanceKeptBackgrounds.size(); ++at) {
+            bytes[at] = kDanceKeptBackgrounds[at].kept ? 1 : 0;
+        }
+        return bytes;
+    }();
+    return run;
 }
 
-std::span<const DanceKeptBackgroundEntry> danceKeptBackgrounds() { return kDanceKeptBackgrounds; }
+bool danceKeepsBackground(DanceKeptRun run, BattleBackgroundId backgroundShown) {
+    return run[static_cast<std::uint8_t>(backgroundShown)] != 0;
+}
 
 std::int8_t colosseumAlignOffset(MonsterVerticalAlignment alignment) {
     assert(alignment != MonsterVerticalAlignment::CEILING && "a ceiling monster has no offset");

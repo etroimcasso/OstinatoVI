@@ -107,11 +107,14 @@ The sheet to draw a member from follows from the look ([../rendering/battle.md](
 const battle::MonsterNameList names = battle::monsterNameList(sim.state());
 const std::uint8_t pose = battle::partyMemberPose(sim.state().at(slot), shown.waitingPoses[slot.position()]);
 const int step = battle::poseStep(shown.poseCounters[slot.position()]);
+const std::vector<int> lines = battle::hudLineOrder(sim.state());   // lines[n]: the party slot on HUD line n
 ```
 
 - **The list of names** has a line per name group, in the order the monsters stand in their slots, for every monster present, not fallen, counted in the battle, not petrified, dead or a zombie and not hidden from the list; at most four lines.
 - **A party member's pose**: fallen when dead, the wounded pose when asleep, poisoned or near death, the confused pose, the chanting pose; otherwise the pose it waits in before acting, or the idle pose (6).
 - **The pose step**: each party member's counter starts at 0, 2, 4 or 6 by slot and counts every frame; a pose takes its next step every eight counts.
+- **The HUD's party lines** (`hudLineOrder()`): in slot order, each slot whose member has graphics, is shown in the party (`BattleState::slotsShownInTheParty`) and is not the slot shown as an enemy (`slotShownAsAnEnemy`), the first on line 0; none when the scene hides the party's lines (`partyLinesHidden`, which six setups set, among them Terra's flashback). A seat no record holds has no graphics, so it has no line. The scene is the battle's state, worked out as the battle and each later stage of the final battle start ([start.md](start.md#the-scene)), so the lines stay as they are through a formation change.
+- **The background shown** is the battle's state too (`BattleState::backgroundShown`): the presentation draws it, not the battle's own `background` ([../rendering/battle.md](../rendering/battle.md#the-background)).
 
 ## Gotchas
 
@@ -132,6 +135,7 @@ const int step = battle::poseStep(shown.poseCounters[slot.position()]);
 | Change the fade | `kDeathFadeFrames` in `presentation.h`; how it looks is `MonsterDeathFade` ([../rendering/battle.md](../rendering/battle.md)) |
 | Change which sheet a status shows, or the Clear look's fade | `refreshPartyMemberLook()` and `countVanishFade()` in `src/battle/party_looks.cpp`; the fade's numbers in `party_looks.h` |
 | Change when the looks are refreshed | `tickBattlePresentation()` and the opening in `src/battle/presentation.cpp` |
+| Change which party slot each HUD line shows | `hudLineOrder()` in `src/battle/presentation.cpp`; the scene it reads, `showTheParty()` in `src/battle/party_setup.cpp` |
 
 ## See also
 

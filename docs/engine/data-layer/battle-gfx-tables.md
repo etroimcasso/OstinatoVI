@@ -1,11 +1,6 @@
 # Battle picture tables
 
-The tables a battle's picture is placed and timed by: the frames and poses a party member is
-drawn in and the palette each draws through, where the party stands in each battle layout, the
-pose a party member waits in before acting, how a damage numeral bounces, how the HUD's gauge
-fills, how long a message stays up, where a colosseum monster stands, the glyphs the numerals are
-cut from, the battle windows' tiles and places, where the HUD's text sits, and how each kind of
-name in the narrow window is read.
+The tables a battle's picture is placed and timed by: the frames and poses a party member is drawn in and the palette each draws through, where the party stands in each battle layout, the pose a party member waits in before acting, how a damage numeral bounces, how the HUD's gauge fills, how long a message stays up, the backgrounds a dance leaves shown, where a colosseum monster stands, the glyphs the numerals are cut from, the battle windows' tiles and places, where the HUD's text sits, and how each kind of name in the narrow window is read.
 
 None of this is artwork: the frames say which tiles of a character's sprite sheet go where, not
 what the tiles look like, and the sheets themselves are read out of the player's cartridge.
@@ -22,6 +17,8 @@ ostinato::partyPlacement(/*layout=*/1)[2].mirrored;                   // true �
 ostinato::commandWaitingPose(BattleCommandId::MAGIC);                 // 9
 ostinato::damageNumberLift(/*frame=*/9);                              // 16 — the top of the bounce
 ostinato::messageHoldFrames(/*setting=*/0);                           // 32
+ostinato::danceKeepsBackground(ostinato::compiledDanceKeptRun(),
+                               BattleBackgroundId::RIVER);            // true — a dance leaves the river shown
 ostinato::battleWindow(BattleWindowId::PARTY_STATUS, Language::EN);  // column 13, 18 x 8
 ```
 
@@ -41,6 +38,9 @@ ostinato::battleWindow(BattleWindowId::PARTY_STATUS, Language::EN);  // column 1
 | `gaugeCellFills(step)` | The four gauge cells' fills at a step |
 | `gaugeEmptyGlyph(language)` | The small-font glyph of an empty gauge cell |
 | `messageHoldFrames(setting)` | How many frames a message stays up at a message speed |
+| `danceKeptBackgrounds()` | All 56 `{ background, kept }` entries |
+| `compiledDanceKeptRun()` | The 256 bytes a dance reads, with no cartridge to read them from |
+| `danceKeepsBackground(run, backgroundShown)` | Whether a dance leaves the background shown as it is |
 | `colosseumAlignOffset(alignment)` | How far a colosseum monster stands from its ground line |
 | `numeralGlyphs(language)` | The 21 small-font glyphs the numerals are cut from |
 | `battleWindowWallpaper()`, `battleWindowBorder()` | The tiles a battle window is drawn with |
@@ -111,6 +111,21 @@ the eleven the battle can queue past them; `commandWaitingPose` answers for all 
   ground monster, −8 buried, +8 floating, −40 flying. A ceiling monster stands at the top of the
   screen, so its row is never read.
 
+## The backgrounds a dance keeps
+
+A dance that changes the battlefield changes the battle's own background, and the picture follows it unless the background shown is one a dance keeps. Fifteen named backgrounds are kept: `CLOUDS`, `RIVER`, `TRAIN_EXT`, `WATERFALL`, `OWZERS_HOUSE`, `TRAIN_TRACKS`, `AIRSHIP_CENTER`, `AIRSHIP_WOR`, `MAGITEK_TRAIN`, `GHOST_TRAIN`, `FINAL_BATTLE_1` to `4` and `TENTACLES`. `danceKeptBackgrounds()` holds one row per named background, in background order.
+
+The dance reads the table at the background shown, a byte, so it reads 256 bytes from the table's start: the 56 rows' flags and the 200 bytes after them. The background shown passes 55 when the final battle's later stages step a start on `FINAL_BATTLE_3`, `FINAL_BATTLE_4` or `TENTACLES` on to 56, 57 or 58, and when a battle event's background change writes any byte. `DanceKeptRun` is those 256 bytes, a byte other than 0 keeping the picture:
+
+```cpp
+const DanceKeptRun run = state.danceKeptRun;                  // the cartridge's, or compiledDanceKeptRun()
+if (!danceKeepsBackground(run, state.backgroundShown)) {
+    state.backgroundShown = danced;
+}
+```
+
+A battle started from the cartridge reads the cartridge's own run (`assets::IngestedContent::danceKeptRun`, the region `RomAsset::DANCE_NO_CHANGE_BG_RUN`). On FF3 1.1 (U) 178 of the 200 bytes past the table keep the picture and 22 let the dance change it, among them byte 85; bytes 56 to 58 keep it. `compiledDanceKeptRun()`, the run with no cartridge, holds the 56 flags as 1 or 0 and then 1 to the end, so every background shown past the table is kept.
+
 ## The battle windows
 
 A battle window fills its middle with the wallpaper's 4 × 4 pattern (`battleWindowWallpaper()`)
@@ -163,6 +178,7 @@ its columns left to right, two windows on one layer that disagree about where th
   the layer's own scroll.
 - **The gauge glyph depends on the build.** Add the fill to `gaugeEmptyGlyph(language)`, never to
   a literal.
+- **Read the dance's run, not the rows.** `danceKeptBackgrounds()` holds the 56 named backgrounds; a background shown past them is read through `danceKeepsBackground(run, backgroundShown)`, and with the cartridge's run a few of those bytes let the dance change the picture.
 
 ## Where to change things
 
@@ -176,6 +192,7 @@ its columns left to right, two windows on one layer that disagree about where th
 | The numeral's bounce | `src/data/generated/battle_damage_number_bounce_data.inc` (+ the fixture) |
 | How the gauge fills | `src/data/generated/battle_gauge_steps_data.inc`, `battle_gauge_empty_glyph_data.inc` (+ the fixture) |
 | Message hold times | `src/data/generated/battle_message_speed_data.inc` (+ the fixture) |
+| The backgrounds a dance keeps | `src/data/generated/battle_dance_kept_backgrounds_data.inc` (+ the fixture); the bytes past the table are the cartridge's, and `compiledDanceKeptRun()` in `src/data/battle_gfx_tables.cpp` when there is none |
 | A colosseum offset | `src/data/generated/battle_monster_align_offset_data.inc` (+ the fixture) |
 | The numeral glyphs | `src/data/generated/battle_numeral_glyphs_{en,jp}_data.inc` (+ the fixture) |
 | A window's tiles | `src/data/generated/battle_window_wallpaper_data.inc`, `battle_window_border_data.inc` (+ the fixture) |
@@ -186,6 +203,7 @@ its columns left to right, two windows on one layer that disagree about where th
 ## See also
 
 - [battle-backgrounds.md](battle-backgrounds.md) — the battle backgrounds the party stands on
+- [../battle/commands.md](../battle/commands.md#dance) — the dance that reads the backgrounds a dance keeps
 - [monster-sprites.md](monster-sprites.md) — how big each monster stands
 - [monster-tables.md](monster-tables.md) — each monster's vertical alignment
 - [battle-commands.md](battle-commands.md) — the commands the waiting poses are keyed by

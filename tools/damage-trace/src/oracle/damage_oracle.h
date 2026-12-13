@@ -715,7 +715,8 @@ private:
     void toggleTheRowsTheScriptWalks(std::span<const ScriptCommandRead> script);
     // The background shown changed by each dance `script` animates with a new background, as the Dance command's
     // animation changes it when it plays (CmdAnim_13 btlgfx_main.asm:27728-27738, land_nor_chg :27699): the
-    // animation's background written unless the one shown is one a dance keeps (danceKeepsBackground()).
+    // animation's background written unless the cartridge's run keeps the one shown (danceKeepsBackground(),
+    // danceKeptRunOf()).
     void layTheBackgroundTheScriptChanges(std::span<const ScriptCommandRead> script);
     // Whose frame a frame of a whole battle is: the graphics program's own (WaitFrame
     // btlgfx_main.asm:425-439), or a one-frame command the battle program asks for (BtlGfx_01 :392-409),

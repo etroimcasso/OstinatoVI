@@ -52,6 +52,7 @@ if (result.veldtFormation) { /* Gau can find this formation on the Veldt now */ 
 | `byteAfterTheBackground` | the high byte of the field's background word, which no battle reads: 0 for a battle the field asks for, the last battle's for one an event starts as a random battle |
 | `fieldFlags` | the field's battle flags (`FieldBattleFlags`): Gau may come back after this Veldt battle (`gauMayAppear()`), Leap works and no monster gives experience (`onTheVeldt()`), the field's music plays on and no fanfare plays (`keepFieldMusic()`); the other five bits are kept as they are |
 | `bytesAfterTheFieldFlags` | the seven bytes after the flags, which no program reads or clears: what the last battle handed back, zeros on a console just switched on |
+| `fieldEquipmentEffects` | the field's equipment effects (`FieldEffectSet`) as the field holds them when it calls the battle: its sum of the field effects of what the party wears, which the battle ORs every member's into (below); none by default |
 | `gauRecruited`, `shadowAvailable` | whether Gau and Shadow are among the characters the party can field now |
 | `colosseum` | a `ColosseumMatch` — wager, prize, opponent, fighter — for the colosseum's formations |
 | `finalBattleOrder` | the final battle: the character records in the order the player lined them up |
@@ -63,7 +64,7 @@ if (result.veldtFormation) { /* Gau can find this formation on the Veldt now */ 
 | `noDanceBackground` | the background a dance of none switches the battle to: the cartridge's byte 255 places past the dance backgrounds' table (`assets::IngestedContent::noDanceBackground`) |
 | `pastTheRecords` | what lies past the party's records (below): the last battle's `BattleResult::pastTheRecords`, or zeros |
 | `partyZLevel`, `actorBelowTheRecords` | the party's z-level on the field as it calls the battle, and the byte the field leaves below the first record: they decide the record below the first, which a slot with no record index is refreshed through (below) |
-| `characterProperties`, `esperProperties`, `commandProperties`, `magicOrderRun`, `randomPickRun`, `levelUpExpRun`, `monsterItemsRun` | the tables a battle reads past their own rows, each over every index the battle can read it at: the compiled tables, zeros past them, by default (the item table's run `ItemId::EMPTY` past the table); a battle started from the cartridge takes the cartridge's (`assets::IngestedContent`), so a read past a table reads the bytes the cartridge holds there |
+| `characterProperties`, `esperProperties`, `commandProperties`, `magicOrderRun`, `randomPickRun`, `levelUpExpRun`, `monsterItemsRun`, `danceKeptRun` | the tables a battle reads past their own rows, each over every index the battle can read it at: the compiled tables, zeros past them, by default (the item table's run `ItemId::EMPTY` past the table, the dance's run 1, which keeps the background shown); a battle started from the cartridge takes the cartridge's (`assets::IngestedContent`), so a read past a table reads the bytes the cartridge holds there |
 
 The settings the battle runs with are the party's (`party.config`, [game/configuration.md](../game/configuration.md)): `startBattle()` and `startNextFinalBattleStage()` copy the battle mode, the battle speed, the gauge, the spell order and the wallpaper into `state.config`, and the message speed is read from `state.party.config` at every message.
 
@@ -87,6 +88,8 @@ Every party slot keeps a record index (`Battler::recordIndex`, a `RecordIndex`):
 | Kefka's graphics byte | the inventory's 37 item ids from slot 160 (`InventoryItemIdsFrom`) | the saved play time's seconds (`SavedPlayTimeSeconds`) |
 | Gestahl's graphics byte | the inventory's 37 item ids from slot 197 | the steps' low byte (`StepCountLowByte`) |
 | none | the record below the first (`TheRecordBelowTheFirst`) | the item id in inventory slot 230 (`InventoryItemIdAt`) |
+
+A seat no record holds is shown as nothing: it has no graphics (`Battler::graphics` is none), so the HUD gives it no line and no sprite is drawn for it.
 
 `removeFromTheParty(party, index)` and `joinTheParty(party, index, slot)` write through the membership place. The slot's other loads — its HP and MP, its commands, its hands, its rewards — go through the record past the party's records, `PastTheRecords::recordForNoRecord`, for a seat no record holds and for an empty slot alike.
 
@@ -155,6 +158,29 @@ When calling them yourself, set the story facts (`magicOnly`, `morphAvailable`, 
 
 For each filled slot it sets `actor`, `record`, `recordIndex`, `present`, `actsAsEnemy`, `backRow`, `graphics` and `equipsAs`; `graphics` is none for a seat no record holds, since the battle gives a member graphics only where a record holds its actor. It returns the slots a scripted setup or a colosseum match filled: pass them to `loadParty()`, which heals those characters to full.
 
+`state.scriptedSetup` is the setup in force, `setupInForce()`'s, none when no setup is: the start writes it as the party is seated, each later stage of the final battle writes it again, and a formation change writes the new formation's (below).
+
+### The scene
+
+How the presentation shows the party is worked out once as the battle starts, and again as each later stage of the final battle starts, by `showTheParty(state)`; a formation change leaves it as it is. It reads the setup in force and the slots a record holds, and keeps five things in the state:
+
+| Member | Is |
+|---|---|
+| `slotsShownInTheParty`, `slotShownAsAnEnemy` | the slots shown in the party and the one shown as an enemy, which the HUD's lines, the entry and victory animations, a member's facing, the targeting and the menu cursor read; they differ from `Battler::present` and `actsAsEnemy`: a seat no record holds is shown in the party and not as an enemy, and a record holding Kefka's last form is shown out of the party, setup or none |
+| `castPlaces` | the place the setup's cast stands each party slot on, whatever its row, or none |
+| `partyLinesHidden` | the HUD shows no line for the party: the hidden-names flag of the setup in force, or of the formation's own setup byte when none is in force |
+| `backgroundShown` | the background the battle is shown on: the battle's at the opening and the stage before's stepped by one at a later stage (`startBattle()` lays it), the setup's over it when the setup names one, and moved by a dance ([commands.md](commands.md#dance)) |
+
+The cast meets the party slots by the setup's own walk, `matchTheCast(state, setup)`: a setup that hides the party takes entry *n* to slot *n*; any other takes each entry to the first slot whose member a record holds with the entry's character, and the first unused entry ends the walk, so a seat no record holds is matched by no entry. An entry that reaches a slot shows it as an enemy or out of the party as the entry says, and stands it on the entry's place when the entry gives one.
+
+```cpp
+state.scriptedSetup = setupInForce(state, lineup);
+state.backgroundShown = start.background;
+showTheParty(state);
+layOutParty(state);             // the cast stands on state.castPlaces (layout.md)
+hudLineOrder(state);            // the slots the HUD gives a line, line 0 first (presentation.md)
+```
+
 ## Equipment into battle stats
 
 `deriveEquipment(record)` works out a character's stats with their equipment, as a `DerivedStats`: vigor, speed, stamina, magic power, evade and magic-block ratings, defense and magic defense, the two hands, elements, the statuses the equipment protects against and keeps on, the five relic-effect sets, block graphics, the run factor and the HP and MP boosts. It reads the record and the shipped character and item properties and nothing else.
@@ -170,6 +196,8 @@ stats.hpBoost;                          // MaxBoost::None unless something raise
 `applyDerivedStats(state, slot, stats)` puts them on the battler: vigor doubled (at most 255), evade and magic block as the hit check reads them (`evadeFactor`, `magicBlockFactor`), the hands (`weaponHand`, `shieldHand`), relic effects, which statuses can be put on it, and its equippable-by bits.
 
 Which hand attacks depends on what each holds; the table is in the contract. In short: a weapon beside a shield or nothing attacks alone, a weapon in each hand attack together, and the two-handed grip survives only beside a bare hand and only with a Gauntlet.
+
+Every piece `deriveEquipment()` sums ORs its field effects (`DerivedStats::fieldEffects`) into `state.fieldEquipmentEffects`, which starts as `BattleStart::fieldEquipmentEffects` and is never cleared: the start ORs in every seated member's, and every later refresh ORs again. A seat the field did not sum adds its own — a cast member out of the party, Gau coming back from the Veldt, the items the record place of a seat no record holds names. Nothing in the battle reads it; `writeBack()` hands it back.
 
 ## HP, MP and statuses
 
@@ -221,7 +249,7 @@ A slot is refreshed whoever is in it. It stores its two hands' items and its fir
 
 ## The formation
 
-`chooseFormation(state, asked)` gives the formation fought: a conditional battle whose battle switch is on replaces the one asked for (switch 48 + *n* for row *n* of the conditional-battle table), and a randomized formation becomes itself or one of the three after it, by one draw. `state.startingFormation` keeps the formation the battle began with — in the final battle the first stage's.
+`chooseFormation(state, asked)` gives the formation fought: a conditional battle whose battle switch is on replaces the one asked for (switch 48 + *n* for row *n* of the conditional-battle table), and a randomized formation becomes itself or one of the three after it, by one draw. `state.startingFormation` keeps the formation the battle began with — in the final battle the first stage's. The formation's own setup, when it turns one on, is the setup in force unless Gau comes back from the Veldt (`state.scriptedSetup`, above).
 
 ## The monsters
 
@@ -285,7 +313,7 @@ BattleState next = startNextFinalBattleStage(finished, handedBack, start, cartri
                                              cartridge.monsterSprites, executor);
 ```
 
-The fighters standing go on in their slots with their statuses, less Dance, Rage and Chant; a fallen, absent or air-anchored fighter's slot takes the next character in line. Mimic's memory and the Reflect and Freeze timers carry on, and so do who is in the air, who has summoned and who has used their desperation attack (`desperationUsed`), for the fighters who stay; the party keeps the way each fighter faces while the new monsters are placed, and a fighter still in the air comes down as the stage opens. The items obtained carry on whole, both counts with them. The play clock counts on: the stage's random numbers start from `finished.playClockFrames` — the frames the stage's end took included — and its frame count from `finished.frameCount`, whatever `start.playTimeFrames` holds. The Chain Saw rolls from `finished.chainSawRollEntries`, whatever `start.chainSawRollEntries` holds. The stage opens with `FormationChanges` — the background scrolls on and its monsters come in — and the loop waits for that script. The stage decides the same two sets the opening does: `monstersStanding` holds the new formation's monsters present, and a scripted setup's reach byte keeps the monsters it leaves out in `aiUntargetable`. It does not zero the equipment-change flags: all four start at `kEquipmentChangeFlagFilled` (`$FF`), so the stage's first step refreshes every slot, an empty one through the record below the first (above), except that a member put back in Imp as the stage starts carries its byte to 0 and the next slot's with it, and neither of those two is refreshed ([`docs/Bugs.md`](../../Bugs.md)). `menuWindowDesign` is laid from the configuration again after the stage's statuses go on, over anything the fourth slot carried into it. `BattleSim` does all of this itself.
+The fighters standing go on in their slots with their statuses, less Dance, Rage and Chant; a fallen, absent or air-anchored fighter's slot takes the next character in line. Mimic's memory and the Reflect and Freeze timers carry on, and so do who is in the air, who has summoned and who has used their desperation attack (`desperationUsed`), for the fighters who stay; the party keeps the way each fighter faces while the new monsters are placed, and a fighter still in the air comes down as the stage opens. The items obtained carry on whole, both counts with them. The play clock counts on: the stage's random numbers start from `finished.playClockFrames` — the frames the stage's end took included — and its frame count from `finished.frameCount`, whatever `start.playTimeFrames` holds. The Chain Saw rolls from `finished.chainSawRollEntries`, whatever `start.chainSawRollEntries` holds. The battle's background is carried as the stage before left it, so a dance's battlefield outlasts the stage, and the background shown is the stage before's stepped to the next tier (`backgroundShown`); the scene is worked out again (above). The stage opens with `FormationChanges` — the background scrolls on and its monsters come in — and the loop waits for that script. The stage decides the same two sets the opening does: `monstersStanding` holds the new formation's monsters present, and a scripted setup's reach byte keeps the monsters it leaves out in `aiUntargetable`. It does not zero the equipment-change flags: all four start at `kEquipmentChangeFlagFilled` (`$FF`), so the stage's first step refreshes every slot, an empty one through the record below the first (above), except that a member put back in Imp as the stage starts carries its byte to 0 and the next slot's with it, and neither of those two is refreshed ([`docs/Bugs.md`](../../Bugs.md)). `menuWindowDesign` is laid from the configuration again after the stage's statuses go on, over anything the fourth slot carried into it. `BattleSim` does all of this itself.
 
 ## What the game keeps
 
@@ -302,6 +330,7 @@ The fighters standing go on in their slots with their statuses, less Dance, Rage
 | `pastTheRecords` | what lies past the party's records as the battle leaves it, for the next battle's start |
 | `byteAfterTheBackground`, `fieldFlags`, `bytesAfterTheFieldFlags` | the nine field bytes as the battle leaves them: a spell order of 6 or 7 can write spell numbers over them. The field writes the first two again before every battle it asks for, but a battle an event starts as a random battle starts from all nine as handed back |
 | `fieldDirectPage` | the cells of the field's direct page the battle wrote (`FieldDirectPageWrites::cells`, each an optional byte), for the field to put into its page as it returns |
+| `fieldEquipmentEffects` | the field's equipment effects with every member's OR'd in; the field sums them again as it loads a map, and the world map reads their random-battle bits and never writes them, so a battle started from the world map leaves its OR in force until the next field map loads |
 | `gauLeftParty` | Gau leapt: he has left the party and is no longer one of the characters it can field |
 
 ## The battle switches
@@ -334,6 +363,7 @@ The fighters standing go on in their slots with their statuses, less Dance, Rage
 | What carries into a final-battle stage | `startNextFinalBattleStage()` in `battle_start.cpp` |
 | What a mid-battle formation change redoes | `changeFormation()` in `battle_start.cpp` |
 | Who stands where, scripted setups, the Gau rule | `currentParty()`, `setupInForce()`, `stageScriptedSetup()`, `seat()` in `party_setup.cpp` |
+| How the presentation shows the party: the cast's walk, the places, the hidden lines, the setup's background | `matchTheCast()` and `showTheParty()` in `party_setup.cpp` |
 | What the opening lays out | the end of `assembleBattle()` in `battle_start.cpp` |
 | How equipment adds up | `addItem()` and `settleHands()` in `party_setup.cpp` |
 | What reaches the battler | `applyDerivedStats()` in `party_setup.cpp` |

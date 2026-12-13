@@ -413,6 +413,45 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("    { BattleBackgroundId::CLOUDS, true },\n", rows)
         self.assertIn("    { BattleBackgroundId::TRAIN_INT, false },\n", rows)
 
+    def test_the_dance_kept_run_is_placed_from_the_table(self):
+        if common.find_vanilla_rom(self.root) is None:
+            self.fail("no vanilla cartridge: set FF6_VANILLA_ROM")
+        rom = common.load_vanilla_rom(self.root)
+        placed = pbg.place_dance_no_change_bg_run(self.root, rom)
+        self.assertEqual([(p.language, p.begin, p.size, p.proved) for p in placed],
+                         [("en", 0xC2E462, 256, 56)])
+        # Past the table the dance's read reaches the waiting poses' table: $0B, $0B, $09.
+        at = common.hirom_file_offset(0xC2E462 + 56)
+        self.assertEqual(list(rom[at:at + 3]), [0x0B, 0x0B, 0x09])
+
+    def test_the_dance_kept_run_is_not_placed_without_a_cartridge(self):
+        with self.assertRaises(ParseError) as caught:
+            pbg.place_dance_no_change_bg_run(self.root, None)
+        self.assertIn("FF6_VANILLA_ROM", str(caught.exception))
+
+    def test_the_dance_kept_run_needs_the_one_long_load(self):
+        # An image holding the table at its place and no load of it, then the load twice.
+        rom = bytearray(0x300000)
+        table = bytes(self.tables[pbg.EN].raw["DanceNoChangeBGTbl"])
+        at = common.hirom_file_offset(0xC2E462)
+        rom[at:at + len(table)] = table
+        with self.assertRaises(ParseError) as caught:
+            pbg.place_dance_no_change_bg_run(self.root, rom)
+        self.assertIn("0 long loads of DanceNoChangeBGTbl", str(caught.exception))
+        load = bytes([pbg.LDA_LONG_X, 0x62, 0xE4, 0xC2])
+        for read_at in (0xC1BB16, 0xC20000):
+            offset = common.hirom_file_offset(read_at)
+            rom[offset:offset + len(load)] = load
+        with self.assertRaises(ParseError) as caught:
+            pbg.place_dance_no_change_bg_run(self.root, rom)
+        self.assertIn("2 long loads of DanceNoChangeBGTbl", str(caught.exception))
+
+    def test_the_dance_kept_run_needs_the_table_at_its_place(self):
+        rom = bytearray(0x300000)
+        with self.assertRaises(ParseError) as caught:
+            pbg.place_dance_no_change_bg_run(self.root, rom)
+        self.assertIn("DanceNoChangeBGTbl's bytes are not at $c2e462", str(caught.exception))
+
     def test_the_gauge_fills_from_the_empty_glyph(self):
         self.assertEqual(self.tables[pbg.EN].gauge_empty, 0xF0)
         self.assertEqual(self.tables[pbg.JP].gauge_empty, 0x10)

@@ -19,6 +19,7 @@
 #include "assets/cartridge.h"
 #include "assets/rom_reader.h"
 #include "data/battle_commands.h"
+#include "data/battle_gfx_tables.h"
 #include "data/battle_tables.h"
 #include "data/character.h"
 #include "data/esper_properties.h"
@@ -313,6 +314,31 @@ TEST(Cartridge, TheMonsterItemsRunIsTheTableAndTheBytesAfterThem) {
     constexpr std::uint16_t kNoMonster = 0xFFFF;
     EXPECT_EQ(droppedItem(cartridge, kNoMonster, false), ItemId::THUNDERBLADE);
     EXPECT_EQ(droppedItem(cartridge, kNoMonster, true), ItemId::JEWEL_RING);
+}
+
+// CmdAnim_13 :27728-27738 reads DanceNoChangeBGTbl by the background shown, one byte: the run is the table's 56 bytes
+// and the 200 after them. Past the table the final battle's stage reaches 56 to 58, the waiting poses' first bytes
+// (_c2e49a :45302-45305), all keeping the background shown; the zero bytes past it are Magitek's waiting pose (85),
+// the high bytes of the words after the poses' tables and the first bytes of monster entry and exit scripts.
+TEST(Cartridge, TheDanceKeptRunIsTheTableAndTheBytesAfterThem) {
+    const std::vector<std::uint8_t> rom = test::vanillaRom();
+    const assets::IngestedContent content = assets::ingestCartridge(rom);
+    ASSERT_EQ(content.danceKeptRun.size(), kDanceKeptRunBytes);
+    const DanceKeptRun compiled = compiledDanceKeptRun();
+    for (std::size_t at = 0; at < kDanceKeptBackgroundCount; ++at) {
+        EXPECT_EQ(content.danceKeptRun[at], compiled[at]) << at;
+    }
+    EXPECT_EQ(content.danceKeptRun[56], 0x0B);
+    EXPECT_EQ(content.danceKeptRun[57], 0x0B);
+    EXPECT_EQ(content.danceKeptRun[58], 0x09);
+    std::vector<std::size_t> zeros;
+    for (std::size_t at = kDanceKeptBackgroundCount; at < kDanceKeptRunBytes; ++at) {
+        if (content.danceKeptRun[at] == 0) {
+            zeros.push_back(at);
+        }
+    }
+    EXPECT_EQ(zeros, (std::vector<std::size_t>{85, 97, 99, 101, 103, 105, 107, 109, 111, 112, 121, 123, 125, 127, 209,
+                                               215, 222, 228, 234, 240, 246, 252}));
 }
 
 // InitSpellList :14101-14121 over the cartridge's run: the places the eight settings give the fifty-four spells

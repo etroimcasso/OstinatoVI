@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -19,6 +20,7 @@
 #include "battle/party_setup.h"
 #include "battle_test_support.h"
 #include "data/attack_properties.h"
+#include "data/battle_gfx_tables.h"
 #include "data/battle_tables.h"
 #include "data/monster_attacks.h"
 #include "data/monster_properties.h"
@@ -745,6 +747,32 @@ TEST(Commands, ADanceOnABackgroundTheTableKeepsLeavesTheBackgroundShown) {
     EXPECT_EQ(state.background, BattleBackgroundId::FIELD_WOB);
     EXPECT_EQ(state.backgroundShown, BattleBackgroundId::RIVER);
     EXPECT_EQ(shown[0].newBackground, BattleBackgroundId::FIELD_WOB);
+}
+
+// CmdAnim_13 :27730-27733 reads the table by the background shown, one byte, so a background shown past the table
+// reads the bytes after it: over a run with 0 at 85 and 1 at 56, a dance with $55 shown moves it to the dance's and
+// a dance with $38 shown leaves it.
+TEST(Commands, ADanceWithTheBackgroundShownPastTheTableReadsTheRun) {
+    static const std::array<std::uint8_t, kDanceKeptRunBytes> pastTheTable = [] {
+        std::array<std::uint8_t, kDanceKeptRunBytes> bytes{};
+        bytes[0x38] = 1;
+        bytes[0x55] = 0;
+        return bytes;
+    }();
+    const auto danceOver = [](std::uint8_t shown) {
+        BattleState state = commandBattle();
+        state.danceKeptRun = DanceKeptRun{pastTheTable};
+        state.background = BattleBackgroundId::CAVES;
+        state.backgroundShown = static_cast<BattleBackgroundId>(shown);
+        state.at(kTerra).dance = DanceId::WIND_SONG;
+        rngWhere(state, {heads});
+        battle::AttackHooks hooks;
+        run(state, hooks, kTerra, danceStep());
+        EXPECT_EQ(state.background, BattleBackgroundId::FIELD_WOB);
+        return state.backgroundShown;
+    };
+    EXPECT_EQ(danceOver(0x55), BattleBackgroundId::FIELD_WOB);
+    EXPECT_EQ(static_cast<std::uint8_t>(danceOver(0x38)), 0x38);
 }
 
 TEST(Commands, OnTailsTheDancerStumbles) {

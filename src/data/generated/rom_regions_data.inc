@@ -355,3 +355,4 @@
     { .asset = RomAsset::CONFUSED_CMD_TBL,                   .language = Language::EN, .region = { .at = 0xC204D0, .size =     20 } },
     { .asset = RomAsset::LEVEL_UP_EXP_RUN,                   .language = Language::EN, .region = { .at = 0xED821E, .size =  65536 } },
     { .asset = RomAsset::MONSTER_ITEMS_RUN,                  .language = Language::EN, .region = { .at = 0xCF3000, .size =  65536 } },
+    { .asset = RomAsset::DANCE_NO_CHANGE_BG_RUN,             .language = Language::EN, .region = { .at = 0xC2E462, .size =    256 } },

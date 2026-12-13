@@ -998,9 +998,10 @@ def assert_rom(rom, tables, path):
 
 # --- the cartridge regions ----------------------------------------------------------
 #
-# Three families the battle's picture reads out of the cartridge rather than compiling in: the
-# pointer tables that find each battle background's graphics blocks and tilemaps, and the palette
-# a dying monster fades through. parse_rom_regions.py places them through these resolvers.
+# Four families the battle's picture reads out of the cartridge rather than compiling in: the
+# pointer tables that find each battle background's graphics blocks and tilemaps, the palette a
+# dying monster fades through, and the table of the backgrounds a dance keeps with the bytes the
+# dance's read reaches past it. parse_rom_regions.py places them through these resolvers.
 
 BATTLE_BG_ASM = os.path.join("src", "gfx", "battle_bg.asm")
 BG_GFX_PTR_BYTES = 3
@@ -1219,6 +1220,43 @@ def place_monster_death_pal(source_root, rom):
         loads, begin))
     return [parse_font_metrics.Placement(language="en", begin=begin, size=len(palette),
                                          proved=len(palette))]
+
+
+# The dance's animation reads DanceNoChangeBGTbl with a long indexed read whose index is the
+# background shown, one byte under an accumulator high byte of 0 (CmdAnim_13,
+# btlgfx_main.asm:27728-27738), so the read reaches the 256 bytes from the table's start: its 56
+# and the 200 after them.
+DANCE_NO_CHANGE_BG_RUN = 0x100
+
+
+def place_dance_no_change_bg_run(source_root, rom):
+    """The run the dance's animation reads: English only, read off the cartridge.
+
+    The table's 56 bytes must lie at its place in the English cartridge, and the one `lda long,x`
+    naming that place must be the only one in the battle graphics program's two banks. Returns one
+    Placement of the 256 bytes, the table's 56 proved.
+    """
+    import parse_font_metrics
+
+    paths, _symbols, tables = read_tables(source_root, EN)
+    path = paths["btlgfx_asm"]
+    table = list(tables.raw["DanceNoChangeBGTbl"])
+    if rom is None:
+        raise ParseError(path, 0, "the dance table's address is read off the cartridge — set "
+                         "FF6_VANILLA_ROM")
+    begin = ADDRESSES["DanceNoChangeBGTbl"]
+    at = common.hirom_file_offset(begin)
+    _expect(path, list(rom[at:at + len(table)]) == table,
+            "DanceNoChangeBGTbl's bytes are not at ${:06x} in the cartridge".format(begin))
+    load = bytes([LDA_LONG_X, begin & 0xFF, (begin >> 8) & 0xFF, (begin >> 16) & 0xFF])
+    loads = 0
+    for bank in DEATH_PAL_BANKS:
+        base = common.hirom_file_offset(bank)
+        loads += bytes(rom[base:base + BANK_SIZE]).count(load)
+    _expect(path, loads == 1, "{} long loads of DanceNoChangeBGTbl (${:06x}), expected "
+            "CmdAnim_13's one".format(loads, begin))
+    return [parse_font_metrics.Placement(language="en", begin=begin, size=DANCE_NO_CHANGE_BG_RUN,
+                                         proved=len(table))]
 
 
 # --- the decompressor ------------------------------------------------------------

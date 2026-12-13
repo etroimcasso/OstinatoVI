@@ -2137,7 +2137,7 @@ TEST_F(BattleWholeOracleTest, ADanceChangesTheBackgroundShown) {
         ASSERT_TRUE(danced.has_value());
         ASSERT_LT(*danced, check.cartridge.steps.size());
         const BattleBackgroundId before = check.port.steps[*danced - 1].backgroundShown;
-        ASSERT_FALSE(danceKeepsBackground(before));
+        ASSERT_FALSE(danceKeepsBackground(trace::danceKeptRunOf(oracle.cartridge()), before));
         const BattleBackgroundId background = check.port.steps[*danced].background;
         EXPECT_EQ(check.cartridge.steps[*danced - 1].shownParty.backgroundShown, static_cast<std::uint8_t>(before));
         EXPECT_EQ(check.port.steps[*danced].backgroundShown, background);
@@ -2161,7 +2161,7 @@ TEST_F(BattleWholeOracleTest, ADanceOnABackgroundTheTableKeepsLeavesIt) {
         ASSERT_TRUE(danced.has_value());
         ASSERT_LT(*danced, check.cartridge.steps.size());
         const BattleBackgroundId kept = check.port.steps[*danced - 1].backgroundShown;
-        ASSERT_TRUE(danceKeepsBackground(kept));
+        ASSERT_TRUE(danceKeepsBackground(trace::danceKeptRunOf(oracle.cartridge()), kept));
         EXPECT_NE(check.port.steps[*danced].background, kept);
         EXPECT_EQ(check.port.steps[*danced].backgroundShown, kept);
         EXPECT_EQ(check.cartridge.steps[*danced].shownParty.backgroundShown, static_cast<std::uint8_t>(kept));
@@ -2200,6 +2200,39 @@ TEST_F(BattleWholeOracleTest, AFinalStageKeepsADancedBackground) {
         EXPECT_NE(port.steps[*stage].background, started);
         EXPECT_EQ(static_cast<std::uint8_t>(port.steps[*stage].backgroundShown), stepped);
         EXPECT_EQ(check.cartridge.steps[*stage].shownParty.backgroundShown, stepped);
+    });
+}
+
+// The dance's animation reads DanceNoChangeBGTbl by the background shown, one byte (CmdAnim_13 btlgfx_main.asm:
+// 27728-27738), so a final battle started on FINAL_BATTLE_3, FINAL_BATTLE_4 or TENTACLES shows 56 to 58 at a later
+// stage (_c19275 :22044) and a dance there reads the bytes after the table, the waiting poses' $0B, $0B and $09, which
+// keep the background shown. The first dance that changes the battle's background with the background shown past the
+// table leaves it — three ways, over the battle drawn for the aim, which reaches it.
+TEST_F(BattleWholeOracleTest, ADanceWithTheBackgroundShownPastTheTableReadsTheByteAfterIt) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const std::optional<trace::BattleScenario> scenario =
+            aimedAt(trace::BattleAim::DanceWithTheBackgroundShownPastTheTable, content(), oracle.cartridge());
+        ASSERT_TRUE(scenario.has_value());
+        const trace::BattleCheck check = checkedWhole(oracle, *scenario);
+        const trace::PortBattle& port = check.port;
+        std::optional<std::size_t> danced;
+        for (std::size_t step = 1; step < port.steps.size() && !danced; ++step) {
+            if (port.steps[step].background != port.steps[step - 1].background &&
+                static_cast<std::size_t>(port.steps[step - 1].backgroundShown) >= kDanceKeptBackgroundCount) {
+                danced = step;
+            }
+        }
+        ASSERT_TRUE(danced.has_value())
+            << "no dance changed the battle's background with the background shown past the table";
+        ASSERT_LT(*danced, check.cartridge.steps.size());
+        const BattleBackgroundId past = port.steps[*danced - 1].backgroundShown;
+        ASSERT_TRUE(danceKeepsBackground(trace::danceKeptRunOf(oracle.cartridge()), past));
+        EXPECT_EQ(check.cartridge.steps[*danced - 1].shownParty.backgroundShown, static_cast<std::uint8_t>(past));
+        EXPECT_EQ(port.steps[*danced].backgroundShown, past);
+        EXPECT_EQ(check.cartridge.steps[*danced].shownParty.backgroundShown, static_cast<std::uint8_t>(past));
     });
 }
 

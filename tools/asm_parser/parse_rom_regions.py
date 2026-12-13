@@ -250,6 +250,14 @@ def _resolve_monster_items_run(source_root, _rip_rows):
                                                        _load_rom_if_present(source_root))
 
 
+def _resolve_dance_no_change_bg_run(source_root, _rip_rows):
+    """The 256 bytes the dance's animation reads from the table of the
+    backgrounds a dance keeps: English only, found by the table's bytes and
+    CmdAnim_13's long load of it."""
+    return parse_battle_gfx_tables.place_dance_no_change_bg_run(
+        source_root, _load_rom_if_present(source_root))
+
+
 # The families sourced from the assembly: the world animation frames, whose
 # artwork upstream rips but whose arrangements it leaves in the assembly; the
 # dialog font's width table, between two ripped fonts; the choice-cursor
@@ -267,8 +275,10 @@ def _resolve_monster_items_run(source_root, _rip_rows):
 # the last two settings read past; the random pick's two command tables,
 # which its tests read past for a command byte of 32 and up; the experience
 # steps with the two bytes before them, which the level check reads on into
-# the next bank for a level of 0; and the monster item table, which the win's
-# drop reads on into the next bank for a slot holding no monster.
+# the next bank for a level of 0; the monster item table, which the win's drop
+# reads on into the next bank for a slot holding no monster; and the table of
+# the backgrounds a dance keeps, which the dance's animation reads past for a
+# background shown of 56 and up.
 _ASM_REGIONS = (
     AsmRegion(asset="WORLD_ANIM_FRAMES",
               path="src/world/world_anim.asm",
@@ -321,6 +331,9 @@ _ASM_REGIONS = (
     AsmRegion(asset="MONSTER_ITEMS_RUN",
               path="src/battle/monster_items.asm",
               resolve=_resolve_monster_items_run),
+    AsmRegion(asset="DANCE_NO_CHANGE_BG_RUN",
+              path="src/btlgfx/btlgfx_main.asm",
+              resolve=_resolve_dance_no_change_bg_run),
 )
 
 # Upstream ROM names -> the GameVersion enumerator each is. Every name the CRC

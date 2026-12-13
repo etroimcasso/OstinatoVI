@@ -326,10 +326,11 @@ void DamageOracle::layTheBackgroundTheScriptChanges(std::span<const ScriptComman
         if (command == nullptr || *command != BattleCommandId::DANCE || !animation->newBackground) {
             continue;
         }
-        // The dance's fourth byte, not $FF (the decode leaves newBackground empty for $FF), laid unless the table
-        // keeps the background shown as it stands (CmdAnim_13 :27730-27738).
+        // The dance's fourth byte, not $FF (the decode leaves newBackground empty for $FF), laid unless the
+        // cartridge's run keeps the background shown as it stands, read at its byte past the table too (CmdAnim_13
+        // :27730-27738).
         const auto shown = static_cast<BattleBackgroundId>(readByte(kBackgroundShown));
-        if (!danceKeepsBackground(shown)) {
+        if (!danceKeepsBackground(danceKeptRunOf(cartridge_), shown)) {
             writeByte(kBackgroundShown, static_cast<std::uint8_t>(*animation->newBackground));
         }
     }

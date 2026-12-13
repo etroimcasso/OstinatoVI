@@ -69,10 +69,12 @@ enum class BattleAim : std::uint8_t {
     LaterStageEmptySlotWithTheFirstSeated,  // a later final-battle stage, the first slot seated and another empty
     WinWithASeatNoRecordHolds,            // a won battle with a seat no record holds
     // A dance changing the battle's background, on a start shown on a background a dance does not keep, or on one
-    // it keeps (danceKeepsBackground()); and a final stage scrolled on after a dance changed the battle's background.
+    // it keeps (danceKeepsBackground()); a final stage scrolled on after a dance changed the battle's background; and a
+    // dance in the final battle with the background shown stepped past the table of the backgrounds a dance keeps.
     DanceChangingTheBackgroundShown,
     DanceOnABackgroundTheTableKeeps,
     FinalStageAfterADanceChangedTheBattlesBackground,
+    DanceWithTheBackgroundShownPastTheTable,
 };
 
 // A record's four command rows: `first`, `second` and two empty rows.
@@ -176,8 +178,13 @@ struct AimedBattle {
 //     record holds, every seat Berserk and the monsters' HP cut further;
 //   - a dance changing the background shown, or a dance on a background the table keeps: as a dancing member,
 //     with the start's background drawn from the 41 backgrounds a dance does not keep, or from the fifteen it keeps;
-//   - a final stage scrolled on after a dance changed the battle's background: as a final stage scrolled on, the
-//     first record of the party played Muddled and holding Dance as for a dancing member, every other seat Berserk.
+//   - a final stage scrolled on after a dance changed the battle's background: the start made the final battle's
+//     first stage with its line drawn as a start of that kind draws it, the record the line seats first the dancer,
+//     Muddled, every other seat Berserk and the monsters' HP cut further; the dancer standing at its full HP, out of
+//     Magitek armor and no zombie, holding Dance and no Rage, the party knowing a dance other than the one that
+//     matches the start's background, and the switch that lets only magic work cleared;
+//   - a dance with the background shown past the table: the same, the start's background drawn from FINAL_BATTLE_3,
+//     FINAL_BATTLE_4 and TENTACLES, so a later stage shows 56 to 58.
 // Every seat Berserk is every party member the start seats but Umaro, outside a colosseum match, a seat no record
 // holds and a cast member seated through a record not played among them, so no seat stands still until the
 // countdown ends the battle. BattleAim::None draws once.
@@ -234,8 +241,9 @@ struct LoopStep {
 // sheet Esper Terra's and back, its sheet the imp's and back, a second member's Clear look waiting on the
 // first's fade, a first seat no record holds under Morph, a later final-battle stage with the first slot
 // seated and another empty, and a win with a seat no record holds; and the background shown: a dance changing the
-// battle's background with the background shown one a dance does not keep, and with one it keeps, and a later
-// final-battle stage whose battle's background a dance changed.
+// battle's background with the background shown one a dance does not keep, and with one it keeps, a later
+// final-battle stage whose battle's background a dance changed, and a dance changing the battle's background with the
+// background shown past the table of the backgrounds a dance keeps.
 [[nodiscard]] std::span<const std::string_view> battleReachRows();
 
 // The rows of a battle the cartridge stopped where it jumps through a table past its end, one per place a battle

@@ -11,7 +11,7 @@
 //     for (const SheetTile tile : characterFrameTiles(step.frameIndex())) { ... }
 //     const PartySlotPlacement& slot = partyPlacement(battleType)[1];
 //     const BattleWindowEntry& box = battleWindow(BattleWindowId::PARTY_STATUS, Language::EN);
-//     if (!danceKeepsBackground(state.backgroundShown)) { state.backgroundShown = danced; }
+//     if (!danceKeepsBackground(state.danceKeptRun, state.backgroundShown)) { state.backgroundShown = danced; }
 #pragma once
 
 #include <array>
@@ -289,10 +289,10 @@ std::uint8_t messageHoldFrames(int setting);
 // --- the backgrounds a dance keeps ----------------------------------------------------------------
 
 // Whether a dance that changes the battlefield leaves the background shown as it is, by the
-// background shown when the dance's animation plays. Fifteen are kept: CLOUDS, RIVER, TRAIN_EXT,
-// WATERFALL, OWZERS_HOUSE, TRAIN_TRACKS, AIRSHIP_CENTER, AIRSHIP_WOR, MAGITEK_TRAIN, GHOST_TRAIN,
-// FINAL_BATTLE_1 to 4 and TENTACLES. The battle's own background changes either way; only the
-// picture stays.
+// background shown when the dance's animation plays. Fifteen named backgrounds are kept: CLOUDS,
+// RIVER, TRAIN_EXT, WATERFALL, OWZERS_HOUSE, TRAIN_TRACKS, AIRSHIP_CENTER, AIRSHIP_WOR,
+// MAGITEK_TRAIN, GHOST_TRAIN, FINAL_BATTLE_1 to 4 and TENTACLES. The battle's own background
+// changes either way; only the picture stays.
 inline constexpr std::size_t kDanceKeptBackgroundCount = 56;
 
 struct DanceKeptBackgroundEntry {
@@ -300,11 +300,27 @@ struct DanceKeptBackgroundEntry {
     bool kept;
 };
 
-// PRECONDITION (asserted): `background` is a named background, not DEFAULT.
-bool danceKeepsBackground(BattleBackgroundId background);
-
-// Every background's row, in background order.
+// Every named background's row, in background order.
 std::span<const DanceKeptBackgroundEntry> danceKeptBackgrounds();
+
+// The table as the dance reads it: 256 bytes from its start, one for every value the background
+// shown can hold, a byte other than 0 keeping it. The first 56 are the named backgrounds' rows; the
+// rest are what follows the table on the cartridge. The background shown passes 55 when the final
+// battle's stage steps a start on FINAL_BATTLE_3, FINAL_BATTLE_4 or TENTACLES on to 56, 57 or 58, and
+// when a battle event's background change writes any byte; on FF3 1.1 (U) 178 of the 200 bytes past
+// the table keep the background shown and 22 let the dance change it, among them byte 85 (see
+// docs/Bugs.md, "A dance with the background shown past its table").
+inline constexpr std::size_t kDanceKeptRunBytes = 256;
+using DanceKeptRun = std::span<const std::uint8_t, kDanceKeptRunBytes>;
+
+// The run with no cartridge to read: the 56 rows' flags as 1 or 0, then 1 to the end, so a dance
+// with the background shown past the table leaves it. A battle started from the cartridge reads the
+// cartridge's own run (assets::IngestedContent::danceKeptRun).
+DanceKeptRun compiledDanceKeptRun();
+
+// Whether a dance leaves `backgroundShown` shown, read from the run at the byte it holds. Every
+// value is a place in the run.
+bool danceKeepsBackground(DanceKeptRun run, BattleBackgroundId backgroundShown);
 
 // --- the colosseum ----------------------------------------------------------------------------------
 

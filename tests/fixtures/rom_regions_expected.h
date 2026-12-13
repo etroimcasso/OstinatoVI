@@ -21,7 +21,7 @@ struct ExpectedRomRegion {
     std::uint32_t size;
 };
 
-inline constexpr std::array<ExpectedRomRegion, 338>
+inline constexpr std::array<ExpectedRomRegion, 339>
 kExpectedRomRegions = {{
     { .asset =   0, .language = 0, .at = 0xD1F000, .size =   1299 },
     { .asset =   0, .language = 1, .at = 0xD1F000, .size =   1873 },
@@ -361,6 +361,7 @@ kExpectedRomRegions = {{
     { .asset = 178, .language = 1, .at = 0xC204D0, .size =     20 },
     { .asset = 179, .language = 1, .at = 0xED821E, .size =  65536 },
     { .asset = 180, .language = 1, .at = 0xCF3000, .size =  65536 },
+    { .asset = 181, .language = 1, .at = 0xC2E462, .size =    256 },
 }};
 
 }  // namespace ostinato::test

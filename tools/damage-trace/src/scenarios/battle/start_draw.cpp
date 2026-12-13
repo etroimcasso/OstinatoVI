@@ -391,6 +391,16 @@ PartyCells drawParty(std::mt19937& rng) {
 
 const std::vector<int>& fieldFormationsWithAScriptedSetup() { return setupFormations(); }
 
+void drawTheFinalBattlesLine(std::mt19937& rng, battle::BattleStart& start) {
+    std::vector<std::size_t> records(game::kCharacterRecords);
+    for (std::size_t r = 0; r < records.size(); ++r) {
+        records[r] = r;
+    }
+    std::shuffle(records.begin(), records.end(), rng);
+    records.resize(kFinalLineLeast + rng() % (kFinalLineMost - kFinalLineLeast + 1));
+    start.finalBattleOrder = records;
+}
+
 const std::vector<int>& fieldFormationsWhoseScriptsChangeTheFormation() {
     static const std::vector<int> ids = formationsWhere([](FormationId id) {
         return aMonsterChangesTheFormation(id, ScriptSteps::TurnAndCounterattack,
@@ -570,17 +580,10 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
                                                      .fighter = party.characters[fighter].actor};
             break;
         }
-        case StartKind::FinalBattle: {
+        case StartKind::FinalBattle:
             start.formation = FormationRef::of(kFinalBattleFormations[0]);
-            std::vector<std::size_t> records(game::kCharacterRecords);
-            for (std::size_t r = 0; r < records.size(); ++r) {
-                records[r] = r;
-            }
-            std::shuffle(records.begin(), records.end(), rng);
-            records.resize(kFinalLineLeast + rng() % (kFinalLineMost - kFinalLineLeast + 1));
-            start.finalBattleOrder = records;
+            drawTheFinalBattlesLine(rng, start);
             break;
-        }
         case StartKind::ScriptedSetup:
             anyFormation(pick(rng, setupFormations()));
             break;

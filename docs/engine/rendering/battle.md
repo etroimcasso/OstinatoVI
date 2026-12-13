@@ -82,6 +82,8 @@ frame.layers.push_back(TileLayer(kBattlefieldKey, kBattlefieldZ, BattleBackgroun
                                  {.scroll = {.y = kBattlefieldScrollPx}}));
 ```
 
+The background drawn is the one the battle's state shows, `BattleState::backgroundShown`, not its own `background`: the battle's at the opening, the scripted setup's when the setup in force names one, stepped to the next tier at each later stage of the final battle, and moved by a dance unless it is one a dance keeps ([../battle/commands.md](../battle/commands.md#dance)). The battle preview loads the picture for it.
+
 `BattleBackground` returns the tilemap's first 19 rows as cells, 32 across: each cell names the sheet, the tile its number maps to (`sheetTile`), the palette its two bits name, and its flips. A cell whose number no block holds draws the sheet's blank tile. The battle shows the tilemap from its second pixel row, so the layer scrolls down by `kBattlefieldScrollPx` and its 19 rows end on line 150, the battlefield's last.
 
 `BackgroundSheet` is the picture's tiles uploaded as one tileset with a blank tile appended, and the three palettes:
@@ -243,7 +245,7 @@ frame.layers.push_back(SpriteLayer(kHudTextKey, kHudTextZ,
 The HUD's letters are the small font's 8 × 8 glyphs, each one sprite (`HudText`), drawn through one of the font's eight palettes (`text::smallFontPalettes`, uploaded in order as `fontPalettes`). The four text lines fall twelve pixels apart from line 163 (`hudLineY`), every letter shown whole. `kHudBlank` holds a place and draws nothing.
 
 - `MonsterNameList` writes each line of the presentation's name list at the monster names' column.
-- `PartyStatus` writes one line per party slot with a member on the field: the name, the HP in four places with the leading zeros blank, and the gauge — its caps around four cells, palette 2 when full and 5 while filling, palette 6 for a member in Morph, or "~" and the max HP when the gauge is turned off.
+- `PartyStatus` writes one line for each party slot `battle::hudLineOrder()` lists, the first on the first line ([../battle/presentation.md](../battle/presentation.md#what-the-presentation-works-out)): the name, the HP in four places with the leading zeros blank, and the gauge — its caps around four cells, palette 2 when full and 5 while filling, palette 6 for a member in Morph, or "~" and the max HP when the gauge is turned off. A slot with no graphics, one shown out of the party and the slot shown as an enemy get no line, and a scene that hides the party's lines gets none at all: Terra's flashback shows the monster names alone.
 
 ### Damage numerals
 

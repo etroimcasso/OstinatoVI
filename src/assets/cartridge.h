@@ -154,6 +154,11 @@ struct IngestedContent {
     // place (the Japanese one). A battle takes it as BattleStart::monsterItemsRun.
     std::span<const std::uint8_t> monsterItemsRun;
 
+    // The table of the backgrounds a dance keeps and the bytes after it that the dance reads, 256 from the
+    // table's start (data/battle_gfx_tables.h). RomAsset::DANCE_NO_CHANGE_BG_RUN; empty on a cartridge where the
+    // table has no known place (the Japanese one). A battle takes it as BattleStart::danceKeptRun.
+    std::span<const std::uint8_t> danceKeptRun;
+
     // The cartridge's decompressor on a machine of its own, which the backgrounds decode through.
     // Empty on a cartridge whose decompressor has no known place (the Japanese one).
     std::unique_ptr<CartridgeRoutines> routines;

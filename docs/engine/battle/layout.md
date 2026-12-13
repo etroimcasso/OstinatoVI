@@ -85,10 +85,7 @@ state.at(BattlerSlot::monster(0)).center;     // the middle of its sprite
 state.facingRight.has(BattlerSlot::character(0));
 ```
 
-`layOutMonsters()` needs the monsters' sprite sizes (`MonsterSprites`, read from the cartridge):
-every center depends on them, whether a monster in a pincer joins the right group depends on how
-far its sprite reaches, and in a side attack which half of the field its middle is in decides its
-facing. `layOutParty()` takes the scripted battle's setup, when there is one, for the cast's places.
+`layOutMonsters()` needs the monsters' sprite sizes (`MonsterSprites`, read from the cartridge): every center depends on them, whether a monster in a pincer joins the right group depends on how far its sprite reaches, and in a side attack which half of the field its middle is in decides its facing. `layOutParty()` reads the scene the state keeps ([start.md](start.md#the-scene)): a slot the setup's cast gives a place (`state.castPlaces`) stands on it, whatever its row, and every other slot on its own line — the Magitek train's when the background shown (`state.backgroundShown`) is the train. A seat no record holds is given no cast place, so it stands on its slot's own line. Run `showTheParty()` first on a state built by hand.
 
 A party member changing row moves along its line by its back-row angle, and its center moves with
 it:

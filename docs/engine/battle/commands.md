@@ -125,6 +125,16 @@ battle::BattleStart start{.formation = FormationRef::of(FormationId::LOBO),
 
 `noDanceBackground` is empty on a cartridge where the table has no known place, the Japanese one, and the battle preview refuses such a cartridge. A `BattleStart` built by hand keeps `FIELD_WOB`, which is the byte FF3 1.1 (U) holds there.
 
+The battlefield a dance changes is the battle's own background, `state.background`, which the next dance's match reads. The picture is `state.backgroundShown`: heads moves it to the dance's battlefield too, unless the background shown is one a dance keeps, and then it stays as it is. Fifteen named backgrounds are kept — the clouds, the river, the train's outside and tracks, the waterfall, Owzer's house, the two airship decks, the Magitek and ghost trains, and the final battle's five — read from the run a dance reads ([../data-layer/battle-gfx-tables.md](../data-layer/battle-gfx-tables.md#the-backgrounds-a-dance-keeps)):
+
+```cpp
+if (!danceKeepsBackground(state.danceKeptRun, state.backgroundShown)) {
+    state.backgroundShown = background;
+}
+```
+
+The run is read at the background shown as it stands, any byte: a final battle started on `FINAL_BATTLE_3`, `FINAL_BATTLE_4` or `TENTACLES` shows 56 to 58 at a later stage, and a dance there reads the bytes after the table, which on FF3 1.1 (U) keep the picture ([`docs/Bugs.md`](../../Bugs.md)). `BattleStart::danceKeptRun` sets the run for the battle: the cartridge's own (`assets::IngestedContent::danceKeptRun`) for a battle started from it, `compiledDanceKeptRun()` otherwise. The battle preview draws `state.backgroundShown`, and the party stands on the Magitek train's lines when it is the train.
+
 ### Sketch, Rage and Control
 
 These three make a second command inside the first, into the same script.
@@ -439,5 +449,6 @@ An attack shown as `kNothingShown` (Mimic's command, whose animation is empty) s
 | Which rows the random pick lets through | `confusedPickAllows()` and `berserkPickAllows()` in `src/data/battle_tables.cpp`, over `BattleState::randomPickRun` |
 | What a picked own command reads from its bytes | `ownActionOf()` and its three readers in `src/battle/system_commands.cpp` |
 | The dance step odds | `kDanceStepThresholds` (shipped data); the ladder is `chooseDanceStep()` |
+| Whether a dance changes the picture | `danceCommand()` in `src/battle/commands.cpp`, over `BattleState::danceKeptRun` |
 | When a monster picks its own attack | `choosesItsOwnAttack()` in `src/battle/automatic_actions.cpp` |
 | What happens to an item left in hand after an action | `putAwayItemsObtained()` in `src/battle/battle_inventory.cpp` |

@@ -412,8 +412,9 @@ void selfCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
 // danced, or the dancer stumbles — no more dancing, the "stumbled" message, and only its own
 // stumble shown.
 //
-// The change moves the background shown with the battle's unless the background shown is one a
-// dance keeps (danceKeepsBackground()); the attack carries the new background either way.
+// The change moves the background shown with the battle's unless the run a dance reads keeps the
+// background shown (danceKeepsBackground(), state.danceKeptRun), which it reads past the named
+// backgrounds too; the attack carries the new background either way.
 //
 // A dancer with no dance and none chosen last dances none, which matches no battlefield: on heads
 // the battlefield changes to state.noDanceBackground and the step is cast. Only a member who has
@@ -435,7 +436,7 @@ void danceCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& s
         const BattleBackgroundId background = dance ? danceBackground(*dance) : state.noDanceBackground;
         attack.newBackground = background;
         state.background = background;
-        if (!danceKeepsBackground(state.backgroundShown)) {
+        if (!danceKeepsBackground(state.danceKeptRun, state.backgroundShown)) {
             state.backgroundShown = background;
         }
         magicCommand(state, hooks, script, attack, actor);

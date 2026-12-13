@@ -12,6 +12,7 @@ What the battle *does* — its clocks, its lines, its commands — is [battle_co
 | The screen split | `_c2d1f2 :43157-43166`, `_c2b6f7 :40402-40439`, `line_copy :1244-1346` | `render/battle/layout.h` |
 | The border | `system_init :43444-43447`, `:1702-1703`, `:2541-2543`, `_c2d0fe :43005-43016`, `InitBattleGfx :2386-2392` | `ScreenBorder`, `kBattleTopBlankRows`, `kBattleBottomBlankRows` |
 | The background loader | `LoadBattleBG :4090-4144`, `TfrBattleBGGfx :3999-4084`, `TfrBattleBGTiles :3934-3990` | `BattleBackgroundArt::load` |
+| The background shown | `InitBattleGfx :2247-2248`, `scene_init :41258-41265`, `last_scene_chg :22044`, `CmdAnim_13 :27728-27738`, `land_nor_chg :27680-27713`, `DanceNoChangeBGTbl :45291-45296` | `BattleState::backgroundShown`, `showTheParty()`, `danceKeepsBackground()` |
 | The decompressor | `Decompress_ext :48807-48882` | `assets::CartridgeRoutines` |
 | Video memory layout | `InitBattleGfx :2352-2398`, `gfx/battle_bg.asm:40-46` | `kBackgroundBlock2FirstTile`, `kBackgroundBlock3FirstTile` |
 | A monster's place | `mon_data_get :1990-2034`, `CalcMonsterPos_00..03 :2689-2820`, `InitMonsterPos :2838-2892` | `monsterStanding`, `colosseumMonsterStanding` |
@@ -30,6 +31,7 @@ What the battle *does* — its clocks, its lines, its commands — is [battle_co
 | The message speed a new game starts with | `menu/menu_sram.asm:101-104`, `menu/config.asm:933-960` | `kNewGameMessageSpeed`, `kSlowestMessageSpeed` |
 | The shadings | `InitBattleGfx :2435-2462`, `InitMsgWindowHDMA :22531-22556`, the HDMA table `_c2d138 :43057-43062` | `HudShading`, `MessageShading` |
 | The HUD's text | `LoadMenuText :11406-11435`, `DrawMenuText :15445-15471`, `DrawMenuLetter :15494-15504`, `DrawCharInfo_00..02 :15810-15902`, `TrimZeroes4 :3646-3657`, `GaugeTextTbl :15922-15954`, `MenuText::_0..3 :45063-45087` | `HudText`, `PartyStatus`, `MonsterNameList` |
+| The HUD's party lines | `InitCharMenuOrder :2075-2127`, its calls at the opening (`:2259`) and at a later stage of the final battle (`_c10076 :163`), `scene_init :41240-41459` | `hudLineOrder()`, `showTheParty()` |
 | The list of monster names | `battle_main.asm:15194-15238`, `UpdateMonsterNames :322-338` | `monsterNameList` |
 | The damage numerals | `GfxCmd_0b :24664-24784`, `GfxCmd_03 :22512-22525`, `_c1a5fa :24826-24958`, `DrawDmgNumSprites :6085-6182`, `_c12bfc :6188-6242`, `_c12c67 :6250-6293`, `_c12cc2 :6299-6380`, `_c10659 :1030-1107`, `InitBattleGfx :2325-2333` | `DamageNumbersShown`, `ShownNumeral`, `DamageNumbers`, `damageNumeralArt` |
 | A monster's death | `MonsterDeathAnim :22222-22317`, `UpdateMonsterDeathPal :22323-22339`, `SetColorMathHDMA :28695-28713` | `DeathFade`, `MonsterDeathFade` |
@@ -87,6 +89,19 @@ Pinned by `tests/test_battle_background_art.cpp` over all 56:
 - **Background 38's second block** (graphics 72, a map graphics pointer at `$E5E420`) is copied `$2000` bytes, 4,288 of them past the end of the map graphics family into whatever follows. The port copies the same bytes.
 - **Background 49** (`BATTLE_BG_31`, which upstream marks unused and no map or event names) has 251 shown cells naming tiles past its blocks' own art (its blocks decode to 128, 79 and 76 tiles), so they show the previous block's leftovers. The port reproduces the shared buffer and so the same leftovers. Unreachable in the shipped game.
 - **Background 50** (`GHOST_TRAIN`) has two shown cells naming tiles 652 and 653, numbers no block loads; on the hardware they show whatever that part of video memory held. The port draws them blank ([Bugs.md](../Bugs.md)).
+
+### The background shown
+
+The background the battle is drawn on is the graphics program's own byte, `w7eecb8` (`$7E:ECB8`, `btlgfx_ram.inc:988`), apart from the battle's background (`$11E2`), which the graphics program reads once, at the opening. Four places write it:
+
+- **The opening** copies the battle's background word into it (`InitBattleGfx :2247-2248`).
+- **The scene's setup**, when the setup in force names a background, writes that background and zeroes the high byte (`scene_init :41258-41265`): one of the 24 setups does, Terra's flashback, the burning building.
+- **The final battle's next stage** increments it (`last_scene_chg :22044`), and the stage's scene setup then writes the setup's over it as at the opening.
+- **`land_nor_chg`** writes the byte it was handed (`:27699`), after a sixteen-frame fade out and the new background's load and before a fifteen-frame fade in (`:27680-27713`). The dance's animation hands it the dance's battlefield unless the table of the backgrounds a dance keeps, read at the background shown, holds a byte other than 0 (`CmdAnim_13 :27728-27738`, `DanceNoChangeBGTbl :45291-45296`, [battle_commands.md](battle_commands.md#dance)); fifteen named backgrounds are kept — `CLOUDS`, `RIVER`, `TRAIN_EXT`, `WATERFALL`, `OWZERS_HOUSE`, `TRAIN_TRACKS`, `AIRSHIP_CENTER`, `AIRSHIP_WOR`, `MAGITEK_TRAIN`, `GHOST_TRAIN`, `FINAL_BATTLE_1` to `4`, `TENTACLES` — and the read reaches the 200 bytes past the table for a background shown past 55. A battle event's background change hands it the event script's next byte, any byte (`EventAnimCmd_0a :41874-41881`).
+
+What reads it: the background's load (`LoadBattleBG :4094`), its per-line effects and per-frame update (`_c103e2 :702-707`, `:1355-1358`, `UpdateBattleBGTbl` through `:39708-39712`, which keeps its low six bits), the party's places on the Magitek train (`InitCharGfxMain :8205-8207`), the party's sprites on one background (`DrawCharSprite :7438-7442`), the final battle's scroll and next stage (`BtlGfx_0c :122-123`, `last_scene_chg :22049`, `:22058`, `:22105`) and the dance's animation.
+
+In the port the byte is `BattleState::backgroundShown`: laid as the battle's background at the opening and as the stage before's stepped by one at a later stage (`assembleBattle()`), the setup's laid over it by `showTheParty()`, and moved by the dance's body through `danceKeepsBackground()` over `BattleState::danceKeptRun`. The battle preview draws it, and `layOutParty()` stands the party on the Magitek train's lines when it is the train.
 
 ## The monsters
 
@@ -244,6 +259,12 @@ The text is the small font's glyphs, one a cell, each line on the second of its 
 
 The text layer's scroll ramp puts the lines twelve rows apart from row 163, each showing all eight pixel rows of its letters (§ The screen).
 
+### Which party slot each line shows
+
+`InitCharMenuOrder` (`:2075-2127`) writes the order to `$7E:64D6`, four bytes, the party slot shown on each line or `$FF` for none: in slot order, each slot whose block holds a graphics index (`$2EAE + 32k` not `$FF`), that is in the party as shown (`w7e6192`) and is not shown as an enemy (`$2F47`). The scene's setup writes the two masks (`scene_init :41240-41459`): every slot in the party and none an enemy, then for a setup in force each cast entry's slot shown as an enemy or out of the party as the entry says, and a slot holding Kefka's last form out of the party, setup or none (`:41314-41320`). When the setup byte (`$2F4A`) names a setup whose flags hide the names, every line is `$FF` (`:2115-2126`), with no test of the bit that turns the setup on. A line whose slot is `$FF` shows no name, HP or gauge. The order is worked out at the opening (`:2259`) and again at each later stage of the final battle (`_c10076 :163`, after the stage's scene setup), and stays as it is through a formation change.
+
+A seat no record holds has no graphics index, so it has no line and no sprite. The port lists the lines with `hudLineOrder()` from the scene `showTheParty()` keeps — `BattleState::slotsShownInTheParty`, `slotShownAsAnEnemy` and `partyLinesHidden` — and `PartyStatus` draws line *n* for the *n*-th slot it lists.
+
 ### The list of monster names
 
 The battle keeps four name slots (`battle_main.asm:15194-15238`, as it works out the run difficulty): for each monster slot in order whose monster is present, has not died or escaped, is counted in the battle, and is not petrified, dead or a zombie, a monster not hidden from the list puts its name group into the first empty slot or counts on the slot already holding it. The HUD shows the slots when the battle says they changed and no menu is open (`UpdateMonsterNames :322-338`).
@@ -271,4 +292,4 @@ Between scripts, every frame (`BtlGfx_01`), the monsters shown that the battle n
 
 ## Negatives — not here
 
-The entrance and exit scripts and the step forward; the attack animations, and an animation's faster pose stepping (`w7e61d0`); the battle events and the battle dialog they show; the menu, its windows and text, the MP window and its three-digit numbers (`TrimZeroes3`), and the highlight of the acting member's HUD row (`_c14ec2`); the condemned numerals and gauge; the pose `DrawCharSprite` forces at `:7436-7464`; the character shadows, status sprites, outlines and skin colors; the Magitek graphics swap, the Clear look's vanish glow and its use of the copy at `$7F:8000` (`_c13050 :6791-6810`), the four animation commands' look changes; the controlled-target flip; the final battle's scrolls but the sheets' load as one ends; the wavy background; the three background load variants; the scripted battle positions; the alternate text color (`$04`), which no battle message, monster dialog or name uses; the Japanese monster-list counts; the BG1 monster path (no shipped formation sets a BG1 monster, `:2002-2003`).
+The entrance and exit scripts and the step forward; the attack animations, and an animation's faster pose stepping (`w7e61d0`); the battle events and the battle dialog they show; the menu, its windows and text, the MP window and its three-digit numbers (`TrimZeroes3`), and the highlight of the acting member's HUD row (`_c14ec2`); the condemned numerals and gauge; the pose `DrawCharSprite` forces at `:7436-7464`; the character shadows, status sprites, outlines and skin colors; the Magitek graphics swap, the Clear look's vanish glow and its use of the copy at `$7F:8000` (`_c13050 :6791-6810`), the four animation commands' look changes; the controlled-target flip; the final battle's scrolls but the sheets' load as one ends; the wavy background; the three background load variants; the scripted battle positions; the alternate text color (`$04`), which no battle message, monster dialog or name uses; a battle event's background change and its rebuild of the HUD's line order (event command `$14`, `:38280-38284`); the Japanese monster-list counts; the BG1 monster path (no shipped formation sets a BG1 monster, `:2002-2003`).

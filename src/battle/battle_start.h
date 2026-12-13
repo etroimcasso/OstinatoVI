@@ -35,6 +35,7 @@
 #include "battle/field_direct_page.h"
 #include "battle/items_obtained.h"
 #include "battle/past_the_records.h"
+#include "data/battle_gfx_tables.h"
 #include "data/character.h"
 #include "data/formations.h"
 #include "data/level_up.h"
@@ -147,17 +148,20 @@ struct BattleStart {
     // The esper properties the battle reads for every esper number (data/esper_properties.h), the command
     // properties for every command byte (data/battle_commands.h), the spell-order run for every setting, the
     // random pick's run for every command byte it tests (data/battle_tables.h), the experience run the level
-    // check reads at every level (data/level_up.h) and the item table's run the win's drop reads for every
-    // slot's index word (data/monster_items.h): the compiled tables and zeros past them by default, the item
-    // table's run ItemId::EMPTY past it, the byte the drop takes as nothing. A battle started from the
-    // cartridge takes assets::IngestedContent::esperProperties, commandProperties, magicOrderRun,
-    // randomPickRun, levelUpExpRun and monsterItemsRun.
+    // check reads at every level (data/level_up.h), the item table's run the win's drop reads for every
+    // slot's index word (data/monster_items.h) and the run a dance reads for every background shown
+    // (data/battle_gfx_tables.h): the compiled tables and zeros past them by default, the item table's run
+    // ItemId::EMPTY past it, the byte the drop takes as nothing, and the dance's run 1 past it, the byte that
+    // keeps the background shown. A battle started from the cartridge takes
+    // assets::IngestedContent::esperProperties, commandProperties, magicOrderRun, randomPickRun, levelUpExpRun,
+    // monsterItemsRun and danceKeptRun.
     std::span<const EsperProperties, kEsperNumbers> esperProperties = compiledEsperProperties();
     std::span<const BattleCommandProperties, kCommandBytes> commandProperties = compiledBattleCommandProperties();
     MagicOrderRun magicOrderRun = compiledMagicOrderRun();
     RandomPickRun randomPickRun = compiledRandomPickRun();
     LevelUpExpRun levelUpExpRun = compiledLevelUpExpRun();
     MonsterItemsRun monsterItemsRun = compiledMonsterItemsRun();
+    DanceKeptRun danceKeptRun = compiledDanceKeptRun();
 };
 
 // What the game keeps from a battle.

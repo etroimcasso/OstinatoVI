@@ -15,6 +15,7 @@
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
 #include "battle/items_obtained.h"
+#include "data/battle_gfx_tables.h"
 #include "data/character.h"
 #include "data/level_up.h"
 #include "data/monster_sprites.h"
@@ -56,9 +57,9 @@ void setByteAboveRngPosition(StartScenario& scenario, const assets::HiRomImage& 
     const assets::HiRomImage& cartridge);
 
 // The tables `cartridge` holds that a battle reads past their own rows — the character, esper and command
-// properties, the spell-order run, the random pick's run, the experience run and the item table's run — read
-// from the cartridge once and kept for the program's life, set on `start` as a start from the cartridge takes
-// the ingested ones.
+// properties, the spell-order run, the random pick's run, the experience run, the item table's run and the run a
+// dance reads — read from the cartridge once and kept for the program's life, set on `start` as a start from the
+// cartridge takes the ingested ones.
 void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImage& cartridge);
 // The same tables set on `state`, as a battle started from the cartridge holds them.
 void takeTheCartridgesTables(battle::BattleState& state, const assets::HiRomImage& cartridge);
@@ -70,6 +71,10 @@ void takeTheCartridgesTables(battle::BattleState& state, const assets::HiRomImag
 // The item table's run the win's drop reads on `cartridge` (data/monster_items.h): the 65,536 bytes from the
 // table's start, as a battle started from the cartridge takes it.
 [[nodiscard]] MonsterItemsRun monsterItemsRunOf(const assets::HiRomImage& cartridge);
+
+// The run a dance reads for the background shown on `cartridge` (data/battle_gfx_tables.h): the 256 bytes from the
+// start of the table of the backgrounds a dance keeps, as a battle started from the cartridge takes it.
+[[nodiscard]] DanceKeptRun danceKeptRunOf(const assets::HiRomImage& cartridge);
 
 // The window palettes a new game writes into the saved game on `cartridge`: colors 1 to 7 of each wallpaper's
 // palette (text::defaultWindowPalettes()).
