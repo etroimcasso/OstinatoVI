@@ -885,8 +885,8 @@ struct BattleState {
     // partyLinesHidden(), battle/presentation.h).
     std::optional<CharAiId> scriptedSetup;
     // How the presentation shows the party: the party slots shown as in the party, and the slot shown as an enemy.
-    // Worked out once, at the opening, by the setup in force's walk over the slots a record holds (showTheParty(),
-    // battle/party_setup.h), and kept through every final-battle stage. The HUD's party lines read them
+    // Worked out as the battle starts, and again as each later final-battle stage starts, by the setup in force's
+    // walk over the slots a record holds (showTheParty(), battle/party_setup.h). The HUD's party lines read them
     // (hudLineOrder(), battle/presentation.h), as the entry and victory animations, a member's facing, the
     // targeting and the menu cursor do. They differ from Battler::present and Battler::actsAsEnemy, which the
     // setup gives every seat it fills: a seat no record holds is shown in the party and not as an enemy, and a

@@ -79,11 +79,49 @@ void takeTheCartridgesTables(battle::BattleState& state, const assets::HiRomImag
 // The battle's cells, $7E:0000-3FFF, one byte per cell.
 using BattleCells = std::array<std::uint8_t, 0x4000>;
 
+// A call of the sound program's entry (ExecSound_ext, sound/sound_main.asm:81-82) as the graphics program makes
+// it: the command, the song and the volume from $1300-$1302. The oracle answers it in the sound program's place
+// and compares no sound.
+struct SoundCall {
+    std::uint8_t command = 0;
+    std::uint8_t song = 0;
+    std::uint8_t volume = 0;
+    friend bool operator==(const SoundCall&, const SoundCall&) = default;
+};
+
+// A place the setup's cast stands a party slot on, as the graphics program keeps it: the entry's x and y doubled,
+// or $FFFF each where it gives none.
+struct CastPosition {
+    std::uint16_t x = 0xFFFF;
+    std::uint16_t y = 0xFFFF;
+    friend bool operator==(const CastPosition&, const CastPosition&) = default;
+};
+
+// The graphics program's cells past $7E:3FFF that show the party as the scene sets it up (cells/battle/
+// shown_party.h): the slots shown in the party, the HUD's four lines and the cast's four places.
+struct ShownPartyCells {
+    std::uint8_t slotsShownInTheParty = 0;
+    std::array<std::uint8_t, 4> hudLineOrder{};
+    std::array<CastPosition, 4> castPositions{};
+    friend bool operator==(const ShownPartyCells&, const ShownPartyCells&) = default;
+};
+
+// The same cells as the port's state shows the party: its slots shown in the party, its HUD's lines
+// (battle::hudLineOrder()) and the places its setup's cast gives (battle::matchTheCast()).
+[[nodiscard]] ShownPartyCells shownPartyOf(const battle::BattleState& state);
+
+// Every line where two readings of the cells part, each naming the cell and both values; empty when they agree.
+[[nodiscard]] std::string differences(const ShownPartyCells& port, const ShownPartyCells& guest);
+
 // The battle program's start as the cartridge made it: its cells at the loop's first frame wait, the
 // graphics calls up to there, and whether the call reached that wait and then returned.
 struct StartResult {
     BattleCells cells{};
+    // The graphics program's cells that show the party, read with the cells.
+    ShownPartyCells shownParty;
     std::vector<GraphicsCall> calls;
+    // The graphics program's calls of the sound program up to there.
+    std::vector<SoundCall> soundCalls;
     bool reachedTheLoop = false;
     bool returned = false;
     // Every cell the start read before anything wrote it, up to the loop's first frame wait (as

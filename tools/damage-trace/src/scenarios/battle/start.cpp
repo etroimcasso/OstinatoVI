@@ -37,11 +37,58 @@
 #include "ostinato/rom_asset.h"
 #include "text/window_art.h"
 
+#include "battle/party_setup.h"
+#include "battle/presentation.h"
+#include "data/char_ai.h"
+
+#include "cells/battle/shown_party.h"
+#include "scenarios/common/report_text.h"
 #include "scenarios/ending/rewards_shared.h"
 
 namespace ostinato::trace {
 
 using namespace detail;
+
+ShownPartyCells shownPartyOf(const battle::BattleState& state) {
+    ShownPartyCells shown;
+    shown.slotsShownInTheParty = cells::kSlotsShownInThePartyHighBits;
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        if (state.slotsShownInTheParty.has(battle::BattlerSlot::character(position))) {
+            shown.slotsShownInTheParty = static_cast<std::uint8_t>(shown.slotsShownInTheParty | 1u << position);
+        }
+    }
+    shown.hudLineOrder.fill(cells::kNoHudLine);
+    const std::vector<int> lines = battle::hudLineOrder(state);
+    for (std::size_t line = 0; line < lines.size() && line < shown.hudLineOrder.size(); ++line) {
+        shown.hudLineOrder[line] = static_cast<std::uint8_t>(lines[line]);
+    }
+    if (state.scriptedSetup) {
+        const CharAiSetup& setup = charAiSetup(*state.scriptedSetup);
+        const battle::MatchedCast cast = battle::matchTheCast(state, setup);
+        for (std::size_t slot = 0; slot < shown.castPositions.size(); ++slot) {
+            if (const std::optional<std::size_t> entry = cast.entryOfSlot[slot]; entry && setup.slots[*entry].hasPlace()) {
+                shown.castPositions[slot] = CastPosition{.x = static_cast<std::uint16_t>(2 * setup.slots[*entry].x),
+                                                         .y = static_cast<std::uint16_t>(2 * setup.slots[*entry].y)};
+            }
+        }
+    }
+    return shown;
+}
+
+std::string differences(const ShownPartyCells& port, const ShownPartyCells& guest) {
+    std::string out;
+    addLine(out, "$7E:6192, the slots shown in the party", port.slotsShownInTheParty, guest.slotsShownInTheParty);
+    for (std::size_t line = 0; line < port.hudLineOrder.size(); ++line) {
+        addLine(out, ("$7E:64D6, HUD line " + std::to_string(line)).c_str(), port.hudLineOrder[line],
+                guest.hudLineOrder[line]);
+    }
+    for (std::size_t slot = 0; slot < port.castPositions.size(); ++slot) {
+        const std::string of = "$7E:6246, party slot " + std::to_string(slot) + "'s cast place ";
+        addLine(out, (of + "x").c_str(), port.castPositions[slot].x, guest.castPositions[slot].x);
+        addLine(out, (of + "y").c_str(), port.castPositions[slot].y, guest.castPositions[slot].y);
+    }
+    return out;
+}
 
 std::string differences(const StartScenario& a, const StartScenario& b) {
     std::string lines;

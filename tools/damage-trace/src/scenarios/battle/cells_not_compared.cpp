@@ -31,17 +31,13 @@ constexpr std::uint8_t kVerdictHistoryBits = 0x7F;                    // below a
 constexpr std::uint8_t kAroundTheGenjiGloveBit = static_cast<std::uint8_t>(~kGenjiGloveByte);  // $2E6E,y but bit 4
 constexpr std::uint8_t kBelowTheShieldBit = 0x07;                     // an item record's flags' low three
 
-// The party block's bytes past the name ($2EAE + 32 × slot, bytes 7-23 and 25-31): the graphics program's own, the
-// row byte and the place flag.
-constexpr const char* kBlockGraphicsBytesAndRow =
+// The party block's bytes the graphics program keeps for itself ($2EAE + 32 × slot, bytes 7-22 and 26-31).
+constexpr const char* kBlockGraphicsBytes =
     "the party block's bytes 7-22, the graphics program's copies of the party's HP, MP and statuses, which are "
     "compared where the battle keeps them (btlgfx_main.asm _c10fb6 :2157-2166, _c10df3 :1924-1946, _c10e67 "
-    ":1970-1983); and byte 23, the row, which the battle writes as the battle type is applied (:7594-7606) and the "
-    "Row command does not rewrite as it toggles the row (:4066-4068)";
-constexpr const char* kBlockPlaceAndAfter =
-    "the party block's byte 25, whether the setup in force gives the slot a place, written by the graphics "
-    "program's cast walk (btlgfx_main.asm scene_init :41294-41310), and bytes 26-31, the graphics program's own; the "
-    "battle program reads none of them";
+    ":1970-1983)";
+constexpr const char* kBlockAfterThePlace =
+    "the party block's bytes 26-31, the graphics program's own; the battle program reads none of them";
 
 constexpr CellsNotCompared kCellsNotCompared[] = {
     // --- direct page -----------------------------------------------------------------------------
@@ -115,10 +111,12 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
      .why = "the field's timer flags but bit 5: the field's own timers', which CheckBattleEnd masks away "
             "(:11900-11901); the battle program reads the cell nowhere else"},
     // --- the graphics program's cells ------------------------------------------------------------
-    {.at = kWorkRam + 0x200D, .count = 18,
-     .why = "the monsters' names, their counts and the battlers shown, written for the graphics program "
-            "(UpdateMonsterGfxBuf :15223-15230); $201D-$201E, the characters and monsters shown, are the graphics "
-            "program's own, of which the battle program reads $201E alone, at a formation change (:13239)"},
+    {.at = kWorkRam + 0x200D, .count = 16,
+     .why = "the monsters' names and their counts, written for the graphics program (UpdateMonsterGfxBuf "
+            ":15223-15230)"},
+    {.at = kWorkRam + 0x201E,
+     .why = "the monsters shown, the graphics program's own (btlgfx_main.asm _c10fe0 :2204, _c19275 :22048, "
+            "GfxCmd_12 :22140, :22166), which the battle program reads at a formation change alone (:13239)"},
     {.at = kWorkRam + 0x2022, .count = 12,
      .why = "the gauges, Morph gauges and condemned numbers the graphics program shows, written from the battlers "
             "(UpdateCharGfxBuf :15153-15159)"},
@@ -137,14 +135,14 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
      .why = "the party's HP, MP and their maxima for the graphics program's windows, written from the battlers "
             "(UpdateCharGfxBuf :15261-15268); the port has no party windows to hand them to yet"},
     {.at = kWorkRam + 0x2EA8, .count = 4, .why = "the start's fill; named by no instruction of the battle program"},
-    {.at = kWorkRam + 0x2EB5, .count = 17, .why = kBlockGraphicsBytesAndRow},
-    {.at = kWorkRam + 0x2ED5, .count = 17, .why = kBlockGraphicsBytesAndRow},
-    {.at = kWorkRam + 0x2EF5, .count = 17, .why = kBlockGraphicsBytesAndRow},
-    {.at = kWorkRam + 0x2F15, .count = 17, .why = kBlockGraphicsBytesAndRow},
-    {.at = kWorkRam + 0x2EC7, .count = 7, .why = kBlockPlaceAndAfter},
-    {.at = kWorkRam + 0x2EE7, .count = 7, .why = kBlockPlaceAndAfter},
-    {.at = kWorkRam + 0x2F07, .count = 7, .why = kBlockPlaceAndAfter},
-    {.at = kWorkRam + 0x2F27, .count = 7, .why = kBlockPlaceAndAfter},
+    {.at = kWorkRam + 0x2EB5, .count = 16, .why = kBlockGraphicsBytes},
+    {.at = kWorkRam + 0x2ED5, .count = 16, .why = kBlockGraphicsBytes},
+    {.at = kWorkRam + 0x2EF5, .count = 16, .why = kBlockGraphicsBytes},
+    {.at = kWorkRam + 0x2F15, .count = 16, .why = kBlockGraphicsBytes},
+    {.at = kWorkRam + 0x2EC8, .count = 6, .why = kBlockAfterThePlace},
+    {.at = kWorkRam + 0x2EE8, .count = 6, .why = kBlockAfterThePlace},
+    {.at = kWorkRam + 0x2F08, .count = 6, .why = kBlockAfterThePlace},
+    {.at = kWorkRam + 0x2F28, .count = 6, .why = kBlockAfterThePlace},
     {.at = kWorkRam + 0x1869, .count = 0x200,
      .why = "the field's inventory, items then quantities, which the battle writes back only at its end (UpdateSRAM "
             ":12127-12148) — what the game keeps, compared once the battle closes — and a final-battle stage's start "
@@ -159,7 +157,6 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
      .why = "the battle message's four variables, written for each message before it is shown (:15291 and on)"},
     {.at = kWorkRam + 0x2F44,
      .why = "the monsters drawn see-through, the graphics program's, kept with Vanish (:11393, :11405)"},
-    {.at = kWorkRam + 0x2F47, .why = "the start's fill; named by no instruction of the battle program"},
     {.at = kWorkRam + 0x2F52, .why = "the start's fill; named by no instruction of the battle program"},
     {.at = kWorkRam + 0x2F55, .count = 0xAB, .why = "the start's fill; named by no instruction of the battle program"},
     // --- the party's lists -----------------------------------------------------------------------

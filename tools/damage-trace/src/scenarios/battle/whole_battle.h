@@ -96,6 +96,8 @@ struct CartridgeStep {
     // cells: each slot's sheet loaded, Clear look and vanish count, the fade under way and the two turns. The
     // first slot's tiles are not read into it; the bytes past the records are their compared part.
     battle::PartyLooks looks;
+    // The graphics program's cells that show the party (cells/battle/shown_party.h), read with the cells.
+    ShownPartyCells shownParty;
     std::uint64_t frame = 0;     // the frames run before this one
     std::size_t firstCall = 0;   // this step's frame wait among WholeBattleResult::calls
     // Every cell of $7E:0000-3FFF the battle program wrote from the step before's frame wait to this one.
@@ -134,6 +136,8 @@ struct StoppedPastATable {
 // The cartridge's whole battle: every graphics call in order, every loop step, and the cells at the end.
 struct WholeBattleResult {
     std::vector<GraphicsCall> calls;
+    // The graphics program's calls of the sound program, in order.
+    std::vector<SoundCall> soundCalls;
     // Each script the battle asked to play (graphics command $04), read as the graphics program reads it
     // as it starts to play, by its call's place among `calls`.
     std::map<std::size_t, std::vector<ScriptCommandRead>> scripts;

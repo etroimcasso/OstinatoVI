@@ -195,6 +195,8 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
     updateCharPal_ = machine_.bindRoutine<AbilitiesCall>(kUpdateCharPal, graphicsRoutine);
     refreshALook_ = machine_.bindRoutine<AbilitiesCall>(kRefreshALook, graphicsRoutine);
     copyStatusesForGraphics_ = machine_.bindRoutine<AbilitiesCall>(kCopyStatusesForGraphics, graphicsRoutine);
+    sceneInit_ = machine_.bindRoutine<AbilitiesCall>(retropp::snes::rtl(kSceneInit), graphicsRoutine);
+    initCharMenuOrder_ = machine_.bindRoutine<AbilitiesCall>(kInitCharMenuOrder, graphicsRoutine);
     // A whole battle's steps end at the loop's head and at TerminateBattle's return, each answering in
     // place of the code there with the stack pointer the step left, and returning from the stack pointer
     // leaveTheStep() gives.
@@ -331,6 +333,20 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
                 unpack(call.messageVariables, 8, last4);
                 graphicsCalls_.push_back(call);
                 answerGraphics(call);
+            }),
+        .armed = false}));
+    // While the graphics program sets a scene (scene_init), the sound program's entry answers here in its place:
+    // the call is recorded from its three cells and the command cell zeroed, as the sound program's return zeroes
+    // it (Exit sound/sound_main.asm:290). The machine is parked before the reset code loads the sound driver
+    // (field/reset.asm:38), so the sound program's wait for the driver's echo (PlaySong :329-330) would never end.
+    machine_.registerEscapes(retropp::escapes(retropp::GuestEscape{
+        .key = kSoundKey,
+        .at = retropp::snes::rtl(kExecSoundExt),
+        .replaces = retropp::routine(
+            retropp::RoutineBinding{.inputs = {cell(kSoundCommandCell), cell(kSoundSongCell), cell(kSoundVolumeCell)}},
+            [this](std::uint8_t command, std::uint8_t song, std::uint8_t volume) {
+                soundCalls_.push_back(SoundCall{.command = command, .song = song, .volume = volume});
+                writeByte(kWorkRam | kSoundCommandCell, 0);
             }),
         .armed = false}));
 }

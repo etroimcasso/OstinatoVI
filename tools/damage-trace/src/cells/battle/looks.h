@@ -29,13 +29,20 @@ inline constexpr std::uint32_t kNextLookSlot = kWorkRam + 0x7B78;
 // The party block, $2EAE + 32 × slot, which the start fills $FF (battle/battle_main.asm InitBattle :6061-6067). The
 // battle program writes four of its parts: the graphics index (a record match, InitParty :7883-7887, and a Moogle
 // Suit's wearer, UpdateEquipBattle :6738-6745), the six name bytes and the actor (a record match, :7889-7899), and
-// the row (:7594-7606). The rest is the graphics program's own.
+// the row, $20 for the back row or 0, as the battle type is applied (:7594-7606). The graphics program rewrites a
+// nonzero row 1 as it loads the sheets (InitCharGfxMain :8279-8334) and toggles it as the Row command's animation
+// plays (CmdAnim_14 :27195-27197) and at animation command $80/$54 (:30668-30670); it writes the place flag
+// (scene_init :41294-41310). The rest is the graphics program's own.
 inline constexpr std::uint32_t kPartyBlock = kWorkRam + 0x2EAE;
 inline constexpr std::uint32_t kPartyBlockBytes = 32;
 inline constexpr std::uint32_t kPartyBlockName = 1;
 inline constexpr std::uint32_t kPartyBlockNameBytes = 6;
 inline constexpr std::uint32_t kPartyBlockRow = 23;
 inline constexpr std::uint32_t kPartyBlockActor = 24;
+// The place flag: 1 where the setup's cast gives the slot a place, else 0.
+inline constexpr std::uint32_t kPartyBlockPlaced = 25;
+// The row as the graphics program keeps it once the sheets are loaded: bit 0 set for the back row.
+inline constexpr std::uint8_t kPartyBlockBackRow = 0x01;
 // What the battle program writes into a part no record match reached: the start's fill.
 inline constexpr std::uint8_t kPartyBlockFill = 0xFF;
 // $2F2E, after the block: 0 for the command window's Window setting, the start's fill $FF for Short (InitBattle

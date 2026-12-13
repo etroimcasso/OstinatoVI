@@ -20,6 +20,7 @@
 #include "battle/player_intake.h"
 #include "ostinato/item_id.h"
 
+#include "cells/battle/shown_party.h"
 #include "cells/battle/state.h"
 #include "cells/status/effects.h"
 #include "scenarios/common/bytes.h"
@@ -242,6 +243,11 @@ void DamageOracle::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& sta
     }
     layByteAsTheCartridgeHoldsIt(kDesperationUsed, desperation);
     layWordAsTheCartridgeHoldsIt(kMorphCounterSpeed, state.morphCounterSpeed);
+
+    // The party slot the graphics program shows as an enemy, its bit, or 0 (scene_init).
+    layByteAsTheCartridgeHoldsIt(
+        kSlotShownAsAnEnemy,
+        state.slotShownAsAnEnemy ? static_cast<std::uint8_t>(1u << state.slotShownAsAnEnemy->position()) : 0);
 }
 
 }  // namespace ostinato::trace

@@ -1035,16 +1035,18 @@ TEST(StartFinalBattle, TheFirstStageFieldsTheFirstFourInLine) {
 }
 
 // A later stage writes the setup in force again from its own formation (LoadBattleProp runs again, :7973-7977), and
-// keeps how the opening showed the party: scene_init runs once (btlgfx_main.asm:2201), a later stage runs
-// InitCharMenuOrder alone (:155-170).
-TEST(StartFinalBattle, TheNextStageWritesItsSetupAndKeepsHowTheOpeningShowedTheParty) {
+// works out again how it shows the party, from that setup and the members it seats: the stage's graphics run
+// scene_init as the opening's do (btlgfx_main.asm _c10076 :157, _c10fe0 :2201).
+TEST(StartFinalBattle, TheNextStageWritesItsSetupAndWorksOutHowItShowsTheParty) {
     battle::NullExecutor executor;
     const battle::BattleStart start = finalBattle();
-    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    game::Party party = sixInLine();
+    // The first in reserve, who takes a fallen member's place at the next stage, holds Kefka's last form.
+    party.characters[3].actor = CharacterPropId::KEFKA_7;
+    BattleState finished = battle::startBattle(start, party, {}, noNames(), noSprites(), executor);
     EXPECT_EQ(finished.scriptedSetup, std::nullopt);
     EXPECT_EQ(finished.slotsShownInTheParty, battle::BattlerSet::allCharacters());
-    finished.slotsShownInTheParty.remove(BattlerSlot::character(2));
-    finished.slotShownAsAnEnemy = BattlerSlot::character(1);
+    finished.at(BattlerSlot::character(1)).status.set(StatusId::DEAD);
     finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
                                            .nextFormation = kFinalBattleFormations[1]};
     const BattleState next = battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(),
@@ -1053,8 +1055,11 @@ TEST(StartFinalBattle, TheNextStageWritesItsSetupAndKeepsHowTheOpeningShowedTheP
     EXPECT_EQ(next.scriptedSetup, aux.characterAiEnabled()
                                       ? std::optional<CharAiId>(static_cast<CharAiId>(aux.characterAiIndex()))
                                       : std::nullopt);
-    EXPECT_EQ(next.slotsShownInTheParty, finished.slotsShownInTheParty);
-    EXPECT_EQ(next.slotShownAsAnEnemy, BattlerSlot::character(1));
+    // Kefka's last form in a seated slot is shown out of the party (scene_init :41311-41327).
+    ASSERT_EQ(next.at(BattlerSlot::character(1)).actor, CharacterPropId::KEFKA_7);
+    EXPECT_EQ(next.slotsShownInTheParty,
+              battle::BattlerSet::allCharacters().without(battle::BattlerSet::of(BattlerSlot::character(1))));
+    EXPECT_EQ(next.slotShownAsAnEnemy, std::nullopt);
 }
 
 TEST(StartFinalBattle, TheNextStageKeepsTheStandingAndReplacesTheFallen) {

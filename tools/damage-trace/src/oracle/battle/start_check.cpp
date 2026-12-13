@@ -67,6 +67,7 @@ StartCheck DamageOracle::checkStart(const StartScenario& scenario) {
         lines += "the cartridge's battle did not return after its end-of-battle event\n";
     }
     lines += compareBattleState(check.port, check.cartridge.cells);
+    lines += named("the party as shown", differences(shownPartyOf(check.port), check.cartridge.shownParty));
     lines += named("write-set gate", uncoveredWrites(check.port, check.cartridge.battleWrites));
     lines += named("carried-read gate", carriedReads(check.port, check.cartridge.readsAfterThePoint));
     std::string unhanded;

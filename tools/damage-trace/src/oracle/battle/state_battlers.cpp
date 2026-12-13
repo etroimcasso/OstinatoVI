@@ -17,6 +17,7 @@
 #include "ostinato/status_id.h"
 
 #include "cells/battle/looks.h"
+#include "cells/battle/shown_party.h"
 #include "cells/battle/state.h"
 #include "cells/status/effects.h"
 #include "scenarios/common/bytes.h"
@@ -87,12 +88,22 @@ void DamageOracle::layBattlersAsTheCartridgeHoldsIt(const battle::BattleState& s
 
     // The party block's parts the battle program writes: the graphics index (none, the fill, for a slot no record
     // match reached and no Moogle Suit refreshed), and the name and the actor of the record a match found, the fill
-    // where none did. The row byte, written as the battle type is applied and not by the Row command, is left as
-    // the machine has it (kCellsNotCompared).
+    // where none did. And two the graphics program keeps: the row, 1 for the back row as the sheets' load leaves it
+    // and the Row command's animation toggles it (the oracle lays that toggle as it answers the script); and the
+    // place flag, 1 where the setup's cast gives the slot a place.
+    const ShownPartyCells shown = shownPartyOf(state);
+    std::uint8_t withGraphics = 0;
     for (int position = 0; position < battle::kPartySlots; ++position) {
         const battle::Battler& member = state.at(battle::BattlerSlot::character(position));
         const std::uint32_t block = kPartyBlock + static_cast<std::uint32_t>(position) * kPartyBlockBytes;
         layByteAsTheCartridgeHoldsIt(block, member.graphics ? static_cast<std::uint8_t>(*member.graphics) : kPartyBlockFill);
+        if (member.graphics) {
+            withGraphics = static_cast<std::uint8_t>(withGraphics | 1u << position);
+        }
+        layByteAsTheCartridgeHoldsIt(block + kPartyBlockRow, member.backRow ? kPartyBlockBackRow : 0);
+        layByteAsTheCartridgeHoldsIt(
+            block + kPartyBlockPlaced,
+            shown.castPositions[static_cast<std::size_t>(position)].x != kNoCastPosition ? 1 : 0);
         std::array<std::uint8_t, kPartyBlockNameBytes> name{};
         name.fill(kPartyBlockFill);
         if (member.record) {
@@ -104,6 +115,7 @@ void DamageOracle::layBattlersAsTheCartridgeHoldsIt(const battle::BattleState& s
                                      member.record && member.actor ? static_cast<std::uint8_t>(*member.actor)
                                                                    : kPartyBlockFill);
     }
+    layByteAsTheCartridgeHoldsIt(kSlotsWithGraphics, withGraphics);
     layByteAsTheCartridgeHoldsIt(kCommandWindowSetting,
                                  state.party.config.commandSet == game::CommandSet::Window ? 0 : kPartyBlockFill);
 }

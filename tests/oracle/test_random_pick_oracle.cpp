@@ -30,6 +30,7 @@
 #include "battle/battle_script.h"
 #include "battle/battle_state.h"
 #include "cells/ai/ai.h"
+#include "cells/battle/looks.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_command_id.h"
 #include "ostinato/formation_id.h"
@@ -299,6 +300,37 @@ TEST_F(RandomPickOracleTest, ABerserkMembersPickOfTheAiEffectResetsItsOwnTimer) 
         ready(oracle);
         expectTheTimerReset(oracle,
                             drawnPick(oracle, StatusId::BERSERK, rowsOf(battle::kAiEffectCommand), resetsARunningTimer));
+    });
+}
+
+// A Muddled member whose rows hold Row picks it (ConfusedCmdTbl :754-755). The command toggles the battle program's row
+// (Cmd_14 :4064-4070), and the command's animation toggles the graphics program's copy of it, the party block's byte
+// 23, as it plays (CmdAnim_14 btlgfx_main.asm:27195-27197): the battle agrees whole with the byte compared at every
+// step, and at the step after the Row ran it is toggled on the cartridge and holds the port's row — three ways.
+TEST_F(RandomPickOracleTest, AMuddledMembersRowTogglesTheRowTheGraphicsProgramKeeps) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const auto ran = ranPick(oracle,
+                                 drawnPick(oracle, StatusId::CONFUSE, rowsOf(BattleCommandId::ROW),
+                                           [](const PickBattle& b) {
+                                               return stepAfterItRan(b.port, b.member, BattleCommandId::ROW).has_value();
+                                           }),
+                                 BattleCommandId::ROW);
+        ASSERT_TRUE(ran) << "no drawn battle's Muddled member picked Row";
+        EXPECT_EQ(ran->check.differences, "") << trace::describe(ran->battle.scenario);
+        ASSERT_LT(ran->after, ran->check.cartridge.steps.size());
+        const battle::BattlerSlot member = ran->battle.member;
+        const std::size_t row = cellIndex(cells::kPartyBlock +
+                                          static_cast<std::uint32_t>(member.position()) * cells::kPartyBlockBytes +
+                                          cells::kPartyBlockRow);
+        const std::uint8_t before = ran->check.cartridge.steps[ran->after - 1].cells[row];
+        const std::uint8_t after = ran->check.cartridge.steps[ran->after].cells[row];
+        EXPECT_EQ(after, before ^ cells::kPartyBlockBackRow);
+        EXPECT_EQ(after, ran->battle.port.steps[ran->after].at(member).backRow ? cells::kPartyBlockBackRow : 0);
+        EXPECT_NE(ran->battle.port.steps[ran->after].at(member).backRow,
+                  ran->battle.port.steps[ran->after - 1].at(member).backRow);
     });
 }
 

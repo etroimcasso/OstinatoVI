@@ -1704,6 +1704,14 @@ TEST_F(BattleWholeOracleTest, ShadowWithNoRecordWalkingOffGivesUpTheRecordPastTh
         EXPECT_EQ(check.port.result->pastTheRecords.recordForNoRecord.esper, EquippedEsper::none());
         EXPECT_EQ(check.cartridge.kept.pastTheRecords.recordForNoRecord.esper, EquippedEsper::none());
         EXPECT_NE(drawn.scenario.start.start.pastTheRecords.recordForNoRecord.esper, EquippedEsper::none());
+        // How the graphics program shows the party, compared at every step through to his leaving: the HUD's lines,
+        // the slots shown in the party and the cast's places, as the opening's scene setup left them.
+        ASSERT_EQ(check.cartridge.steps.size(), check.port.steps.size());
+        for (std::size_t step = 0; step < check.port.steps.size(); ++step) {
+            EXPECT_EQ(trace::differences(trace::shownPartyOf(check.port.steps[step]), check.cartridge.steps[step].shownParty),
+                      "")
+                << "step " << step;
+        }
     });
 }
 

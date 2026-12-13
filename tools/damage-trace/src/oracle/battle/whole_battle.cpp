@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "retropp/memory_region.h"
@@ -21,6 +22,9 @@
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
 
+#include "battle/battle_script.h"
+
+#include "cells/battle/looks.h"
 #include "cells/battle/state.h"
 #include "cells/damage/frame.h"
 #include "cells/damage/per_target.h"
@@ -48,6 +52,9 @@ constexpr std::uint32_t kSlotBeingLeveled = kMessageAmount;
 // A byte with bit 7 set: an esper byte for no esper, a bonus byte for no bonus. Each is skipped before its
 // table is read (:15776, :15783).
 constexpr std::uint8_t kNoneBit = 0x80;
+
+// A formation change's fourth byte, the monsters it shows (GfxCmd_12 :22128-22130).
+constexpr std::size_t kMonstersShownByte = 3;
 
 // The escapes a whole battle arms for its stops, and the jumps they arm.
 constexpr std::array<const char*, 3> kIndexKeys{kLevelUpBonusIndexKey, kCommandIndexKey, kAttacksCommandIndexKey};
@@ -90,9 +97,11 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     writtenSincePoint_.clear();
     writtenBeyond_.clear();
     graphicsCalls_.clear();
+    soundCalls_.clear();
     unansweredGraphics_.reset();
     keepTheStackPages();
     machine_.escapes()[kGraphicsKey].armed(true);
+    machine_.escapes()[kSoundKey].armed(true);
     machine_.escapes()[kLoopFrameWaitKey].armed(true);
     machine_.escapes()[kBattleClosedKey].armed(true);
     machine_.escapes()[kTargetsCopyKey].armed(true);
@@ -132,6 +141,7 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
         });
     });
     machine_.escapes()[kGraphicsKey].armed(false);
+    machine_.escapes()[kSoundKey].armed(false);
     machine_.escapes()[kLoopFrameWaitKey].armed(false);
     machine_.escapes()[kLoopHeadKey].armed(false);
     machine_.escapes()[kBattleClosedKey].armed(false);
@@ -148,6 +158,7 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     WholeBattleResult result = std::move(whole_->result);
     whole_.reset();
     result.calls = graphicsCalls_;
+    result.soundCalls = soundCalls_;
     result.kept = readWriteBack();
     result.itemsObtainedTail = readItemsObtainedTail();
     if (inOneCall) {
@@ -198,6 +209,7 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
         std::copy(cells.begin(), cells.end(), step.cells.begin());
         step.pastTheRecords = pastTheRecordsAsTheyStand();
         step.looks = looksAsTheyStand();
+        step.shownParty = shownPartyAsItStands();
         step.frame = run.result.frames;
         step.firstCall = graphicsCalls_.size() - 1;
         run.result.steps.push_back(std::move(step));
@@ -232,21 +244,24 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
         return;
     }
     if (call.command == kPlayBattleScript) {
-        run.result.scripts[graphicsCalls_.size() - 1] = scriptAsItStands(call);
+        const std::vector<ScriptCommandRead>& script = run.result.scripts[graphicsCalls_.size() - 1] =
+            scriptAsItStands(call);
+        toggleTheRowsTheScriptWalks(script);
         const std::vector<std::uint8_t> queue = machine_.read(retropp::MemoryRegion{.at = kQueue, .size = kScriptQueueSpan});
         for (const Frame frame : run.model.scriptFrames(run.scripts++, scriptStopsTime(queue) || run.scrolling)) {
             runFrame(frame);
         }
-        // A formation change, the final battle's next stage among them: the script lays out the new
-        // formation's monsters (GfxCmd_12 :22146-22149).
+        // A formation change, the final battle's next stage among them (GfxCmd_12 :22118-22167). The command
+        // whose second byte has bit 7 is the final battle's next stage (:22121-22124): it sets the scene up again,
+        // works the HUD's lines out again and loads the party's sheets again (_c19275 :22093, _c10076 :157-165)
+        // before the change's own lay. A formation change inside a battle is the same command without the bit.
         if (queue.front() == kFinalBattleScrollCommand) {
-            layTheMonsters();
-            // The command whose first byte has bit 7 is the final battle's next stage (GfxCmd_12
-            // :22118-22124): it loads the party's sheets again (_c19275's :22093, _c10076 :165). A formation
-            // change inside a battle is the same command without the bit, and loads none.
             if ((queue[1] & kNextStageBit) != 0) {
+                layTheMonsters();
+                initCharMenuOrder_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
                 loadThePartysSheets();
             }
+            layTheFormationChange(queue[kMonstersShownByte]);
         }
         return;
     }
@@ -276,6 +291,25 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
         run.scrolling = true;
         // Its last lines zero $6178-$6235, the four slots' vanish counts among them (:144-148).
         cutTheVanishFades();
+    }
+}
+
+void DamageOracle::toggleTheRowsTheScriptWalks(std::span<const ScriptCommandRead> script) {
+    for (const ScriptCommandRead& read : script) {
+        const auto* animation = read.command ? std::get_if<battle::AttackAnimation>(&*read.command) : nullptr;
+        if (animation == nullptr) {
+            continue;
+        }
+        const auto* command = std::get_if<BattleCommandId>(&animation->what);
+        const battle::AttackAnimationParams& params = animation->params;
+        // A monster attacker walks nowhere and writes nothing (:27186-27187).
+        if (command == nullptr || *command != BattleCommandId::ROW || params.attackerIsMonster ||
+            !params.attacker.isCharacter()) {
+            continue;
+        }
+        const std::uint32_t row = kPartyBlock + static_cast<std::uint32_t>(params.attacker.position()) * kPartyBlockBytes +
+                                  kPartyBlockRow;
+        writeByte(row, static_cast<std::uint8_t>(readByte(row) ^ kPartyBlockBackRow));
     }
 }
 

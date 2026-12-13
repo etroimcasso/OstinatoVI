@@ -320,6 +320,7 @@ add_library(ostinato-damage-oracle STATIC
     tools/damage-trace/src/oracle/battle/field_stack.cpp
     tools/damage-trace/src/oracle/battle/interrupt_frame.cpp
     tools/damage-trace/src/oracle/battle/looks.cpp
+    tools/damage-trace/src/oracle/battle/shown_party.cpp
     tools/damage-trace/src/oracle/battle/past_the_records.cpp
     tools/damage-trace/src/oracle/battle/intake.cpp
     tools/damage-trace/src/oracle/battle/script_read.cpp

@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -41,7 +42,10 @@
 #include "machine/machine_state.h"
 #include "ostinato/item_id.h"
 #include "ostinato/monster_id.h"
+#include "ostinato/song_id.h"
 #include "oracle/damage_oracle.h"
+#include "cells/battle/looks.h"
+#include "cells/battle/shown_party.h"
 #include "cells/battle/state.h"
 #include "cells/damage/per_target.h"
 #include "cells/ending/ending.h"
@@ -574,6 +578,20 @@ TEST_F(BattleStartOracleTest, ASeatedCharacterWithNoRecordIsComparedWhole) {
         EXPECT_EQ(port.at(battle::BattlerSlot::character(*seat)).level,
                   scenario.start.pastTheRecords.recordForNoRecord.level);
         EXPECT_EQ(oracle.compareBattleState(port, result.cells), "");
+        // The graphics program matches the setup's entries to slots a record match wrote, so it matches none to
+        // the seat: shown in the party and not as an enemy, given no place, with no graphics and no line
+        // (scene_init :41294-41330, _c2be6e :41384-41386, InitCharMenuOrder :2090-2112).
+        const auto cell = [&](std::uint32_t at) { return result.cells[at - kWorkRam]; };
+        const std::uint32_t block = cells::kPartyBlock + static_cast<std::uint32_t>(*seat) * cells::kPartyBlockBytes;
+        EXPECT_EQ(cell(cells::kSlotShownAsAnEnemy), 0);
+        EXPECT_EQ(cell(block + cells::kPartyBlockPlaced), 0);
+        EXPECT_EQ(cell(cells::kSlotsWithGraphics) & 1u << *seat, 0u);
+        EXPECT_EQ(result.shownParty.slotsShownInTheParty & 1u << *seat, 1u << *seat);
+        EXPECT_EQ(result.shownParty.castPositions[static_cast<std::size_t>(*seat)], trace::CastPosition{});
+        EXPECT_EQ(std::count(result.shownParty.hudLineOrder.begin(), result.shownParty.hudLineOrder.end(),
+                             static_cast<std::uint8_t>(*seat)),
+                  0);
+        EXPECT_EQ(trace::differences(trace::shownPartyOf(port), result.shownParty), "");
     });
 }
 
@@ -855,6 +873,133 @@ TEST_F(BattleStartOracleTest, TheRecordBelowTheFirstsBoostsAreWrittenPastTheBank
     EXPECT_EQ(port.pastTheRecords.maxMpHighByteBelowTheFirst, mpHighByte);
     EXPECT_EQ(hpHighByte & kBelowTheBoost, kPatternedMaxHpHighByte & kBelowTheBoost);
     EXPECT_EQ(mpHighByte & kBelowTheBoost, kPatternedMaxMpHighByte & kBelowTheBoost);
+}
+
+// --- how the graphics program shows the party ------------------------------------------------------
+
+// The cells that show the party, as a start leaves them on the cartridge and in the port, against what the lines
+// give: the slot shown as an enemy ($2F47), the slots shown in the party ($7E:6192), each block's place flag
+// ($2EC7 + 32k) and the HUD's lines ($7E:64D6).
+void expectThePartyShown(const trace::StartCheck& check, std::uint8_t enemyBit, std::uint8_t shownInTheParty,
+                         const std::array<std::uint8_t, battle::kPartySlots>& placed,
+                         const std::array<std::uint8_t, cells::kHudLines>& lines) {
+    EXPECT_EQ(check.differences, "");
+    const auto cell = [&](std::uint32_t at) { return check.cartridge.cells[at - kWorkRam]; };
+    EXPECT_EQ(cell(cells::kSlotShownAsAnEnemy), enemyBit);
+    EXPECT_EQ(check.cartridge.shownParty.slotsShownInTheParty, shownInTheParty);
+    EXPECT_EQ(check.cartridge.shownParty.hudLineOrder, lines);
+    for (std::size_t slot = 0; slot < placed.size(); ++slot) {
+        EXPECT_EQ(cell(cells::kPartyBlock + static_cast<std::uint32_t>(slot) * cells::kPartyBlockBytes +
+                       cells::kPartyBlockPlaced),
+                  placed[slot])
+            << "slot " << slot;
+    }
+    const trace::ShownPartyCells port = trace::shownPartyOf(check.port);
+    EXPECT_EQ(check.port.slotShownAsAnEnemy ? static_cast<std::uint8_t>(1u << check.port.slotShownAsAnEnemy->position()) : 0,
+              enemyBit);
+    EXPECT_EQ(port.slotsShownInTheParty, shownInTheParty);
+    EXPECT_EQ(port.hudLineOrder, lines);
+}
+
+constexpr auto kKefkaAtTheImperialCamp = static_cast<FormationId>(504);
+constexpr std::uint8_t kNoLine = cells::kNoHudLine;
+constexpr std::uint8_t kEveryoneShownInTheParty = 0xFF;
+
+// Formation 504's setup (4) seats Kefka (actor $29) as an enemy at (32, 48) in the first free slot, 3. From the
+// first fight's party no record holds him: the walk matches no slot, so nothing is shown as an enemy, every slot is
+// shown in the party, no slot is placed, and the three members with graphics take the lines.
+TEST_F(BattleStartOracleTest, KefkaWithNoRecordIsShownByNoEntryOfTheSetup) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::StartScenario scenario = firstFightScenario();
+    scenario.start.formation = FormationRef::of(kKefkaAtTheImperialCamp);
+    const trace::StartCheck check = checked(scenario);
+    ASSERT_TRUE(check.port.at(battle::BattlerSlot::character(3)).actor == CharacterPropId::KEFKA_1);
+    EXPECT_TRUE(check.port.at(battle::BattlerSlot::character(3)).actsAsEnemy);
+    expectThePartyShown(check, 0, kEveryoneShownInTheParty, {0, 0, 0, 0}, {0, 1, 2, kNoLine});
+}
+
+// The same with a record for Kefka outside the party: the block's actor is written, the walk matches slot 3, shows
+// it as the enemy and stands it on the entry's place, doubled, and an enemy takes no line.
+TEST_F(BattleStartOracleTest, KefkaWithARecordIsShownAsTheEnemyOnTheSetupsPlace) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::StartScenario scenario = firstFightScenario();
+    scenario.start.formation = FormationRef::of(kKefkaAtTheImperialCamp);
+    game::Party& party = scenario.cells.party;
+    std::optional<std::size_t> kefkasRecord;
+    for (std::size_t record = game::kCharacterRecords; record-- > 0 && !kefkasRecord;) {
+        if (party.membership[record].party != party.currentParty) {
+            kefkasRecord = record;
+        }
+    }
+    ASSERT_TRUE(kefkasRecord) << "every record is in the party played";
+    party.characters[*kefkasRecord] = game::startingRecord(CharacterPropId::KEFKA_1);
+    const trace::StartCheck check = checked(scenario);
+    expectThePartyShown(check, 0x08, kEveryoneShownInTheParty, {0, 0, 0, 1}, {0, 1, 2, kNoLine});
+    const CharAiSlot& entry = charAiSetup(CharAiId::KEFKA_IMP_CAMP_1).slots[0];
+    const trace::CastPosition place{.x = static_cast<std::uint16_t>(2 * entry.x),
+                                    .y = static_cast<std::uint16_t>(2 * entry.y)};
+    EXPECT_EQ(check.cartridge.shownParty.castPositions[3], place);
+    EXPECT_EQ(trace::shownPartyOf(check.port).castPositions[3], place);
+}
+
+// Formation 485's setup (2) hides the party and the names: entry 0, Kefka out of the party, goes to slot 0 and
+// entry 1, Terra, to slot 1, neither with a place (x $FF); no line is shown.
+TEST_F(BattleStartOracleTest, AHiddenPartySetupMatchesEntriesBySlotAndShowsNoLines) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::StartScenario scenario = firstFightScenario();
+    scenario.start.formation = FormationRef::of(kKefkasFormation);
+    const trace::StartCheck check = checked(scenario);
+    expectThePartyShown(check, 0, 0xFE, {0, 0, 0, 0}, {kNoLine, kNoLine, kNoLine, kNoLine});
+}
+
+// Gau coming back from the Veldt (setup 10, absent and an enemy at (48, 52)) with no record for him: the walk matches
+// no slot. With his record outside the party it matches slot 3, shown as the enemy and out of the party, placed.
+TEST_F(BattleStartOracleTest, GauComingBackIsShownByTheSetupOnlyThroughHisRecord) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::StartScenario scenario = firstFightScenario();
+    scenario.start.formation = FormationRef::of(aFormationLeavingTheLastMonsterSlot());
+    scenario.start.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, /*onTheVeldt=*/true, false);
+    scenario.start.gauRecruited = false;
+    {
+        const trace::StartCheck check = checked(scenario);
+        ASSERT_EQ(check.port.at(battle::BattlerSlot::character(3)).actor, CharacterPropId::GAU);
+        expectThePartyShown(check, 0, kEveryoneShownInTheParty, {0, 0, 0, 0}, {0, 1, 2, kNoLine});
+    }
+    game::Party& party = scenario.cells.party;
+    std::optional<std::size_t> gausRecord;
+    for (std::size_t record = game::kCharacterRecords; record-- > 0 && !gausRecord;) {
+        if (party.membership[record].party != party.currentParty) {
+            gausRecord = record;
+        }
+    }
+    ASSERT_TRUE(gausRecord) << "every record is in the party played";
+    party.characters[*gausRecord] = game::startingRecord(CharacterPropId::GAU);
+    const trace::StartCheck check = checked(scenario);
+    expectThePartyShown(check, 0x08, 0xF7, {0, 0, 0, 1}, {0, 1, 2, kNoLine});
+}
+
+// The opening's two calls of the sound program (scene_init :41271-41341): the formation's song at full volume —
+// command $10, BattleSongTbl's song for the formation's song bits (:41281-41288, :41464-41465) — then command $82,
+// unless the field asks the music to go on ($11E4 bit 3).
+TEST_F(BattleStartOracleTest, TheOpeningAsksTheSoundProgramForTheFormationsSong) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    constexpr std::array<SongId, 6> kBattleSongTbl{SongId::BATTLE_THEME, SongId::DECISIVE_BATTLE,
+                                                   SongId::FIERCE_BATTLE, SongId::RETURNERS,
+                                                   SongId::SAVE_THEM,    SongId::DANCING_MAD_1_2_3};
+    constexpr std::uint8_t kLoadSong = 0x10;
+    constexpr std::uint8_t kSecondCommand = 0x82;
+    constexpr std::uint8_t kFullVolume = 0xFF;
+    const trace::StartScenario scenario = firstFightScenario();
+    const FormationAux& aux = getFormationAux(static_cast<FormationId>(scenario.start.formation.raw & 0x1FF));
+    ASSERT_FALSE(aux.continueCurrentMusic());
+    ASSERT_LT(static_cast<std::size_t>(aux.song()), kBattleSongTbl.size());
+    const trace::StartCheck check = checked(scenario);
+    const std::vector<trace::SoundCall> expected{
+        {.command = kLoadSong,
+         .song = static_cast<std::uint8_t>(kBattleSongTbl[static_cast<std::size_t>(aux.song())]),
+         .volume = kFullVolume},
+        {.command = kSecondCommand, .song = 0, .volume = kFullVolume}};
+    EXPECT_EQ(check.cartridge.soundCalls, expected);
 }
 
 // --- the start swept -----------------------------------------------------------------------------

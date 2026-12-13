@@ -681,16 +681,28 @@ private:
     [[nodiscard]] WriteBackResult readWriteBack();
     // What the graphics program does for the battle program in a whole battle, beyond answering.
     void answerInBattle(const GraphicsCall& call);
-    // What the opening ($00) lays into the battle's cells for the battle program to read: the monsters
-    // (layTheMonsters()), the equipment-changed flags cleared and the items obtained emptied.
+    // What the opening ($00, InitBattleGfx btlgfx_main.asm:2217-2259) lays for the battle program: the field's
+    // background word copied (:2247-2248), the scene set up (layTheMonsters()), the pincer sides, the HUD's lines
+    // worked out (InitCharMenuOrder :2259), the equipment-changed flags cleared and the items obtained emptied.
     void layTheOpening();
-    // What the opening and the final battle's scroll ($04 holding $12, GfxCmd_12 btlgfx_main.asm:22118-22167
-    // and _c10076 :155-174 after it) both lay: the monsters standing, the monsters that can be aimed at, and
-    // the monsters on each side of a pincer.
+    // The scene set up, at the opening and at the final battle's next stage (_c10fe0 :2180-2211, from _c10076
+    // :157 at a stage): the wallpaper (:2193-2195), every monster aimed at (:2197-2198), scene_init run (:2201),
+    // and the monsters standing from the formation's monsters present (_c10e86 :2011-2013, :2203-2206).
     void layTheMonsters();
+    // A formation change's lay ($04 holding $12, GfxCmd_12 :22118-22167), at a plain change and after a stage's
+    // scene: the layout cell reset (:22143-22144), the pincer sides (InitMonsterPos :22149) and the monsters
+    // standing from the command's fourth byte (:22155-22158). The monsters aimed at are left as the AI keeps them.
+    void layTheFormationChange(std::uint8_t monstersShown);
+    // The monsters on each side of a pincer (InitMonsterPos :2854-2857), from the port's layout of the monsters
+    // the battle program loaded.
+    void layThePincerSides();
     // A whole battle's answer: the frames its command takes, and at a loop step's frame wait the step's
     // cells read.
     void answerInWholeBattle(const GraphicsCall& call);
+    // The row byte of each party attacker whose Row command `script` animates, toggled as the animation toggles it
+    // when it plays (CmdAnim_14 btlgfx_main.asm:27184-27197): the graphics program's copy of the row follows the
+    // battle program's toggle of it.
+    void toggleTheRowsTheScriptWalks(std::span<const ScriptCommandRead> script);
     // Whose frame a frame of a whole battle is: the graphics program's own (WaitFrame
     // btlgfx_main.asm:425-439), or a one-frame command the battle program asks for (BtlGfx_01 :392-409),
     // on which one party slot's look is refreshed.
@@ -721,6 +733,9 @@ private:
     // counts next (the one after the frame counter's low two bits, UpdateCharPal :6441-6445). The first
     // slot's tiles are left as PartyLooks starts them.
     [[nodiscard]] battle::PartyLooks looksAsTheyStand();
+    // The graphics program's cells that show the party as they stand (cells/battle/shown_party.h): the slots shown
+    // in the party, the HUD's four lines and the cast's four places.
+    [[nodiscard]] ShownPartyCells shownPartyAsItStands();
     // The loop's frame wait is next: its graphics call reads the step's cells.
     void reachedTheFrameWait();
     // CreateAction's copy of the targets is next (kCreateActionTargetsCopy): its reads of $B8-$B9 and its
@@ -955,12 +970,14 @@ private:
     retropp::Routine<RegistersCall> fieldCall_;
     // The clock the graphics program calls.
     retropp::Routine<Call> updateBattleTime_;
-    // The graphics program's routines for the party's sheets and looks, each entered with the accumulator
-    // narrow and clear and the index registers wide.
+    // The graphics program's routines for the party's sheets, looks and place in the scene, each entered with the
+    // accumulator narrow and clear and the index registers wide.
     retropp::Routine<AbilitiesCall> initCharGfxMain_;
     retropp::Routine<AbilitiesCall> updateCharPal_;
     retropp::Routine<AbilitiesCall> refreshALook_;
     retropp::Routine<AbilitiesCall> copyStatusesForGraphics_;
+    retropp::Routine<AbilitiesCall> sceneInit_;
+    retropp::Routine<AbilitiesCall> initCharMenuOrder_;
     // The registers a routine run on the loop's frame is entered with: the accumulator wide, X and Y.
     struct RoutineRegisters {
         std::uint16_t a = 0;
@@ -1102,6 +1119,8 @@ private:
     std::array<std::uint8_t, kStackPagesSize> stackPages_{};
     void keepTheStackPages();
     std::vector<GraphicsCall> graphicsCalls_;
+    // The graphics program's calls of the sound program, answered at its entry (kSoundKey).
+    std::vector<SoundCall> soundCalls_;
     // A graphics command the oracle has no answer for was called (the menu queue's position, $0D).
     std::optional<std::uint8_t> unansweredGraphics_;
     // While stance() runs: the script it asks the graphics program to play, read at the call as a whole

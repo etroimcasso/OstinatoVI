@@ -21,7 +21,6 @@
 #include "battle/battler_set.h"
 #include "battle/items_obtained.h"
 #include "data/battle_tables.h"
-#include "data/char_ai.h"
 #include "data/formations.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
@@ -50,18 +49,21 @@ using namespace detail;
 
 namespace {
 
-// What the graphics program's opening lays into the battle's cells for the battle program to read
-// (BtlGfx_00 → InitBattleGfx → _c10fe0, btlgfx_main.asm:2180-2211): the windows' wallpaper, from the
-// configuration (:2193-2195); the monsters standing, from the formation's monsters present (_c10e86
-// :2011-2013); the monsters that can be aimed at, every one, or the scripted setup's own when the
-// formation has one (_c2bd43 :41253-41267); and the four equipment-changed flags, cleared.
-constexpr std::uint32_t kMonstersTargetable = kWorkRam + 0x2F46;
+// The field's background word, which the graphics program's opening copies (InitBattleGfx :2247-2248).
+constexpr std::uint32_t kFieldBackground = kWorkRam + 0x11E2;
+// The battle's background as the graphics program keeps it: the opening's copy of the field's word, which the
+// scripted setup's own background replaces (scene_init :41261-41265) and the sheets' load reads for the Magitek
+// train (InitCharGfxMain :8205-8208).
+constexpr std::uint32_t kBackgroundShown = kWorkRam + 0xECB8;
+// The graphics program's copy of the monsters shown, laid with $2F2F (_c10fe0 :2203-2206, GfxCmd_12
+// :22155-22158).
+constexpr std::uint32_t kMonstersShownCopy = kWorkRam + 0x61AB;
+// The cell a formation change sets $FF before it lays the new monsters out (GfxCmd_12 :22143-22144).
+constexpr std::uint32_t kMonsterLayoutCell = kWorkRam + 0x6191;
+constexpr std::uint8_t kMonsterLayoutReset = 0xFF;
+// The four equipment-changed flags, which the opening clears.
 constexpr std::uint32_t kEquipmentChangedFlagCells = kWorkRam + 0x2F30;
 constexpr std::uint32_t kEquipmentChangedFlagCount = 4;
-// The formation's flags LoadBattleProp copies (:7973-7977): the third byte's top bit turns on the
-// scripted setup, and the fourth byte names it.
-constexpr std::uint32_t kFormationScriptFlags = kWorkRam + 0x2F49;
-constexpr std::uint32_t kFormationScript = kWorkRam + 0x2F4A;
 constexpr std::uint8_t kPresentMonsters = 0x3F;
 constexpr std::uint8_t kEveryMonster = 0xFF;
 
@@ -78,6 +80,7 @@ void DamageOracle::answerInBattle(const GraphicsCall& call) {
         const std::vector<std::uint8_t> cells =
             machine_.read(retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(start.cells.size())});
         std::copy(cells.begin(), cells.end(), start.cells.begin());
+        start.shownParty = shownPartyAsItStands();
         start.unwrittenReads = unwrittenReads();
         writtenSincePoint_.clear();
         // Ended by event 4 with nothing run before it: the interrupting actions the start left (an
@@ -94,7 +97,10 @@ void DamageOracle::answerInBattle(const GraphicsCall& call) {
 }
 
 void DamageOracle::layTheOpening() {
+    writeWord(kBackgroundShown, readWord(kFieldBackground));
     layTheMonsters();
+    layThePincerSides();
+    initCharMenuOrder_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
     const std::array<std::uint8_t, kEquipmentChangedFlagCount> unchanged{};
     writeBytes(retropp::MemoryRegion{.at = kEquipmentChangedFlagCells, .size = kEquipmentChangedFlagCount}, unchanged);
     // The items obtained: the graphics program's start zeroes the two counts (btlgfx_main.asm:43456-43460)
@@ -108,18 +114,28 @@ void DamageOracle::layTheOpening() {
 
 void DamageOracle::layTheMonsters() {
     writeByte(kMenuWindowDesign, static_cast<std::uint8_t>(readByte(kMenuAndWallpaper) & kBattleWallpaperBits));
+    writeByte(kReachMonsters, kEveryMonster);
+    sceneInit_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
     const auto formation = static_cast<FormationId>(readWord(kFormationCell));
-    writeByte(kMonstersStanding, static_cast<std::uint8_t>(getFormation(formation).presentAndBg1 & kPresentMonsters));
-    std::uint8_t targetable = kEveryMonster;
-    if ((readByte(kFormationScriptFlags) & kScriptedSetupOnBit) != 0) {
-        targetable = charAiSetup(static_cast<CharAiId>(readByte(kFormationScript))).validMonsterTargets.bits;
-    }
-    writeByte(kMonstersTargetable, targetable);
-    // The monsters on each side of a pincer, which the opening lays out (InitMonsterPos
-    // btlgfx_main.asm:2854-2857): from the port's own layout of the monsters the start loaded.
+    const auto present = static_cast<std::uint8_t>(getFormation(formation).presentAndBg1 & kPresentMonsters);
+    writeByte(kMonstersStanding, present);
+    writeByte(kMonstersShownCopy, present);
+}
+
+void DamageOracle::layTheFormationChange(std::uint8_t monstersShown) {
+    writeByte(kMonsterLayoutCell, kMonsterLayoutReset);
+    layThePincerSides();
+    writeByte(kMonstersStanding, monstersShown);
+    writeByte(kMonstersShownCopy, monstersShown);
+}
+
+void DamageOracle::layThePincerSides() {
+    // The monsters on each side of a pincer, which InitMonsterPos lays out (btlgfx_main.asm:2854-2857): from the
+    // port's own layout of the monsters the battle program loaded.
     if (monsterSprites_ == nullptr) {
         throw std::logic_error("a whole battle needs the monsters' sprites (DamageOracle::useMonsterSprites)");
     }
+    const auto formation = static_cast<FormationId>(readWord(kFormationCell));
     battle::BattleState placed;
     placed.formation = formation;
     placed.battleType = static_cast<battle::BattleType>(readByte(kBattleType));
@@ -145,8 +161,10 @@ StartResult DamageOracle::battleStartAsItStands() {
     writtenSincePoint_.clear();
     writtenBeyond_.clear();
     graphicsCalls_.clear();
+    soundCalls_.clear();
     unansweredGraphics_.reset();
     machine_.escapes()[kGraphicsKey].armed(true);
+    machine_.escapes()[kSoundKey].armed(true);
     if (!beyondArmed_) {
         machine_.watches()[kBeyondKey].armed(true);
         beyondArmed_ = true;
@@ -156,10 +174,12 @@ StartResult DamageOracle::battleStartAsItStands() {
     machine_.escapes()[kBattleClosedKey].armed(true);
     call([&] { runOnTheFieldsStack([&] { stepOnTheFieldsStack(); }); });
     machine_.escapes()[kBattleClosedKey].armed(false);
+    machine_.escapes()[kSoundKey].armed(false);
     machine_.escapes()[kGraphicsKey].armed(false);
     StartResult result = std::move(*start_);
     start_.reset();
     result.calls = graphicsCalls_;
+    result.soundCalls = soundCalls_;
     result.returned = !result.calls.empty() && result.calls.back().command == kCloseBattle;
     if (unansweredGraphics_) {
         throw std::runtime_error("the battle called graphics command " + std::to_string(*unansweredGraphics_) +
@@ -179,7 +199,6 @@ namespace {
 // :13911-13956); the play time at the last save (:14189-14191); and a colosseum match or the final
 // battle's line of fighters (InitParty :7724-7756, InitMonsters :7697).
 constexpr std::uint32_t kFieldFormation = kWorkRam + 0x11E0;
-constexpr std::uint32_t kFieldBackground = kWorkRam + 0x11E2;
 constexpr std::uint32_t kFieldSwitches = kWorkRam + 0x1DC9;
 constexpr std::uint32_t kFieldItems = kWorkRam + 0x1869;
 constexpr std::uint32_t kFieldQuantities = kWorkRam + 0x1969;

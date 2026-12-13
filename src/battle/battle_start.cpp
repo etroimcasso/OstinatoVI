@@ -532,9 +532,6 @@ struct StageCarry {
     std::array<MonsterSpriteSize, kMonsterSlots> monsterSpriteSizes{};
     // The cells of the field's direct page the stages so far have written.
     FieldDirectPageWrites fieldDirectPage;
-    // How the presentation shows the party, as the opening worked it out.
-    BattlerSet slotsShownInTheParty = BattlerSet::allCharacters();
-    std::optional<BattlerSlot> slotShownAsAnEnemy;
 };
 
 // The settings a battle runs by, read from the player's configuration at every start, a final battle's
@@ -629,14 +626,10 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     // over the formation's bytes (LoadBattleProp :7973-7977, InitParty :7786-7792) before the battle type can
     // keep Gau away.
     state.scriptedSetup = setupInForce(state, lineup);
-    // The presentation's view of the party is worked out at the opening alone; a later stage keeps it (scene_init
-    // runs once, btlgfx_main.asm:2201; a later stage runs InitCharMenuOrder alone, :155-170).
-    if (carry != nullptr) {
-        state.slotsShownInTheParty = carry->slotsShownInTheParty;
-        state.slotShownAsAnEnemy = carry->slotShownAsAnEnemy;
-    } else {
-        showTheParty(state);
-    }
+    // How the presentation shows the party is worked out at every stage's start, from the stage's setup and the
+    // members it seats: the graphics program's scene setup runs at the opening and again at every later
+    // final-battle stage (btlgfx_main.asm _c10fe0 :2201, from _c10076 :157).
+    showTheParty(state);
     // A party member a scripted battle gives a script has it readied as soon as it is seated, before
     // any monster is loaded.
     for (int position = 0; position < kPartySlots; ++position) {
@@ -893,8 +886,6 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
     carry.partyFacingRight = finished.facingRight.charactersOnly();
     carry.animationTargets = finished.animationTargets;
     carry.itemsObtained = finished.itemsObtained;
-    carry.slotsShownInTheParty = finished.slotsShownInTheParty;
-    carry.slotShownAsAnEnemy = finished.slotShownAsAnEnemy;
     for (int position = 0; position < kMonsterSlots; ++position) {
         carry.monsterSpriteSizes[static_cast<std::size_t>(position)] =
             finished.at(BattlerSlot::monster(position)).spriteSize;
