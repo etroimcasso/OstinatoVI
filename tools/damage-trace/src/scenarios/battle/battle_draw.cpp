@@ -29,6 +29,7 @@
 #include "battle/record_index.h"
 #include "data/attack_properties.h"
 #include "data/battle_commands.h"
+#include "data/battle_gfx_tables.h"
 #include "data/battle_tables.h"
 #include "data/char_ai.h"
 #include "data/formations.h"
@@ -106,7 +107,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 40> kReachRows{{
+constexpr std::array<std::string_view, 43> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -147,6 +148,9 @@ constexpr std::array<std::string_view, 40> kReachRows{{
     "a first seat no record holds, under Morph",
     "a later stage's empty slot with the first slot seated",
     "a win with a seat no record holds",
+    "a dance changing the background shown",
+    "a dance on a background the table keeps",
+    "a final stage scrolled on after a dance changed the battle's background",
 }};
 
 enum ReachRow : std::size_t {
@@ -190,6 +194,9 @@ enum ReachRow : std::size_t {
     kNoRecordFirstSeatUnderMorphRow,
     kLaterStageEmptySlotWithTheFirstSeatedRow,
     kWinWithASeatNoRecordHoldsRow,
+    kDanceChangingTheBackgroundShownRow,
+    kDanceOnAKeptBackgroundRow,
+    kFinalStageAfterADanceRow,
 };
 
 // The battle's own commands the random pick can let through, each with its row.
@@ -528,6 +535,21 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         (aim == BattleAim::WinWithAFallenSlotAFormationChangeEmptied &&
          startAtAScriptedChange(scenario.start, fieldFormationsWhoseCounterattackScriptsEmptyTheirSlot(), rng));
     const bool colosseum = scenario.start.start.colosseum.has_value();
+    // A battle aimed through a dancing member, and the two aimed at the background shown, whose start's background
+    // is drawn from those a dance does not keep, or from those it keeps.
+    const bool dancing = aim == BattleAim::Dancing || aim == BattleAim::DanceChangingTheBackgroundShown ||
+                         aim == BattleAim::DanceOnABackgroundTheTableKeeps ||
+                         aim == BattleAim::FinalStageAfterADanceChangedTheBattlesBackground;
+    if (aim == BattleAim::DanceChangingTheBackgroundShown || aim == BattleAim::DanceOnABackgroundTheTableKeeps) {
+        const bool keptOnes = aim == BattleAim::DanceOnABackgroundTheTableKeeps;
+        std::vector<BattleBackgroundId> backgrounds;
+        for (const DanceKeptBackgroundEntry& entry : danceKeptBackgrounds()) {
+            if (entry.kept == keptOnes) {
+                backgrounds.push_back(entry.background);
+            }
+        }
+        scenario.start.start.background = backgrounds[rng() % backgrounds.size()];
+    }
 
     // A dancer and a rager each have one to choose from.
     if (party.dancesKnown.none()) {
@@ -552,7 +574,8 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     const bool aimedAtAWin = shadowBattle || shadowWithNoRecord || scriptedChange || winWithNoRecord ||
                              (aim == BattleAim::GauTurnsUp && scenario.start.start.fieldFlags.gauMayAppear()) ||
                              ((aim == BattleAim::FinalStageScrolledOn ||
-                               aim == BattleAim::LaterStageEmptySlotWithTheFirstSeated) &&
+                               aim == BattleAim::LaterStageEmptySlotWithTheFirstSeated ||
+                               aim == BattleAim::FinalStageAfterADanceChangedTheBattlesBackground) &&
                               finalBattle);
     // The looks that come from a record's statuses: the record seated in the first party slot as the battle
     // starts, and the record in the next slot seated, in Clear or an imp from the start.
@@ -576,7 +599,13 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     // The record a dance, the random pick or Terra's event is aimed through.
     const std::optional<std::array<BattleCommandId, 4>> aimedRows = pickRows(aim);
     std::optional<std::size_t> aimedRecord;
-    if (aim == BattleAim::Dancing || aimedRows) {
+    if (aim == BattleAim::FinalStageAfterADanceChangedTheBattlesBackground && finalBattle) {
+        // The final battle seats its line, not the party played: the dancer is the record seated first.
+        const battle::BattleState seating = portStart(scenario.start, text, sprites);
+        for (int position = 0; position < battle::kPartySlots && !aimedRecord; ++position) {
+            aimedRecord = seating.at(battle::BattlerSlot::character(position)).record;
+        }
+    } else if (dancing || aimedRows) {
         aimedRecord = firstPlayed(party);
     } else if (aim == BattleAim::TerrasMagicEvent && !colosseum) {
         aimedRecord = bringIntoTheParty(party, CharacterPropId::TERRA);
@@ -607,14 +636,16 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
             continue;
         }
         BattleCommandId& slotTaken = record.commands[rng() % record.commands.size()];
-        if (aimedAtAWin) {
+        if (r == aimedRecord && dancing) {
+            parts[r] = MemberPart::Muddled;
+        } else if (aimedAtAWin) {
             parts[r] = MemberPart::Berserk;
         } else if (r == aimedRecord) {
             parts[r] = MemberPart::Muddled;
         } else {
             parts[r] = static_cast<MemberPart>(rng() % kMemberParts);
         }
-        if (r == aimedRecord && aim == BattleAim::Dancing) {
+        if (r == aimedRecord && dancing) {
             slotTaken = BattleCommandId::DANCE;
             std::replace(record.commands.begin(), record.commands.end(), BattleCommandId::RAGE, BattleCommandId::FIGHT);
         } else if (r == aimedRecord && aim == BattleAim::TerrasMagicEvent) {
@@ -626,6 +657,13 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         } else if (parts[r] == MemberPart::Muddled && oneIn(rng, kRageOrDanceOneIn)) {
             slotTaken = BattleCommandId::DANCE;
         }
+    }
+
+    // A final battle's dancer seated from its line, out of the party played: Dance and no Rage, as for a dancing member.
+    if (aimedRecord && dancing && !played(party, *aimedRecord)) {
+        game::CharacterRecord& record = party.characters[*aimedRecord];
+        record.commands[rng() % record.commands.size()] = BattleCommandId::DANCE;
+        std::replace(record.commands.begin(), record.commands.end(), BattleCommandId::RAGE, BattleCommandId::FIGHT);
     }
 
     // The random pick's rows, written whole into the record it is aimed through.
@@ -664,7 +702,9 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         }
         StatusSet& added = scenario.firstStep.statusesAdded[static_cast<std::size_t>(index)];
         if (aimedAtAWin) {
-            added.set(StatusId::BERSERK);
+            // The dancing member a win is aimed through dances Muddled beside the Berserk.
+            const bool theDancer = dancing && battler.record && battler.record == aimedRecord;
+            added.set(theDancer ? StatusId::CONFUSE : StatusId::BERSERK);
             continue;
         }
         if (!battler.record) {
@@ -792,6 +832,9 @@ std::string_view aimName(BattleAim aim) {
         case BattleAim::LaterStageEmptySlotWithTheFirstSeated:
             return kReachRows[kLaterStageEmptySlotWithTheFirstSeatedRow];
         case BattleAim::WinWithASeatNoRecordHolds: return kReachRows[kWinWithASeatNoRecordHoldsRow];
+        case BattleAim::DanceChangingTheBackgroundShown: return kReachRows[kDanceChangingTheBackgroundShownRow];
+        case BattleAim::DanceOnABackgroundTheTableKeeps: return kReachRows[kDanceOnAKeptBackgroundRow];
+        case BattleAim::FinalStageAfterADanceChangedTheBattlesBackground: return kReachRows[kFinalStageAfterADanceRow];
     }
     return "nothing";
 }
@@ -811,7 +854,9 @@ std::optional<BattleAim> aimFor(std::string_view row) {
                                 BattleAim::FirstMembersSheetTheImpsAndBack, BattleAim::SecondMembersClearWaits,
                                 BattleAim::NoRecordFirstSeatUnderMorph,
                                 BattleAim::LaterStageEmptySlotWithTheFirstSeated,
-                                BattleAim::WinWithASeatNoRecordHolds}) {
+                                BattleAim::WinWithASeatNoRecordHolds, BattleAim::DanceChangingTheBackgroundShown,
+                                BattleAim::DanceOnABackgroundTheTableKeeps,
+                                BattleAim::FinalStageAfterADanceChangedTheBattlesBackground}) {
         if (aimName(aim) == row) {
             return aim;
         }
@@ -1052,6 +1097,29 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
         })) {
         reach(kLaterStageEmptySlotWithTheFirstSeatedRow);
     }
+    // The background shown: a dance changing the battle's background, the one writer of BattleState::background in a
+    // battle, with the background shown before it one the table does not keep, or one it keeps; and a later
+    // final-battle stage whose first step holds a battle's background other than the start's, which only a dance in
+    // a stage before leaves.
+    bool changedTheShown = false;
+    bool onAKeptOne = false;
+    bool stageAfterADance = false;
+    for (std::size_t step = 1; step < portSteps.size(); ++step) {
+        const battle::BattleState& before = portSteps[step - 1];
+        const battle::BattleState& state = portSteps[step];
+        if (state.finalBattleChain && state.formation != before.formation && state.formation != state.startingFormation &&
+            state.background != scenario.start.start.background) {
+            stageAfterADance = true;
+        }
+        const auto shown = static_cast<std::size_t>(before.backgroundShown);
+        if (state.background == before.background || shown >= kDanceKeptBackgroundCount) {
+            continue;
+        }
+        (danceKeepsBackground(before.backgroundShown) ? onAKeptOne : changedTheShown) = true;
+    }
+    if (changedTheShown) reach(kDanceChangingTheBackgroundShownRow);
+    if (onAKeptOne) reach(kDanceOnAKeptBackgroundRow);
+    if (stageAfterADance) reach(kFinalStageAfterADanceRow);
     // The party's escape, read from the cartridge's slots: a slot whose word becomes the escape's between two
     // steps, its attack the escape job's offset or a party slot's.
     bool byTheJob = false;

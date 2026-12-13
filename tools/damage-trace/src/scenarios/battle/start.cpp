@@ -68,6 +68,7 @@ ShownPartyCells shownPartyOf(const battle::BattleState& state) {
                                                      .y = static_cast<std::uint16_t>(place->y)};
         }
     }
+    shown.backgroundShown = static_cast<std::uint8_t>(state.backgroundShown);
     return shown;
 }
 
@@ -83,6 +84,7 @@ std::string differences(const ShownPartyCells& port, const ShownPartyCells& gues
         addLine(out, (of + "x").c_str(), port.castPositions[slot].x, guest.castPositions[slot].x);
         addLine(out, (of + "y").c_str(), port.castPositions[slot].y, guest.castPositions[slot].y);
     }
+    addLine(out, "$7E:ECB8, the background shown", port.backgroundShown, guest.backgroundShown);
     return out;
 }
 

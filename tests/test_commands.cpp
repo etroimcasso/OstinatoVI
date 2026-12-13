@@ -718,6 +718,35 @@ TEST(Commands, AnotherDanceChangesTheBattlefieldOnHeads) {
     EXPECT_EQ(shown[0].newBackground, BattleBackgroundId::FIELD_WOB);
 }
 
+// CmdAnim_13 :27728-27738 and land_nor_chg :27699: the dance's change of the battlefield moves the
+// background shown with the battle's when the table leaves the shown one free.
+TEST(Commands, ADanceChangesTheBackgroundShownWithTheBattles) {
+    BattleState state = commandBattle();
+    state.background = BattleBackgroundId::CAVES;
+    state.backgroundShown = BattleBackgroundId::CAVES;
+    state.at(kTerra).dance = DanceId::WIND_SONG;
+    rngWhere(state, {heads});
+    battle::AttackHooks hooks;
+    run(state, hooks, kTerra, danceStep());
+    EXPECT_EQ(state.background, BattleBackgroundId::FIELD_WOB);
+    EXPECT_EQ(state.backgroundShown, BattleBackgroundId::FIELD_WOB);
+}
+
+// CmdAnim_13 :27730-27733: a background shown that DanceNoChangeBGTbl keeps stays shown, though the
+// battle's own background changes to the dance's.
+TEST(Commands, ADanceOnABackgroundTheTableKeepsLeavesTheBackgroundShown) {
+    BattleState state = commandBattle();
+    state.background = BattleBackgroundId::CAVES;
+    state.backgroundShown = BattleBackgroundId::RIVER;
+    state.at(kTerra).dance = DanceId::WIND_SONG;
+    rngWhere(state, {heads});
+    battle::AttackHooks hooks;
+    const auto shown = animations(run(state, hooks, kTerra, danceStep()));
+    EXPECT_EQ(state.background, BattleBackgroundId::FIELD_WOB);
+    EXPECT_EQ(state.backgroundShown, BattleBackgroundId::RIVER);
+    EXPECT_EQ(shown[0].newBackground, BattleBackgroundId::FIELD_WOB);
+}
+
 TEST(Commands, OnTailsTheDancerStumbles) {
     BattleState state = commandBattle();
     state.background = BattleBackgroundId::CAVES;

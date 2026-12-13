@@ -18,6 +18,8 @@
 #include "retropp/memory_region.h"
 
 #include "battle/battler_set.h"
+#include "data/battle_gfx_tables.h"
+#include "ostinato/battle_background_id.h"
 #include "ostinato/battle_command_id.h"
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
@@ -25,6 +27,7 @@
 #include "battle/battle_script.h"
 
 #include "cells/battle/looks.h"
+#include "cells/battle/shown_party.h"
 #include "cells/battle/state.h"
 #include "cells/damage/frame.h"
 #include "cells/damage/per_target.h"
@@ -247,16 +250,19 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
         const std::vector<ScriptCommandRead>& script = run.result.scripts[graphicsCalls_.size() - 1] =
             scriptAsItStands(call);
         toggleTheRowsTheScriptWalks(script);
+        layTheBackgroundTheScriptChanges(script);
         const std::vector<std::uint8_t> queue = machine_.read(retropp::MemoryRegion{.at = kQueue, .size = kScriptQueueSpan});
         for (const Frame frame : run.model.scriptFrames(run.scripts++, scriptStopsTime(queue) || run.scrolling)) {
             runFrame(frame);
         }
         // A formation change, the final battle's next stage among them (GfxCmd_12 :22118-22167). The command
-        // whose second byte has bit 7 is the final battle's next stage (:22121-22124): it sets the scene up again,
-        // works the HUD's lines out again and loads the party's sheets again (_c19275 :22093, _c10076 :157-165)
-        // before the change's own lay. A formation change inside a battle is the same command without the bit.
+        // whose second byte has bit 7 is the final battle's next stage (:22121-22124): it steps the background shown
+        // to the next tier (_c19275 :22044), sets the scene up again, works the HUD's lines out again and loads the
+        // party's sheets again (:22093, _c10076 :157-165) before the change's own lay. A formation change inside a
+        // battle is the same command without the bit.
         if (queue.front() == kFinalBattleScrollCommand) {
             if ((queue[1] & kNextStageBit) != 0) {
+                writeByte(kBackgroundShown, static_cast<std::uint8_t>(readByte(kBackgroundShown) + 1));
                 layTheMonsters();
                 initCharMenuOrder_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
                 loadThePartysSheets();
@@ -310,6 +316,22 @@ void DamageOracle::toggleTheRowsTheScriptWalks(std::span<const ScriptCommandRead
         const std::uint32_t row = kPartyBlock + static_cast<std::uint32_t>(params.attacker.position()) * kPartyBlockBytes +
                                   kPartyBlockRow;
         writeByte(row, static_cast<std::uint8_t>(readByte(row) ^ kPartyBlockBackRow));
+    }
+}
+
+void DamageOracle::layTheBackgroundTheScriptChanges(std::span<const ScriptCommandRead> script) {
+    for (const ScriptCommandRead& read : script) {
+        const auto* animation = read.command ? std::get_if<battle::AttackAnimation>(&*read.command) : nullptr;
+        const auto* command = animation != nullptr ? std::get_if<BattleCommandId>(&animation->what) : nullptr;
+        if (command == nullptr || *command != BattleCommandId::DANCE || !animation->newBackground) {
+            continue;
+        }
+        // The dance's fourth byte, not $FF (the decode leaves newBackground empty for $FF), laid unless the table
+        // keeps the background shown as it stands (CmdAnim_13 :27730-27738).
+        const auto shown = static_cast<BattleBackgroundId>(readByte(kBackgroundShown));
+        if (!danceKeepsBackground(shown)) {
+            writeByte(kBackgroundShown, static_cast<std::uint8_t>(*animation->newBackground));
+        }
     }
 }
 

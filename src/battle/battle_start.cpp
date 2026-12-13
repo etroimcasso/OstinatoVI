@@ -532,7 +532,18 @@ struct StageCarry {
     std::array<MonsterSpriteSize, kMonsterSlots> monsterSpriteSizes{};
     // The cells of the field's direct page the stages so far have written.
     FieldDirectPageWrites fieldDirectPage;
+    // The battle's background as the stage before left it, which only a dance writes, and the background shown
+    // there, which the next stage steps to its own.
+    BattleBackgroundId background{};
+    BattleBackgroundId backgroundShown{};
 };
+
+// The background a later final-battle stage shows before its scene's setup: the stage before's stepped by one, the
+// byte wrapping to 0 past 255 (_c19275 btlgfx_main.asm:22044). Each tier's background is the one after the tier
+// before's, FINAL_BATTLE_1 to FINAL_BATTLE_4.
+BattleBackgroundId backgroundAfter(BattleBackgroundId shown) {
+    return static_cast<BattleBackgroundId>(static_cast<std::uint8_t>(static_cast<std::uint8_t>(shown) + 1));
+}
 
 // The settings a battle runs by, read from the player's configuration at every start, a final battle's
 // later stages included (InitBattle :6108-6123, :14101; the graphics program's wallpaper :2193-2195).
@@ -556,7 +567,9 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     // The end check reads the field's own switch (its timer flags, $1DD1 bit 5), which the start leaves as
     // it is: a battle entered with a countdown already run out ends at its first check.
     state.eventTimerExpired = switches.isSet(game::kTimerExpiredSwitch);
-    state.background = start.background;
+    // A later final-battle stage keeps the battle's background the stage before left: the start leaves it, and only
+    // a dance writes it (Cmd_13 battle_main.asm:3711-3725).
+    state.background = carry != nullptr ? carry->background : start.background;
     state.byteAfterTheBackground = start.byteAfterTheBackground;
     state.fieldFlags = start.fieldFlags;
     state.bytesAfterTheFieldFlags = start.bytesAfterTheFieldFlags;
@@ -628,7 +641,10 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     state.scriptedSetup = setupInForce(state, lineup);
     // How the presentation shows the party is worked out at every stage's start, from the stage's setup and the
     // members it seats: the graphics program's scene setup runs at the opening and again at every later
-    // final-battle stage (btlgfx_main.asm _c10fe0 :2201, from _c10076 :157).
+    // final-battle stage (btlgfx_main.asm _c10fe0 :2201, from _c10076 :157). The background it shows under the
+    // setup's is the battle's at the opening (InitBattleGfx :2247-2248) and the stage before's stepped by one at a
+    // later stage.
+    state.backgroundShown = carry != nullptr ? backgroundAfter(carry->backgroundShown) : start.background;
     showTheParty(state);
     // A party member a scripted battle gives a script has it readied as soon as it is seated, before
     // any monster is loaded.
@@ -886,6 +902,8 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
     carry.partyFacingRight = finished.facingRight.charactersOnly();
     carry.animationTargets = finished.animationTargets;
     carry.itemsObtained = finished.itemsObtained;
+    carry.background = finished.background;
+    carry.backgroundShown = finished.backgroundShown;
     for (int position = 0; position < kMonsterSlots; ++position) {
         carry.monsterSpriteSizes[static_cast<std::size_t>(position)] =
             finished.at(BattlerSlot::monster(position)).spriteSize;

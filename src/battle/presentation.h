@@ -267,11 +267,6 @@ bool awaitingKey(const BattlePresentationState& shown);
 // many share it. At most kMonsterNameLines lines.
 MonsterNameList monsterNameList(const BattleState& battle);
 
-// The background the battle is shown on: the setup in force's own when it names one, else the battle's
-// (BattleState::background). Terra's flashback shows the burning building over whatever background the battle
-// was asked for.
-BattleBackgroundId shownBackground(const BattleState& battle);
-
 // The party slots the HUD shows a line for, line 0 first: in slot order, each slot whose member has a graphics
 // index, is shown in the party (BattleState::slotsShownInTheParty) and is not the slot shown as an enemy; none
 // when the scene hides the party's lines (BattleState::partyLinesHidden, which six setups set, among them Terra's

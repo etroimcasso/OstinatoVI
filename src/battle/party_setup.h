@@ -172,9 +172,11 @@ MatchedCast matchTheCast(const BattleState& state, const CharAiSetup& setup);
 //     past kCastAngleBase as the angle and twice its y;
 //   - BattleState::partyLinesHidden: the hidden-names flag of the setup in force, or of the formation's own setup
 //     byte when none is in force;
-//   - BattleState::backgroundShown: the setup's background when it names one, else BattleState::background.
+//   - BattleState::backgroundShown: the setup's background when it names one, else left as the caller laid it — the
+//     battle's background at the opening, the stage before's stepped by one at a later stage.
 //
 //     state.scriptedSetup = setupInForce(state, lineup);
+//     state.backgroundShown = start.background;
 //     showTheParty(state);
 //     layOutParty(state);  // the cast stands on state.castPlaces
 void showTheParty(BattleState& state);

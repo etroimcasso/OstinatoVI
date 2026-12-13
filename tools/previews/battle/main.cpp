@@ -478,13 +478,12 @@ void addPartySheets(preview::BattleSheets& sheets, retropp::Renderer& renderer, 
     }
 }
 
-// The battle's own sheets for `state` on top of the fixed ones: the background shown (the setup's over the
-// battle's, battle::shownBackground()) decoded through the cartridge's decompressor, and every monster present —
-// each uploaded the first time it is seen. The party's sheets follow their looks, frame by frame
-// (addPartySheets()).
+// The battle's own sheets for `state` on top of the fixed ones: the background shown (BattleState::backgroundShown)
+// decoded through the cartridge's decompressor, and every monster present — each uploaded the first time it is seen.
+// The party's sheets follow their looks, frame by frame (addPartySheets()).
 void addBattleSheets(preview::BattleSheets& sheets, retropp::Renderer& renderer, const assets::IngestedContent& content,
                      const battle::BattleState& state, Uploaded& uploaded) {
-    const BattleBackgroundId shown = battle::shownBackground(state);
+    const BattleBackgroundId shown = state.backgroundShown;
     auto background = uploaded.backgrounds.find(shown);
     if (background == uploaded.backgrounds.end()) {
         Uploaded::Background decoded{.picture = content.battleBackgrounds.load(shown, *content.routines)};

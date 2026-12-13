@@ -102,15 +102,18 @@ TEST(ShownParty, WithNoSetupInForceTheFormationsOwnByteIsRead) {
     EXPECT_EQ(formationsWithNone, 576 - 24);
 }
 
-// scene_init shows the setup's background in place of the battle's when the setup names one (:41261-41265).
-TEST(ShownParty, TheSetupsBackgroundIsShownOverTheBattles) {
+// scene_init shows the setup's background over the background shown when the setup names one, and leaves the one the
+// caller laid otherwise (:41261-41265); the battle's own background is not read.
+TEST(ShownParty, TheSetupsBackgroundIsShownOverTheBackgroundShown) {
     BattleState state;
-    state.background = BattleBackgroundId::MAGITEK_TRAIN;
+    state.background = BattleBackgroundId::CAVES;
+    state.backgroundShown = BattleBackgroundId::MAGITEK_TRAIN;
     battle::showTheParty(state);
     EXPECT_EQ(state.backgroundShown, BattleBackgroundId::MAGITEK_TRAIN);
     state.scriptedSetup = CharAiId::TERRA_FLASHBACK;
     battle::showTheParty(state);
     EXPECT_EQ(state.backgroundShown, BattleBackgroundId::BURNING_BUILDING);
+    state.backgroundShown = BattleBackgroundId::MAGITEK_TRAIN;
     state.scriptedSetup = CharAiId::VARGAS;  // names none
     battle::showTheParty(state);
     EXPECT_EQ(state.backgroundShown, BattleBackgroundId::MAGITEK_TRAIN);
@@ -317,7 +320,7 @@ TEST(CastPlaces, ACastMemberWithARecordStandsOnTheEntrysPlace) {
 // setup naming its own background over a train background takes the party off the train.
 TEST(CastPlaces, TheTrainsPlacesFollowTheBackgroundShown) {
     BattleState state = seatedUnder({CharacterPropId::TERRA, CharacterPropId::LOCKE}, std::nullopt);
-    state.background = BattleBackgroundId::MAGITEK_TRAIN;
+    state.backgroundShown = BattleBackgroundId::MAGITEK_TRAIN;
     battle::showTheParty(state);
     battle::layOutParty(state);
     const int onTheTrain = state.at(kFirst).partyPlace.y;

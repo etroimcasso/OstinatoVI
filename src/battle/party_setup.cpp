@@ -696,7 +696,6 @@ void showTheParty(BattleState& state) {
     BattlerSet outOfTheParty;
     state.slotShownAsAnEnemy.reset();
     state.castPlaces = {};
-    state.backgroundShown = state.background;
     if (state.scriptedSetup) {
         const CharAiSetup& setup = charAiSetup(*state.scriptedSetup);
         const MatchedCast cast = matchTheCast(state, setup);
@@ -705,8 +704,8 @@ void showTheParty(BattleState& state) {
         for (std::size_t slot = 0; slot < state.castPlaces.size(); ++slot) {
             state.castPlaces[slot] = castPlace(setup, cast.entryOfSlot[slot]);
         }
-        // The opening takes the battle's background, and the scene's setup its own in its place when it names one
-        // (InitBattleGfx btlgfx_main.asm:2247-2248, scene_init :41253-41265).
+        // The scene's setup shows its own background over the one the caller laid when it names one (scene_init
+        // btlgfx_main.asm:41253-41265).
         if (setup.background != BattleBackgroundId::DEFAULT) {
             state.backgroundShown = setup.background;
         }

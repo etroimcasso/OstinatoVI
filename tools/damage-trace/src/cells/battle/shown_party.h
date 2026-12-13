@@ -1,7 +1,8 @@
 // The graphics program's cells that show the party as a scene sets it up: the slot shown as an enemy, the slots
-// shown in the party, the HUD's lines, the cast's places and the slots with graphics. scene_init writes the first
-// three and the places (_c2bd43, btlgfx_main.asm:41239-41362, with _c2be6e :41368-41459) and InitCharMenuOrder the
-// lines and the slots with graphics (:2075-2127), at the opening and at every later final-battle stage.
+// shown in the party, the HUD's lines, the cast's places, the slots with graphics and the background shown.
+// scene_init writes the first three, the places and the background its setup names (_c2bd43,
+// btlgfx_main.asm:41239-41362, with _c2be6e :41368-41459) and InitCharMenuOrder the lines and the slots with graphics
+// (:2075-2127), at the opening and at every later final-battle stage.
 //
 // The addresses are $7E:xxxx cells in namespace cells: a file that names them says `using namespace cells;`
 // inside ostinato::trace. Line numbers are btlgfx/btlgfx_main.asm's.
@@ -33,5 +34,12 @@ inline constexpr std::uint8_t kNoHudLine = 0xFF;
 inline constexpr std::uint32_t kCastPositions = kWorkRam + 0x6246;
 inline constexpr std::uint32_t kCastPositionBytes = 4;
 inline constexpr std::uint16_t kNoCastPosition = 0xFFFF;
+// $7E:ECB8: the background shown, a word whose low byte is the background. The opening copies the battle's word,
+// $11E2 (InitBattleGfx :2247-2248); scene_init writes its setup's over it with the high byte zeroed when the setup
+// names one (:41261-41265); the final battle's next stage steps the low byte by one (_c19275 :22044); the Dance
+// command's animation writes the dance's background unless DanceNoChangeBGTbl keeps the one shown (CmdAnim_13
+// :27728-27738, land_nor_chg :27699); and battle animation command $C7/$0A writes the event script's byte
+// (EventAnimCmd_0a :41874-41881). The sheets' load reads it for the Magitek train (InitCharGfxMain :8205-8208).
+inline constexpr std::uint32_t kBackgroundShown = kWorkRam + 0xECB8;
 
 }  // namespace ostinato::trace::cells

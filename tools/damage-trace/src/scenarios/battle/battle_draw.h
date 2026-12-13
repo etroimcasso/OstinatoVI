@@ -68,6 +68,11 @@ enum class BattleAim : std::uint8_t {
     NoRecordFirstSeatUnderMorph,          // a setup seating a character no record holds in the first slot, morphed
     LaterStageEmptySlotWithTheFirstSeated,  // a later final-battle stage, the first slot seated and another empty
     WinWithASeatNoRecordHolds,            // a won battle with a seat no record holds
+    // A dance changing the battle's background, on a start shown on a background a dance does not keep, or on one
+    // it keeps (danceKeepsBackground()); and a final stage scrolled on after a dance changed the battle's background.
+    DanceChangingTheBackgroundShown,
+    DanceOnABackgroundTheTableKeeps,
+    FinalStageAfterADanceChangedTheBattlesBackground,
 };
 
 // A record's four command rows: `first`, `second` and two empty rows.
@@ -168,7 +173,11 @@ struct AimedBattle {
 //   - a later stage's empty slot with the first slot seated: as a final stage scrolled on;
 //   - a win with a seat no record holds: the start made a field formation with a monster to defeat other than
 //     the event monster whose scripted setup seats a character, that character's record emptied as for a seat no
-//     record holds, every seat Berserk and the monsters' HP cut further.
+//     record holds, every seat Berserk and the monsters' HP cut further;
+//   - a dance changing the background shown, or a dance on a background the table keeps: as a dancing member,
+//     with the start's background drawn from the 41 backgrounds a dance does not keep, or from the fifteen it keeps;
+//   - a final stage scrolled on after a dance changed the battle's background: as a final stage scrolled on, the
+//     first record of the party played Muddled and holding Dance as for a dancing member, every other seat Berserk.
 // Every seat Berserk is every party member the start seats but Umaro, outside a colosseum match, a seat no record
 // holds and a cast member seated through a record not played among them, so no seat stands still until the
 // countdown ends the battle. BattleAim::None draws once.
@@ -224,7 +233,9 @@ struct LoopStep {
 // the item table, and the party's looks: the first member's Clear look taken at the opening, its
 // sheet Esper Terra's and back, its sheet the imp's and back, a second member's Clear look waiting on the
 // first's fade, a first seat no record holds under Morph, a later final-battle stage with the first slot
-// seated and another empty, and a win with a seat no record holds.
+// seated and another empty, and a win with a seat no record holds; and the background shown: a dance changing the
+// battle's background with the background shown one a dance does not keep, and with one it keeps, and a later
+// final-battle stage whose battle's background a dance changed.
 [[nodiscard]] std::span<const std::string_view> battleReachRows();
 
 // The rows of a battle the cartridge stopped where it jumps through a table past its end, one per place a battle

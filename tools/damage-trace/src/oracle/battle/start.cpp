@@ -32,6 +32,7 @@
 #include "ostinato/wallpaper_id.h"
 
 #include "cells/ai/ai.h"
+#include "cells/battle/shown_party.h"
 #include "cells/battle/state.h"
 #include "cells/damage/per_target.h"
 #include "cells/ending/ending.h"
@@ -49,12 +50,9 @@ using namespace detail;
 
 namespace {
 
-// The field's background word, which the graphics program's opening copies (InitBattleGfx :2247-2248).
+// The field's background word, which the graphics program's opening copies into the background shown
+// (kBackgroundShown, InitBattleGfx :2247-2248).
 constexpr std::uint32_t kFieldBackground = kWorkRam + 0x11E2;
-// The battle's background as the graphics program keeps it: the opening's copy of the field's word, which the
-// scripted setup's own background replaces (scene_init :41261-41265) and the sheets' load reads for the Magitek
-// train (InitCharGfxMain :8205-8208).
-constexpr std::uint32_t kBackgroundShown = kWorkRam + 0xECB8;
 // The graphics program's copy of the monsters shown, laid with $2F2F (_c10fe0 :2203-2206, GfxCmd_12
 // :22155-22158).
 constexpr std::uint32_t kMonstersShownCopy = kWorkRam + 0x61AB;

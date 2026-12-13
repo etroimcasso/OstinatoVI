@@ -1,16 +1,17 @@
 // The tables a battle's picture is placed and timed by: the frames and poses a party member is
 // drawn in, each one's palette and the four status colors beside it, where each one's sprite sheet
 // lies in the cartridge, where the party stands, the pose a party member waits in before acting,
-// how a damage numeral bounces, the HUD's gauge cells, how long a message stays up, where a
-// colosseum monster stands, the glyphs the numerals are cut from, the battle windows' tiles and
-// places, where the HUD text sits, and what each kind of name in the narrow window reads. The rows
-// are generated (src/data/generated/battle_*_data.inc); this header owns the row types and the
-// lookups.
+// how a damage numeral bounces, the HUD's gauge cells, how long a message stays up, the backgrounds
+// a dance leaves shown, where a colosseum monster stands, the glyphs the numerals are cut from, the
+// battle windows' tiles and places, where the HUD text sits, and what each kind of name in the
+// narrow window reads. The rows are generated (src/data/generated/battle_*_data.inc); this header
+// owns the row types and the lookups.
 //
 //     const PoseFrame step = characterPoseFrames(pose)[counter / 4 % 4];
 //     for (const SheetTile tile : characterFrameTiles(step.frameIndex())) { ... }
 //     const PartySlotPlacement& slot = partyPlacement(battleType)[1];
 //     const BattleWindowEntry& box = battleWindow(BattleWindowId::PARTY_STATUS, Language::EN);
+//     if (!danceKeepsBackground(state.backgroundShown)) { state.backgroundShown = danced; }
 #pragma once
 
 #include <array>
@@ -19,6 +20,7 @@
 #include <optional>
 #include <span>
 
+#include "ostinato/battle_background_id.h"
 #include "ostinato/battle_character_palette.h"
 #include "ostinato/battle_command_id.h"
 #include "ostinato/battle_text_command.h"
@@ -283,6 +285,26 @@ struct MessageSpeedEntry {
 
 // PRECONDITION (asserted): `setting` is below 8.
 std::uint8_t messageHoldFrames(int setting);
+
+// --- the backgrounds a dance keeps ----------------------------------------------------------------
+
+// Whether a dance that changes the battlefield leaves the background shown as it is, by the
+// background shown when the dance's animation plays. Fifteen are kept: CLOUDS, RIVER, TRAIN_EXT,
+// WATERFALL, OWZERS_HOUSE, TRAIN_TRACKS, AIRSHIP_CENTER, AIRSHIP_WOR, MAGITEK_TRAIN, GHOST_TRAIN,
+// FINAL_BATTLE_1 to 4 and TENTACLES. The battle's own background changes either way; only the
+// picture stays.
+inline constexpr std::size_t kDanceKeptBackgroundCount = 56;
+
+struct DanceKeptBackgroundEntry {
+    BattleBackgroundId background;
+    bool kept;
+};
+
+// PRECONDITION (asserted): `background` is a named background, not DEFAULT.
+bool danceKeepsBackground(BattleBackgroundId background);
+
+// Every background's row, in background order.
+std::span<const DanceKeptBackgroundEntry> danceKeptBackgrounds();
 
 // --- the colosseum ----------------------------------------------------------------------------------
 

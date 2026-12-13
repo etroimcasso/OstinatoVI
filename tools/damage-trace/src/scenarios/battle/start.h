@@ -98,16 +98,19 @@ struct CastPosition {
 };
 
 // The graphics program's cells past $7E:3FFF that show the party as the scene sets it up (cells/battle/
-// shown_party.h): the slots shown in the party, the HUD's four lines and the cast's four places.
+// shown_party.h): the slots shown in the party, the HUD's four lines, the cast's four places and the background
+// shown, its low byte.
 struct ShownPartyCells {
     std::uint8_t slotsShownInTheParty = 0;
     std::array<std::uint8_t, 4> hudLineOrder{};
     std::array<CastPosition, 4> castPositions{};
+    std::uint8_t backgroundShown = 0;
     friend bool operator==(const ShownPartyCells&, const ShownPartyCells&) = default;
 };
 
 // The same cells as the port's state shows the party: its slots shown in the party, its HUD's lines
-// (battle::hudLineOrder()) and the places the scene stands its cast on (BattleState::castPlaces).
+// (battle::hudLineOrder()), the places the scene stands its cast on (BattleState::castPlaces) and the background
+// shown (BattleState::backgroundShown).
 [[nodiscard]] ShownPartyCells shownPartyOf(const battle::BattleState& state);
 
 // Every line where two readings of the cells part, each naming the cell and both values; empty when they agree.

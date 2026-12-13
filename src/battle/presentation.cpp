@@ -9,7 +9,6 @@
 #include <variant>
 
 #include "data/battle_gfx_tables.h"
-#include "data/char_ai.h"
 #include "data/formations.h"
 #include "data/text_codec.h"
 #include "data/text_metadata.h"
@@ -718,18 +717,6 @@ std::vector<MessageStep> monsterDialogSteps(const MonsterDialogShown& dialog, co
 }
 
 // --- what the presentation works out ----------------------------------------------------------
-
-BattleBackgroundId shownBackground(const BattleState& battle) {
-    // The opening takes the battle's background, and scene_init the setup's in its place when it names one
-    // (btlgfx_main.asm:2247-2248, :41253-41265).
-    if (battle.scriptedSetup) {
-        const BattleBackgroundId setups = charAiSetup(*battle.scriptedSetup).background;
-        if (setups != BattleBackgroundId::DEFAULT) {
-            return setups;
-        }
-    }
-    return battle.background;
-}
 
 std::vector<int> hudLineOrder(const BattleState& battle) {
     // InitCharMenuOrder :2075-2127: the slots with a graphics index, in the party as shown and not the enemy as

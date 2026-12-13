@@ -13,6 +13,7 @@
 #include "battle/party_setup.h"
 #include "battle/targeting.h"
 #include "data/attack_properties.h"
+#include "data/battle_gfx_tables.h"
 #include "data/battle_tables.h"
 #include "data/monster_properties.h"
 #include "data/monster_special_anim.h"
@@ -411,6 +412,9 @@ void selfCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
 // danced, or the dancer stumbles — no more dancing, the "stumbled" message, and only its own
 // stumble shown.
 //
+// The change moves the background shown with the battle's unless the background shown is one a
+// dance keeps (danceKeepsBackground()); the attack carries the new background either way.
+//
 // A dancer with no dance and none chosen last dances none, which matches no battlefield: on heads
 // the battlefield changes to state.noDanceBackground and the step is cast. Only a member who has
 // never danced, mimicking a Dance while the last dance is none, dances none.
@@ -431,6 +435,9 @@ void danceCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& s
         const BattleBackgroundId background = dance ? danceBackground(*dance) : state.noDanceBackground;
         attack.newBackground = background;
         state.background = background;
+        if (!danceKeepsBackground(state.backgroundShown)) {
+            state.backgroundShown = background;
+        }
         magicCommand(state, hooks, script, attack, actor);
         return;
     }

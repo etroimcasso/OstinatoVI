@@ -3,10 +3,12 @@
 
 Port-time tooling (NOT a build/CI dependency). Reads the small tables the battle
 graphics program places its battlers, windows, numerals and messages with, and
-emits one .inc per table family plus a raw-byte fixture.
+the backgrounds a dance leaves shown, and emits one .inc per table family plus a
+raw-byte fixture.
 
 Structural guarantees, hard-errored at parse/emit time:
-  * every table holds exactly the entries its consumer indexes;
+  * every table holds exactly the entries its consumer indexes, the dance's
+    table one byte per BATTLE_BG name (include/gfx/battle_bg.inc);
   * every value sits in the space its consumer reads it as (a tile offset on a
     tile boundary, a frame below 32 or a flipped frame below $50, a window tile
     inside the 28-tile wallpaper sheet, a gauge cell between empty and full, a
@@ -32,6 +34,7 @@ import sys
 
 import common
 import parse_const_enums as pce
+import parse_encounters as pe
 import parse_window_data as pwd
 from common import ParseError, strip_comment
 
@@ -55,6 +58,7 @@ _RE_IF = re.compile(r"^\.if\s+(.+)$", re.IGNORECASE)
 def _paths(source_root):
     return {
         "const_inc": os.path.join(source_root, "include", "const.inc"),
+        "battle_bg_inc": os.path.join(source_root, "include", "gfx", "battle_bg.inc"),
         "btlgfx_asm": os.path.join(source_root, "src", "btlgfx", "btlgfx_main.asm"),
         "btlgfx_ram": os.path.join(source_root, "src", "btlgfx", "btlgfx_ram.inc"),
     }
@@ -367,6 +371,7 @@ ADDRESSES = {
     "_c2df9e": 0xC2DF9E,
     "CharFlipTbl": 0xC2E43E,
     "CharDirTbl": 0xC2E44E,
+    "DanceNoChangeBGTbl": 0xC2E462,
     "_c2e49a": 0xC2E49A,
     "MonsterAlignOffset": 0xC11583,
     "_c23fcb": 0xC13FC8,
@@ -425,6 +430,8 @@ SPECIAL_NAME = 0x80                  # _c197a1: bit 7 routes through _c2bb11
 SPECIAL_NAME_INDEX = 0x0F
 MAP_COLUMNS = 32
 CELL_BYTES = 2
+BATTLE_BG_FALLBACK = 0xFF            # BATTLE_BG::DEFAULT, the loader's fallback, no background
+DANCE_KEPT_FLAGS = (0, 1)            # DanceNoChangeBGTbl: 1 leaves the background shown
 
 # The tile layer each RAM buffer is the tilemap of.
 LAYERS = {
@@ -633,11 +640,20 @@ def read_tables(source_root, language):
         tables.raw[label] = table_bytes(items)
     tables.sheets = read_character_sheets(source_root, lines, path)
     tables.raw["CharGfxPtrs"] = sheet_pointer_bytes(tables.sheets)
+    tables.backgrounds = background_names(paths["battle_bg_inc"])
     tables.gauge_empty = symbols.constants.get("GAUGE_EMPTY_CHAR")
     _expect(paths["btlgfx_ram"], tables.gauge_empty is not None,
             "GAUGE_EMPTY_CHAR is not defined for {}".format(language))
     check(tables, symbols, lines, paths)
     return paths, symbols, tables
+
+
+def background_names(path):
+    """The BATTLE_BG names in index order, without the loader's $FF fallback."""
+    named = [(name, value) for name, value in pe.read_battle_bg(path) if value != BATTLE_BG_FALLBACK]
+    _expect(path, [value for _, value in named] == list(range(len(named))),
+            "the BATTLE_BG names are not a run from 0")
+    return [name for name, _ in named]
 
 
 def check(tables, symbols, lines, paths):
@@ -691,6 +707,14 @@ def check(tables, symbols, lines, paths):
         _expect(path, value in (0, MIRRORED), "CharFlipTbl holds ${:02X}".format(value))
     for value in _numbers(items["CharDirTbl"]):
         _expect(path, value in (0, HANDS_SWAPPED), "CharDirTbl holds ${:02X}".format(value))
+
+    kept = _numbers(items["DanceNoChangeBGTbl"])
+    _expect(path, len(kept) == len(tables.backgrounds),
+            "DanceNoChangeBGTbl holds {} backgrounds, not the {} BATTLE_BG names".format(
+                len(kept), len(tables.backgrounds)))
+    for background, value in zip(tables.backgrounds, kept):
+        _expect(path, value in DANCE_KEPT_FLAGS,
+                "DanceNoChangeBGTbl holds ${:02X} for {}".format(value, background))
 
     waiting = _numbers(items["_c2e49a"])
     _expect(path, len(waiting) == WAITING_POSES,
@@ -1679,6 +1703,17 @@ def render_message_speed_inc(tables):
     return "".join(out)
 
 
+def render_dance_kept_inc(tables):
+    out = [_HEADER.format(_source("DanceNoChangeBGTbl")),
+           _note("{ BattleBackgroundId, kept } pairs in background order, #included inside\n"
+                     "the kDanceKeptBackgrounds array in src/data/battle_gfx_tables.cpp: whether\n"
+                     "a dance that changes the battlefield leaves the background shown as it is.\n"
+                     "A compile-time assert verifies background == position.")]
+    for background, kept in zip(tables.backgrounds, _numbers(tables.items["DanceNoChangeBGTbl"])):
+        out.append("    {{ BattleBackgroundId::{}, {} }},\n".format(background, "true" if kept else "false"))
+    return "".join(out)
+
+
 ALIGNMENT_NAMES = ("CEILING", "GROUND", "BURIED", "FLOATING", "FLYING")
 
 
@@ -1859,6 +1894,7 @@ FIXTURE_NAMES = {
     "_c2df9e": "TextPlacements",
     "CharFlipTbl": "PartyMirrored",
     "CharDirTbl": "PartyHandsSwapped",
+    "DanceNoChangeBGTbl": "DanceKeptBackgrounds",
     "_c2e49a": "CommandWaitingPoses",
     "MonsterAlignOffset": "MonsterAlignOffsets",
     "_c23fcb": "NumeralGlyphs",
@@ -1915,6 +1951,7 @@ def run(source_root, outputs, check_only=False):
         "gauge": render_gauge_inc(en),
         "gauge_glyph": render_gauge_glyph_inc(by_language),
         "message_speed": render_message_speed_inc(en),
+        "dance_kept": render_dance_kept_inc(en),
         "align": render_align_inc(en),
         "numerals_en": render_numeral_glyphs_inc(en),
         "numerals_jp": render_numeral_glyphs_inc(jp),
@@ -1957,6 +1994,7 @@ OUTPUTS = {
     "gauge": "src/data/generated/battle_gauge_steps_data.inc",
     "gauge_glyph": "src/data/generated/battle_gauge_empty_glyph_data.inc",
     "message_speed": "src/data/generated/battle_message_speed_data.inc",
+    "dance_kept": "src/data/generated/battle_dance_kept_backgrounds_data.inc",
     "align": "src/data/generated/battle_monster_align_offset_data.inc",
     "numerals_en": "src/data/generated/battle_numeral_glyphs_en_data.inc",
     "numerals_jp": "src/data/generated/battle_numeral_glyphs_jp_data.inc",

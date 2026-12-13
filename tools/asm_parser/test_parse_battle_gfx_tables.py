@@ -397,6 +397,22 @@ class EndToEndTest(unittest.TestCase):
             pbg.place_decompressor(self.root, None)
         self.assertIn("FF6_VANILLA_ROM", str(caught.exception))
 
+    def test_a_dance_keeps_fifteen_of_the_backgrounds(self):
+        tables = self.tables[pbg.EN]
+        kept = pbg._numbers(tables.items["DanceNoChangeBGTbl"])
+        self.assertEqual(len(tables.backgrounds), 56)
+        self.assertEqual(len(kept), 56)
+        self.assertEqual(tables.backgrounds[0], "FIELD_WOB")
+        self.assertEqual(tables.backgrounds[55], "TENTACLES")
+        self.assertEqual([name for name, k in zip(tables.backgrounds, kept) if k],
+                         ["CLOUDS", "RIVER", "TRAIN_EXT", "WATERFALL", "OWZERS_HOUSE", "TRAIN_TRACKS",
+                          "AIRSHIP_CENTER", "AIRSHIP_WOR", "MAGITEK_TRAIN", "GHOST_TRAIN",
+                          "FINAL_BATTLE_1", "FINAL_BATTLE_2", "FINAL_BATTLE_3", "FINAL_BATTLE_4",
+                          "TENTACLES"])
+        rows = pbg.render_dance_kept_inc(tables)
+        self.assertIn("    { BattleBackgroundId::CLOUDS, true },\n", rows)
+        self.assertIn("    { BattleBackgroundId::TRAIN_INT, false },\n", rows)
+
     def test_the_gauge_fills_from_the_empty_glyph(self):
         self.assertEqual(self.tables[pbg.EN].gauge_empty, 0xF0)
         self.assertEqual(self.tables[pbg.JP].gauge_empty, 0x10)
@@ -416,7 +432,8 @@ class CheckTest(unittest.TestCase):
             os.makedirs(os.path.join(self.dir, *part[:-1]), exist_ok=True)
             shutil.copy(os.path.join(root, *part), os.path.join(self.dir, *part))
         # The sheet reader reads these too; they are never edited, so they are linked.
-        for part in (("include", "hardware.inc"), ("src", "gfx", "map_sprite_gfx.asm"),
+        for part in (("include", "hardware.inc"), ("include", "gfx", "battle_bg.inc"),
+                     ("src", "gfx", "map_sprite_gfx.asm"),
                      ("src", "gfx", "map_sprite_gfx"), ("tools", "rip_list_en.json"),
                      ("cfg", "ff6-en.cfg")):
             os.makedirs(os.path.join(self.dir, *part[:-1]), exist_ok=True)
@@ -457,6 +474,14 @@ class CheckTest(unittest.TestCase):
     def test_a_flip_byte_that_is_not_the_flip_bit(self):
         self.edit("@e43e:  .byte   $00,$00,$00,$00", "@e43e:  .byte   $00,$00,$00,$41")
         self.expect_error("CharFlipTbl holds $41")
+
+    def test_a_dance_kept_byte_that_is_not_a_flag(self):
+        self.edit("@e462:  .byte   0,0,0,0,0,0,0,1,", "@e462:  .byte   0,0,0,0,0,0,0,2,")
+        self.expect_error("DanceNoChangeBGTbl holds $02 for CLOUDS")
+
+    def test_a_dance_kept_table_short_of_a_background(self):
+        self.edit("        .byte   0,0,1,1,1,1,1,1\n", "        .byte   0,0,1,1,1,1,1\n")
+        self.expect_error("DanceNoChangeBGTbl holds 55 backgrounds, not the 56 BATTLE_BG names")
 
     def test_a_renamed_window(self):
         self.edit(";      $08: esper", ";      $08: espers")

@@ -870,7 +870,7 @@ TEST_F(BattleLayoutCartridgeTest, TheLayoutStandsEveryBattlerAtTheCentersTheTabl
                 }
                 for (bool train : {false, true}) {
                     for (bool backRow : {false, true}) {
-                        state.background = train ? BattleBackgroundId::MAGITEK_TRAIN : BattleBackgroundId{};
+                        state.backgroundShown = train ? BattleBackgroundId::MAGITEK_TRAIN : BattleBackgroundId{};
                         for (int slot = 0; slot < battle::kPartySlots; ++slot) {
                             state.at(BattlerSlot::character(slot)).backRow = backRow;
                         }

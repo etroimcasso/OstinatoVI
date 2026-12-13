@@ -877,6 +877,9 @@ struct BattleState {
     MonsterHp monsterHp = MonsterHp::FromRecord;
     // The formation the battle began with. In the final battle it stays the first stage's.
     FormationId startingFormation{};
+    // The battle's background: the field's at the start, changed by a dance alone, and kept as the stage before left
+    // it at a later final-battle stage. The dance that matches the battlefield reads it; what is drawn is
+    // backgroundShown.
     BattleBackgroundId background{};
     // The scripted setup in force (data/char_ai.h): the formation's own when its setup is turned on, or Gau coming
     // back from the Veldt (CharAiId::GAU_VELDT), as the start seats the party (setupInForce(),
@@ -901,8 +904,11 @@ struct BattleState {
     // Whether the HUD hides the party's lines (hudLineOrder()): the flag for its names of the setup in force, or of
     // the formation's own setup byte when none is in force.
     bool partyLinesHidden = false;
-    // The background the battle is shown on: the setup's own when it names one, else the battle's (background).
-    // The party stands on the Magitek train's lines when it is the train.
+    // The background the battle is shown on, the presentation's own: a copy of the battle's at the opening and the
+    // stage before's stepped by one at a later final-battle stage, with the setup's over it when the setup names
+    // one; a dance moves it to the dance's background unless it is one a dance keeps (danceKeepsBackground(),
+    // data/battle_gfx_tables.h). The previews draw it, and the party stands on the Magitek train's lines when it is
+    // the train.
     BattleBackgroundId backgroundShown{};
     // The byte after the background, the field's battle flags and the seven bytes after them, from
     // BattleStart, as the battle has written them so far: the start clears the flags' Gau bit where Gau cannot

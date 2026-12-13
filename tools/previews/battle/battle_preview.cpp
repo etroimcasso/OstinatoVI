@@ -70,7 +70,7 @@ std::array<Standing, battle::kBattlerSlots> standings(const battle::BattleState&
         } else {
             out[static_cast<std::size_t>(index)].member = render::partyMemberStanding(
                 state.battleType, static_cast<std::size_t>(slot.position()), battler.backRow, battler.actsAsEnemy,
-                battle::shownBackground(state) == BattleBackgroundId::MAGITEK_TRAIN, state.colosseum);
+                state.backgroundShown == BattleBackgroundId::MAGITEK_TRAIN, state.colosseum);
         }
     }
     return out;

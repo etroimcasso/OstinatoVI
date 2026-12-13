@@ -1129,6 +1129,26 @@ TEST(StartFinalBattle, TheNextStageKeepsTheChainSawsEntries) {
     EXPECT_EQ(next.chainSawRollEntries, finished.chainSawRollEntries);
 }
 
+// The battle program writes the battle's background at a dance alone and RestartBattle's InitBattle leaves it
+// (Cmd_13 battle_main.asm:3711-3725), so a dance's background outlasts the stage; the graphics program steps the
+// background it shows to the next tier as the stage scrolls on (_c19275 btlgfx_main.asm:22044).
+TEST(StartFinalBattle, AStageKeepsADancedBackgroundAndStepsTheBackgroundShown) {
+    battle::NullExecutor executor;
+    battle::BattleStart start = finalBattle();
+    start.background = BattleBackgroundId::FINAL_BATTLE_1;
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(finished.backgroundShown, BattleBackgroundId::FINAL_BATTLE_1);
+    // A dance changed the battle's background and left the tier shown, which the table keeps.
+    finished.background = BattleBackgroundId::FIELD_WOB;
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    const BattleState next =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+    EXPECT_EQ(next.background, BattleBackgroundId::FIELD_WOB);
+    EXPECT_EQ(next.backgroundShown, BattleBackgroundId::FINAL_BATTLE_2);
+}
+
 TEST(StartFinalBattle, TheNextStageStandsTheFormationsMonstersPresent) {
     // The next stage's graphics init lays the formation's monsters present as the monsters standing, as
     // the opening's does (_c10076 btlgfx_main.asm:155-174 runs _c10fe0, :2202-2206); a monster the

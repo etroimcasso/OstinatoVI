@@ -1,5 +1,5 @@
-// The graphics program's cells that show the party, read off the machine as scene_init and InitCharMenuOrder
-// leave them.
+// The graphics program's cells that show the party, read off the machine as scene_init, InitCharMenuOrder and the
+// background shown's other writers leave them.
 
 #include "oracle/damage_oracle.h"
 
@@ -22,6 +22,7 @@ ShownPartyCells DamageOracle::shownPartyAsItStands() {
         const std::uint32_t at = kCastPositions + static_cast<std::uint32_t>(slot) * kCastPositionBytes;
         shown.castPositions[slot] = CastPosition{.x = readWord(at), .y = readWord(at + 2)};
     }
+    shown.backgroundShown = readByte(kBackgroundShown);
     return shown;
 }
 
