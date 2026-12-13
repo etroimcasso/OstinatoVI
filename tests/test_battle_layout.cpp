@@ -19,6 +19,7 @@
 #include "battle/battle_core.h"
 #include "battle/battle_layout.h"
 #include "battle/battle_start.h"
+#include "battle/party_setup.h"
 #include "battle_test_support.h"
 #include "data/battle_gfx_tables.h"
 #include "data/battle_tables.h"
@@ -873,6 +874,7 @@ TEST_F(BattleLayoutCartridgeTest, TheLayoutStandsEveryBattlerAtTheCentersTheTabl
                         for (int slot = 0; slot < battle::kPartySlots; ++slot) {
                             state.at(BattlerSlot::character(slot)).backRow = backRow;
                         }
+                        battle::showTheParty(state);
                         battle::layOutParty(state);
                         for (std::size_t slot = 0; slot < 4; ++slot) {
                             const int angle = kExpectedPartyAngle[row][slot] +
@@ -910,6 +912,7 @@ TEST_F(BattleLayoutCartridgeTest, TheLayoutStandsEveryBattlerAtTheCentersTheTabl
                     member.record = slot;
                 }
             }
+            battle::showTheParty(state);
             battle::layOutParty(state);
             for (std::size_t slot = 0; slot < 4; ++slot) {
                 const CharAiSlot& cast = setup.slots[slot];

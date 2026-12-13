@@ -172,7 +172,7 @@ inline constexpr int kPartyCenterXPx = 120;
 inline constexpr int kAngleStraightDown = 256;
 
 // A scripted battle's setup (data/char_ai.h) stands its cast at x and y it gives in half-pixels; the
-// line's angle is twice the x past kCastAngleBase.
+// line's angle is twice the x past kCastAngleBase (BattleState::castPlaces).
 inline constexpr int kCastAngleBase = 128;
 
 // The middle of a party member's sprite is kPartyCenterOffsetPx right of and below the x and depth
@@ -208,11 +208,10 @@ void layOutMonsters(BattleState& state, const MonsterSprites& sprites);
 
 // Place every party member, all four slots whether or not anyone stands in them: its line, center
 // and side, and the way it faces as the battle starts. A party member fighting against the party
-// faces the other way. The party stands on the Magitek train's lines when the background shown is
-// the train (shownBackground(), battle/presentation.h). The setup in force (BattleState::scriptedSetup)
-// stands a slot its cast walk gives an entry with a place on that place's line, whatever its row
-// (matchTheCast(), battle/party_setup.h); a seat no record holds is given none, and stands on its
-// slot's own line.
+// faces the other way. The places come from the scene showTheParty() keeps (battle/party_setup.h): a
+// slot the setup's cast gives a place (BattleState::castPlaces) stands on it, whatever its row; every
+// other slot stands on its own line, the Magitek train's when the background the scene shows is the
+// train (BattleState::backgroundShown). A seat no record holds is given no cast place.
 void layOutParty(BattleState& state);
 
 // Party member `member` changes row: its line leans by its slot's back-row angle toward the row it

@@ -321,21 +321,32 @@ TEST(BattleStart, TheSetupInForceIsTheFormationsOrGaus) {
 }
 
 // A formation change runs LoadBattleProp again (Cmd_20 :13217), whose copy of the new formation's bytes replaces the
-// setup in force, Gau's coming back included (:7973-7977).
+// setup in force, Gau's coming back included (:7973-7977). The graphics program's answer runs no scene setup
+// (GfxCmd_12 btlgfx_main.asm:22118-22167), so the scene the start kept stands.
 TEST(BattleStart, AFormationChangeTakesTheNewFormationsSetup) {
     battle::NullExecutor executor;
     BattleState state = battle::startBattle(startFor(findFormation(ordinary)), threeMembers(), {}, noNames(),
                                             noSprites(), executor);
     state.scriptedSetup = CharAiId::GAU_VELDT;
+    const BattleState started = state;
+    const auto expectTheSceneStands = [&](const BattleState& changed) {
+        EXPECT_EQ(changed.slotsShownInTheParty, started.slotsShownInTheParty);
+        EXPECT_EQ(changed.slotShownAsAnEnemy, started.slotShownAsAnEnemy);
+        EXPECT_EQ(changed.castPlaces, started.castPlaces);
+        EXPECT_EQ(changed.partyLinesHidden, started.partyLinesHidden);
+        EXPECT_EQ(changed.backgroundShown, started.backgroundShown);
+    };
     battle::changeFormation(state, executor, findFormation(ordinary), battle::MonsterHp::FromRecord, noNames(),
                             noSprites());
     EXPECT_EQ(state.scriptedSetup, std::nullopt);
+    expectTheSceneStands(state);
 
     const FormationId vargas = findFormation([](FormationId, const Formation&, const FormationAux& aux) {
         return aux.characterAiEnabled() && static_cast<CharAiId>(aux.characterAiIndex()) == CharAiId::VARGAS;
     });
     battle::changeFormation(state, executor, vargas, battle::MonsterHp::FromRecord, noNames(), noSprites());
     EXPECT_EQ(state.scriptedSetup, CharAiId::VARGAS);
+    expectTheSceneStands(state);
 }
 
 TEST(StartMonsters, VigorIsFiftySixPlusTheLowThreeBitsOfOneDraw) {

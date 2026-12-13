@@ -244,8 +244,9 @@ void DamageOracle::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& sta
     layByteAsTheCartridgeHoldsIt(kDesperationUsed, desperation);
     layWordAsTheCartridgeHoldsIt(kMorphCounterSpeed, state.morphCounterSpeed);
 
-    // The party slot the graphics program shows as an enemy, its bit, or 0 (scene_init).
-    layByteAsTheCartridgeHoldsIt(
+    // The party slot the graphics program shows as an enemy, its bit, or 0 (scene_init): the graphics program's own
+    // cell, compared with the port's state at the start and at a step and with itself across a routine.
+    layByteTheGraphicsProgramKeeps(
         kSlotShownAsAnEnemy,
         state.slotShownAsAnEnemy ? static_cast<std::uint8_t>(1u << state.slotShownAsAnEnemy->position()) : 0);
 }

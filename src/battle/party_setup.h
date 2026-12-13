@@ -163,10 +163,20 @@ struct MatchedCast {
 //     if (const auto entry = cast.entryOfSlot[slot]) { /* the slot stands on that entry's place */ }
 MatchedCast matchTheCast(const BattleState& state, const CharAiSetup& setup);
 
-// Work out how the presentation shows the party as a battle or a later final-battle stage starts
-// (BattleState::slotsShownInTheParty, BattleState::slotShownAsAnEnemy): the setup in force's matched cast
-// (matchTheCast()), with every slot whose member a record holds as Kefka's last form shown out of the party too,
-// setup or none.
+// Work out the scene, how the presentation shows the party, as a battle or a later final-battle stage starts, and
+// keep it in `state` until the next stage: a formation change leaves it as it is.
+//
+//   - BattleState::slotsShownInTheParty and slotShownAsAnEnemy: the setup in force's matched cast (matchTheCast()),
+//     with every slot whose member a record holds as Kefka's last form shown out of the party too, setup or none;
+//   - BattleState::castPlaces: the place each matched entry that gives one stands its slot on, twice the entry's x
+//     past kCastAngleBase as the angle and twice its y;
+//   - BattleState::partyLinesHidden: the hidden-names flag of the setup in force, or of the formation's own setup
+//     byte when none is in force;
+//   - BattleState::backgroundShown: the setup's background when it names one, else BattleState::background.
+//
+//     state.scriptedSetup = setupInForce(state, lineup);
+//     showTheParty(state);
+//     layOutParty(state);  // the cast stands on state.castPlaces
 void showTheParty(BattleState& state);
 
 // Load every placed party member: the party's spell list, then for each, their equipment, HP, MP

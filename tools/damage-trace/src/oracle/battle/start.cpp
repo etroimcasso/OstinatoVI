@@ -72,7 +72,8 @@ constexpr std::uint8_t kEveryMonster = 0xFF;
 void DamageOracle::answerInBattle(const GraphicsCall& call) {
     StartResult& start = *start_;
     if (call.command == kOpenBattleScene) {
-        layTheOpening();
+        start.pastTheRecordsAtTheOpening = pastTheRecordsAsTheyStand();
+        answerTheOpening();
         return;
     }
     if (call.command == kOneFrame && !start.reachedTheLoop) {
@@ -94,6 +95,11 @@ void DamageOracle::answerInBattle(const GraphicsCall& call) {
     if (call.command == kOneFrame) {
         layWhatTheInterruptLeavesAtTheWait(call);
     }
+}
+
+void DamageOracle::answerTheOpening() {
+    layTheOpening();
+    openTheLooks();
 }
 
 void DamageOracle::layTheOpening() {

@@ -85,7 +85,9 @@ RoutineOnAStep DamageOracle::runAsItStands(const std::function<void()>& inFlight
 std::string DamageOracle::stepRoutineDifferences(const LoopStep& step, const battle::BattleState& after,
                                                  const RoutineOnAStep& run) {
     byteAboveRngPosition_ = step.byteAboveRngPosition;
-    std::string lines = named("the state", compareBattleState(after, run.after));
+    // The graphics program's cells, which no routine of the battle program writes, are held to what the routine
+    // found; the rest is held to the port's state after its side of the routine.
+    std::string lines = named("the state", compareBattleState(after, run.after, &run.before));
     lines += named("write-set gate", uncoveredWrites(after, run.writes, &run.after));
     lines += named("carried-read gate",
                    carriedReads(step.state, run.reads, &run.before, CarriedFrom::AStep));

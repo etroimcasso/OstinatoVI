@@ -880,19 +880,30 @@ struct BattleState {
     BattleBackgroundId background{};
     // The scripted setup in force (data/char_ai.h): the formation's own when its setup is turned on, or Gau coming
     // back from the Veldt (CharAiId::GAU_VELDT), as the start seats the party (setupInForce(),
-    // battle/party_setup.h); none when no setup is in force. Each final-battle stage's start writes it again. The
-    // presentation shows the setup's background and hides the party's lines by it (shownBackground(),
-    // partyLinesHidden(), battle/presentation.h).
+    // battle/party_setup.h); none when no setup is in force. The start and each final-battle stage's start write it,
+    // and a formation change writes the new formation's. The monsters it leaves in reach are read from it; how the
+    // party is shown is worked out from it at the start and at each stage (the scene below).
     std::optional<CharAiId> scriptedSetup;
-    // How the presentation shows the party: the party slots shown as in the party, and the slot shown as an enemy.
-    // Worked out as the battle starts, and again as each later final-battle stage starts, by the setup in force's
-    // walk over the slots a record holds (showTheParty(), battle/party_setup.h). The HUD's party lines read them
+    // The scene: how the presentation shows the party. Worked out as the battle starts, and again as each later
+    // final-battle stage starts, from the setup in force and the slots a record holds (showTheParty(),
+    // battle/party_setup.h), and kept as it is through a formation change.
+    //
+    // The party slots shown as in the party, and the slot shown as an enemy. The HUD's party lines read them
     // (hudLineOrder(), battle/presentation.h), as the entry and victory animations, a member's facing, the
     // targeting and the menu cursor do. They differ from Battler::present and Battler::actsAsEnemy, which the
     // setup gives every seat it fills: a seat no record holds is shown in the party and not as an enemy, and a
     // record holding Kefka's last form is shown out of the party.
     BattlerSet slotsShownInTheParty = BattlerSet::allCharacters();
     std::optional<BattlerSlot> slotShownAsAnEnemy;
+    // The place the setup's cast stands each party slot on, whatever its row (layOutParty(),
+    // battle/battle_layout.h), or none where no cast entry with a place went to the slot.
+    std::array<std::optional<PartyPlace>, kPartySlots> castPlaces{};
+    // Whether the HUD hides the party's lines (hudLineOrder()): the flag for its names of the setup in force, or of
+    // the formation's own setup byte when none is in force.
+    bool partyLinesHidden = false;
+    // The background the battle is shown on: the setup's own when it names one, else the battle's (background).
+    // The party stands on the Magitek train's lines when it is the train.
+    BattleBackgroundId backgroundShown{};
     // The byte after the background, the field's battle flags and the seven bytes after them, from
     // BattleStart, as the battle has written them so far: the start clears the flags' Gau bit where Gau cannot
     // turn up now, Gau turning up clears it, and a spell order of 6 or 7 writes spell numbers over all nine

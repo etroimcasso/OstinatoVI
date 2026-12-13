@@ -719,14 +719,6 @@ std::vector<MessageStep> monsterDialogSteps(const MonsterDialogShown& dialog, co
 
 // --- what the presentation works out ----------------------------------------------------------
 
-bool partyLinesHidden(const BattleState& battle) {
-    // InitCharMenuOrder reads the setup byte with no test of the bit that turns the setup on (btlgfx_main.asm
-    // :2115-2126): the setup in force, which Gau's coming back writes there, or the formation's own byte.
-    const CharAiId read = battle.scriptedSetup.value_or(
-        static_cast<CharAiId>(getFormationAux(battle.formation).characterAiIndex()));
-    return charAiSetup(read).flags.hidesNames();
-}
-
 BattleBackgroundId shownBackground(const BattleState& battle) {
     // The opening takes the battle's background, and scene_init the setup's in its place when it names one
     // (btlgfx_main.asm:2247-2248, :41253-41265).
@@ -741,9 +733,9 @@ BattleBackgroundId shownBackground(const BattleState& battle) {
 
 std::vector<int> hudLineOrder(const BattleState& battle) {
     // InitCharMenuOrder :2075-2127: the slots with a graphics index, in the party as shown and not the enemy as
-    // shown, in slot order; all hidden by the setup's flag.
+    // shown, in slot order; all hidden by the setup's flag the scene keeps.
     std::vector<int> lines;
-    if (partyLinesHidden(battle)) {
+    if (battle.partyLinesHidden) {
         return lines;
     }
     for (int position = 0; position < kPartySlots; ++position) {

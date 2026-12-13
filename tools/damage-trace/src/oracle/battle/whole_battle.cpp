@@ -182,8 +182,8 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
 void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
     WholeBattleRun& run = *whole_;
     if (call.command == kOpenBattleScene) {
-        layTheOpening();
-        openTheLooks();
+        answerTheOpening();
+        // The opening's frames, which the start's answer runs none of.
         for (const Frame frame : run.model.openingFrames()) {
             runFrame(frame);
         }

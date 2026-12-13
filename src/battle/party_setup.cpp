@@ -9,6 +9,7 @@
 #include <variant>
 
 #include "battle/action_executor.h"
+#include "battle/battle_layout.h"
 #include "data/battle_commands.h"
 #include "data/battle_tables.h"
 #include "data/char_ai.h"
@@ -677,14 +678,45 @@ MatchedCast matchTheCast(const BattleState& state, const CharAiSetup& setup) {
     return matched;
 }
 
+namespace {
+
+// The place the cast entry the matcher gave a party slot stands it on: twice the entry's x past the angle's base and
+// twice its y (_c2be6e btlgfx_main.asm:41430-41452). None for a slot no entry went to, or whose entry gives no place.
+std::optional<PartyPlace> castPlace(const CharAiSetup& setup, std::optional<std::size_t> entry) {
+    if (!entry || !setup.slots[*entry].hasPlace()) {
+        return std::nullopt;
+    }
+    const CharAiSlot& cast = setup.slots[*entry];
+    return PartyPlace{.angle = 2 * cast.x + kCastAngleBase, .y = 2 * cast.y};
+}
+
+}  // namespace
+
 void showTheParty(BattleState& state) {
     BattlerSet outOfTheParty;
     state.slotShownAsAnEnemy.reset();
+    state.castPlaces = {};
+    state.backgroundShown = state.background;
     if (state.scriptedSetup) {
-        const MatchedCast cast = matchTheCast(state, charAiSetup(*state.scriptedSetup));
+        const CharAiSetup& setup = charAiSetup(*state.scriptedSetup);
+        const MatchedCast cast = matchTheCast(state, setup);
         state.slotShownAsAnEnemy = cast.shownAsAnEnemy;
         outOfTheParty = cast.shownOutOfTheParty;
+        for (std::size_t slot = 0; slot < state.castPlaces.size(); ++slot) {
+            state.castPlaces[slot] = castPlace(setup, cast.entryOfSlot[slot]);
+        }
+        // The opening takes the battle's background, and the scene's setup its own in its place when it names one
+        // (InitBattleGfx btlgfx_main.asm:2247-2248, scene_init :41253-41265).
+        if (setup.background != BattleBackgroundId::DEFAULT) {
+            state.backgroundShown = setup.background;
+        }
     }
+    // The HUD's lines are hidden by the setup byte as the HUD's order reads it, with no test of the bit that turns
+    // the setup on: the setup in force, which Gau's coming back writes there, or the formation's own byte
+    // (InitCharMenuOrder :2115-2126).
+    const CharAiId hudReads = state.scriptedSetup.value_or(
+        static_cast<CharAiId>(getFormationAux(state.formation).characterAiIndex()));
+    state.partyLinesHidden = charAiSetup(hudReads).flags.hidesNames();
     // A slot whose block holds Kefka's last form is shown out of the party, with a setup or without
     // (scene_init btlgfx_main.asm:41314-41327).
     for (int position = 0; position < kPartySlots; ++position) {

@@ -107,7 +107,7 @@ struct ShownPartyCells {
 };
 
 // The same cells as the port's state shows the party: its slots shown in the party, its HUD's lines
-// (battle::hudLineOrder()) and the places its setup's cast gives (battle::matchTheCast()).
+// (battle::hudLineOrder()) and the places the scene stands its cast on (BattleState::castPlaces).
 [[nodiscard]] ShownPartyCells shownPartyOf(const battle::BattleState& state);
 
 // Every line where two readings of the cells part, each naming the cell and both values; empty when they agree.
@@ -119,6 +119,9 @@ struct StartResult {
     BattleCells cells{};
     // The graphics program's cells that show the party, read with the cells.
     ShownPartyCells shownParty;
+    // The bytes past the party's records as the battle program hands them to the opening's graphics command, before
+    // its sheet load lays the first party slot's sheet over them: what the start's equipment refreshes wrote there.
+    battle::PastTheRecords pastTheRecordsAtTheOpening;
     std::vector<GraphicsCall> calls;
     // The graphics program's calls of the sound program up to there.
     std::vector<SoundCall> soundCalls;

@@ -90,8 +90,9 @@ void DamageOracle::layBattlersAsTheCartridgeHoldsIt(const battle::BattleState& s
     // match reached and no Moogle Suit refreshed), and the name and the actor of the record a match found, the fill
     // where none did. And two the graphics program keeps: the row, 1 for the back row as the sheets' load leaves it
     // and the Row command's animation toggles it (the oracle lays that toggle as it answers the script); and the
-    // place flag, 1 where the setup's cast gives the slot a place.
-    const ShownPartyCells shown = shownPartyOf(state);
+    // place flag, 1 where the scene stands the slot on a cast place (BattleState::castPlaces). The two, with the slots with graphics and the slot
+    // shown as an enemy, are compared with the port's state at the start and at a step, and with themselves across a
+    // routine (layByteTheGraphicsProgramKeeps()).
     std::uint8_t withGraphics = 0;
     for (int position = 0; position < battle::kPartySlots; ++position) {
         const battle::Battler& member = state.at(battle::BattlerSlot::character(position));
@@ -100,10 +101,9 @@ void DamageOracle::layBattlersAsTheCartridgeHoldsIt(const battle::BattleState& s
         if (member.graphics) {
             withGraphics = static_cast<std::uint8_t>(withGraphics | 1u << position);
         }
-        layByteAsTheCartridgeHoldsIt(block + kPartyBlockRow, member.backRow ? kPartyBlockBackRow : 0);
-        layByteAsTheCartridgeHoldsIt(
-            block + kPartyBlockPlaced,
-            shown.castPositions[static_cast<std::size_t>(position)].x != kNoCastPosition ? 1 : 0);
+        layByteTheGraphicsProgramKeeps(block + kPartyBlockRow, member.backRow ? kPartyBlockBackRow : 0);
+        layByteTheGraphicsProgramKeeps(block + kPartyBlockPlaced,
+                                       state.castPlaces[static_cast<std::size_t>(position)] ? 1 : 0);
         std::array<std::uint8_t, kPartyBlockNameBytes> name{};
         name.fill(kPartyBlockFill);
         if (member.record) {
@@ -115,7 +115,7 @@ void DamageOracle::layBattlersAsTheCartridgeHoldsIt(const battle::BattleState& s
                                      member.record && member.actor ? static_cast<std::uint8_t>(*member.actor)
                                                                    : kPartyBlockFill);
     }
-    layByteAsTheCartridgeHoldsIt(kSlotsWithGraphics, withGraphics);
+    layByteTheGraphicsProgramKeeps(kSlotsWithGraphics, withGraphics);
     layByteAsTheCartridgeHoldsIt(kCommandWindowSetting,
                                  state.party.config.commandSet == game::CommandSet::Window ? 0 : kPartyBlockFill);
 }

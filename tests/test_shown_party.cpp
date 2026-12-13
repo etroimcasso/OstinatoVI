@@ -1,6 +1,7 @@
-// How the presentation shows the party: the scripted setup's cast walked over the party slots, the slots shown in the
-// party and as an enemy, the HUD's party lines, the setup's background, and the places a setup's cast stands on.
-// Every expectation names the line of btlgfx/btlgfx_main.asm (or battle/battle_main.asm) it is read from.
+// How the presentation shows the party: the scripted setup's cast walked over the party slots, and the scene the start
+// keeps from it — the slots shown in the party and as an enemy, the places the cast stands on, whether the HUD's party
+// lines are hidden and the background shown — which a formation change leaves as it is. Every expectation names the
+// line of btlgfx/btlgfx_main.asm (or battle/battle_main.asm) it is read from.
 
 #include <gtest/gtest.h>
 
@@ -73,7 +74,8 @@ TEST(ShownParty, SixSetupsHideThePartysLines) {
     for (const CharAiSetupEntry& entry : charAiSetups()) {
         BattleState state;
         state.scriptedSetup = entry.id;
-        if (battle::partyLinesHidden(state)) {
+        battle::showTheParty(state);
+        if (state.partyLinesHidden) {
             hiding.push_back(entry.id);
         }
     }
@@ -94,7 +96,8 @@ TEST(ShownParty, WithNoSetupInForceTheFormationsOwnByteIsRead) {
         EXPECT_EQ(aux.characterAiIndex(), 0) << static_cast<int>(entry.id);
         BattleState state;
         state.formation = entry.id;
-        EXPECT_FALSE(battle::partyLinesHidden(state)) << static_cast<int>(entry.id);
+        battle::showTheParty(state);
+        EXPECT_FALSE(state.partyLinesHidden) << static_cast<int>(entry.id);
     }
     EXPECT_EQ(formationsWithNone, 576 - 24);
 }
@@ -103,11 +106,14 @@ TEST(ShownParty, WithNoSetupInForceTheFormationsOwnByteIsRead) {
 TEST(ShownParty, TheSetupsBackgroundIsShownOverTheBattles) {
     BattleState state;
     state.background = BattleBackgroundId::MAGITEK_TRAIN;
-    EXPECT_EQ(battle::shownBackground(state), BattleBackgroundId::MAGITEK_TRAIN);
+    battle::showTheParty(state);
+    EXPECT_EQ(state.backgroundShown, BattleBackgroundId::MAGITEK_TRAIN);
     state.scriptedSetup = CharAiId::TERRA_FLASHBACK;
-    EXPECT_EQ(battle::shownBackground(state), BattleBackgroundId::BURNING_BUILDING);
+    battle::showTheParty(state);
+    EXPECT_EQ(state.backgroundShown, BattleBackgroundId::BURNING_BUILDING);
     state.scriptedSetup = CharAiId::VARGAS;  // names none
-    EXPECT_EQ(battle::shownBackground(state), BattleBackgroundId::MAGITEK_TRAIN);
+    battle::showTheParty(state);
+    EXPECT_EQ(state.backgroundShown, BattleBackgroundId::MAGITEK_TRAIN);
 }
 
 // --- the cast walked over the slots ----------------------------------------------------------------------
@@ -273,21 +279,21 @@ TEST(HudLineOrder, TheEnemyShownAndASlotOutOfThePartyHaveNoLine) {
 // A setup that hides names leaves no line at all (:2122-2126).
 TEST(HudLineOrder, ASetupHidingNamesLeavesNoLine) {
     BattleState state = seatedUnder({CharacterPropId::TERRA, CharacterPropId::LOCKE}, std::nullopt);
-    battle::showTheParty(state);
     state.scriptedSetup = CharAiId::TERRA_FLASHBACK;
+    battle::showTheParty(state);
     EXPECT_TRUE(battle::hudLineOrder(state).empty());
 }
 
 // --- the places a setup's cast stands on ----------------------------------------------------------------------------
-
-constexpr int kCastAngleBase = 128;
 
 // A seat no record holds is matched to no entry, so it stands on its own slot's place, not the setup's (scene_init
 // leaves w7e6246 $FFFF for it, :41241-41251).
 TEST(CastPlaces, ASeatNoRecordHoldsStandsOnItsOwnSlotsPlace) {
     BattleState state = seatedUnder({CharacterPropId::SABIN, CharacterPropId::CYAN, CharacterPropId::TERRA},
                                     CharAiId::KEFKA_IMP_CAMP_1);
+    battle::showTheParty(state);
     battle::layOutParty(state);
+    EXPECT_EQ(state.castPlaces[3], std::nullopt);
     const battle::PartyPlace own = battle::partyPlace(state.battleType, 3, state.at(kFourth).backRow, false, false);
     EXPECT_EQ(state.at(kFourth).partyPlace.angle, own.angle);
     EXPECT_EQ(state.at(kFourth).partyPlace.y, own.y);
@@ -299,10 +305,11 @@ TEST(CastPlaces, ACastMemberWithARecordStandsOnTheEntrysPlace) {
     state.party.characters[9] = startingRecord(CharacterPropId::KEFKA_1);
     battle::placeParty(state, {.scriptedSetup = CharAiId::KEFKA_IMP_CAMP_1});
     state.scriptedSetup = CharAiId::KEFKA_IMP_CAMP_1;
+    battle::showTheParty(state);
     battle::layOutParty(state);
     const CharAiSlot& entry = charAiSetup(CharAiId::KEFKA_IMP_CAMP_1).slots[0];
     ASSERT_TRUE(entry.hasPlace());
-    EXPECT_EQ(state.at(kFourth).partyPlace.angle, 2 * entry.x + kCastAngleBase);
+    EXPECT_EQ(state.at(kFourth).partyPlace.angle, 2 * entry.x + battle::kCastAngleBase);
     EXPECT_EQ(state.at(kFourth).partyPlace.y, 2 * entry.y);
 }
 
@@ -311,13 +318,46 @@ TEST(CastPlaces, ACastMemberWithARecordStandsOnTheEntrysPlace) {
 TEST(CastPlaces, TheTrainsPlacesFollowTheBackgroundShown) {
     BattleState state = seatedUnder({CharacterPropId::TERRA, CharacterPropId::LOCKE}, std::nullopt);
     state.background = BattleBackgroundId::MAGITEK_TRAIN;
+    battle::showTheParty(state);
     battle::layOutParty(state);
     const int onTheTrain = state.at(kFirst).partyPlace.y;
     state.scriptedSetup = CharAiId::TERRA_FLASHBACK;
+    battle::showTheParty(state);
     battle::layOutParty(state);
     const battle::PartyPlace offTheTrain = battle::partyPlace(state.battleType, 0, false, false, false);
     ASSERT_NE(onTheTrain, offTheTrain.y);
     EXPECT_EQ(state.at(kFirst).partyPlace.y, offTheTrain.y);
+}
+
+// --- the scene across a formation change ------------------------------------------------------------------------
+
+// A plain formation change runs no scene setup (GfxCmd_12 :22118-22167 runs neither _c10fe0, scene_init nor
+// InitCharMenuOrder), where the battle program copies the new formation's setup bytes (Cmd_20 battle_main.asm:13217,
+// LoadBattleProp :7973-7977): with the setup in force gone, the scene the start kept — the slots shown, the enemy
+// shown, the cast's places, the hidden lines and the background shown — stands, and the party stands where it did.
+TEST(ShownParty, AFormationChangeLeavesTheScene) {
+    BattleState state = battleWithParty({CharacterPropId::SABIN, CharacterPropId::CYAN, CharacterPropId::TERRA});
+    state.party.characters[9] = startingRecord(CharacterPropId::KEFKA_1);
+    battle::placeParty(state, {.scriptedSetup = CharAiId::KEFKA_IMP_CAMP_1});
+    state.scriptedSetup = CharAiId::KEFKA_IMP_CAMP_1;
+    battle::showTheParty(state);
+    battle::layOutParty(state);
+    ASSERT_TRUE(state.castPlaces[3]);
+    ASSERT_EQ(state.slotShownAsAnEnemy, kFourth);
+    const BattleState started = state;
+
+    state.scriptedSetup.reset();  // what a change to a formation with no setup writes
+    battle::layOutParty(state);
+    EXPECT_EQ(state.slotsShownInTheParty, started.slotsShownInTheParty);
+    EXPECT_EQ(state.slotShownAsAnEnemy, started.slotShownAsAnEnemy);
+    EXPECT_EQ(state.castPlaces, started.castPlaces);
+    EXPECT_EQ(state.partyLinesHidden, started.partyLinesHidden);
+    EXPECT_EQ(state.backgroundShown, started.backgroundShown);
+    EXPECT_EQ(battle::hudLineOrder(state), battle::hudLineOrder(started));
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        const BattlerSlot slot = BattlerSlot::character(position);
+        EXPECT_EQ(state.at(slot).partyPlace, started.at(slot).partyPlace) << position;
+    }
 }
 
 }  // namespace

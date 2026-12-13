@@ -528,8 +528,13 @@ public:
     // (kCellMeanings), against the cells a cartridge's battle holds: one line per cell where they part,
     // naming the cell and both bytes, and one per cell two writers lay differently at a bit with
     // meaning. Empty when they agree.
-    [[nodiscard]] std::string compareBattleState(const battle::BattleState& state,
-                                                 const BattleCells& cartridge);
+    //
+    // With `beforeTheRoutine`, the cells as a routine check laid them before its routine ran and `cartridge` the
+    // cells after: the graphics program's cells (LaidState::graphicsProgramsCells) are compared with themselves
+    // across the routine instead of with `state`, one line per cell the routine changed. No routine of the battle
+    // program writes them; the graphics program's code, which writes them, runs at the start and between steps.
+    [[nodiscard]] std::string compareBattleState(const battle::BattleState& state, const BattleCells& cartridge,
+                                                 const BattleCells* beforeTheRoutine = nullptr);
 
     // The write-set gate: every cell in `written` that compareBattleState() does not cover in full —
     // its bits with meaning and its bits on kCellsNotCompared between them short of the whole byte,
@@ -679,11 +684,16 @@ private:
     void answerGraphics(const GraphicsCall& call);
     // What the game keeps from a battle as the party's cells now hold it (after UpdateSRAM).
     [[nodiscard]] WriteBackResult readWriteBack();
-    // What the graphics program does for the battle program in a whole battle, beyond answering.
+    // What the graphics program does for the battle program at a battle's start, beyond answering.
     void answerInBattle(const GraphicsCall& call);
-    // What the opening ($00, InitBattleGfx btlgfx_main.asm:2217-2259) lays for the battle program: the field's
-    // background word copied (:2247-2248), the scene set up (layTheMonsters()), the pincer sides, the HUD's lines
-    // worked out (InitCharMenuOrder :2259), the equipment-changed flags cleared and the items obtained emptied.
+    // The opening's answer ($00, BtlGfx_00 btlgfx_main.asm:379-384), the same for a battle's start and a whole
+    // battle: what InitBattleGfx (:2217-2322) lays for the battle program (layTheOpening()), then the party's sheets
+    // loaded and looks opened (openTheLooks(), InitCharGfx at :2322), all before the loop's first frame wait. A
+    // whole battle then runs the opening's frames.
+    void answerTheOpening();
+    // What the opening lays for the battle program: the field's background word copied (:2247-2248), the scene set
+    // up (layTheMonsters()), the pincer sides, the HUD's lines worked out (InitCharMenuOrder :2259), the
+    // equipment-changed flags cleared and the items obtained emptied.
     void layTheOpening();
     // The scene set up, at the opening and at the final battle's next stage (_c10fe0 :2180-2211, from _c10076
     // :157 at a stage): the wallpaper (:2193-2195), every monster aimed at (:2197-2198), scene_init run (:2201),
@@ -710,10 +720,12 @@ private:
     // One frame of a whole battle, as the interrupt's body and the frame wait run it: the vanish fade's
     // turn and the counters, the look refresh of a frame that is the battle's, then the clock.
     void runFrame(Frame frame, FrameWait wait = FrameWait::TheGraphicsPrograms);
-    // The party's looks as the opening leaves them, run by the cartridge's own routines: the looks' cells
-    // cleared as the graphics program's start clears them (_c2d3d5 :43450-43460), the statuses copied
-    // (InitBattleGfx :2257), the four sheets loaded and a fade turn and a look refresh for each party slot
-    // (InitCharGfx :8489-8502), then the copy and one more refresh (BtlGfx_00 :382, BtlGfx_01 :396-398).
+    // The party's looks as the opening leaves them, run by the cartridge's own routines, from answerTheOpening():
+    // the looks' cells cleared as the graphics program's start clears them (_c2d3d5 :43450-43460), the statuses
+    // copied (InitBattleGfx :2257), the four sheets loaded — which writes each party block's row byte — and a fade
+    // turn and a look refresh for each party slot (InitCharGfx :8489-8502), then the copy and one more refresh
+    // (BtlGfx_00 :382, BtlGfx_01 :396-398). The frame counter it steps is $0098; the opening's frames, which step
+    // $0E, are a whole battle's alone.
     void openTheLooks();
     // The four sheets loaded again, as the final battle's next stage loads them (_c10076 :165,
     // InitCharGfxFinalBattle :8481-8483).
@@ -781,7 +793,8 @@ private:
     // (RoutineOnAStep::frameBottom), one line per cell naming it and the byte it found; empty for a routine run on
     // no frame.
     [[nodiscard]] static std::string readsBelowTheFrame(const RoutineOnAStep& run);
-    // `after`, the port's state once its side of the routine ran, against the cells `run` left: the state
+    // `after`, the port's state once its side of the routine ran, against the cells `run` left: the state —
+    // the graphics program's cells held to what the routine found (compareBattleState() with `run.before`) —
     // and the three gates — the write-set gate (uncoveredWrites()), the carried-read gate (carriedReads()) and
     // the below-the-frame gate (readsBelowTheFrame()).
     [[nodiscard]] std::string stepRoutineDifferences(const LoopStep& step, const battle::BattleState& after,
@@ -875,6 +888,10 @@ private:
     [[nodiscard]] std::uint8_t positionByte(std::uint32_t at);
     void layAsTheCartridgeHoldsIt(std::uint32_t at, std::span<const std::uint8_t> bytes);
     void layByteAsTheCartridgeHoldsIt(std::uint32_t at, std::uint8_t value);
+    // A byte of the graphics program's the oracle lays from the port's state (the slot shown as an enemy, the slots
+    // with graphics, each party block's row and place flag): laid as layByteAsTheCartridgeHoldsIt() lays it, and
+    // held in LaidState::graphicsProgramsCells.
+    void layByteTheGraphicsProgramKeeps(std::uint32_t at, std::uint8_t value);
     void layWordAsTheCartridgeHoldsIt(std::uint32_t at, std::uint16_t value);
     // Leave `count` cells from `at` out of what writeBattleState() lays: no field determines them.
     void leaveOut(std::uint32_t at, std::uint32_t count);
@@ -893,6 +910,9 @@ private:
         // Bits of laid cells that have no meaning in the state laid, left out of the comparison and the
         // write-set gate for it.
         std::map<std::uint32_t, std::uint8_t> bitsLeftOut;
+        // The graphics program's cells laid from the state (layByteTheGraphicsProgramKeeps()): compared with the
+        // state at the start and at a step, and with themselves across a routine (compareBattleState()).
+        std::set<std::uint32_t> graphicsProgramsCells;
     };
     // The bits of `cell` the comparison holds for the state laid: its meaning (meaningBits()) less any
     // the state leaves out.

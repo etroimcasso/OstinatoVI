@@ -696,10 +696,6 @@ constexpr std::uint8_t kPatternedRewritten = 0x85;
 constexpr std::uint8_t kStatusAtZLevelZero = 0x27;
 constexpr std::uint8_t kStatusAtALowZLevel = 0x25;
 constexpr std::uint8_t kStatusAtAHighZLevel = 0xA5;
-// The bank-$7F place of the record below the first's maximum HP high byte (its index $15DB + 12 carried past the
-// bank).
-constexpr std::uint32_t kMaxHpHighByteBelowTheFirst = 0x7F15E7;
-constexpr std::uint32_t kMaxMpHighByteBelowTheFirst = 0x7F15EB;
 
 // The setup formation that keeps monster slot 0 out of reach: from the first fight's party it seats a character
 // no record holds and gives the seat no graphics byte, so the start refreshes it through the record below the
@@ -851,7 +847,9 @@ TEST_F(BattleStartOracleTest, TheRecordBelowTheFirstsWeaponAndActorAreTheFieldsB
 }
 
 // The refresh through the record below the first writes the seat's boosts into the high bytes of its maxima, which
-// lie past the bank ($7F:15E7, $7F:15EB): a byte's low six bits kept, the boost in its top two.
+// lie past the bank ($7F:15E7, $7F:15EB): a byte's low six bits kept, the boost in its top two. The bytes are read as
+// the battle program hands them to the opening's graphics command, whose sheet load then lays the first party slot's
+// sheet over them.
 TEST_F(BattleStartOracleTest, TheRecordBelowTheFirstsBoostsAreWrittenPastTheBank) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::StartScenario scenario = firstFightScenario();
@@ -866,8 +864,8 @@ TEST_F(BattleStartOracleTest, TheRecordBelowTheFirstsBoostsAreWrittenPastTheBank
         ready(oracle);
         const StartResult result = oracle.battleStart(scenario);
         ASSERT_TRUE(result.reachedTheLoop);
-        hpHighByte = oracle.machine().read(retropp::MemoryRegion{.at = kMaxHpHighByteBelowTheFirst, .size = 1})[0];
-        mpHighByte = oracle.machine().read(retropp::MemoryRegion{.at = kMaxMpHighByteBelowTheFirst, .size = 1})[0];
+        hpHighByte = result.pastTheRecordsAtTheOpening.maxHpHighByteBelowTheFirst;
+        mpHighByte = result.pastTheRecordsAtTheOpening.maxMpHighByteBelowTheFirst;
     });
     EXPECT_EQ(port.pastTheRecords.maxHpHighByteBelowTheFirst, hpHighByte);
     EXPECT_EQ(port.pastTheRecords.maxMpHighByteBelowTheFirst, mpHighByte);

@@ -37,9 +37,8 @@
 #include "ostinato/rom_asset.h"
 #include "text/window_art.h"
 
-#include "battle/party_setup.h"
+#include "battle/battle_layout.h"
 #include "battle/presentation.h"
-#include "data/char_ai.h"
 
 #include "cells/battle/shown_party.h"
 #include "scenarios/common/report_text.h"
@@ -62,14 +61,11 @@ ShownPartyCells shownPartyOf(const battle::BattleState& state) {
     for (std::size_t line = 0; line < lines.size() && line < shown.hudLineOrder.size(); ++line) {
         shown.hudLineOrder[line] = static_cast<std::uint8_t>(lines[line]);
     }
-    if (state.scriptedSetup) {
-        const CharAiSetup& setup = charAiSetup(*state.scriptedSetup);
-        const battle::MatchedCast cast = battle::matchTheCast(state, setup);
-        for (std::size_t slot = 0; slot < shown.castPositions.size(); ++slot) {
-            if (const std::optional<std::size_t> entry = cast.entryOfSlot[slot]; entry && setup.slots[*entry].hasPlace()) {
-                shown.castPositions[slot] = CastPosition{.x = static_cast<std::uint16_t>(2 * setup.slots[*entry].x),
-                                                         .y = static_cast<std::uint16_t>(2 * setup.slots[*entry].y)};
-            }
+    // The scene's places: the cell holds the place's x, its angle less the base, and its y.
+    for (std::size_t slot = 0; slot < shown.castPositions.size(); ++slot) {
+        if (const std::optional<battle::PartyPlace>& place = state.castPlaces[slot]) {
+            shown.castPositions[slot] = CastPosition{.x = static_cast<std::uint16_t>(place->angle - battle::kCastAngleBase),
+                                                     .y = static_cast<std::uint16_t>(place->y)};
         }
     }
     return shown;

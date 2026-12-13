@@ -120,6 +120,13 @@ void DamageOracle::layByteAsTheCartridgeHoldsIt(std::uint32_t at, std::uint8_t v
     layAsTheCartridgeHoldsIt(at, bytes);
 }
 
+void DamageOracle::layByteTheGraphicsProgramKeeps(std::uint32_t at, std::uint8_t value) {
+    layByteAsTheCartridgeHoldsIt(at, value);
+    if (capture_ != nullptr) {
+        capture_->graphicsProgramsCells.insert(at);
+    }
+}
+
 void DamageOracle::layWordAsTheCartridgeHoldsIt(std::uint32_t at, std::uint16_t value) {
     const std::array<std::uint8_t, 2> bytes{static_cast<std::uint8_t>(value & 0xFF), static_cast<std::uint8_t>(value >> 8)};
     layAsTheCartridgeHoldsIt(at, bytes);
@@ -386,8 +393,8 @@ DamageOracle::LaidState DamageOracle::layState(const battle::BattleState& state,
     return laid;
 }
 
-std::string DamageOracle::compareBattleState(const battle::BattleState& state,
-                                             const BattleCells& cartridge) {
+std::string DamageOracle::compareBattleState(const battle::BattleState& state, const BattleCells& cartridge,
+                                             const BattleCells* beforeTheRoutine) {
     const LaidState laid = layState(state, &cartridge);
     std::string lines;
     char text[112];
@@ -401,6 +408,16 @@ std::string DamageOracle::compareBattleState(const battle::BattleState& state,
     for (const auto& [cell, port] : laid.cells) {
         const std::uint32_t offset = cell - kWorkRam;
         if (cell < kWorkRam || offset >= cartridge.size()) {
+            continue;
+        }
+        if (beforeTheRoutine != nullptr && laid.graphicsProgramsCells.contains(cell)) {
+            const std::uint8_t before = (*beforeTheRoutine)[offset];
+            if (cartridge[offset] != before) {
+                std::snprintf(text, sizeof text,
+                              "$7E:%04X the graphics program's, written by the routine: before %02X after %02X\n",
+                              offset, before, cartridge[offset]);
+                lines += text;
+            }
             continue;
         }
         const std::uint8_t meaning = comparedBits(laid, cell);

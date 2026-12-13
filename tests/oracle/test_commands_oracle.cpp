@@ -52,6 +52,7 @@
 #include "ostinato/monster_id.h"
 #include "ostinato/status_id.h"
 
+#include "cells/battle/looks.h"
 #include "cells/battle/state.h"
 #include "cells/damage/frame.h"
 #include "cells/damage/per_target.h"
@@ -1053,6 +1054,32 @@ TEST_F(CommandsOracleTest, ThePlainHitAndTheSelfCommandsRunAsTheListingSays) {
         DamageOracle oracle{image()};
         ready(oracle);
         runRows(oracle, base(oracle), plainHitAndSelfRows(), content().text);
+    });
+}
+
+// The Row body turns the member's row bit over ($3AA1 bit 5) and the port's back row with it, and leaves the row byte
+// the graphics program keeps in the member's party block ($2EC5): the Row command's animation toggles that byte as its
+// script plays (CmdAnim_14 btlgfx_main.asm:27184-27197), which no routine check runs. The check holds the byte to what
+// the body found.
+TEST_F(CommandsOracleTest, TheRowsBodyLeavesTheGraphicsProgramsRowByte) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    constexpr std::uint8_t kRowBit = 0x20;
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        trace::CommandCase c{.step = base(oracle)};
+        c.step.state.at(kMember).backRow = false;
+        command(c, Id::ROW, static_cast<AttackId>(0), BattlerSet{});
+        const DamageOracle::CommandRun guest = oracle.command(c);
+        const trace::PortCommand port = trace::portCommand(c);
+        const std::uint32_t rowByte = trace::cells::kPartyBlock + trace::cells::kPartyBlockRow - trace::cells::kWorkRam;
+        const std::uint32_t stance = at(trace::cells::kStance, kMember) - trace::cells::kWorkRam;
+        EXPECT_EQ(guest.cells.before[rowByte], 0);
+        EXPECT_EQ(guest.cells.after[rowByte], guest.cells.before[rowByte]);
+        EXPECT_EQ(guest.cells.before[stance] & kRowBit, 0);
+        EXPECT_EQ(guest.cells.after[stance] & kRowBit, kRowBit);
+        EXPECT_TRUE(port.state.at(kMember).backRow);
+        EXPECT_EQ(oracle.checkCommand(c), "");
     });
 }
 

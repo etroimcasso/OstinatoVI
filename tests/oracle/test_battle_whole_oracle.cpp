@@ -8,8 +8,8 @@
 // written into a machine; a Jump's ready stance, read on a drawn battle as aimed at the action pool's top
 // slot's targets and not the Jump's own; a drawn battle's story countdown running out in time for its end to
 // play out before the frame cap, and the check naming the port's outcome frame at the cap; the aim at Shadow
-// seated with no record giving the battle what his leaving needs; and 100 drawn battles are the port's to their
-// ends.
+// seated with no record giving the battle what his leaving needs; a formation change leaving the places a scripted
+// setup stood the party on; and 100 drawn battles are the port's to their ends.
 //
 // Every test that asks the cartridge on the engine's machine, and the aim's, skips in a brief run of the tests
 // (OSTINATO_CARTRIDGE_CHECKS=brief, tests/with_cartridge.h).
@@ -49,6 +49,7 @@
 #include "battle/party_looks.h"
 #include "battle/party_setup.h"
 #include "battle/past_the_records.h"
+#include "cells/battle/looks.h"
 #include "cells/battle/state.h"
 #include "data/formations.h"
 #include "data/item_properties.h"
@@ -59,6 +60,7 @@
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_command_id.h"
+#include "ostinato/char_ai_id.h"
 #include "ostinato/character_gfx_id.h"
 #include "ostinato/character_prop_id.h"
 #include "ostinato/equipped_esper.h"
@@ -2054,6 +2056,56 @@ TEST_F(BattleWholeOracleTest, AFallenSlotAFormationChangeEmptiedDropsTheItemRead
         };
         EXPECT_TRUE(held(port.result->party.inventory));
         EXPECT_TRUE(held(check.cartridge.kept.inventory));
+    });
+}
+
+// A plain formation change runs no scene setup (GfxCmd_12 btlgfx_main.asm:22118-22167), while the battle program copies
+// the new formation's setup bytes (Cmd_20 battle_main.asm:13206-13244, LoadBattleProp :7973-7977): when SrBehemoth's
+// counterattack changes formation 452 to the undead SrBehemoth's, the slot Gau's return stood on its cast place keeps
+// its place flag ($2EC7 + 32k) and its place ($7E:6246), on both sides, to the battle's end. The battle is the first of
+// the sweep's seeds, counted on from it, whose battle aimed at a win with the fallen slot that change empties has
+// Gau's return in force, placing a slot.
+TEST_F(BattleWholeOracleTest, AFormationChangeKeepsTheScenesPlaces) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    constexpr unsigned kSeedsTried = 64;
+    const auto anyPlaced = [](const battle::BattleState& state) {
+        return std::any_of(state.castPlaces.begin(), state.castPlaces.end(),
+                           [](const std::optional<battle::PartyPlace>& place) { return place.has_value(); });
+    };
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        std::optional<trace::BattleScenario> gausReturn;
+        for (unsigned seed = 0; seed < kSeedsTried && !gausReturn; ++seed) {
+            std::mt19937 rng{trace::kSweepSeed + seed};
+            const trace::AimedBattle drawn = trace::drawAimedBattleScenario(
+                rng, content().text, content().monsterSprites, *content().noDanceBackground, oracle.cartridge(),
+                trace::BattleAim::WinWithAFallenSlotAFormationChangeEmptied);
+            if (!drawn.reached) {
+                continue;
+            }
+            const battle::BattleState started =
+                trace::portStart(drawn.scenario.start, content().text, content().monsterSprites);
+            if (started.scriptedSetup == CharAiId::GAU_VELDT && anyPlaced(started)) {
+                gausReturn = drawn.scenario;
+            }
+        }
+        ASSERT_TRUE(gausReturn) << "no seed of " << kSeedsTried << " drew Gau's return into the aimed battle";
+        const trace::BattleCheck check = checkedWhole(oracle, *gausReturn);
+        const trace::PortBattle& port = check.port;
+        ASSERT_FALSE(port.steps.empty());
+        const std::optional<std::size_t> changed = firstStepWhere(
+            port, [](const battle::BattleState& state) { return state.formation == FormationId::SRBEHEMOTH_UNDEAD; });
+        ASSERT_TRUE(changed) << "the port's battle never changed the formation";
+        EXPECT_NE(port.steps[*changed].scriptedSetup, CharAiId::GAU_VELDT);
+        EXPECT_EQ(port.steps[*changed].castPlaces, port.steps.front().castPlaces);
+        EXPECT_TRUE(anyPlaced(port.steps[*changed]));
+        for (std::size_t slot = 0; slot < battle::kPartySlots; ++slot) {
+            const std::uint32_t placedFlag = trace::cells::kPartyBlock + static_cast<std::uint32_t>(slot) * trace::cells::kPartyBlockBytes +
+                                             trace::cells::kPartyBlockPlaced - trace::cells::kWorkRam;
+            EXPECT_EQ(check.cartridge.steps[*changed].cells[placedFlag], port.steps.front().castPlaces[slot] ? 1 : 0)
+                << "slot " << slot;
+        }
     });
 }
 
