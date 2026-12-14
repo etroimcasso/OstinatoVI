@@ -244,20 +244,22 @@ TEST_F(BattlePresentationTest, ASpellsNameAppearsWholeInTheNarrowWindowAndStaysF
     EXPECT_EQ(shown_.message->window, MessageWindow::Narrow);
     EXPECT_EQ(glyphsShown(), (std::vector<std::uint16_t>{0x25, 0x42, 0x4b, 0x3e}));
     EXPECT_FALSE(shown_.idle);
-    // The frame it appears, then 64 more at the new game's speed; gone on the next.
+    // The frame it appears, then 64 more at the new game's speed; gone on the next, where the script's tail
+    // begins.
     for (int frame = 1; frame <= 64; ++frame) {
         tick();
         ASSERT_TRUE(shown_.message) << frame;
     }
     tick();
     EXPECT_FALSE(shown_.message);
-    EXPECT_TRUE(shown_.idle);
+    EXPECT_EQ(shown_.tailLeft, kScriptTailFrames);
 }
 
+// A name's script takes the frame it appears, the hold, the frame it goes, and the script's tail.
 TEST_F(BattlePresentationTest, EachMessageSpeedHoldsANameForItsOwnTime) {
     for (std::uint8_t speed = 0; speed <= kSlowestMessageSpeed; ++speed) {
         play({CommandNameShown{.command = BattleCommandId::FIGHT}}, speed);
-        EXPECT_EQ(framesUntilIdle(), 1 + messageHoldFrames(speed) + 1) << int{speed};
+        EXPECT_EQ(framesUntilIdle(), 1 + messageHoldFrames(speed) + 1 + kScriptTailFrames) << int{speed};
     }
 }
 
@@ -266,17 +268,17 @@ TEST_F(BattlePresentationTest, EachMessageSpeedHoldsANameForItsOwnTime) {
 // or 144 frames.
 TEST_F(BattlePresentationTest, SpeedsSixAndSevenHoldForTheirOwnTimes) {
     play({CommandNameShown{.command = BattleCommandId::FIGHT}}, 6);
-    EXPECT_EQ(framesUntilIdle(), 1 + 128 + 1);
+    EXPECT_EQ(framesUntilIdle(), 1 + 128 + 1 + kScriptTailFrames);
     play({CommandNameShown{.command = BattleCommandId::FIGHT}}, 7);
-    EXPECT_EQ(framesUntilIdle(), 1 + 144 + 1);
+    EXPECT_EQ(framesUntilIdle(), 1 + 144 + 1 + kScriptTailFrames);
 }
 
 // The speed is read at every message, so one changed between two messages holds the second for the new speed.
 TEST_F(BattlePresentationTest, ASpeedChangedBetweenMessagesHoldsTheNextForTheNewSpeed) {
     play({CommandNameShown{.command = BattleCommandId::FIGHT}}, 0);
-    EXPECT_EQ(framesUntilIdle(), 1 + messageHoldFrames(0) + 1);
+    EXPECT_EQ(framesUntilIdle(), 1 + messageHoldFrames(0) + 1 + kScriptTailFrames);
     play({CommandNameShown{.command = BattleCommandId::FIGHT}}, 4);
-    EXPECT_EQ(framesUntilIdle(), 1 + messageHoldFrames(4) + 1);
+    EXPECT_EQ(framesUntilIdle(), 1 + messageHoldFrames(4) + 1 + kScriptTailFrames);
 }
 
 // "Fight": 85 a2 a0 a1 ad.
@@ -316,7 +318,7 @@ TEST_F(BattlePresentationTest, AnItemsNameSkipsItsSymbolAndNoItemIsARowOfBlanks)
 TEST_F(BattlePresentationTest, AMonstersSpecialAttackNameStays32FramesWhateverTheSpeed) {
     play({MonsterSpecialAttackNameShown{.monster = MonsterId::LOBO}}, 5);
     EXPECT_EQ(shown_.message->window, MessageWindow::Narrow);
-    EXPECT_EQ(framesUntilIdle(), 1 + kSpecialAttackNameFrames + 1);
+    EXPECT_EQ(framesUntilIdle(), 1 + kSpecialAttackNameFrames + 1 + kScriptTailFrames);
 }
 
 // The narrow window's text moves right by half of what it falls short of 104 pixels, and 2 more.
@@ -357,7 +359,7 @@ TEST_F(BattlePresentationTest, AMessageThatWaitsForAKeyClosesTheFrameAfterTheCon
     EXPECT_TRUE(shown_.message);
     tick();
     EXPECT_FALSE(shown_.message);
-    EXPECT_TRUE(shown_.idle);
+    EXPECT_EQ(shown_.tailLeft, kScriptTailFrames);
 }
 
 // Monster dialog 1 types out a letter a frame, waits a second, breaks its line, and goes on.
@@ -417,10 +419,11 @@ TEST_F(BattlePresentationTest, AReadyStanceSetsTheWaitingPoseAndAStepBackOrPoseR
           ReadyStance{.actor = BattlerSlot::character(2), .command = BattleCommandId::MAGIC}});
     EXPECT_EQ(shown_.waitingPoses[0], commandWaitingPose(BattleCommandId::FIGHT));
     EXPECT_EQ(shown_.waitingPoses[2], commandWaitingPose(BattleCommandId::MAGIC));
-    EXPECT_TRUE(shown_.idle);
+    framesUntilIdle();  // the script's tail
     play({PoseReset{.battler = BattlerSlot::character(2)}});
     EXPECT_TRUE(shown_.waitingPoses[0].has_value());
     EXPECT_FALSE(shown_.waitingPoses[2].has_value());
+    framesUntilIdle();
     play({StepBack{}});
     EXPECT_FALSE(shown_.waitingPoses[0].has_value());
 }
@@ -447,7 +450,7 @@ TEST_F(BattlePresentationTest, NumeralsShownTogetherHoldTheScriptUntilAllHaveBou
     EXPECT_FALSE(shown_.idle);
     tick();
     EXPECT_FALSE(shown_.numeralsTogether[static_cast<std::size_t>(kLobo.index())]);
-    EXPECT_TRUE(shown_.idle);
+    EXPECT_EQ(shown_.tailLeft, kScriptTailFrames);
 }
 
 TEST_F(BattlePresentationTest, ANumeralShownOnItsOwnAppearsOnTheSecondFrameAndLetsTheScriptGoOn) {
@@ -477,7 +480,7 @@ TEST_F(BattlePresentationTest, ANumeralOverABattlerThatAlreadyHasOneWaitsEightMo
     ASSERT_TRUE(shown_.singleNumerals[1]);
     EXPECT_TRUE(shown_.singleNumerals[1]->miss);
     EXPECT_EQ(shown_.singleNumerals[1]->offset, 8);  // "Miss" on its own
-    EXPECT_TRUE(shown_.idle);
+    EXPECT_EQ(shown_.tailLeft, kScriptTailFrames);
 }
 
 TEST_F(BattlePresentationTest, AFifthNumeralOnItsOwnTakesTheFirstOnesPlace) {
@@ -498,8 +501,7 @@ TEST_F(BattlePresentationTest, NoNumeralShowsOverAMonsterThatIsNotShown) {
     shown_.monstersShown = {};
     play({DamageNumbersShown{.numbers = {{.target = kLobo, .amount = 9}}}});
     EXPECT_FALSE(shown_.numeralsTogether[static_cast<std::size_t>(kLobo.index())]);
-    tick();
-    EXPECT_TRUE(shown_.idle);
+    EXPECT_EQ(shown_.tailLeft, kScriptTailFrames) << "no numeral held the script past its first frame";
 }
 
 // --- a monster's death -------------------------------------------------------------------------
@@ -525,13 +527,17 @@ TEST_F(BattlePresentationTest, AFallenMonsterFadesOverThirtyThreeFramesThenLeave
 }
 
 TEST_F(BattlePresentationTest, ADeathWaitsForTheScriptPlaying) {
+    // The death animation runs in the graphics program's whole frame (BtlGfx_01 :402), which a script's own
+    // frames are not (WaitFrame :425-439): the first after the script's last command is its tail's first.
     play({AttackNameShown{.attack = AttackId::FIRE}});
     state().monstersStanding.remove(kLobo);
     tick();
     EXPECT_FALSE(shown_.deathFade);
-    framesUntilIdle();
-    EXPECT_FALSE(shown_.deathFade);
-    tick();  // the first frame with no script
+    while (shown_.message) {
+        tick();
+        EXPECT_FALSE(shown_.deathFade);
+    }
+    tick();  // the tail's first frame
     ASSERT_TRUE(shown_.deathFade);
     framesUntilIdle();
     EXPECT_FALSE(shown_.monstersShown.has(kLobo));
@@ -617,34 +623,38 @@ TEST_F(BattlePresentationTest, ThePoseCountersStartStaggeredAndStepEveryEightFra
 
 TEST_F(BattlePresentationTest, AWinsCelebrationTakesTwoFramesWithTimeRunningBeforeItsEvent) {
     // As the fanfare starts two frames pass (G:257-258), battle time running on each (WaitFrame
-    // G:425-439), before battle event 1 plays (G:273). The menus' closing frame is the Wait before it.
+    // G:425-439), before battle event 1 plays (G:273) through the script runner, whose tail follows it
+    // (G:22413-22418). The menus' closing frame is the Wait before it.
     state().outcome = BattleWon{};
     state().ending = BattleEnding{.next = BattleEndPart::CloseMenus, .win = {}};
     play({BattleEventPlays{.event = kVictoryEvent}});
     EXPECT_FALSE(shown_.idle);
     EXPECT_TRUE(battleInput(shown_).timeRunning);
     tick();
-    EXPECT_TRUE(shown_.idle);
+    EXPECT_EQ(shown_.tailLeft, kScriptTailFrames);
     EXPECT_TRUE(battleInput(shown_).timeRunning);
+    EXPECT_EQ(framesUntilIdle(), 1 + kScriptTailFrames);
 }
-TEST_F(BattlePresentationTest, BattleEventOneOutsideAWinsEndTakesNoFrames) {
+TEST_F(BattlePresentationTest, BattleEventOneOutsideAWinsEndTakesNoFramesOfItsOwn) {
     play({BattleEventPlays{.event = kVictoryEvent}});
-    EXPECT_TRUE(shown_.idle);
+    EXPECT_EQ(shown_.tailLeft, kScriptTailFrames);
 }
 
 TEST_F(BattlePresentationTest, AMorphRunningOutInTheCelebrationsFramesLeavesTheSupplyAtNothing) {
-    // The meter runs out on the second time update of the end (DecMorphCounter :2815-2829), which falls in
-    // the celebration's frames, before the wrap-up keeps the supply (:12064).
-    endWithTerraMorphed(BattleWon{}, 0x8000, 0x6000);
+    // The meter runs out on the end's fourth time update (DecMorphCounter :2815-2829), which falls on the
+    // fanfare's first frame, in the celebration, before the wrap-up keeps the supply (:12064).
+    endWithTerraMorphed(BattleWon{}, 0x8000, 0x2400);
     const std::optional<WrapUpSave> saved = playToTheWrapUpsSave();
     ASSERT_TRUE(saved.has_value());
     EXPECT_FALSE(saved->morphed) << "the meter ran out in the celebration's frames";
     EXPECT_EQ(saved->supply, 0);
 }
 
-TEST_F(BattlePresentationTest, AWinKeepsTheMorphSupplyFourFramesLaterThanALoss) {
-    // A loss keeps the supply on the frame the battle ends; a win once the step back's script has played
-    // and the celebration's three frames have passed, two time updates later (:2675-2715).
+TEST_F(BattlePresentationTest, AWinKeepsTheMorphSupplyTwelveFramesLaterThanALoss) {
+    // A loss keeps the supply on the frame the battle ends. A win keeps it once the step back's script has
+    // played with its tail (G:22413-22418), the menus have closed, the fanfare's two frames have passed and
+    // battle event 1's script has played with its tail: 1 + 4 + 1 + 2 + 4 frames, battle time running on
+    // each, six time updates later (:2675-2715).
     endWithTerraMorphed(BattleLost{}, 0xC000, 0x1000);
     const std::optional<WrapUpSave> lost = playToTheWrapUpsSave();
     startLobo();
@@ -652,11 +662,12 @@ TEST_F(BattlePresentationTest, AWinKeepsTheMorphSupplyFourFramesLaterThanALoss) 
     const std::optional<WrapUpSave> won = playToTheWrapUpsSave();
     ASSERT_TRUE(lost && won);
     ASSERT_TRUE(lost->morphed && won->morphed);
-    EXPECT_EQ(static_cast<std::uint8_t>(won->frame - lost->frame), 4);
+    EXPECT_EQ(static_cast<std::uint8_t>(won->frame - lost->frame),
+              1 + kScriptTailFrames + kCelebrationMenuCloseFrames + kCelebrationFanfareFrames + kScriptTailFrames);
     EXPECT_EQ(lost->meter, 0xC000);
-    EXPECT_EQ(won->meter, 0xA000);
+    EXPECT_EQ(won->meter, 0x6000);
     EXPECT_EQ(lost->supply, kMorphSupply * 0xC0 / 256);
-    EXPECT_EQ(won->supply, kMorphSupply * 0xA0 / 256);
+    EXPECT_EQ(won->supply, kMorphSupply * 0x60 / 256);
 }
 
 // A won battle with the fanfare off still closes its menus, battle time running (BtlGfx_08 G:244-250).
@@ -674,16 +685,16 @@ void turnTheFanfareOff(BattleState& battle, FanfareOff way) {
     }
 }
 
-// The next time update one frame away, so the end's time updates fall on its first and third frames: the
-// step back's and the menus' closing frame.
+// The next time update one frame away, so the end's time updates fall on its odd frames: the frame the battle
+// ends on, the first and third of the step back's tail, and the menus' closing frame, the seventh.
 void timeUpdateOnTheMenusFrame(BattleState& battle) {
     battle.lastTimeUpdateFrame = static_cast<std::uint8_t>(battle.frameCount - 1);
 }
 
 TEST_F(BattlePresentationTest, AFanfareOffWinKeepsTheMorphSupplyOnceTheMenusHaveClosed) {
     // A loss keeps the supply on the frame the battle ends; a fanfare-off win once the step back's script
-    // has played and the menus have closed (_c10105 G:229-237), battle time running through both
-    // (:2675-2715): two time updates.
+    // has played with its tail (G:22413-22418) and the menus have closed (_c10105 G:229-237), battle time
+    // running through all of them (:2675-2715): four time updates.
     endWithTerraMorphed(BattleLost{}, 0xC000, 0x1000);
     const std::optional<WrapUpSave> lost = playToTheWrapUpsSave();
     ASSERT_TRUE(lost && lost->morphed);
@@ -695,20 +706,21 @@ TEST_F(BattlePresentationTest, AFanfareOffWinKeepsTheMorphSupplyOnceTheMenusHave
         timeUpdateOnTheMenusFrame(state());
         const std::optional<WrapUpSave> won = playToTheWrapUpsSave();
         ASSERT_TRUE(won && won->morphed);
-        EXPECT_EQ(static_cast<std::uint8_t>(won->frame - lost->frame), 1 + kCelebrationMenuCloseFrames);
-        EXPECT_EQ(won->meter, 0xA000);
-        EXPECT_EQ(won->supply, kMorphSupply * 0xA0 / 256);
+        EXPECT_EQ(static_cast<std::uint8_t>(won->frame - lost->frame),
+                  1 + kScriptTailFrames + kCelebrationMenuCloseFrames);
+        EXPECT_EQ(won->meter, 0x8000);
+        EXPECT_EQ(won->supply, kMorphSupply * 0x80 / 256);
     }
 }
 
 TEST_F(BattlePresentationTest, AMorphRunningOutAsAFanfareOffWinsMenusCloseLeavesTheSupplyAtNothing) {
-    // The meter runs out on the end's second time update (DecMorphCounter :2815-2829), which falls in the
+    // The meter runs out on the end's fourth time update (DecMorphCounter :2815-2829), which falls in the
     // menus' closing frame, before the wrap-up keeps the supply (:12064).
     for (const FanfareOff way : kFanfareOffWays) {
         SCOPED_TRACE(way == FanfareOff::ByTheFormation ? "the formation's flag" : "Shadow just left");
         startLobo();
         turnTheFanfareOff(state(), way);
-        endWithTerraMorphed(BattleWon{}, 0x1800, 0x1000);
+        endWithTerraMorphed(BattleWon{}, 0x3800, 0x1000);
         timeUpdateOnTheMenusFrame(state());
         const std::optional<WrapUpSave> saved = playToTheWrapUpsSave();
         ASSERT_TRUE(saved.has_value());
@@ -1072,16 +1084,18 @@ TEST_F(BattlePresentationTest, TheFinalBattlesNextStageLoadsTheSheetsAgainAndLea
     // from each member's graphics as they stand, and no look refreshed, no Clear look taken off, the look
     // refresh's turn left where it was. The load clears the frame counter (:8418-8419), which the fade's turns
     // follow: the next fade turn is the slot after the counter's, the second (UpdateCharPal :6441-6445).
-    looks().members[0].sheetLoaded = CharacterGfxId::ESPER_TERRA;
-    looks().members[1] = {.sheetLoaded = CharacterGfxId::IMP, .clearLook = true};
-    looks().nextLookSlot = 3;
-    looks().fadeTurn = 2;
     // The scroll's own request loads nothing (BtlGfx_0c :120-149), and neither does a formation change that
     // scrolls nothing (:22121-22124).
+    looks().members[0].sheetLoaded = CharacterGfxId::ESPER_TERRA;
     tick({ScrollFinalBattleBackground{}, RunBattleScript{.commands = {Wait{.frames = 1}}}});
     EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
     play({FormationChanges{.scrollBackground = false, .monsters = shown_.monstersShown}});
     EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+    framesUntilIdle();  // the script's tail, whose look refreshes the looks below lay over
+    looks().members[0].sheetLoaded = CharacterGfxId::ESPER_TERRA;
+    looks().members[1] = {.sheetLoaded = CharacterGfxId::IMP, .clearLook = true};
+    looks().vanishFading = false;
+    looks().nextLookSlot = 3;
     looks().fadeTurn = 2;
     play({FormationChanges{.scrollBackground = true, .monsters = shown_.monstersShown}});
     EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::TERRA);
@@ -1193,6 +1207,104 @@ TEST_F(BattlePresentationTest, AHostsFrameCarriesTheSheetsBytesIntoTheBattle) {
     frame();
     ASSERT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
     EXPECT_EQ(state().pastTheRecords, left);
+}
+
+// --- a script's tail (btlgfx_main.asm:22413-22418) ------------------------------------------------------
+
+TEST_F(BattlePresentationTest, AScriptsLastCommandIsFollowedByFourFramesThatRefreshALook) {
+    // Past a script's last command the script runner calls the graphics program's whole frame four times
+    // (:22413-22418), each refreshing one party member's look (BtlGfx_01 :398); the battle goes on from the
+    // fourth. The fixture's opening frame left the turn with slot 2.
+    ASSERT_EQ(looks().nextLookSlot, 2);
+    play({StepBack{}, Wait{.frames = 2}});
+    tick();  // the wait's second frame: the script's last command ends
+    EXPECT_EQ(shown_.tailLeft, kScriptTailFrames);
+    EXPECT_EQ(looks().nextLookSlot, 2) << "a script's own frames refresh no look";
+    EXPECT_FALSE(shown_.idle);
+    for (int frame = 1; frame <= kScriptTailFrames; ++frame) {
+        tick();
+        EXPECT_EQ(looks().nextLookSlot, (2 + frame) % kPartySlots) << frame;
+        EXPECT_EQ(shown_.tailLeft, kScriptTailFrames - frame) << frame;
+        EXPECT_EQ(shown_.idle, frame == kScriptTailFrames) << frame;
+    }
+}
+
+TEST_F(BattlePresentationTest, TheTailPlaysTheDeathsAndRunsTime) {
+    // Each of the tail's frames runs the death animation (BtlGfx_01 :402), whose own frames lie inside the tail
+    // frame that began it (MonsterDeathAnim :22238, :22285), and battle time (:404-406).
+    play({StepBack{}});  // a script of commands that take no frames: done on its first frame
+    ASSERT_EQ(shown_.tailLeft, kScriptTailFrames);
+    state().monstersStanding.remove(kLobo);
+    tick();  // the tail's first frame: a look refreshed, then the fade begins
+    ASSERT_TRUE(shown_.deathFade);
+    EXPECT_TRUE(battleInput(shown_).timeRunning);
+    EXPECT_EQ(shown_.tailLeft, kScriptTailFrames - 1);
+    while (shown_.deathFade) {
+        tick();
+        EXPECT_EQ(shown_.tailLeft, kScriptTailFrames - 1) << "a fade's own frame is no frame of the tail";
+        EXPECT_FALSE(shown_.idle);
+        EXPECT_TRUE(battleInput(shown_).timeRunning);
+    }
+    EXPECT_FALSE(shown_.monstersShown.has(kLobo));
+    tick();
+    tick();
+    EXPECT_FALSE(shown_.idle);
+    tick();
+    EXPECT_EQ(shown_.tailLeft, 0);
+    EXPECT_TRUE(shown_.idle);
+}
+
+TEST_F(BattlePresentationTest, AWaitAloneHasNoTail) {
+    // The celebration's menus closing is a wait of the graphics program's own, BtlGfx_08 :246, not a script.
+    play({Wait{.frames = 2}});
+    tick();
+    EXPECT_EQ(shown_.tailLeft, 0);
+    EXPECT_TRUE(shown_.idle);
+}
+
+TEST_F(BattlePresentationTest, ABattleWaitAloneHasNoTail) {
+    // The wrap-up's wait is the battle's own frame commands, $01 (battle_main.asm:12076-12080), not a script.
+    play({BattleWait{.frames = 2}});
+    tick();
+    EXPECT_EQ(shown_.tailLeft, 0);
+    EXPECT_TRUE(shown_.idle);
+}
+
+TEST_F(BattlePresentationTest, TheNextScriptWaitsForTheTail) {
+    // A script runs whole, its tail included, before the battle asks for the next (ExecBtlGfx $04).
+    tick({RunBattleScript{.commands = {StepBack{}}},
+          RunBattleScript{.commands = {AttackNameShown{.attack = AttackId::FIRE}}}});
+    EXPECT_FALSE(shown_.message);
+    EXPECT_EQ(shown_.scripts.size(), 1u);
+    for (int frame = 1; frame <= kScriptTailFrames; ++frame) {
+        tick();
+        EXPECT_FALSE(shown_.message) << frame;
+    }
+    tick();
+    EXPECT_TRUE(shown_.message);
+}
+
+TEST_F(BattlePresentationTest, AStagesScriptTailLoadsACarriedMorphsSheet) {
+    // The final battle's next stage reloads every sheet from the members' graphics (_c19275 :22093): Terra's
+    // for a Morphed Terra. Its script's tail then refreshes each slot's look before the stage's first step
+    // (:22413-22418), loading Esper Terra's sheet for her (_c12f79 :6713-6721) and laying its tiles past the
+    // records, which the battle takes in its tick of the same frame.
+    giveStatus(0, StatusId::MORPH);
+    refreshLookOf(0);
+    ASSERT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+    tick({ScrollFinalBattleBackground{}});
+    play({FormationChanges{.scrollBackground = true, .monsters = shown_.monstersShown}});
+    ASSERT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::TERRA);
+    const PastTheRecords esperTerras =
+        pastTheRecordsIn(sheetTilesTheBattleWrites(sheets(), CharacterGfxId::ESPER_TERRA));
+    bool handed = false;
+    for (int frame = 0; frame < kScriptTailFrames && !shown_.idle; ++frame) {
+        tick();
+        handed = handed || battleInput(shown_).pastTheRecords == esperTerras;
+    }
+    EXPECT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+    EXPECT_TRUE(handed) << "Esper Terra's tiles reach the battle by the stage's first step";
+    EXPECT_TRUE(shown_.idle);
 }
 
 // --- a host's frame (battle_main.asm:64-74, BtlGfx_00 btlgfx_main.asm:379-384, BtlGfx_01 :392-409) --------

@@ -626,17 +626,26 @@ bool commandPlaying(const BattlePresentationState& shown) {
     return shown.message || shown.pauseLeft > 0 || shown.waitingForNumerals || !shown.numeralsToShow.empty();
 }
 
-// Move past the command just finished, and past any script it finished.
+// The first script has played its last command: it goes, and its tail follows unless it is only a wait
+// (btlgfx_main.asm:22413-22418).
+void finishScript(BattlePresentationState& shown) {
+    if (!onlyAWait(shown.scripts.front())) {
+        shown.tailLeft = kScriptTailFrames;
+    }
+    shown.scripts.pop_front();
+    shown.command = 0;
+}
+
+// Move past the command just finished, and past the script if it was the last.
 void finishCommand(BattlePresentationState& shown) {
     ++shown.command;
-    while (!shown.scripts.empty() && shown.command >= shown.scripts.front().size()) {
-        shown.scripts.pop_front();
-        shown.command = 0;
+    if (shown.command >= shown.scripts.front().size()) {
+        finishScript(shown);
     }
 }
 
 // Play the scripts for one frame: zero-frame commands run straight through, and the frame ends on
-// the first command that takes frames.
+// the first command that takes frames, or on a script's end, whose tail comes before the next script.
 void playScripts(BattlePresentationState& shown, const BattleState& battle, const BattlePresentationContext& context,
                  bool confirmPressed) {
     if (commandPlaying(shown)) {
@@ -645,9 +654,9 @@ void playScripts(BattlePresentationState& shown, const BattleState& battle, cons
         }
         return;
     }
-    while (!shown.scripts.empty()) {
-        if (shown.command >= shown.scripts.front().size()) {
-            finishCommand(shown);
+    while (!shown.scripts.empty() && shown.tailLeft == 0) {
+        if (shown.scripts.front().empty()) {
+            finishScript(shown);
             continue;
         }
         const BattleScriptCommand& command = shown.scripts.front()[shown.command];
@@ -814,24 +823,29 @@ void tickBattlePresentation(BattlePresentationState& shown, const BattleState& b
     }
     advanceNumerals(shown, battle);
 
-    if (commandPlaying(shown) || !shown.scripts.empty()) {
+    if (commandPlaying(shown) || (!shown.scripts.empty() && shown.tailLeft == 0)) {
         playScripts(shown, battle, context, confirmPressed);
     } else {
-        // A frame the battle waits on: one party member's look is refreshed, then the fallen monsters
-        // begin to fade (BtlGfx_01 :398-402). A fade's own frames refresh none (MonsterDeathAnim
-        // :22238, :22285).
-        if (shown.sceneOpen && !shown.sceneClosing && !shown.deathFade) {
+        // A frame the battle waits on, or one of a script's tail: one party member's look is refreshed, then
+        // the fallen monsters begin to fade (BtlGfx_01 :398-402). A fade's own frames lie inside the frame
+        // that began it (MonsterDeathAnim :22238, :22285): they refresh no look and are no frame of a tail.
+        const bool fadeUnderWay = shown.deathFade.has_value();
+        if (shown.sceneOpen && !shown.sceneClosing && !fadeUnderWay) {
             refreshPartyMemberLook(shown.looks, battle, context.sheets);
         }
         playDeaths(shown, battle);
+        if (shown.tailLeft > 0 && !fadeUnderWay) {
+            --shown.tailLeft;
+        }
     }
 
-    shown.idle = !commandPlaying(shown) && shown.scripts.empty() && !shown.deathFade;
+    shown.idle = !commandPlaying(shown) && shown.scripts.empty() && !shown.deathFade && shown.tailLeft == 0;
     // What stops battle time — the opening, a battle event, the final battle's scroll — takes no frames
     // here, so time runs on every frame played.
     shown.timeRunning = true;
-    // The battle's end plays every message it asked for before the scene fades out.
-    if (shown.sceneClosing && !commandPlaying(shown) && shown.scripts.empty()) {
+    // The battle's end plays every message it asked for, each script's tail included, before the scene
+    // fades out.
+    if (shown.sceneClosing && !commandPlaying(shown) && shown.scripts.empty() && shown.tailLeft == 0) {
         shown.sceneClosed = true;
     }
 }

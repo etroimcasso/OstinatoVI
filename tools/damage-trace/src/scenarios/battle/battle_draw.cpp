@@ -94,6 +94,10 @@ constexpr std::uint8_t kMorphSupply = 200;
 // kLongMorphUpdatesMost time updates, the most a meter holds at that speed, so that an action can end, and
 // tell the presentation of the morph, before it runs out.
 constexpr std::uint16_t kLongMorphUpdatesMost = 255;
+// A battle aimed at a Morph carried into a later stage of the final battle: the fullest meter, run down by the
+// least speed, lasts 65,535 time updates, longer than any battle the frame cap lets run.
+constexpr std::uint16_t kCarriedMorphMeter = 0xFFFF;
+constexpr std::uint16_t kCarriedMorphSpeed = 1;
 // The spell a battle aimed at the imp's sheet teaches the first member and gives them the MP for: cast on an
 // imp it cures them, and an imp can cast it.
 constexpr AttackId kTheImpSpell = AttackId::IMP;
@@ -109,7 +113,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 45> kReachRows{{
+constexpr std::array<std::string_view, 46> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -155,6 +159,7 @@ constexpr std::array<std::string_view, 45> kReachRows{{
     "a final stage scrolled on after a dance changed the battle's background",
     "a dance with the background shown past the table",
     "R. Polarity walking a party member to the other row",
+    "a later stage's empty slot refreshed with the weapon a carried Morph's sheet left past the records",
 }};
 
 enum ReachRow : std::size_t {
@@ -203,6 +208,7 @@ enum ReachRow : std::size_t {
     kFinalStageAfterADanceRow,
     kDanceWithTheBackgroundShownPastTheTableRow,
     kRPolarityWalksAPartyMemberRow,
+    kLaterStageCarriedMorphRow,
 };
 
 // The battle's own commands the random pick can let through, each with its row.
@@ -628,7 +634,9 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     const bool aimedAtAWin = shadowBattle || shadowWithNoRecord || scriptedChange || winWithNoRecord ||
                              (aim == BattleAim::GauTurnsUp && scenario.start.start.fieldFlags.gauMayAppear()) ||
                              ((aim == BattleAim::FinalStageScrolledOn ||
-                               aim == BattleAim::LaterStageEmptySlotWithTheFirstSeated || dancingInTheFinalBattle) &&
+                               aim == BattleAim::LaterStageEmptySlotWithTheFirstSeated ||
+                               aim == BattleAim::LaterStageWithACarriedMorphInTheFirstSlotAndAnEmptySlot ||
+                               dancingInTheFinalBattle) &&
                               finalBattle);
     // The looks that come from a record's statuses: the record seated in the first party slot as the battle
     // starts, and the record in the next slot seated, in Clear or an imp from the start.
@@ -786,6 +794,15 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         }
     }
 
+    // A morph laid on the member in the first party slot of the final battle, its meter outlasting the stage.
+    if (aim == BattleAim::LaterStageWithACarriedMorphInTheFirstSlotAndAnEmptySlot && finalBattle) {
+        const battle::BattlerSlot first = battle::BattlerSlot::character(0);
+        if (started.at(first).actor) {
+            scenario.firstStep.morph = MorphLaid{.member = first, .counter = kCarriedMorphMeter, .speed = kCarriedMorphSpeed};
+            party.morphSupply = kMorphSupply;
+        }
+    }
+
     // A morph laid on the member in the first party slot, its meter long enough for an action to end first.
     if (aim == BattleAim::FirstMembersSheetEsperTerrasAndBack || aim == BattleAim::NoRecordFirstSeatUnderMorph) {
         const battle::BattlerSlot first = battle::BattlerSlot::character(0);
@@ -889,6 +906,8 @@ std::string_view aimName(BattleAim aim) {
         case BattleAim::NoRecordFirstSeatUnderMorph: return kReachRows[kNoRecordFirstSeatUnderMorphRow];
         case BattleAim::LaterStageEmptySlotWithTheFirstSeated:
             return kReachRows[kLaterStageEmptySlotWithTheFirstSeatedRow];
+        case BattleAim::LaterStageWithACarriedMorphInTheFirstSlotAndAnEmptySlot:
+            return kReachRows[kLaterStageCarriedMorphRow];
         case BattleAim::WinWithASeatNoRecordHolds: return kReachRows[kWinWithASeatNoRecordHoldsRow];
         case BattleAim::DanceChangingTheBackgroundShown: return kReachRows[kDanceChangingTheBackgroundShownRow];
         case BattleAim::DanceOnABackgroundTheTableKeeps: return kReachRows[kDanceOnAKeptBackgroundRow];
@@ -915,6 +934,7 @@ std::optional<BattleAim> aimFor(std::string_view row) {
                                 BattleAim::FirstMembersSheetTheImpsAndBack, BattleAim::SecondMembersClearWaits,
                                 BattleAim::NoRecordFirstSeatUnderMorph,
                                 BattleAim::LaterStageEmptySlotWithTheFirstSeated,
+                                BattleAim::LaterStageWithACarriedMorphInTheFirstSlotAndAnEmptySlot,
                                 BattleAim::WinWithASeatNoRecordHolds, BattleAim::DanceChangingTheBackgroundShown,
                                 BattleAim::DanceOnABackgroundTheTableKeeps,
                                 BattleAim::FinalStageAfterADanceChangedTheBattlesBackground,
@@ -1159,6 +1179,21 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
                    state.at(firstSlot).actor.has_value() && anEmptySlot;
         })) {
         reach(kLaterStageEmptySlotWithTheFirstSeatedRow);
+    }
+    // A later stage's first step with the first slot's member Morphed and a slot empty, Esper Terra's sheet loaded
+    // for the first slot by then: the empty slot is refreshed with the weapon byte that sheet leaves past the records.
+    for (std::size_t step = 1; step < portSteps.size(); ++step) {
+        const battle::BattleState& state = portSteps[step];
+        bool anEmptySlot = false;
+        for (int position = 1; position < battle::kPartySlots; ++position) {
+            anEmptySlot = anEmptySlot || !state.at(battle::BattlerSlot::character(position)).actor;
+        }
+        if (state.finalBattleChain && state.formation != portSteps[step - 1].formation &&
+            state.at(firstSlot).status.has(StatusId::MORPH) && anEmptySlot &&
+            portLooks[step].members[0].sheetLoaded == CharacterGfxId::ESPER_TERRA) {
+            reach(kLaterStageCarriedMorphRow);
+            break;
+        }
     }
     // The background shown: a dance changing the battle's background, the one writer of BattleState::background in a
     // battle, with the background shown before it one the run a dance reads does not keep, or one it keeps, and with it

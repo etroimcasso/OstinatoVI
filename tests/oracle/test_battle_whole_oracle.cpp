@@ -232,20 +232,85 @@ TEST(BattleWholeModelTest, TheMeasuredOpeningIsTheRecordedFightsOpening) {
     EXPECT_TRUE(frames.back().clockCalled);
 }
 
-// A script's frames depend on the seed and its place only, number 1 to 12, and run the clock unless the
-// script stops time.
+constexpr trace::ScriptTime kScriptTimes[]{trace::ScriptTime::Running, trace::ScriptTime::Stopped,
+                                           trace::ScriptTime::StoppedThenRunning};
+constexpr std::size_t kTail = static_cast<std::size_t>(battle::kScriptTailFrames);
+
+// A script's frames depend on the seed and its place only: with time running or stopped throughout, its own
+// 0 to 8 and the tail's four.
 TEST(BattleWholeModelTest, AScriptsFramesComeFromItsPlace) {
     const trace::PresentationModel model = trace::measuredPresentationModel(kModelSeed);
     for (std::size_t index = 0; index < 50; ++index) {
-        const std::vector<trace::Frame> frames = model.scriptFrames(index, false);
-        EXPECT_GE(frames.size(), 1u);
-        EXPECT_LE(frames.size(), static_cast<std::size_t>(trace::kLongestScript));
-        EXPECT_EQ(frames, model.scriptFrames(index, false));
-        EXPECT_TRUE(std::all_of(frames.begin(), frames.end(), [](trace::Frame frame) { return frame.clockCalled; }));
-        const std::vector<trace::Frame> stopped = model.scriptFrames(index, true);
-        EXPECT_EQ(stopped.size(), frames.size());
-        EXPECT_TRUE(std::none_of(stopped.begin(), stopped.end(), [](trace::Frame frame) { return frame.clockCalled; }));
+        for (const trace::ScriptTime time : kScriptTimes) {
+            EXPECT_EQ(model.scriptFrames(index, time), model.scriptFrames(index, time));
+        }
+        const std::vector<trace::Frame> running = model.scriptFrames(index, trace::ScriptTime::Running);
+        EXPECT_GE(running.size(), kTail);
+        EXPECT_LE(running.size(), static_cast<std::size_t>(trace::kLongestScript));
+        EXPECT_EQ(model.scriptFrames(index, trace::ScriptTime::Stopped).size(), running.size());
     }
+}
+
+// Every script's last four frames are whole frames of the graphics program, each with the clock and a look
+// refresh, and none of its own refreshes a look (btlgfx_main.asm:22413-22418, BtlGfx_01 :392-409).
+TEST(PresentationModel, AScriptsFramesEndInTheTailWithTheClockAndALookRefresh) {
+    const trace::PresentationModel model = trace::measuredPresentationModel(kModelSeed);
+    constexpr trace::Frame kTailFrame{.clockCalled = true, .refreshesALook = true};
+    for (std::size_t index = 0; index < 50; ++index) {
+        for (const trace::ScriptTime time : kScriptTimes) {
+            const std::vector<trace::Frame> frames = model.scriptFrames(index, time);
+            ASSERT_GE(frames.size(), kTail);
+            const auto tail = frames.end() - static_cast<std::ptrdiff_t>(kTail);
+            EXPECT_TRUE(std::all_of(tail, frames.end(), [&](trace::Frame frame) { return frame == kTailFrame; }))
+                << index;
+            EXPECT_TRUE(std::none_of(frames.begin(), tail, [](trace::Frame frame) { return frame.refreshesALook; }))
+                << index;
+        }
+    }
+}
+
+// A script playing a battle event keeps the clock off its own frames (GfxCmd_0f :38208-38237) and the tail
+// calls it again; any other script calls it on every frame.
+TEST(PresentationModel, AScriptThatStopsTimeKeepsTheClockOffItsOwnFramesAndOnItsTail) {
+    const trace::PresentationModel model = trace::measuredPresentationModel(kModelSeed);
+    std::size_t ownFrames = 0;
+    for (std::size_t index = 0; index < 50; ++index) {
+        const std::vector<trace::Frame> stopped = model.scriptFrames(index, trace::ScriptTime::Stopped);
+        ASSERT_GE(stopped.size(), kTail);
+        const auto tail = stopped.end() - static_cast<std::ptrdiff_t>(kTail);
+        EXPECT_TRUE(std::none_of(stopped.begin(), tail, [](trace::Frame frame) { return frame.clockCalled; })) << index;
+        EXPECT_TRUE(std::all_of(tail, stopped.end(), [](trace::Frame frame) { return frame.clockCalled; })) << index;
+        ownFrames += stopped.size() - kTail;
+        const std::vector<trace::Frame> running = model.scriptFrames(index, trace::ScriptTime::Running);
+        EXPECT_TRUE(std::all_of(running.begin(), running.end(), [](trace::Frame frame) { return frame.clockCalled; }))
+            << index;
+    }
+    EXPECT_GT(ownFrames, 0u) << "some script draws frames of its own";
+}
+
+// The script after the final battle's scroll: frames with time stopped until the scroll has played (BtlGfx_0c
+// :135 to _c19275 :22104), then the monsters' exit and entry with it running, then the tail. Each count is
+// drawn 0 to 8, and over 200 places every one of them comes up.
+TEST(PresentationModel, TheScrollsScriptHasStoppedFramesThenRunningOnesThenTheTail) {
+    const trace::PresentationModel model = trace::measuredPresentationModel(kModelSeed);
+    constexpr std::size_t kCounts = static_cast<std::size_t>(trace::kScriptOwnFramesAtMost) + 1;
+    std::array<bool, kCounts> stoppedSeen{};
+    std::array<bool, kCounts> runningSeen{};
+    for (std::size_t index = 0; index < 200; ++index) {
+        const std::vector<trace::Frame> frames = model.scriptFrames(index, trace::ScriptTime::StoppedThenRunning);
+        ASSERT_GE(frames.size(), kTail);
+        const auto tail = frames.end() - static_cast<std::ptrdiff_t>(kTail);
+        const auto running = std::find_if(frames.begin(), tail, [](trace::Frame frame) { return frame.clockCalled; });
+        const auto stopped = static_cast<std::size_t>(running - frames.begin());
+        const auto runningCount = static_cast<std::size_t>(tail - running);
+        EXPECT_TRUE(std::all_of(running, tail, [](trace::Frame frame) { return frame.clockCalled; })) << index;
+        ASSERT_LT(stopped, kCounts);
+        ASSERT_LT(runningCount, kCounts);
+        stoppedSeen[stopped] = true;
+        runningSeen[runningCount] = true;
+    }
+    EXPECT_TRUE(std::all_of(stoppedSeen.begin(), stoppedSeen.end(), [](bool seen) { return seen; }));
+    EXPECT_TRUE(std::all_of(runningSeen.begin(), runningSeen.end(), [](bool seen) { return seen; }));
 }
 
 // A script read from the cartridge's queue stops battle time when it plays a battle event other than
@@ -2376,6 +2441,45 @@ TEST_F(BattleWholeOracleTest, ALaterStagesEmptySlotIsRefreshedIntoTheFirstMember
             EXPECT_EQ(after.maxHpHighByteBelowTheFirst, boosts[0]);
             EXPECT_EQ(after.maxMpHighByteBelowTheFirst, boosts[1]);
         }
+    });
+}
+
+// The first battle aimed at a Morph carried into a later stage of the final battle, counted from 0 (theAimedDraw()).
+constexpr int kCarriedMorphAimedDraw = 0;
+// Byte 26 of tile 67 of Esper Terra's sheet, which lies at the weapon of the record below the first ($7F:15FA,
+// PastTheRecords::weaponBelowTheFirst); Terra's and the imp's hold 0 there.
+constexpr auto kEsperTerrasWeaponPastTheRecords = static_cast<ItemId>(0x30);
+
+// A later final-battle stage with the first slot's member carried into it under Morph and a slot empty. The stage's
+// script ends in four whole frames whose look steps load Esper Terra's sheet for the first slot (btlgfx_main.asm
+// :22413-22418, _c12f79 :6713-6721) before the stage's first loop step refreshes the empty slot through the record
+// below the first, whose weapon is that sheet's byte (UpdateEquip battle_main.asm:2342-2348). Three ways: the
+// cartridge's step, the port's, and the sheet's bytes as the cartridge holds them.
+TEST_F(BattleWholeOracleTest, ALaterStagesEmptySlotIsRefreshedWithTheWeaponACarriedMorphsSheetLeaves) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const CharacterBattleSheets sheets = trace::characterSheetsOf(oracle.cartridge());
+        EXPECT_EQ(leftByALoadOf(sheets, CharacterGfxId::ESPER_TERRA).weaponBelowTheFirst,
+                  kEsperTerrasWeaponPastTheRecords);
+        const trace::BattleScenario scenario =
+            theAimedDraw(trace::BattleAim::LaterStageWithACarriedMorphInTheFirstSlotAndAnEmptySlot,
+                         kCarriedMorphAimedDraw, content(), oracle.cartridge());
+        const trace::BattleCheck check = checkedWhole(oracle, scenario);
+        const trace::PortBattle& port = check.port;
+        const std::optional<std::size_t> stage = firstStepWhere(port, [](const battle::BattleState& state) {
+            return state.finalBattleChain && state.formation != state.startingFormation;
+        });
+        ASSERT_TRUE(stage.has_value());
+        ASSERT_LT(*stage, check.cartridge.steps.size());
+        const battle::BattleState& first = port.steps[*stage];
+        ASSERT_TRUE(first.at(battle::BattlerSlot::character(0)).status.has(StatusId::MORPH));
+        EXPECT_EQ(port.looks[*stage].members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+        EXPECT_EQ(check.cartridge.steps[*stage].looks.members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+        EXPECT_EQ(first.pastTheRecords.weaponBelowTheFirst, kEsperTerrasWeaponPastTheRecords);
+        EXPECT_EQ(check.cartridge.steps[*stage].pastTheRecords.weaponBelowTheFirst, kEsperTerrasWeaponPastTheRecords);
+        EXPECT_EQ(first.actorLeftBelowTheRecords, std::nullopt) << "the interrupt's byte, as the frame's work left none";
     });
 }
 

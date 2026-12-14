@@ -197,10 +197,6 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
     // read before its frame runs, and in a stepped battle the loop's head answers from here on.
     if (run.atFrameWait && call.command == kOneFrame) {
         run.atFrameWait = false;
-        // The final battle's next stage: the scroll has played, battle time runs again (:22104) and the party
-        // may run again (:22102).
-        run.runningStopped = false;
-        run.scrolling = false;
         if (run.result.steps.empty()) {
             // The start's own read-set: everything it read before writing, up to its first frame wait.
             run.result.unwrittenReads = unwrittenReads();
@@ -253,29 +249,58 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
         toggleTheRowsTheScriptWalks(script);
         layTheBackgroundTheScriptChanges(script);
         const std::vector<std::uint8_t> queue = machine_.read(retropp::MemoryRegion{.at = kQueue, .size = kScriptQueueSpan});
-        for (const Frame frame : run.model.scriptFrames(run.scripts++, scriptStopsTime(queue) || run.scrolling)) {
-            runFrame(frame);
+        const bool formationChange = queue.front() == kFinalBattleScrollCommand;
+        const bool nextStage = formationChange && (queue[1] & kNextStageBit) != 0;
+        const ScriptTime time = run.scrolling           ? ScriptTime::StoppedThenRunning
+                                : scriptStopsTime(queue) ? ScriptTime::Stopped
+                                                         : ScriptTime::Running;
+        const std::vector<Frame> frames = run.model.scriptFrames(run.scripts++, time);
+        const auto tail = frames.end() - battle::kScriptTailFrames;
+        auto frame = frames.begin();
+        // The command whose second byte has bit 7 is the final battle's next stage (:22121-22124): it steps the
+        // background shown to the next tier (_c19275 :22044), sets the scene up again, works the HUD's lines out
+        // again and loads the party's sheets again (:22093, _c10076 :157-165) before the change's own lay.
+        const auto layTheNextStage = [&] {
+            writeByte(kBackgroundShown, static_cast<std::uint8_t>(readByte(kBackgroundShown) + 1));
+            layTheMonsters();
+            initCharMenuOrder_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+            loadThePartysSheets();
+        };
+        // The script that follows the final battle's scroll plays the scroll with time stopped, sets the next
+        // stage up, and starts the party's running and battle time again (_c19275 :22102-22104) before the
+        // monsters' exit and entry.
+        const bool scrolled = run.scrolling;
+        if (scrolled) {
+            for (; frame != tail && !frame->clockCalled; ++frame) {
+                runFrame(*frame);
+            }
+            if (nextStage) {
+                layTheNextStage();
+            }
+            run.runningStopped = false;
+            run.scrolling = false;
         }
-        // A formation change, the final battle's next stage among them (GfxCmd_12 :22118-22167). The command
-        // whose second byte has bit 7 is the final battle's next stage (:22121-22124): it steps the background shown
-        // to the next tier (_c19275 :22044), sets the scene up again, works the HUD's lines out again and loads the
-        // party's sheets again (:22093, _c10076 :157-165) before the change's own lay. A formation change inside a
-        // battle is the same command without the bit.
-        if (queue.front() == kFinalBattleScrollCommand) {
-            if ((queue[1] & kNextStageBit) != 0) {
-                writeByte(kBackgroundShown, static_cast<std::uint8_t>(readByte(kBackgroundShown) + 1));
-                layTheMonsters();
-                initCharMenuOrder_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
-                loadThePartysSheets();
+        for (; frame != tail; ++frame) {
+            runFrame(*frame);
+        }
+        // A formation change, the final battle's next stage among them (GfxCmd_12 :22118-22167): its lay comes as
+        // the monsters' entry ends (:22166). A formation change inside a battle is the same command without the bit.
+        if (formationChange) {
+            if (nextStage && !scrolled) {
+                layTheNextStage();
             }
             layTheFormationChange(queue[kMonstersShownByte]);
+        }
+        // The script's tail (:22413-22418).
+        for (; frame != frames.end(); ++frame) {
+            runFrame(*frame);
         }
         return;
     }
     // The celebration (BtlGfx_08 :243-274): the party's running stops for the rest of the battle (:245),
     // the menus close with the clock called (:246), and, unless the fanfare is off (:248-250), two frames
-    // pass with the clock called (:257-258), then battle event 1 plays — a script's frames, time stopped
-    // (:273, G:38208).
+    // pass with the clock called (:257-258), then battle event 1 plays — a script's own frames with time
+    // stopped, then its tail (:273, G:38208-38237, G:22413-22418).
     if (call.command == kVictory) {
         run.runningStopped = true;
         for (const Frame frame : run.model.celebrationMenuFrames()) {
@@ -285,14 +310,14 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
             for (const Frame frame : run.model.celebrationFanfareFrames()) {
                 runFrame(frame);
             }
-            for (const Frame frame : run.model.scriptFrames(run.scripts++, true)) {
+            for (const Frame frame : run.model.scriptFrames(run.scripts++, ScriptTime::Stopped)) {
                 runFrame(frame);
             }
         }
         return;
     }
-    // The final battle's scroll (BtlGfx_0c :120-149) stops battle time for the script that follows it
-    // (:135 to :22104) and the party's running until the next stage's scroll has played (:137, :22102).
+    // The final battle's scroll (BtlGfx_0c :120-149) stops battle time (:135) and the party's running (:137)
+    // until the scroll has played, partway through the script that follows it (_c19275 :22102-22104).
     if (call.command == kScrollFinalBattle) {
         run.runningStopped = true;
         run.scrolling = true;
@@ -380,9 +405,9 @@ void DamageOracle::runFrame(Frame frame, FrameWait wait) {
         writeWord(kFacingRight, run.facings[std::min<std::size_t>(run.result.frames, run.facings.size() - 1)]);
     }
     ++run.result.frames;
-    // The battle's own frame refreshes a party slot's look once the frame has passed and before the clock
-    // (BtlGfx_01 :394-404).
-    if (wait == FrameWait::TheBattles) {
+    // A whole frame of the graphics program — the battle's own frame wait, or one of a script's tail — refreshes
+    // a party slot's look once the frame has passed and before the clock (BtlGfx_01 :394-404).
+    if (wait == FrameWait::TheBattles || frame.refreshesALook) {
         refreshALook();
     }
     if (frame.clockCalled) {

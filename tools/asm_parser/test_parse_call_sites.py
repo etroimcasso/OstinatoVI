@@ -46,6 +46,9 @@ class OperandShapeTests(unittest.TestCase):
     def test_a_label(self):
         self.assertEqual(pcs.operand_shape("UpdateEquip", "x.asm", 1), ("label", "UpdateEquip"))
 
+    def test_a_long_address_a_label_names_indexed_by_x(self):
+        self.assertEqual(pcs.operand_shape("f:RNGTbl,x", "x.asm", 1), ("long,x", "RNGTbl"))
+
     def test_shapes_it_does_not_assemble_are_refused(self):
         for operand in ("$123", "($12),y", "$12,x", "f:CharProp+10,x"):
             with self.assertRaises(ParseError, msg=operand):
@@ -70,6 +73,27 @@ class AssembleTests(unittest.TestCase):
         self.assertEqual(code, bytes([0x08, 0xA9, 0x01, 0xBD, 0xD9, 0x3E, 0x99, 0x50, 0x18,
                                       0x64, 0xB2, 0x14, 0xB0, 0x0C, 0xBC, 0x3E,
                                       0x20, 0x34, 0x12, 0x22, 0xCD, 0xAB, 0xC2]))
+
+    def test_the_run_rolls_and_the_menu_queues_instructions_assemble_to_their_bytes(self):
+        # RandA's (battle_main.asm:12391-12399), BtlGfx_02's (btlgfx_main.asm:479-481) and the menu queue
+        # update's (:511-513): a store into a cell takes the cell's near address.
+        code = pcs.assemble("x.asm", [
+            (1, None, "phx", ""),
+            (2, None, "xba", ""),
+            (3, None, "inc", "$be"),
+            (4, None, "ldx", "$be"),
+            (5, None, "lda", "f:Far,x"),
+            (6, None, "txa", ""),
+            (7, None, "sta", "w7e4000"),
+            (8, None, "sta", "$12"),
+        ], self.LABELS, {"w7e4000": 0x4000})
+        self.assertEqual(code, bytes([0xDA, 0xEB, 0xE6, 0xBE, 0xA6, 0xBE, 0xBF, 0xCD, 0xAB, 0xC2,
+                                      0x8A, 0x8D, 0x00, 0x40, 0x85, 0x12]))
+
+    def test_a_store_into_a_cell_no_map_places_is_refused(self):
+        with self.assertRaises(ParseError) as caught:
+            pcs.assemble("x.asm", [(9, None, "sta", "w7e9999")], self.LABELS, {"w7e4000": 0x4000})
+        self.assertIn("w7e9999 names no cell", str(caught.exception))
 
     def test_an_instruction_it_does_not_assemble_is_refused(self):
         with self.assertRaises(ParseError) as caught:
@@ -145,6 +169,48 @@ class WindowTests(unittest.TestCase):
             pcs.window("x.asm", self._lines(text), _site(before=1))
         self.assertIn("is not an instruction", str(caught.exception))
 
+    TWICE = "Routine:\n        stz     $10\n        jsr     Target\n        lda     #$ff\n        jsr     Target\n"
+
+    def test_the_nth_call_of_a_target_is_the_one_the_site_names(self):
+        site = pcs.CallSite("ASSET", "src/x.asm", "Routine", "jsr", "Target", 1, "battle_code", nth=2)
+        self.assertEqual([(mnemonic, operand) for _l, _a, mnemonic, operand in
+                          pcs.window("x.asm", self._lines(self.TWICE), site)],
+                         [("lda", "#$ff"), ("jsr", "Target")])
+        first = pcs.CallSite("ASSET", "src/x.asm", "Routine", "jsr", "Target", 1, "battle_code")
+        self.assertEqual(pcs.window("x.asm", self._lines(self.TWICE), first)[0][2:], ("stz", "$10"))
+
+    def test_a_call_the_routine_makes_fewer_times_is_refused(self):
+        site = pcs.CallSite("ASSET", "src/x.asm", "Routine", "jsr", "Target", 1, "battle_code", nth=3)
+        with self.assertRaises(ParseError) as caught:
+            pcs.window("x.asm", self._lines(self.TWICE), site)
+        self.assertIn("jsr Target number 3 not found in Routine", str(caught.exception))
+
+
+RAM_MAP = """\
+.if LANG_EN
+        ZERO_CHAR = $b4
+.endif
+ram_verbose 0
+ram_addr_size NEAR
+ram_org $7e4000
+ram_byte        w7e4000
+ram_byte        w7e4001
+ram_res         w7e4002, 3
+ram_byte        w7e4005
+"""
+
+
+class RamCellsTests(unittest.TestCase):
+    def test_each_byte_the_map_names_takes_the_next_near_address(self):
+        self.assertEqual(pcs.ram_cells("x.inc", RAM_MAP.splitlines(keepends=True)),
+                         {"w7e4000": 0x4000, "w7e4001": 0x4001})
+
+    def test_a_map_with_no_near_address_size_is_refused(self):
+        lines = "ram_org $7e4000\nram_byte w7e4000\n".splitlines(keepends=True)
+        with self.assertRaises(ParseError) as caught:
+            pcs.ram_cells("x.inc", lines)
+        self.assertIn("w7e4000 has no near address", str(caught.exception))
+
 
 class ListingAddressTests(unittest.TestCase):
     def test_a_label_is_at_its_first_instructions_local_label(self):
@@ -201,12 +267,26 @@ def _find_source_root():
 
 
 class CallSitesTableTests(unittest.TestCase):
-    def test_the_nine_calls_in_the_order_the_stack_holds_their_returns(self):
+    def test_the_twelve_calls_in_the_order_the_stack_holds_their_returns(self):
         self.assertEqual([site.asset for site in pcs.CALL_SITES], [
             "FIELD_MAIN_EXEC_BATTLE_CALL", "EXEC_BATTLE_BATTLE_CALL", "BATTLE_MAIN_INIT_BATTLE_CALL",
             "INIT_CHARS_UPDATE_EQUIP_CALL", "BATTLE_LOOP_UPDATE_CHAR_PROP_CALL",
             "UPDATE_CHAR_PROP_UPDATE_EQUIP_CALL", "BATTLE_LOOP_CHECK_BATTLE_END_CALL",
-            "WIN_BATTLE_WRAP_UP_CALL", "LOSE_BATTLE_WRAP_UP_CALL"])
+            "WIN_BATTLE_WRAP_UP_CALL", "LOSE_BATTLE_WRAP_UP_CALL", "RAND_A_MULT_AB_CALL",
+            "BTL_GFX_02_MENU_QUEUE_CALL", "MENU_QUEUE_UPDATE_SLOT_CALL"])
+
+    def test_the_run_roll_and_the_menu_queues_calls_are_placed_by_their_windows(self):
+        # battle_main.asm:12391-12399 from RandA's first instruction, btlgfx_main.asm:479-481 and :511-513.
+        sites = {site.asset: site for site in pcs.CALL_SITES}
+        for asset, path, routine, target, before, segment, nth in (
+                ("RAND_A_MULT_AB_CALL", "src/battle/battle_main.asm", "RandA", "MultAB", 8, "battle_code", 1),
+                ("BTL_GFX_02_MENU_QUEUE_CALL", "src/btlgfx/btlgfx_main.asm", "BtlGfx_02", "_c10286", 2,
+                 "btlgfx_code", 1),
+                ("MENU_QUEUE_UPDATE_SLOT_CALL", "src/btlgfx/btlgfx_main.asm", "_c10286", "_c102b2", 2,
+                 "btlgfx_code", 2)):
+            site = sites[asset]
+            self.assertEqual((site.path, site.routine, site.call, site.target, site.before, site.segment, site.nth),
+                             (path, routine, "jsr", target, before, segment, nth), asset)
 
     def test_the_wrap_ups_three_calls_are_placed_by_the_instructions_before_them(self):
         # battle_main.asm:111-113, :15294-15296 and :15590-15592: each window is the call and the two

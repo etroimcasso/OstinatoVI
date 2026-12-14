@@ -1,12 +1,15 @@
 // The battle script builder: each animation takes the params added for it, in order, and an
-// animation already written can be replaced in place. Behaviors and their sources:
-// docs/contracts/battle_commands.md § The battle script.
+// animation already written can be replaced in place; and the scripts that are a wait alone. Behaviors and
+// their sources: docs/contracts/battle_commands.md § The battle script.
 
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <optional>
 #include <variant>
+#include <vector>
 
+#include "battle/battle_requests.h"
 #include "battle/battle_script.h"
 
 namespace ostinato::test {
@@ -92,6 +95,32 @@ TEST(BattleScript, ABouncesBlockNamesWhereTheBounceOffTheSecondPartySlotWent) {
     EXPECT_EQ(script.lastParamsAttacker(), BattlerSlot::monster(2));
     (void)script.take();
     EXPECT_FALSE(script.lastParamsAttacker());
+}
+
+// A script holding one wait and nothing else is a wait, not a script with a tail: a Wait is the graphics
+// program's own (the celebration's menus closing), a BattleWait the battle's (the wrap-up's frame commands).
+TEST(BattleScript, AWaitAloneIsTheGraphicsProgramsOwnWait) {
+    const std::optional<battle::OnlyAWait> wait = battle::onlyAWait(battle::RunBattleScript{.commands = {battle::Wait{.frames = 3}}});
+    ASSERT_TRUE(wait.has_value());
+    EXPECT_EQ(wait->frames, 3);
+    EXPECT_FALSE(wait->theBattlesOwn);
+}
+
+TEST(BattleScript, ABattleWaitAloneIsTheBattlesOwnWait) {
+    const std::vector<battle::BattleScriptCommand> script{battle::BattleWait{.frames = 32}};
+    const std::optional<battle::OnlyAWait> wait = battle::onlyAWait(script);
+    ASSERT_TRUE(wait.has_value());
+    EXPECT_EQ(wait->frames, 32);
+    EXPECT_TRUE(wait->theBattlesOwn);
+}
+
+TEST(BattleScript, AnyOtherScriptIsNoWaitAlone) {
+    EXPECT_FALSE(battle::onlyAWait(battle::RunBattleScript{}));
+    EXPECT_FALSE(battle::onlyAWait(battle::RunBattleScript{.commands = {battle::StepBack{}}}));
+    EXPECT_FALSE(battle::onlyAWait(
+        battle::RunBattleScript{.commands = {battle::Wait{.frames = 1}, battle::Wait{.frames = 1}}}));
+    EXPECT_FALSE(battle::onlyAWait(
+        battle::RunBattleScript{.commands = {battle::StepBack{}, battle::BattleWait{.frames = 1}}}));
 }
 
 TEST(BattleScript, TakeStartsAFreshScript) {

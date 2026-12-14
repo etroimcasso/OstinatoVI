@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <deque>
 #include <optional>
+#include <span>
 #include <variant>
 #include <vector>
 
@@ -237,6 +238,12 @@ struct BattleWait {
     int frames = 0;
 };
 
+// Every script the battle asks for ends in four frames the battle waits on, after its last command
+// (btlgfx_main.asm:22413-22418): on each, one party member's look is refreshed, the fallen monsters' fade
+// plays on, and battle time runs. A script holding one Wait or one BattleWait and nothing else is not a
+// script of this kind and has no tail.
+inline constexpr int kScriptTailFrames = 4;
+
 // A party member goes back to standing normally.
 struct PoseReset {
     BattlerSlot battler = BattlerSlot::character(0);
@@ -329,6 +336,25 @@ using BattleScriptCommand =
                  ItemNameShown, EsperNameShown, CommandNameShown, MonsterSpecialAttackNameShown, BattleMessage,
                  PoseReset, MonsterDialogShown, BattleEventPlays, MonstersEnterOrLeave, MonsterAnimationPlays,
                  DamageNumbersShown, ReflectedAttackShown, ScatteredHitsShown, Wait, BattleWait>;
+
+// The wait a script holding one wait and nothing else holds: its frames, and whose wait it is — the
+// graphics program's own (a Wait: the celebration's menus closing) or the battle's (a BattleWait: the
+// wrap-up's). Such a script has no tail (kScriptTailFrames).
+struct OnlyAWait {
+    int frames = 0;
+    bool theBattlesOwn = false;
+};
+
+struct RunBattleScript;  // battle/battle_requests.h
+
+// The wait `script` holds when it holds one wait and nothing else; nothing for any other script, an empty
+// one among them.
+//
+//     if (const std::optional<OnlyAWait> wait = onlyAWait(request.commands)) {
+//         // wait->frames frames, and no tail after them
+//     }
+std::optional<OnlyAWait> onlyAWait(std::span<const BattleScriptCommand> script);
+std::optional<OnlyAWait> onlyAWait(const RunBattleScript& script);
 
 // Builds one action's battle script.
 class BattleScriptBuilder {

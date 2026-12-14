@@ -9,8 +9,10 @@
 // The looks follow the statuses as the battle last told its presentation them
 // (BattleState::statusesForThePresentation): the members' statuses after the last action's checks or the
 // last Jump's leap, so a status set at any other moment shows from the next action's end. They follow one
-// member at a time. One member's look is refreshed on each frame the battle waits on, the four party slots
-// in turn, so a status the battle has told shows up to four of those frames later. The Clear look comes and
+// member at a time. One member's look is refreshed on each frame the battle waits on — between its steps,
+// in its end's wait, and in the four frames that end every script (kScriptTailFrames in
+// battle/battle_script.h) — the four party slots in turn, so a status the battle has told shows up to four
+// of those frames later. The Clear look comes and
 // goes under a fade, one member at a time: while any member's fade runs, no member's Clear look changes,
 // and the fading member's look is not refreshed at all.
 //

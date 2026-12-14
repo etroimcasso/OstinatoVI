@@ -45,10 +45,21 @@ std::vector<Frame> PresentationModel::openingFrames() const {
     return frames;
 }
 
-std::vector<Frame> PresentationModel::scriptFrames(std::size_t index, bool stopsTime) const {
+std::vector<Frame> PresentationModel::scriptFrames(std::size_t index, ScriptTime time) const {
     std::mt19937_64 random = generator(seed, index);
-    const int length = 1 + drawnUpTo(random, kLongestScript - 1);
-    return std::vector<Frame>(static_cast<std::size_t>(length), Frame{.clockCalled = !stopsTime});
+    std::vector<Frame> frames;
+    // The script's own frames, the clock called while battle time runs: for the script after the final
+    // battle's scroll, the scroll's with time stopped and then the monsters' exit and entry with it running.
+    const int own = drawnUpTo(random, kScriptOwnFramesAtMost);
+    frames.insert(frames.end(), static_cast<std::size_t>(own), Frame{.clockCalled = time == ScriptTime::Running});
+    if (time == ScriptTime::StoppedThenRunning) {
+        const int running = drawnUpTo(random, kScriptOwnFramesAtMost);
+        frames.insert(frames.end(), static_cast<std::size_t>(running), Frame{.clockCalled = true});
+    }
+    // The tail: whole frames of the graphics program, each with a look refresh and the clock.
+    frames.insert(frames.end(), static_cast<std::size_t>(battle::kScriptTailFrames),
+                  Frame{.clockCalled = true, .refreshesALook = true});
+    return frames;
 }
 
 std::vector<Frame> PresentationModel::celebrationMenuFrames() const {

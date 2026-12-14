@@ -5,22 +5,28 @@ Port-time tooling (NOT a build/CI dependency), read by parse_rom_regions.py.
 
 The battle's equipment refresh of a party slot with no character record reads the
 record below the first record, whose bytes in the shipped game are the stack the
-battle runs on. Nine calls leave their returns there: FieldMain's call of ExecBattle
+battle runs on. Twelve calls leave their returns there: FieldMain's call of ExecBattle
 (field/reset.asm:127), ExecBattle's call of the battle (field/battle.asm:80),
 BattleMain's call of InitBattle (battle/battle_main.asm:64) and InitChars's call of
 UpdateEquip (:6215) at a battle's start; BattleLoop's call of UpdateCharProp (:74)
-and UpdateCharProp's call of UpdateEquip (:5623) at a loop step; and at the wrap-up
+and UpdateCharProp's call of UpdateEquip (:5623) at a loop step; at the wrap-up
 BattleLoop's call of CheckBattleEnd (:113), WinBattle's call of the wrap-up (:15296)
 and LoseBattle's (:15592), the wrap-up refreshing through UpdateCharProp's call of
-UpdateEquip again.
+UpdateEquip again; and, as the frame's work leaves them below the first record,
+RandA's call of MultAB (:12399), BtlGfx_02's call of the menu queue update
+(btlgfx/btlgfx_main.asm:481) and that update's second call of _c102b2 (:513).
 
 Each call is assembled from the source together with the instructions before it
 in its routine, and must occur exactly once in the bank the linker loads its code
 into; its region is the call instruction itself, whose place gives the return the
-call leaves. A call into the battle program names its target by the address the
-listing's local label states. ExecBattle, in field code the listing gives no
-addresses for, is placed by its own call of the battle, the four calls before
-that in its body putting its entry twelve bytes earlier.
+call leaves. A routine that calls the same target more than once names the call
+it means by its place among them. A call into the battle program or the graphics
+program names its target by the address the listing's local label states; a load
+from the random number table names the table by the place its bytes take in their
+bank, and a store into the graphics program's memory names it by the graphics
+program's memory map. ExecBattle, in field code the listing gives no addresses for,
+is placed by its own call of the battle, the four calls before that in its body
+putting its entry twelve bytes earlier.
 
 The places are the English build's: the Japanese build's field and battle code
 lie elsewhere by amounts only an assembler works out, so no Japanese row is
@@ -62,22 +68,29 @@ _MACROS = {
     "shorti": [("sep", "#$10")],
 }
 
-# Opcodes by mnemonic and operand shape: the instructions the nine windows hold.
+# Opcodes by mnemonic and operand shape: the instructions the twelve windows hold.
 _OPCODES = {
     ("php", "implied"): 0x08,
     ("phb", "implied"): 0x8B,
     ("phd", "implied"): 0x0B,
     ("pha", "implied"): 0x48,
+    ("phx", "implied"): 0xDA,
     ("plb", "implied"): 0xAB,
+    ("xba", "implied"): 0xEB,
+    ("txa", "implied"): 0x8A,
     ("lda", "imm8"): 0xA9,
     ("lda", "dp"): 0xA5,
     ("lda", "abs"): 0xAD,
     ("lda", "abs,x"): 0xBD,
+    ("lda", "long,x"): 0xBF,
+    ("ldx", "dp"): 0xA6,
     ("ldx", "abs"): 0xAE,
+    ("sta", "dp"): 0x85,
     ("sta", "abs"): 0x8D,
     ("sta", "abs,y"): 0x99,
     ("stx", "abs"): 0x8E,
     ("stz", "dp"): 0x64,
+    ("inc", "dp"): 0xE6,
     ("tsb", "abs"): 0x0C,
     ("trb", "dp"): 0x14,
     ("sep", "imm8"): 0xE2,
@@ -87,11 +100,14 @@ _OPCODES = {
 
 _RE_HEX = r"\$([0-9a-fA-F]+)"
 
+# The loads and stores whose operand may name a cell of a memory map.
+_CELL_ACCESSES = ("lda", "ldx", "sta", "stx", "stz")
+
 
 class CallSite(object):
     """One call whose return the battle's stack holds."""
 
-    def __init__(self, asset, path, routine, call, target, before, segment):
+    def __init__(self, asset, path, routine, call, target, before, segment, nth=1):
         self.asset = asset        # the RomAsset enumerator its row takes
         self.path = path          # the source file, under the source root
         self.routine = routine    # the label the walk starts at
@@ -99,10 +115,12 @@ class CallSite(object):
         self.target = target      # the label the call names
         self.before = before      # how many instructions before the call the window holds
         self.segment = segment    # the segment its code is linked into
+        self.nth = nth            # which of the routine's calls of the target, from 1
 
 
-# The nine calls: the start's four, the loop step's two and the wrap-up's three, each
-# group in the order the stack holds their returns from the top down.
+# The twelve calls: the start's four, the loop step's two and the wrap-up's three, each
+# group in the order the stack holds their returns from the top down; then the run
+# roll's call and the two calls a menu's opening makes.
 CALL_SITES = (
     CallSite("FIELD_MAIN_EXEC_BATTLE_CALL", "src/field/reset.asm", "FieldMain",
              "jsr", "ExecBattle", 1, "field_code"),
@@ -122,7 +140,16 @@ CALL_SITES = (
              "jsr", "_c24903", 2, "battle_code"),
     CallSite("LOSE_BATTLE_WRAP_UP_CALL", "src/battle/battle_main.asm", "LoseBattle",
              "jsr", "_c24903", 2, "battle_code"),
+    CallSite("RAND_A_MULT_AB_CALL", "src/battle/battle_main.asm", "RandA",
+             "jsr", "MultAB", 8, "battle_code"),
+    CallSite("BTL_GFX_02_MENU_QUEUE_CALL", "src/btlgfx/btlgfx_main.asm", "BtlGfx_02",
+             "jsr", "_c10286", 2, "btlgfx_code"),
+    CallSite("MENU_QUEUE_UPDATE_SLOT_CALL", "src/btlgfx/btlgfx_main.asm", "_c10286",
+             "jsr", "_c102b2", 2, "btlgfx_code", nth=2),
 )
+
+# The graphics program's memory map, which names the cells its code stores into.
+BTLGFX_RAM_PATH = "src/btlgfx/btlgfx_ram.inc"
 
 
 
@@ -139,12 +166,13 @@ def _code_of(raw):
 def window(path, lines, site):
     """The site's call and the `before` instructions ahead of it in its routine, as a
     list of (lineno, local_address or None, mnemonic, operand), macros expanded; the
-    walk passes labels and directives by and stops at the call. A directive carrying a
-    local label (`@5d57:  .a8`) emits no bytes, so its address is the next
-    instruction's."""
+    walk passes labels and directives by and stops at the site's nth call of its
+    target. A directive carrying a local label (`@5d57:  .a8`) emits no bytes, so its
+    address is the next instruction's."""
     seen = []
     inside = False
     address_ahead = None
+    calls = 0
     for idx, raw in enumerate(lines):
         lineno = idx + 1
         code = _code_of(raw)
@@ -182,20 +210,28 @@ def window(path, lines, site):
         for at, (inner_mnemonic, inner_operand) in enumerate(expanded):
             seen.append((lineno, address if at == 0 else None, inner_mnemonic, inner_operand))
         if mnemonic == site.call and operand == site.target:
+            calls += 1
+            if calls < site.nth:
+                continue
             if len(seen) <= site.before:
                 raise ParseError(path, lineno, "{} {} has only {} instructions before it in {}"
                                  .format(site.call, site.target, len(seen) - 1, site.routine))
             return seen[-(site.before + 1):]
     if not inside:
         raise ParseError(path, 0, "routine {} not found".format(site.routine))
-    raise ParseError(path, 0, "{} {} not found in {}".format(site.call, site.target, site.routine))
+    which = "" if site.nth == 1 else " number {}".format(site.nth)
+    raise ParseError(path, 0, "{} {}{} not found in {}".format(site.call, site.target, which, site.routine))
 
 
 def operand_shape(operand, path, lineno):
     """The operand's addressing shape and value: an immediate byte, a direct-page
-    or absolute address (indexed by x or y), a label, or nothing."""
+    or absolute address (indexed by x or y), a long address a label names indexed
+    by x (`f:Name,x`), a label, or nothing."""
     if not operand:
         return "implied", None
+    long_indexed = re.match(r"^f:([A-Za-z_][A-Za-z0-9_]*),x$", operand)
+    if long_indexed is not None:
+        return "long,x", long_indexed.group(1)
     immediate = re.match(r"^#" + _RE_HEX + r"$", operand)
     if immediate is not None:
         value = int(immediate.group(1), 16)
@@ -216,29 +252,89 @@ def operand_shape(operand, path, lineno):
     raise ParseError(path, lineno, "operand {} is not a shape this reader assembles".format(operand))
 
 
-def assemble(path, instructions, labels):
+def assemble(path, instructions, labels, cells=None):
     """The bytes of `instructions`, labels resolved through `labels` (a name to
-    its 24-bit address)."""
+    its 24-bit address) and the cells a load or store names through `cells` (a
+    name to its near address)."""
+    cells = cells or {}
     out = bytearray()
     for lineno, _address, mnemonic, operand in instructions:
         shape, value = operand_shape(operand, path, lineno)
+        if shape == "label" and mnemonic in _CELL_ACCESSES:
+            if value not in cells:
+                raise ParseError(path, lineno, "{} names no cell this reader places".format(value))
+            shape, value = "abs", cells[value]
         key = (mnemonic, shape)
         if key not in _OPCODES:
             raise ParseError(path, lineno, "'{} {}' is not an instruction this reader assembles "
                              "(grammar not covered — escalate, never guess)".format(mnemonic, operand))
         out.append(_OPCODES[key])
-        if shape == "label":
+        if shape in ("label", "long,x"):
             if value not in labels:
                 raise ParseError(path, lineno, "label {} has no address".format(value))
             target = labels[value]
             out += bytes([target & 0xFF, (target >> 8) & 0xFF])
-            if mnemonic == "jsl":
+            if mnemonic == "jsl" or shape == "long,x":
                 out.append((target >> 16) & 0xFF)
         elif shape in ("imm8", "dp"):
             out.append(value)
         elif shape.startswith("abs"):
             out += bytes([value & 0xFF, (value >> 8) & 0xFF])
     return bytes(out)
+
+
+_RE_RAM_ADDR_SIZE = re.compile(r"^ram_addr_size\s+([A-Z]+)$")
+_RE_RAM_ORG = re.compile(r"^ram_org\s+" + _RE_HEX + r"$")
+_RE_RAM_BYTE = re.compile(r"^ram_byte\s+([A-Za-z_][A-Za-z0-9_]*)$")
+
+
+def ram_cells(path, lines):
+    """The near address of each cell a memory map names, up to its first entry
+    this reader does not size: `ram_org` sets the place, and each `ram_byte` names
+    the byte there and moves past it. The map must give its cells near addresses
+    (`ram_addr_size NEAR`), as the graphics program's does; a cell after the first
+    entry not read is placed by nothing, and a window naming it hard-errors."""
+    cells = {}
+    place = None
+    size = None
+    for idx, raw in enumerate(lines):
+        code = _code_of(raw)
+        if not code.startswith("ram_") or code.startswith("ram_verbose"):
+            continue
+        found = _RE_RAM_ADDR_SIZE.match(code)
+        if found is not None:
+            size = found.group(1)
+            continue
+        found = _RE_RAM_ORG.match(code)
+        if found is not None:
+            place = int(found.group(1), 16)
+            continue
+        found = _RE_RAM_BYTE.match(code)
+        if found is None:
+            break
+        if place is None or size != "NEAR":
+            raise ParseError(path, idx + 1, "{} has no near address: the map sets no place or no near "
+                             "address size before it".format(found.group(1)))
+        cells[found.group(1)] = place & 0xFFFF
+        place += 1
+    return cells
+
+
+def random_number_table_place(source_root, rom):
+    """The address of the random number table RandA loads from: where its 256 bytes
+    (rng_tbl.dat) lie in the bank the linker loads them into, exactly once."""
+    import parse_battle_main_tables
+    import parse_monster_sprites
+
+    path = os.path.join(source_root, "src", "field", "rng_tbl.dat")
+    with open(path, "rb") as fh:
+        table = fh.read()
+    bank = parse_monster_sprites.read_segment_bank(source_root, "rng_tbl")
+    places = parse_battle_main_tables.places_in_bank(rom, bank, table)
+    if len(places) != 1:
+        raise ParseError(path, 0, "the random number table's bytes occur {} times in bank ${:02X}, "
+                         "expected exactly once".format(len(places), bank >> 16))
+    return places[0]
 
 
 def listing_address(path, lines, label, bank):
@@ -309,7 +405,15 @@ def place_call_sites(source_root, rom):
     battle_bank = parse_monster_sprites.read_segment_bank(source_root, "battle_code")
     labels = {name: listing_address(battle_path, battle_lines, name, battle_bank)
               for name in ("Battle_ext", "InitBattle", "UpdateEquip", "UpdateCharProp", "ExecBtlGfx",
-                           "InitRAM", "CheckBattleEnd", "_c24903")}
+                           "InitRAM", "CheckBattleEnd", "_c24903", "MultAB")}
+    btlgfx_path = os.path.join(source_root, "src", "btlgfx", "btlgfx_main.asm")
+    btlgfx_lines = _read_lines(btlgfx_path)
+    btlgfx_bank = parse_monster_sprites.read_segment_bank(source_root, "btlgfx_code")
+    labels.update({name: listing_address(btlgfx_path, btlgfx_lines, name, btlgfx_bank)
+                   for name in ("_c10286", "_c102b2")})
+    labels["RNGTbl"] = random_number_table_place(source_root, rom)
+    ram_path = os.path.join(source_root, BTLGFX_RAM_PATH)
+    cells = ram_cells(ram_path, _read_lines(ram_path))
 
     placed = {}
     for site in sorted(CALL_SITES, key=lambda s: s.asset != "EXEC_BATTLE_BATTLE_CALL"):
@@ -317,7 +421,7 @@ def place_call_sites(source_root, rom):
         lines = _read_lines(path)
         bank = parse_monster_sprites.read_segment_bank(source_root, site.segment)
         span = window(path, lines, site)
-        code = assemble(path, span, labels)
+        code = assemble(path, span, labels, cells)
         places = parse_battle_main_tables.places_in_bank(rom, bank, code)
         if len(places) != 1:
             raise ParseError(path, span[-1][0], "{}'s {} assembled bytes occur {} times in bank "

@@ -9,17 +9,22 @@
 //
 //     const PresentationModel model = drawPresentationModel(seed);
 //     for (const Frame frame : model.openingFrames()) { ... }               // the opening ($00)
-//     for (const Frame frame : model.scriptFrames(3, stopsTime)) { ... }    // the fourth script ($04)
+//     for (const Frame frame : model.scriptFrames(3, ScriptTime::Running)) { ... }  // the fourth script ($04)
 //
-// A frame wait (graphics command $01) is always one frame with the clock called: the loop's, and each of
-// the wrap-up's 32, whose port side is one Wait script of 32 frames taking no place among the scripts.
-// The celebration ($08) takes the menus' closing frames with the clock called on each, whether or not the
-// fanfare plays; the port's side gives them to the Wait script the Celebration part asks for, which takes
-// no place among the scripts either. When the fanfare plays the celebration then takes the fanfare's two
-// frames with the clock called, then battle event 1's script frames with time stopped, in its place among
-// the scripts; the port's side gives the same frames to the script holding event 1. A script that follows
-// the final battle's scroll command ($0C) stops time, as one playing a battle event does; a formation
-// change's script with no scroll before it leaves time running.
+// A frame wait (graphics command $01) is always one frame with the clock called and a party member's look
+// refreshed: the loop's, and each of the wrap-up's 32, whose port side is one BattleWait script of 32 frames
+// taking no place among the scripts. The celebration ($08) takes the menus' closing frames with the clock
+// called on each, whether or not the fanfare plays; the port's side gives them to the Wait script the
+// Celebration part asks for, which takes no place among the scripts either. When the fanfare plays the
+// celebration then takes the fanfare's two frames with the clock called, then battle event 1's script, in
+// its place among the scripts; the port's side gives the same frames to the script holding event 1.
+//
+// A script ($04) takes its own frames, then its tail: four whole frames of the graphics program, each with a
+// look refresh and the clock (btlgfx_main.asm:22413-22418). On its own frames the clock is called while time
+// runs: on none of a script playing a battle event other than Gau's and Wrexsoul's (GfxCmd_0f :38208-38237),
+// on every one of any other script, and, for the script that follows the final battle's scroll command
+// ($0C), on none until the scroll has played (:135 to _c19275 :22104) and on every one after it, the
+// monsters' exit and entry.
 #pragma once
 
 #include <cstddef>
@@ -27,13 +32,23 @@
 #include <optional>
 #include <vector>
 
+#include "battle/battle_script.h"
+
 namespace ostinato::trace {
 
-// One run of the interrupt's body, and whether the battle program's clock is called in it.
+// One run of the interrupt's body, whether the battle program's clock is called in it, and whether a party
+// member's look is refreshed in it.
 struct Frame {
     bool clockCalled = true;
+    // A whole frame of the graphics program (BtlGfx_01 btlgfx_main.asm:392-409): one party member's look is
+    // refreshed before the clock. The loop's frame wait, the wrap-up's, and the four frames of a script's tail.
+    bool refreshesALook = false;
     friend bool operator==(const Frame&, const Frame&) = default;
 };
+
+// Whether battle time runs on a script's own frames: on all of them, on none, or on none until the final
+// battle's scroll has played and on all after it.
+enum class ScriptTime : std::uint8_t { Running, Stopped, StoppedThenRunning };
 
 struct PresentationModel {
     // What every script's frames are drawn from: a script's frames depend on this and its place among
@@ -68,13 +83,17 @@ struct PresentationModel {
     // The opening's frames, in order.
     [[nodiscard]] std::vector<Frame> openingFrames() const;
 
-    // The frames of the battle's `index`th script (from 0): 1 to kLongestScript of them, the clock called
-    // on none when `stopsTime` — a script that plays a battle event other than Gau's and Wrexsoul's
-    // (GfxCmd_0f btlgfx_main.asm:38200-38216), one that follows the final battle's scroll command
-    // (BtlGfx_0c :135 to GfxCmd_12's :22104), and the celebration — and on every one otherwise. The stop
-    // holds for the whole of a script after the scroll, though GfxCmd_12 starts time again before the
-    // monsters' exit and entry.
-    [[nodiscard]] std::vector<Frame> scriptFrames(std::size_t index, bool stopsTime) const;
+    // The frames of the battle's `index`th script (from 0): its own, 0 to kScriptOwnFramesAtMost of them, then
+    // its tail, battle::kScriptTailFrames frames each with the clock and a look refresh. Its own frames call
+    // the clock as `time` says: all of them while it runs; none while it is stopped — a script playing a battle
+    // event other than Gau's and Wrexsoul's (GfxCmd_0f btlgfx_main.asm:38208-38237), the celebration's event
+    // among them; and for the script that follows the final battle's scroll, a stopped count and then a
+    // running count, each 0 to kScriptOwnFramesAtMost (BtlGfx_0c :135 to _c19275 :22104, then the monsters'
+    // exit and entry).
+    //
+    //     const std::vector<Frame> frames = model.scriptFrames(3, ScriptTime::StoppedThenRunning);
+    //     // frames with !clockCalled first, then the running ones, then the tail's (refreshesALook)
+    [[nodiscard]] std::vector<Frame> scriptFrames(std::size_t index, ScriptTime time) const;
 
     // The celebration's menus closing, the clock called on each frame (BtlGfx_08 btlgfx_main.asm:246),
     // whether or not the fanfare plays.
@@ -90,9 +109,12 @@ inline constexpr int kCelebrationFanfareFrames = 2;
 // The most frames the drawn model gives the celebration's menus to close.
 inline constexpr int kLongestMenuClose = 8;
 
-// The most frames a script takes. Four of them are the script's tail (btlgfx_main.asm:22413-22418), so a
-// script under four frames stands for one with the tail turned off.
-inline constexpr int kLongestScript = 12;
+// The most frames the drawn model gives a script of its own, and of each kind for the script that follows the
+// final battle's scroll.
+inline constexpr int kScriptOwnFramesAtMost = 8;
+
+// The most frames a script takes with time running or stopped throughout: its own and its tail.
+inline constexpr int kLongestScript = kScriptOwnFramesAtMost + battle::kScriptTailFrames;
 
 // The opening as the seven recorded fights measured it (docs/contracts/battle_core.md § What the
 // graphics program hands the battle program): 38 runs of the interrupt's body before the first clock

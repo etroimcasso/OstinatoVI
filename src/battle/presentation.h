@@ -43,11 +43,17 @@
 //     kCelebrationFanfareFrames frames before its event, as the fanfare starts;
 //   - attack animations, battle events and monster animations show nothing here.
 //
+// Once a script's last command has finished, its tail plays: kScriptTailFrames frames the battle waits on
+// (battle/battle_script.h), counted in tailLeft. The next script starts after the tail, and the battle goes
+// on from the tail's last frame. A script holding one Wait or one BattleWait and nothing else has no tail.
+//
 // Battle time runs on every frame the presentation plays: what stops it — the opening, a battle event,
 // the final battle's scroll — takes no frames here.
 //
-// Between scripts, monsters that have fallen fade out together: one frame as they were, then 32
-// frames in the death palette, darker each frame, added over what is behind them.
+// On each frame the battle waits on — between scripts and in a script's tail — one party member's look is
+// refreshed, then the monsters that have fallen fade out together: one frame as they were, then 32 frames in
+// the death palette, darker each frame, added over what is behind them. The fade's own frames refresh no
+// look and hold the tail where it is.
 //
 // The behavior, and the line in the original each rule comes from, is specified in
 // docs/contracts/battle_presentation.md.
@@ -218,6 +224,7 @@ struct BattlePresentationState {
     std::optional<MessagePlayback> message;
     int waitLeft = 0;          // frames left of a numeral command's wait
     int pauseLeft = 0;         // frames left of a Wait command
+    int tailLeft = 0;          // frames left of the script tail playing now (kScriptTailFrames)
     bool waitingForNumerals = false;  // held until every numeral has gone
     std::deque<DamageNumber> numeralsToShow;  // numerals still to start, one at a time
 
@@ -238,7 +245,8 @@ struct BattlePresentationState {
     // The sheet each party member is drawn from and its Clear look (battle/party_looks.h).
     PartyLooks looks;
 
-    // Whether battle time runs this frame, and whether nothing is playing.
+    // Whether battle time runs this frame, and whether nothing is playing: no command, no script waiting, no
+    // script's tail and no fade.
     bool timeRunning = true;
     bool idle = true;
 };

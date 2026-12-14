@@ -67,6 +67,10 @@ enum class BattleAim : std::uint8_t {
     SecondMembersClearWaits,              // the first slot's record and the next seated one's both in Clear
     NoRecordFirstSeatUnderMorph,          // a setup seating a character no record holds in the first slot, morphed
     LaterStageEmptySlotWithTheFirstSeated,  // a later final-battle stage, the first slot seated and another empty
+    // A later final-battle stage with the first slot's member carried into it under Morph, laid at the first step
+    // with a meter that outlasts the stage, and a slot empty: the stage's script loads Esper Terra's sheet for the
+    // first slot before the stage's first step refreshes the empty slot.
+    LaterStageWithACarriedMorphInTheFirstSlotAndAnEmptySlot,
     WinWithASeatNoRecordHolds,            // a won battle with a seat no record holds
     // A dance changing the battle's background, on a start shown on a background a dance does not keep, or on one
     // it keeps (danceKeepsBackground()); a final stage scrolled on after a dance changed the battle's background; and a
