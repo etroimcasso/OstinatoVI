@@ -174,4 +174,34 @@ std::span<const MonsterOverlapEntry> monsterOverlaps() {
     return kMonsterOverlaps;
 }
 
+// R. Polarity's row names the walking animation as its sprite animation, and no other
+// row names it in any of its four animation words: the predicate below reads the
+// sprite word alone.
+static_assert([] {
+    const auto names = [](const AttackAnimationProperties& record) {
+        for (const AnimationRef word : {record.spriteAnimation, record.bg1Animation,
+                                        record.bg3Animation, record.specialGraphics}) {
+            if (word.raw() == kAnimationThatWalksTheTargetsToTheOtherRow.raw()) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto rPolarity = static_cast<std::size_t>(AttackId::R_POLARITY);
+    for (std::size_t row = 0; row < kAttackAnimationProperties.size(); ++row) {
+        const AttackAnimationProperties& record = kAttackAnimationProperties[row].record;
+        if (row == rPolarity
+                ? record.spriteAnimation.raw() != kAnimationThatWalksTheTargetsToTheOtherRow.raw()
+                : names(record)) {
+            return false;
+        }
+    }
+    return true;
+}(), "R. Polarity's sprite animation alone is the walking animation");
+
+bool animationWalksTheTargetsToTheOtherRow(AttackId attack) {
+    return attackAnimationProperties(static_cast<std::uint16_t>(attack)).spriteAnimation.raw() ==
+           kAnimationThatWalksTheTargetsToTheOtherRow.raw();
+}
+
 }  // namespace ostinato

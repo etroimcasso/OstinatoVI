@@ -425,7 +425,16 @@ struct Battler {
     StatusSet equipmentStatuses;
     StatusSet inflictableStatuses = kAllStatuses;  // the statuses that can be put on it
     bool instantDeathProtected = false;  // immune to instant death (equipment that blocks Dead)
+    // The row the battle reads: a back-row attacker deals half and a back-row target takes half from
+    // attacks that heed rows. The Row command and R. Polarity, for each target it hits, flip it
+    // (battle/battle_layout.h changeRow()).
     bool backRow = false;
+    // A party member: the row the picture shows it in, which places it (battle/battle_layout.h). Set
+    // to backRow at the start and at each later final-battle stage, and flipped as the Row command's
+    // walk and R. Polarity's walk play (walkToTheOtherRow(), walkTheTargetsToTheOtherRow()). R.
+    // Polarity's walk goes by whom the attack was aimed at, not whom it hit, so the two rows would part
+    // for a party member it missed. Unused for a monster.
+    bool backRowShown = false;
     bool human = false;
     bool undead = false;
     BattlerTriggers triggers;

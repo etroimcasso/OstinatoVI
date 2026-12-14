@@ -3,9 +3,12 @@
 #include <cstddef>
 #include <optional>
 #include <utility>
+#include <variant>
 
+#include "battle/battle_layout.h"
 #include "battle/commands.h"
 #include "battle/targeting.h"
+#include "data/attack_animations.h"
 #include "data/attack_properties.h"
 #include "ostinato/attack_flags.h"
 #include "ostinato/character_prop_id.h"
@@ -637,7 +640,13 @@ void resolveAttack(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& 
         attack.params.criticalFlash = true;
     }
 
-    script.addAnimation(animationOf(attack));
+    const AttackAnimation shown = animationOf(attack);
+    script.addAnimation(shown);
+    // R. Polarity's animation walks the party members it was aimed at to the other row in the picture.
+    if (const auto* command = std::get_if<BattleCommandId>(&shown.what);
+        command != nullptr && *command != kNothingShown && animationWalksTheTargetsToTheOtherRow(attack.attack)) {
+        walkTheTargetsToTheOtherRow(state, attack.params);
+    }
     hooks.scaleDamage(state, attack);
     if (attack.record.flags1.has(AttackFlag1::KILLS_ATTACKER)) {
         markToDie(state, attack, attacker);

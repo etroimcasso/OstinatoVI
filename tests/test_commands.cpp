@@ -14,6 +14,7 @@
 
 #include "battle/actions.h"
 #include "battle/attack.h"
+#include "battle/battle_layout.h"
 #include "battle/battle_start.h"
 #include "battle/command_executor.h"
 #include "battle/commands.h"
@@ -882,13 +883,25 @@ TEST(Commands, RevertWithoutMorphOnlyStandsTheUserUp) {
 }
 
 TEST(Commands, RowRunicAndDefActOnTheUser) {
+    // Row toggles the battle's row (Cmd_14 battle_main.asm:4064-4070) and its animation walks the user to
+    // the other row in the picture (CmdAnim_14 btlgfx_main.asm:27184-27229).
     BattleState state = commandBattle();
     battle::AttackHooks hooks;
+    battle::layOutParty(state);
+    const battle::PartyPlace front = state.at(kTerra).partyPlace;
+    const int backRowAngle = battle::partyPlace(state.battleType, 0, true, false, false).angle -
+                             battle::partyPlace(state.battleType, 0, false, false, false).angle;
     auto shown = animations(run(state, hooks, kTerra, plain(BattleCommandId::ROW)));
     EXPECT_TRUE(state.at(kTerra).backRow);
+    EXPECT_TRUE(state.at(kTerra).backRowShown);
+    EXPECT_EQ(state.at(kTerra).partyPlace.angle, front.angle + backRowAngle);
+    EXPECT_EQ(state.at(kTerra).center, battle::partyMemberCenter(state.at(kTerra).partyPlace));
     EXPECT_EQ(shown[0].params.targets, BattlerSet::of(kTerra));
     run(state, hooks, kTerra, plain(BattleCommandId::ROW));
     EXPECT_FALSE(state.at(kTerra).backRow);
+    EXPECT_FALSE(state.at(kTerra).backRowShown);
+    EXPECT_EQ(state.at(kTerra).partyPlace, front);
+    EXPECT_EQ(state.at(kTerra).center, battle::partyMemberCenter(front));
 
     run(state, hooks, kTerra, plain(BattleCommandId::RUNIC));
     EXPECT_TRUE(state.at(kTerra).triggers.runic);

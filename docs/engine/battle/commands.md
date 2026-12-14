@@ -62,7 +62,7 @@ Every body follows the same few steps: name the attack, load what the command ma
 | Blitz | the blitz, or nothing for buttons that made none | the blitz |
 | Rage | the attack chosen for the monster raged as | as that attack's command |
 | Morph, Revert | Morph put on, or taken off, the user | — |
-| Row, Runic, Def | a change to the user, shown on the user | — |
+| Row, Runic, Def | a change to the user, shown on the user: Row turns the user's row in the battle over and walks the user to the other row in the picture ([layout.md](layout.md#laying-out-a-battle)) | — |
 | Steal, Sketch, Control, Leap, Possess | the plain hit carrying the command's effect | — |
 | GP Rain | the plain hit, one power stronger, unsplit, ignoring defense | the command, for a monster |
 | Jump | a blow with one hand's weapon | — |

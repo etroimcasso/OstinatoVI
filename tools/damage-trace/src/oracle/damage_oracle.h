@@ -709,9 +709,10 @@ private:
     // A whole battle's answer: the frames its command takes, and at a loop step's frame wait the step's
     // cells read.
     void answerInWholeBattle(const GraphicsCall& call);
-    // The row byte of each party attacker whose Row command `script` animates, toggled as the animation toggles it
-    // when it plays (CmdAnim_14 btlgfx_main.asm:27184-27197): the graphics program's copy of the row follows the
-    // battle program's toggle of it.
+    // The party block's row bytes `script`'s animations walk, toggled as the animations toggle them when they play: a
+    // party attacker's whose Row command it animates (CmdAnim_14 btlgfx_main.asm:27184-27197), and every party member an
+    // R. Polarity in it was aimed at, but one it bounced off or that showed a shield block (InitAnim :25747-25767,
+    // $80/$54 :30661-30673). The row the picture shows is the graphics program's own.
     void toggleTheRowsTheScriptWalks(std::span<const ScriptCommandRead> script);
     // The background shown changed by each dance `script` animates with a new background, as the Dance command's
     // animation changes it when it plays (CmdAnim_13 btlgfx_main.asm:27728-27738, land_nor_chg :27699): the

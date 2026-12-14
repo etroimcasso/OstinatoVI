@@ -14,8 +14,8 @@ The rules, and the line of the original each is read from, are in
 
 | File | Holds |
 |---|---|
-| `src/battle/battle_layout.h` | `Facing`, `PartyLayoutRow`/`kPartyLayout`, `placeMonster()`, `placeColosseumMonster()`, `partyMemberX()`, `partyPlace()`, `partyMemberCenter()`, `layOutMonsters()`, `layOutParty()`, `changeRow()`, `facedTarget()`, `turnToFace()`, `turnToFaceTargets()` |
-| `src/battle/battle_state.h` | `FieldSide`, `BattlerCenter`, `PartyPlace`, `Battler::side`, `Battler::center`, `Battler::partyPlace`, `Battler::spriteSize`, `BattleState::facingRight`, `pincerSides`, `animationTargets` |
+| `src/battle/battle_layout.h` | `Facing`, `PartyLayoutRow`/`kPartyLayout`, `placeMonster()`, `placeColosseumMonster()`, `partyMemberX()`, `partyPlace()`, `partyMemberCenter()`, `layOutMonsters()`, `layOutParty()`, `changeRow()`, `walkToTheOtherRow()`, `walkTheTargetsToTheOtherRow()`, `facedTarget()`, `turnToFace()`, `turnToFaceTargets()` |
+| `src/battle/battle_state.h` | `FieldSide`, `BattlerCenter`, `PartyPlace`, `Battler::side`, `Battler::center`, `Battler::partyPlace`, `Battler::backRow`, `Battler::backRowShown`, `Battler::spriteSize`, `BattleState::facingRight`, `pincerSides`, `animationTargets` |
 | `src/data/generated/party_layout_data.inc` | the party's facing and lean for each battle type, generated from the cartridge's tables |
 | `src/render/battle/battle_placement.h` | where the screen draws each battler, from the same arithmetic |
 
@@ -32,7 +32,7 @@ size it had.
 
 A party member stands on a line fanning out from a point 104 pixels above the screen, at a depth
 (`PartyPlace`): the slot's line and depth for the battle type, leaning by the slot's back-row angle
-when it is in the back row. On the Magitek train car each slot has its own depth; in the colosseum
+when the picture shows it in the back row (`Battler::backRowShown`). On the Magitek train car each slot has its own depth; in the colosseum
 the fighter stands at depth 104; a scripted battle's setup can give its cast places of their own.
 `partyMemberX()` is the x the line gives at a depth, and the member's center is 8 pixels right of
 and below it.
@@ -85,14 +85,17 @@ state.at(BattlerSlot::monster(0)).center;     // the middle of its sprite
 state.facingRight.has(BattlerSlot::character(0));
 ```
 
-`layOutMonsters()` needs the monsters' sprite sizes (`MonsterSprites`, read from the cartridge): every center depends on them, whether a monster in a pincer joins the right group depends on how far its sprite reaches, and in a side attack which half of the field its middle is in decides its facing. `layOutParty()` reads the scene the state keeps ([start.md](start.md#the-scene)): a slot the setup's cast gives a place (`state.castPlaces`) stands on it, whatever its row, and every other slot on its own line — the Magitek train's when the background shown (`state.backgroundShown`) is the train. A seat no record holds is given no cast place, so it stands on its slot's own line. Run `showTheParty()` first on a state built by hand.
+`layOutMonsters()` needs the monsters' sprite sizes (`MonsterSprites`, read from the cartridge): every center depends on them, whether a monster in a pincer joins the right group depends on how far its sprite reaches, and in a side attack which half of the field its middle is in decides its facing. `layOutParty()` reads the scene the state keeps ([start.md](start.md#the-scene)): a slot the setup's cast gives a place (`state.castPlaces`) stands on it, whatever its row, and every other slot on its own line in the row the picture shows it in (`Battler::backRowShown`) — the Magitek train's line when the background shown (`state.backgroundShown`) is the train. A seat no record holds is given no cast place, so it stands on its slot's own line. Run `showTheParty()` first on a state built by hand.
 
-A party member changing row moves along its line by its back-row angle, and its center moves with
-it:
+A party member has two rows. The battle's (`Battler::backRow`) is the one attacks read; the picture's (`Battler::backRowShown`) is the one the member is shown and placed in. The start, and each later final-battle stage, sets the picture's row to the battle's once the battle type has changed the rows. From then on each changes on its own:
 
 ```cpp
-changeRow(state, BattlerSlot::character(1));   // Row, and R. Polarity on a party member
+changeRow(state, member);                     // the battle's row; nothing moves
+walkToTheOtherRow(state, member);             // the picture's row; the line and center move
+walkTheTargetsToTheOtherRow(state, params);   // every party member params aims at, as R. Polarity's walk
 ```
+
+`walkToTheOtherRow()` moves a party member along its line by its back-row angle, toward the row it walks to, and its center with it; a monster slot is left as it is. The Row command calls both `changeRow()` and `walkToTheOtherRow()` for its user. R. Polarity calls `changeRow()` for each target it hits, and its animation walks every party member it was aimed at, hit or not, unless the attack bounced off it or it was shown blocking with a shield: `resolveAttack()` calls `walkTheTargetsToTheOtherRow()` with the attack's parameters once its hit check has run. A party member R. Polarity is aimed at is always hit, so in play the two rows agree.
 
 ## Turning to face a target
 
@@ -135,6 +138,8 @@ turnToFaceTargets(state, script);   // every ReadyStance and AttackAnimation in 
   party bit 4-7 faces the member at that bit less four. No script in the game aims a word like that.
 - **The x a party member compares is nine bits wide**, and the x of a line leaning left is
   complemented before and after the scaling rather than negated, as in the original.
+- **A state built by hand sets both rows.** `layOutParty()` places a member by `backRowShown`, and the damage reads
+  `backRow`; setting one leaves the other where it was.
 - **Facings matter to the battle only in side and pincer attacks.** In a front or back attack they
   are what the player sees and nothing more; `hitInTheBack()` reads them only in the other two.
 - **A pincer opens unrunnable.** The run check at a battle's start sees every monster on both
@@ -152,6 +157,7 @@ turnToFaceTargets(state, script);   // every ReadyStance and AttackAnimation in 
 | The party's facings or lines by battle type | regenerate `party_layout_data.inc` (`tools/asm_parser/parse_battle_layout.py`) |
 | Where the monsters stand in each battle type | `placeMonster()` and its constants in `src/battle/battle_layout.h` |
 | Where the party stands | `partyPlace()`, `partyMemberX()` and `partyMemberCenter()` in `src/battle/battle_layout.cpp` |
+| How a member changes row | `changeRow()`, `walkToTheOtherRow()` and `walkTheTargetsToTheOtherRow()` in `src/battle/battle_layout.cpp`; the attack whose animation walks, `animationWalksTheTargetsToTheOtherRow()` ([attack-animations.md](../data-layer/attack-animations.md)) |
 | The two sides | `layOutMonsters()` in `src/battle/battle_layout.cpp` |
 | Which animations turn their attacker | `turnToFaceTargets()` in `src/battle/battle_layout.cpp` |
 | Who an attacker faces | `facedTarget()` and `turnToFace()` in `src/battle/battle_layout.cpp` |

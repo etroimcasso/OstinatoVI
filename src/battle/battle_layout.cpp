@@ -117,7 +117,7 @@ void layOutParty(BattleState& state) {
         Battler& battler = state.at(slot);
         const auto at = static_cast<std::size_t>(position);
         battler.partyPlace = state.castPlaces[at].value_or(
-            partyPlace(state.battleType, at, battler.backRow, magitekTrain, state.colosseum));
+            partyPlace(state.battleType, at, battler.backRowShown, magitekTrain, state.colosseum));
         battler.center = partyMemberCenter(battler.partyPlace);
         const PartyLayoutSlot& place = row.slots[at];
         battler.side = sideOfSlope(place.slope);
@@ -127,15 +127,29 @@ void layOutParty(BattleState& state) {
 
 void changeRow(BattleState& state, BattlerSlot member) {
     Battler& battler = state.at(member);
+    battler.backRow = !battler.backRow;
+}
+
+void walkToTheOtherRow(BattleState& state, BattlerSlot member) {
     if (member.isMonster()) {
-        battler.backRow = !battler.backRow;  // a monster's row moves nothing on the screen
         return;
     }
+    Battler& battler = state.at(member);
     const PartySlotPlacement& place =
         partyPlacement(static_cast<std::size_t>(state.battleType))[static_cast<std::size_t>(member.position())];
-    battler.backRow = !battler.backRow;
-    battler.partyPlace.angle += battler.backRow ? place.backRowAngle : -place.backRowAngle;
+    battler.backRowShown = !battler.backRowShown;
+    battler.partyPlace.angle += battler.backRowShown ? place.backRowAngle : -place.backRowAngle;
     battler.center = partyMemberCenter(battler.partyPlace);
+}
+
+void walkTheTargetsToTheOtherRow(BattleState& state, const AttackAnimationParams& params) {
+    for (int position = 0; position < kPartySlots; ++position) {
+        const BattlerSlot member = BattlerSlot::character(position);
+        if (params.targets.has(member) && !params.reflectedOff.has(member) &&
+            params.blocks[static_cast<std::size_t>(position)] != BlockShown::Shield) {
+            walkToTheOtherRow(state, member);
+        }
+    }
 }
 
 std::optional<FacedTarget> facedTarget(BattlerSet targets) {

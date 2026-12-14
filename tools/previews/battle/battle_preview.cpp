@@ -69,7 +69,7 @@ std::array<Standing, battle::kBattlerSlots> standings(const battle::BattleState&
                                               formation.positionY(position), sheet->size, overlap);
         } else {
             out[static_cast<std::size_t>(index)].member = render::partyMemberStanding(
-                state.battleType, static_cast<std::size_t>(slot.position()), battler.backRow, battler.actsAsEnemy,
+                state.battleType, static_cast<std::size_t>(slot.position()), battler.backRowShown, battler.actsAsEnemy,
                 state.backgroundShown == BattleBackgroundId::MAGITEK_TRAIN, state.colosseum);
         }
     }

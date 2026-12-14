@@ -17,6 +17,13 @@ surfaces for each. All record layouts are pinned by the btlgfx loaders:
   * ItemAnimPtrs          btlgfx_main.asm:48980-49012, 32 words (CmdAnim_01,
                           :27959-27972; each is row*14, $ffff = none)
 
+and, off the vanilla cartridge (FF6_VANILLA_ROM, or a .smc under
+original-src/vanilla/), the animation that walks its targets to the other row:
+the one attack animation script holding battle animation command $80/$54
+(AnimCmd_80_54, :30661-30673), as the AttackAnimProp row naming it gives its
+word. The scripts, their pointers and the properties rows are proved against
+the rip and its label file before they are read.
+
 Symbol names (ITEM identity for weapons / usable items / item rows) resolve
 against original-src/include/const.inc; the 35 MonsterAttackAnimation names are
 the corpus-derived enumerators shared with parse_monster_special_anim.
@@ -28,7 +35,9 @@ Structural guarantees, hard-errored at emit time:
   * the weapon/monster thrown byte's low-7 weapon-animation type is 0-4;
   * ItemAnimPtrs holds exactly 32 words, each $ffff or a multiple of 14 whose
     quotient is a valid AttackAnimProp row (< 406);
-  * every ITEM / MonsterAttackAnimation identity resolves to a name.
+  * every ITEM / MonsterAttackAnimation identity resolves to a name;
+  * $80/$54 occurs once between the scripts and their pointers, one script's
+    range holds it, and one AttackAnimProp row names that script.
 
 Python 3 standard library only; targets 3.9+.
 
@@ -41,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 
 import common
@@ -189,7 +199,7 @@ def read_attack_anim(path):
     # The three animation words (sprite/bg1/bg3) and the special-graphics word
     # index btlgfx tables (LoadAnimGfxProp at InitAnimProp:23588/23603/23629);
     # range-validating each index against its target table is a cross-table
-    # check for when those tables are modeled (s2 / Phase 4). This layer's
+    # check for when those tables are modeled. This layer's
     # guarantee is byte identity via the full-corpus memcmp, so no numeric bound
     # is asserted on the words here beyond the $ffff = none sentinel handling.
     data = _read_dat(path, ATTACK_ANIM_WIDTH, ATTACK_ANIM_ROWS)
@@ -534,6 +544,139 @@ def render_item_anim_ptrs_fixture(rows):
     return "".join(out)
 
 
+# --- the animation that walks its targets to the other row -------------------
+
+# The attack animation scripts (AttackAnimScript, btlgfx_main.asm:48923, d0/0000), their pointers
+# (AttackAnimScriptPtrs, :48931, d1/ead8: one word per script, its offset from the first), and the
+# properties rows (AttackAnimProp, :48939, d0/7fb2). Battle animation command $80/$54
+# (AnimCmd_80_54, :30661-30673) toggles the row the picture shows the animation's target in.
+ATTACK_ANIM_SCRIPT = 0xD00000
+ATTACK_ANIM_SCRIPT_PTRS = 0xD1EAD8
+ATTACK_ANIM_PROP = 0xD07FB2
+ATTACK_ANIM_SCRIPTS = 660
+ROW_WALK_COMMAND = bytes([0x80, 0x54])
+# The record's four animation words: sprite, bg1, bg3 and special graphics.
+_ANIMATION_WORD_OFFSETS = (0, 2, 4, 11)
+_RE_SCRIPT_LABEL = re.compile(r"^\s*_(\d+)\s*:=\s*AttackAnimScript\s*\+\s*\$([0-9a-fA-F]+)\s*$")
+_RE_SCRIPT_COUNT = re.compile(r"^\s*ARRAY_LENGTH\s*=\s*(\d+)\s*$")
+
+
+def read_script_offsets(inc_path):
+    """The scripts' offsets from AttackAnimScript, by script, from the rip's label file."""
+    with open(inc_path, "r", encoding="utf-8") as fh:
+        lines = fh.readlines()
+    count = None
+    offsets = {}
+    for lineno, raw in enumerate(lines, 1):
+        code, _comment = common.strip_comment(raw)
+        m = _RE_SCRIPT_COUNT.match(code)
+        if m:
+            count = int(m.group(1))
+            continue
+        m = _RE_SCRIPT_LABEL.match(code)
+        if m:
+            offsets[int(m.group(1))] = int(m.group(2), 16)
+    if count != ATTACK_ANIM_SCRIPTS or sorted(offsets) != list(range(ATTACK_ANIM_SCRIPTS)):
+        raise ParseError(inc_path, 0, "expected {} script labels _0.._{} and ARRAY_LENGTH {}, "
+                         "found {} labels and ARRAY_LENGTH {}".format(
+                             ATTACK_ANIM_SCRIPTS, ATTACK_ANIM_SCRIPTS - 1, ATTACK_ANIM_SCRIPTS,
+                             len(offsets), count))
+    return [offsets[i] for i in range(ATTACK_ANIM_SCRIPTS)]
+
+
+def _script_pointers(rom):
+    base = common.hirom_file_offset(ATTACK_ANIM_SCRIPT_PTRS)
+    return [_word(rom, base + 2 * i) for i in range(ATTACK_ANIM_SCRIPTS)]
+
+
+def anchor_row_walk_reads(rom, paths):
+    """Prove the three addresses the placer reads: the scripts against the rip, the pointers
+    against the label file, the properties rows against the rip."""
+    where = "<cartridge>"
+    with open(paths["attack_anim_script"], "rb") as fh:
+        script = fh.read()
+    begin = common.hirom_file_offset(ATTACK_ANIM_SCRIPT)
+    if bytes(rom[begin:begin + len(script)]) != script:
+        raise ParseError(where, 0, "the cartridge at ${:06X} is not {}".format(
+            ATTACK_ANIM_SCRIPT, paths["attack_anim_script"]))
+    if _script_pointers(rom) != read_script_offsets(paths["attack_anim_script_labels"]):
+        raise ParseError(where, 0, "the cartridge's words at ${:06X} are not the label file's "
+                         "script offsets".format(ATTACK_ANIM_SCRIPT_PTRS))
+    with open(paths["attack_anim"], "rb") as fh:
+        prop = fh.read()
+    begin = common.hirom_file_offset(ATTACK_ANIM_PROP)
+    if bytes(rom[begin:begin + len(prop)]) != prop:
+        raise ParseError(where, 0, "the cartridge at ${:06X} is not {}".format(
+            ATTACK_ANIM_PROP, paths["attack_anim"]))
+
+
+def place_row_walk_animation(rom):
+    """The animation that walks its targets to the other row, read off the cartridge.
+
+    Battle animation command $80/$54 must occur exactly once between the scripts and their
+    pointers; exactly one script's range (its pointer to the next greater one) must hold it; and
+    exactly one AttackAnimProp row may name that script in its four animation words. Returns the
+    script, the row and the word the row names it with.
+    """
+    where = "<cartridge>"
+    if rom is None:
+        raise ParseError(where, 0, "the walking animation is read off the cartridge — set "
+                         "FF6_VANILLA_ROM")
+    begin = common.hirom_file_offset(ATTACK_ANIM_SCRIPT)
+    block = bytes(rom[begin:common.hirom_file_offset(ATTACK_ANIM_SCRIPT_PTRS)])
+    hits = []
+    at = block.find(ROW_WALK_COMMAND)
+    while at >= 0:
+        hits.append(at)
+        at = block.find(ROW_WALK_COMMAND, at + 1)
+    if len(hits) != 1:
+        raise ParseError(where, 0, "battle animation command $80/$54 occurs {} times in "
+                         "${:06X}-${:06X}, expected exactly once".format(
+                             len(hits), ATTACK_ANIM_SCRIPT, ATTACK_ANIM_SCRIPT_PTRS - 1))
+    at = hits[0]
+    pointers = _script_pointers(rom)
+    starts = sorted(set(pointers))
+
+    def script_end(start):
+        later = [p for p in starts if p > start]
+        return later[0] if later else len(block)
+
+    holders = [i for i, start in enumerate(pointers) if start <= at < script_end(start)]
+    if len(holders) != 1:
+        raise ParseError(where, 0, "{} scripts hold the $80/$54 at ${:06X}, expected exactly "
+                         "one".format(len(holders), ATTACK_ANIM_SCRIPT + at))
+    script = holders[0]
+    prop = common.hirom_file_offset(ATTACK_ANIM_PROP)
+    naming = []
+    for row in range(ATTACK_ANIM_ROWS):
+        for offset in _ANIMATION_WORD_OFFSETS:
+            word = _word(rom, prop + row * ATTACK_ANIM_WIDTH + offset)
+            if word != 0xFFFF and word & 0x7FFF == script:
+                naming.append((row, word))
+    rows = {row for row, _ in naming}
+    if len(rows) != 1:
+        raise ParseError(where, 0, "{} AttackAnimProp rows name script {}, expected exactly "
+                         "one".format(len(rows), script))
+    row, word = naming[0]
+    return script, row, word
+
+
+def render_row_walk_inc(word):
+    return "".join([
+        _banner(["btlgfx_main.asm:30661 (AnimCmd_80_54) in AttackAnimScript, ROM d0/0000, read "
+                 "off the cartridge",
+                 "btlgfx_main.asm:48931 (AttackAnimScriptPtrs, ROM d1/ead8) and :48939 "
+                 "(AttackAnimProp, ROM d0/7fb2)"]),
+        "// The attack animation that walks its targets to the other row: the one script\n"
+        "// holding battle animation command $80/$54, named by one AttackAnimProp row.\n"
+        "// #included at namespace scope in src/data/attack_animations.h;\n"
+        "// animationWalksTheTargetsToTheOtherRow() compares an attack's sprite animation\n"
+        "// with it.\n\n",
+        "inline constexpr AnimationRef kAnimationThatWalksTheTargetsToTheOtherRow = {};\n"
+        .format(_anim_ref(word)),
+    ])
+
+
 # --- driver ------------------------------------------------------------------
 
 def _paths(source_root):
@@ -541,6 +684,9 @@ def _paths(source_root):
     btl = j(source_root, "src", "btlgfx")
     return {
         "attack_anim": j(btl, "attack_anim_prop_en.dat"),
+        "attack_anim_script": j(btl, "attack_anim_script_en.dat"),
+        "attack_anim_script_labels": j(source_root, "include", "btlgfx",
+                                       "attack_anim_script_en.inc"),
         "attack_gfx": j(btl, "attack_gfx_prop_en.dat"),
         "weapon": j(btl, "weapon_anim_prop.dat"),
         "monster_attack": j(btl, "monster_attack_anim_prop.dat"),
@@ -567,6 +713,7 @@ def _outputs(repo_root):
         "item_jump_throw_fix": j(fix, "item_jump_throw_anim_expected.h"),
         "item_anim_ptrs_inc": j(gen, "item_anim_ptrs_data.inc"),
         "item_anim_ptrs_fix": j(fix, "item_anim_ptrs_expected.h"),
+        "row_walk_inc": j(gen, "attack_anim_row_walk.inc"),
     }
 
 
@@ -581,14 +728,17 @@ def run(source_root, repo_root, check_only=False):
                                           MONSTER_ATTACK_ROWS)
     item_jump_throw = read_item_jump_throw(p["item_jump_throw"])
     item_anim_ptrs = read_item_anim_ptrs(p["btlgfx_main"])
+    rom = common.load_vanilla_rom(source_root)
+    anchor_row_walk_reads(rom, p)
+    row_walk_script, row_walk_row, row_walk_word = place_row_walk_animation(rom)
 
     if check_only:
         print("OK: attack_anim {} / attack_gfx {} / weapon {} / monster_attack "
-              "{} / item_jump_throw {} / item_anim_ptrs {}; all structural "
-              "asserts passed.".format(
+              "{} / item_jump_throw {} / item_anim_ptrs {}; the walking animation "
+              "script {} (row {}); all structural asserts passed.".format(
                   len(attack_anim), len(attack_gfx), len(weapon),
                   len(monster_attack), len(item_jump_throw),
-                  len(item_anim_ptrs)))
+                  len(item_anim_ptrs), row_walk_script, row_walk_row))
         return 0
 
     o = _outputs(repo_root)
@@ -614,8 +764,10 @@ def run(source_root, repo_root, check_only=False):
            render_item_anim_ptrs_inc(item_anim_ptrs, symbols))
     _write(o["item_anim_ptrs_fix"],
            render_item_anim_ptrs_fixture(item_anim_ptrs))
-    print("Emitted 6 tables (12 files) -> {}"
-          .format(os.path.join(repo_root, "src", "data", "generated")))
+    _write(o["row_walk_inc"], render_row_walk_inc(row_walk_word))
+    print("Emitted 6 tables and the walking animation, script {} (row {}) (13 files) -> {}"
+          .format(row_walk_script, row_walk_row,
+                  os.path.join(repo_root, "src", "data", "generated")))
     return 0
 
 

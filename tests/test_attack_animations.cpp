@@ -243,6 +243,32 @@ TEST(AttackAnimations, SpotCheckThrownWeaponExists) {
     EXPECT_TRUE(sawThrownStar);
 }
 
+// --- the animation that walks its targets to the other row ------------------
+
+TEST(AttackAnimations, TheWalkingAnimationIsRPolaritysSpriteAnimationAlone) {
+    // The one script holding battle animation command $80/$54 (btlgfx_main.asm:30661-30673) is script
+    // 411, which AttackAnimProp row $C9 (R. Polarity) names as its sprite animation and no row names in
+    // any other word.
+    EXPECT_EQ(kAnimationThatWalksTheTargetsToTheOtherRow.index(), 411);
+    EXPECT_FALSE(kAnimationThatWalksTheTargetsToTheOtherRow.hasHighBit());
+    const std::uint16_t walks = kAnimationThatWalksTheTargetsToTheOtherRow.raw();
+    for (const auto& entry : attackAnimationProperties()) {
+        const AttackAnimationProperties& record = entry.record;
+        const bool rPolarity = entry.index == static_cast<std::uint16_t>(AttackId::R_POLARITY);
+        EXPECT_EQ(record.spriteAnimation.raw() == walks, rPolarity) << entry.index;
+        EXPECT_NE(record.bg1Animation.raw(), walks) << entry.index;
+        EXPECT_NE(record.bg3Animation.raw(), walks) << entry.index;
+        EXPECT_NE(record.specialGraphics.raw(), walks) << entry.index;
+    }
+}
+
+TEST(AttackAnimations, OnlyRPolaritysAnimationWalksItsTargets) {
+    for (int id = 0; id <= 0xFF; ++id) {
+        const auto attack = static_cast<AttackId>(id);
+        EXPECT_EQ(animationWalksTheTargetsToTheOtherRow(attack), attack == AttackId::R_POLARITY) << id;
+    }
+}
+
 // --- accessor traces --------------------------------------------------------
 
 TEST(AttackAnimations, AccessorsMatchTableRows) {
@@ -257,16 +283,16 @@ TEST(AttackAnimations, AccessorsMatchTableRows) {
     EXPECT_EQ(&hit, &monsterAttackAnimationProperties()[0].record);
 }
 
-// --- JP-variant deferrals (R3) ----------------------------------------------
+// --- the Japanese cartridge's tables -----------------------------------------
 
 TEST(AttackAnimations, AttackAnimPropJpVariant) {
-    GTEST_SKIP() << "JP attack_anim_prop deferred until the JP ROM is rippable "
-                    "(R3); the EN table is the sole backing store for now";
+    GTEST_SKIP() << "JP attack_anim_prop and its walking animation wait on a ripped "
+                    "Japanese cartridge; the English table is the one backing store";
 }
 
 TEST(AttackAnimations, AttackGfxPropJpVariant) {
-    GTEST_SKIP() << "JP attack_gfx_prop deferred until the JP ROM is rippable "
-                    "(R3); the EN table is the sole backing store for now";
+    GTEST_SKIP() << "JP attack_gfx_prop waits on a ripped Japanese cartridge; the "
+                    "English table is the one backing store";
 }
 
 }  // namespace

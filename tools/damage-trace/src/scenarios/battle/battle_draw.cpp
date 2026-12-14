@@ -28,6 +28,7 @@
 #include "battle/commands.h"
 #include "battle/party_looks.h"
 #include "battle/record_index.h"
+#include "data/attack_animations.h"
 #include "data/attack_properties.h"
 #include "data/battle_commands.h"
 #include "data/battle_gfx_tables.h"
@@ -108,7 +109,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 44> kReachRows{{
+constexpr std::array<std::string_view, 45> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -153,6 +154,7 @@ constexpr std::array<std::string_view, 44> kReachRows{{
     "a dance on a background the table keeps",
     "a final stage scrolled on after a dance changed the battle's background",
     "a dance with the background shown past the table",
+    "R. Polarity walking a party member to the other row",
 }};
 
 enum ReachRow : std::size_t {
@@ -200,6 +202,7 @@ enum ReachRow : std::size_t {
     kDanceOnAKeptBackgroundRow,
     kFinalStageAfterADanceRow,
     kDanceWithTheBackgroundShownPastTheTableRow,
+    kRPolarityWalksAPartyMemberRow,
 };
 
 // The battle's own commands the random pick can let through, each with its row.
@@ -574,6 +577,11 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     if (dancingInTheFinalBattle) {
         startAtTheFinalBattle(scenario.start, rng);
     }
+    // The final battle for R. Polarity, every member waiting: the first tier's monsters act until Face casts it.
+    const bool waitingForRPolarity = aim == BattleAim::RPolarityWalksAPartyMember;
+    if (waitingForRPolarity) {
+        startAtTheFinalBattle(scenario.start, rng);
+    }
     const bool colosseum = scenario.start.start.colosseum.has_value();
     // A battle aimed through a dancing member, and the two aimed at the background shown, whose start's background
     // is drawn from those a dance does not keep, or from those it keeps; and a final battle started on one of the last
@@ -675,8 +683,8 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         if (oneIn(rng, 2)) {
             record.hp = std::min<std::uint16_t>(record.hp, static_cast<std::uint16_t>(1 + upTo(rng, kPartyHpMost - 1)));
         }
-        if (!aimedAtAWin && r != aimedRecord && !colosseum && !holds(party, CharacterPropId::UMARO) &&
-            oneIn(rng, kUmaroOneIn)) {
+        if (!aimedAtAWin && !waitingForRPolarity && r != aimedRecord && !colosseum &&
+            !holds(party, CharacterPropId::UMARO) && oneIn(rng, kUmaroOneIn)) {
             record.actor = CharacterPropId::UMARO;
             continue;
         }
@@ -687,6 +695,8 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
             parts[r] = MemberPart::Berserk;
         } else if (r == aimedRecord) {
             parts[r] = MemberPart::Muddled;
+        } else if (waitingForRPolarity) {
+            parts[r] = MemberPart::Waiting;
         } else {
             parts[r] = static_cast<MemberPart>(rng() % kMemberParts);
         }
@@ -794,6 +804,9 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     if (oneIn(rng, kRunOneIn)) {
         scenario.model.runButtonsHeldFrom = rng() % (kRunFromMost + 1);
     }
+    if (waitingForRPolarity) {
+        scenario.model.runButtonsHeldFrom = 0;
+    }
     return scenario;
 }
 
@@ -882,6 +895,7 @@ std::string_view aimName(BattleAim aim) {
         case BattleAim::FinalStageAfterADanceChangedTheBattlesBackground: return kReachRows[kFinalStageAfterADanceRow];
         case BattleAim::DanceWithTheBackgroundShownPastTheTable:
             return kReachRows[kDanceWithTheBackgroundShownPastTheTableRow];
+        case BattleAim::RPolarityWalksAPartyMember: return kReachRows[kRPolarityWalksAPartyMemberRow];
     }
     return "nothing";
 }
@@ -904,7 +918,8 @@ std::optional<BattleAim> aimFor(std::string_view row) {
                                 BattleAim::WinWithASeatNoRecordHolds, BattleAim::DanceChangingTheBackgroundShown,
                                 BattleAim::DanceOnABackgroundTheTableKeeps,
                                 BattleAim::FinalStageAfterADanceChangedTheBattlesBackground,
-                                BattleAim::DanceWithTheBackgroundShownPastTheTable}) {
+                                BattleAim::DanceWithTheBackgroundShownPastTheTable,
+                                BattleAim::RPolarityWalksAPartyMember}) {
         if (aimName(aim) == row) {
             return aim;
         }
@@ -1172,6 +1187,32 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     if (onAKeptOne) reach(kDanceOnAKeptBackgroundRow);
     if (stageAfterADance) reach(kFinalStageAfterADanceRow);
     if (pastTheTable) reach(kDanceWithTheBackgroundShownPastTheTableRow);
+    // R. Polarity's animation walking a party member to the other row: a script holding the attack shown by its command,
+    // aimed at a party member it did not bounce off and that showed no shield block (InitAnim btlgfx_main.asm:25747-25767).
+    const auto walksAPartyMember = [](const battle::BattleRequest& request) {
+        const auto* script = std::get_if<battle::RunBattleScript>(&request);
+        return script != nullptr &&
+               std::any_of(script->commands.begin(), script->commands.end(), [](const battle::BattleScriptCommand& command) {
+                   const auto* animation = std::get_if<battle::AttackAnimation>(&command);
+                   const auto* what = animation != nullptr ? std::get_if<BattleCommandId>(&animation->what) : nullptr;
+                   if (what == nullptr || *what == battle::kNothingShown ||
+                       !animationWalksTheTargetsToTheOtherRow(animation->attack)) {
+                       return false;
+                   }
+                   const battle::AttackAnimationParams& params = animation->params;
+                   for (int position = 0; position < battle::kPartySlots; ++position) {
+                       const battle::BattlerSlot member = battle::BattlerSlot::character(position);
+                       if (params.targets.has(member) && !params.reflectedOff.has(member) &&
+                           params.blocks[static_cast<std::size_t>(position)] != battle::BlockShown::Shield) {
+                           return true;
+                       }
+                   }
+                   return false;
+               });
+    };
+    if (std::any_of(portRequests.begin(), portRequests.end(), walksAPartyMember)) {
+        reach(kRPolarityWalksAPartyMemberRow);
+    }
     // The party's escape, read from the cartridge's slots: a slot whose word becomes the escape's between two
     // steps, its attack the escape job's offset or a party slot's.
     bool byTheJob = false;

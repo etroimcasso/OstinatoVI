@@ -200,6 +200,47 @@ class ItemAnimPtrsTests(unittest.TestCase):
             os.remove(path)
 
 
+class RowWalkTests(unittest.TestCase):
+    """The walking animation's placer over a cartridge built in the test: every script 16 bytes,
+    script i at 16 * i, every properties word none but the ones a case names."""
+
+    SCRIPT = 5
+
+    def _cartridge(self, walks_at=(SCRIPT * 16 + 3,), naming_rows=(7,)):
+        size = pap.common.hirom_file_offset(pap.ATTACK_ANIM_SCRIPT_PTRS) + 2 * pap.ATTACK_ANIM_SCRIPTS
+        rom = bytearray(size)
+        scripts = pap.common.hirom_file_offset(pap.ATTACK_ANIM_SCRIPT)
+        for at in walks_at:
+            rom[scripts + at:scripts + at + 2] = pap.ROW_WALK_COMMAND
+        pointers = pap.common.hirom_file_offset(pap.ATTACK_ANIM_SCRIPT_PTRS)
+        for i in range(pap.ATTACK_ANIM_SCRIPTS):
+            rom[pointers + 2 * i:pointers + 2 * i + 2] = (16 * i).to_bytes(2, "little")
+        prop = pap.common.hirom_file_offset(pap.ATTACK_ANIM_PROP)
+        for row in range(pap.ATTACK_ANIM_ROWS):
+            for offset in (0, 2, 4, 11):
+                at = prop + row * pap.ATTACK_ANIM_WIDTH + offset
+                rom[at:at + 2] = b"\xff\xff"
+        for row in naming_rows:
+            at = prop + row * pap.ATTACK_ANIM_WIDTH
+            rom[at:at + 2] = self.SCRIPT.to_bytes(2, "little")
+        return bytes(rom)
+
+    def test_the_pair_absent_is_refused(self):
+        with self.assertRaises(ParseError) as ctx:
+            pap.place_row_walk_animation(self._cartridge(walks_at=()))
+        self.assertIn("occurs 0 times", str(ctx.exception))
+
+    def test_the_pair_found_twice_is_refused(self):
+        with self.assertRaises(ParseError) as ctx:
+            pap.place_row_walk_animation(self._cartridge(walks_at=(self.SCRIPT * 16 + 3, 40 * 16)))
+        self.assertIn("occurs 2 times", str(ctx.exception))
+
+    def test_a_script_named_by_two_rows_is_refused(self):
+        with self.assertRaises(ParseError) as ctx:
+            pap.place_row_walk_animation(self._cartridge(naming_rows=(7, 9)))
+        self.assertIn("2 AttackAnimProp rows name script 5", str(ctx.exception))
+
+
 # --- Layer 3: end-to-end against the real contract ---------------------------
 
 def _find_source_root():
@@ -248,6 +289,15 @@ class EndToEndTests(unittest.TestCase):
     def test_weapon_ids_resolve(self):
         self.assertEqual(self.symbols.item(0), "DIRK")
         self.assertEqual(self.symbols.item(0xE7), "RENAME_CARD")
+
+    @unittest.skipUnless(pap.common.find_vanilla_rom(_find_source_root()),
+                         "no vanilla cartridge: set FF6_VANILLA_ROM")
+    def test_the_walking_animation_is_r_polaritys_sprite_script(self):
+        with open(pap.common.find_vanilla_rom(self.root), "rb") as fh:
+            rom = fh.read()
+        pap.anchor_row_walk_reads(rom, self.p)
+        # Script 411, named by row 201 ($C9, R. Polarity) as its sprite animation.
+        self.assertEqual(pap.place_row_walk_animation(rom), (411, 201, 411))
 
 
 if __name__ == "__main__":

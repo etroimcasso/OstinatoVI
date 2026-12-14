@@ -41,6 +41,10 @@ for (const auto& e : ostinato::usableItemAnimations())
 
 // A monster's sprite-overlap y shift (0-383):
 ostinato::monsterOverlap(MonsterId::TENTACLE);   // 72
+
+// The animation that walks its targets to the other row, and whether an attack's does:
+ostinato::kAnimationThatWalksTheTargetsToTheOtherRow.index();                      // 411
+ostinato::animationWalksTheTargetsToTheOtherRow(ostinato::AttackId::R_POLARITY);  // true
 ```
 
 Every table also exposes a full-table span for iteration —
@@ -204,6 +208,10 @@ std::uint8_t monsterOverlap(MonsterId monster);   // 0-383
 One decimal y-shift magnitude per monster (all 384); 14 monsters carry a non-zero
 shift (e.g. `TENTACLE` = 72), the rest are 0.
 
+## The animation that walks its targets to the other row
+
+One attack animation script steps each party member it plays on toward the other row and then turns the row the picture shows that member in. `kAnimationThatWalksTheTargetsToTheOtherRow` is its animation word: script 411 on the English cartridge, which `AttackAnimProp` row `$C9` (R. Polarity) names as its sprite animation and no row names in any other word. `animationWalksTheTargetsToTheOtherRow(attack)` compares the attack's row's sprite word with it; the battle asks it as an attack resolves and walks the party members the attack was aimed at ([layout.md](../battle/layout.md#laying-out-a-battle)). A compile-time assert in `attack_animations.cpp` holds the table to that: an edit that gives another row the word in any of its four animation words, or takes it from R. Polarity's sprite word, stops the build.
+
 ## Backing data / where to change
 
 Rows live in `src/data/generated/` — `attack_anim_prop_data.inc`,
@@ -235,6 +243,8 @@ change must also update the matching row in the table's fixture under
 `item_jump_throw_anim_expected.h`, `item_anim_ptrs_expected.h`,
 `monster_overlap_expected.h`), which carry the original ROM bytes.
 
+The walking animation's word is `src/data/generated/attack_anim_row_walk.inc`, included at namespace scope in `src/data/attack_animations.h`. `tools/asm_parser/parse_anim_prop.py` reads it off the vanilla cartridge (`FF6_VANILLA_ROM`, or a `.smc` under `original-src/vanilla/`): battle animation command `$80/$54` must occur once between the scripts and their pointers, one script's range must hold it, and one properties row must name that script, or the parser stops and names the count it found. It first proves the scripts, their pointers and the properties rows it reads against the rip and its label file. A row edited to name the walking script changes which attack walks; the compile-time assert above stops the build until the word follows.
+
 ## What's tested
 
 `tests/test_attack_animations.cpp` — every record of all seven tables compared in
@@ -243,6 +253,10 @@ of the record bytes, the item-jump-throw sequence reassembled and compared, and 
 usable-item references re-multiplied back to the original words. Plus the typed-wrapper
 round-trips and hand-traced spot checks (a high-bit animation row, a 2bpp graphics
 row, the RENAME_CARD usable-item animation, the DIRK jump/throw decode, TENTACLE's
-overlap, and a thrown star/gambler weapon). The Japanese-ROM variants of the two
-language-specific tables are registered as visible skips until that ROM is
-extractable.
+overlap, and a thrown star/gambler weapon). The walking animation is R. Polarity's sprite
+word and no other row's in any word, and `animationWalksTheTargetsToTheOtherRow()` is true
+for R. Polarity alone of the 256 attacks. The Japanese-ROM variants of the two
+language-specific tables, and the walking animation with the first, are registered as
+visible skips until that ROM is extractable. The parser's placer has its own cases in
+`tools/asm_parser/test_parse_anim_prop.py`: the real cartridge, and cartridges built in
+the test with the command absent, found twice, or its script named by two rows.

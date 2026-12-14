@@ -2236,6 +2236,73 @@ TEST_F(BattleWholeOracleTest, ADanceWithTheBackgroundShownPastTheTableReadsTheBy
     });
 }
 
+// R. Polarity's animation walks every party member it was aimed at to the other row and toggles the row the picture
+// shows each in, the party block's byte 23 (InitAnim btlgfx_main.asm:25747-25767, script 411's $80/$54 :30661-30673);
+// its effect toggles the battle's row of each target it hit, $3AA1 bit 5 (TargetEffect_2b battle_main.asm:9280-9285).
+// At the step the first R. Polarity lands, the party members aimed at have the picture's row turned and the ones hit the
+// battle's — three ways, over the battle drawn for the aim, which reaches it.
+TEST_F(BattleWholeOracleTest, ARPolarityWalksTheAimedPartyMembersToTheOtherRow) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    const auto rPolarityIn = [](const battle::BattleRequest& request) -> std::optional<battle::AttackAnimation> {
+        const auto* script = std::get_if<battle::RunBattleScript>(&request);
+        if (script == nullptr) {
+            return std::nullopt;
+        }
+        for (const battle::BattleScriptCommand& command : script->commands) {
+            const auto* animation = std::get_if<battle::AttackAnimation>(&command);
+            const auto* what = animation != nullptr ? std::get_if<BattleCommandId>(&animation->what) : nullptr;
+            if (what != nullptr && *what != battle::kNothingShown && animation->attack == AttackId::R_POLARITY) {
+                return *animation;
+            }
+        }
+        return std::nullopt;
+    };
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const std::optional<trace::BattleScenario> scenario =
+            aimedAt(trace::BattleAim::RPolarityWalksAPartyMember, content(), oracle.cartridge());
+        ASSERT_TRUE(scenario.has_value());
+        const trace::BattleCheck check = checkedWhole(oracle, *scenario);
+        const trace::PortBattle& port = check.port;
+        // The step whose state first shows an R. Polarity, made from the step before's frame wait on.
+        std::optional<std::size_t> landed;
+        std::optional<battle::AttackAnimation> cast;
+        for (std::size_t step = 1; step < port.steps.size() && !landed; ++step) {
+            for (std::size_t at = port.stepRequests[step - 1]; at < port.stepRequests[step] && !landed; ++at) {
+                cast = rPolarityIn(port.requests[at]);
+                if (cast) {
+                    landed = step;
+                }
+            }
+        }
+        ASSERT_TRUE(landed.has_value()) << "no R. Polarity landed";
+        ASSERT_LT(*landed, check.cartridge.steps.size());
+        const trace::BattleCells& before = check.cartridge.steps[*landed - 1].cells;
+        const trace::BattleCells& after = check.cartridge.steps[*landed].cells;
+        int walked = 0;
+        for (int position = 0; position < battle::kPartySlots; ++position) {
+            const battle::BattlerSlot member = battle::BattlerSlot::character(position);
+            const auto at = static_cast<std::size_t>(position);
+            const battle::AttackAnimationParams& params = cast->params;
+            const bool aimed = params.targets.has(member) && !params.reflectedOff.has(member) &&
+                               params.blocks[at] != battle::BlockShown::Shield;
+            const bool hit = params.targetsHit.has(member);
+            walked += aimed ? 1 : 0;
+            const std::size_t row = trace::cells::kPartyBlock + static_cast<std::uint32_t>(position) * trace::cells::kPartyBlockBytes +
+                                    trace::cells::kPartyBlockRow - trace::cells::kWorkRam;
+            const std::size_t stance = trace::cells::kStance + static_cast<std::uint32_t>(position) * 2 - trace::cells::kWorkRam;
+            EXPECT_EQ(after[row] != before[row], aimed) << "slot " << position;
+            EXPECT_EQ(port.steps[*landed].at(member).backRowShown != port.steps[*landed - 1].at(member).backRowShown, aimed)
+                << "slot " << position;
+            EXPECT_EQ(((after[stance] ^ before[stance]) & trace::cells::kBackRowBit) != 0, hit) << "slot " << position;
+            EXPECT_EQ(port.steps[*landed].at(member).backRow != port.steps[*landed - 1].at(member).backRow, hit)
+                << "slot " << position;
+        }
+        EXPECT_GT(walked, 0);
+    });
+}
+
 // A later final-battle stage with the first party slot seated and another slot empty. The scroll's end loads the
 // party's sheets (_c19275 btlgfx_main.asm:22093), which lays the first member's three tiles over the bytes past the
 // records, and the stage's first loop step refreshes the empty slot into them: its hands and first status byte stored

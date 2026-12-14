@@ -75,6 +75,9 @@ enum class BattleAim : std::uint8_t {
     DanceOnABackgroundTheTableKeeps,
     FinalStageAfterADanceChangedTheBattlesBackground,
     DanceWithTheBackgroundShownPastTheTable,
+    // The final battle with every member's menu never answered and the run buttons held from the first frame, so the
+    // first tier's monsters act until Face casts R. Polarity, whose animation walks the party members aimed at.
+    RPolarityWalksAPartyMember,
 };
 
 // A record's four command rows: `first`, `second` and two empty rows.

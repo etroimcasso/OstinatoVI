@@ -25,6 +25,7 @@
 #include "ostinato/animation_ref.h"
 #include "ostinato/animation_tile_offset.h"
 #include "ostinato/attack_animation_index.h"
+#include "ostinato/attack_id.h"
 #include "ostinato/item_id.h"
 #include "ostinato/item_throw_animation.h"
 #include "ostinato/monster_attack_animation.h"
@@ -168,6 +169,14 @@ struct MonsterOverlapEntry {
     std::uint8_t yShift;
 };
 
+// --- the animation that walks its targets to the other row --------------------
+// kAnimationThatWalksTheTargetsToTheOtherRow: the one attack animation whose script
+// steps each party member it plays on toward the other row and then turns the row the
+// picture shows it in (battle animation commands $80/$53 and $80/$54,
+// btlgfx_main.asm:30661-30712). R. Polarity's row names it as its sprite animation,
+// and no other row names it.
+#include "data/generated/attack_anim_row_walk.inc"
+
 // --- accessors ---------------------------------------------------------------
 
 // The attack-animation properties for a row (0-405). index must be in range.
@@ -200,5 +209,9 @@ std::span<const UsableItemAnimationEntry> usableItemAnimations();
 // The sprite-priority y shift for a monster (0-383).
 std::uint8_t monsterOverlap(MonsterId monster);
 std::span<const MonsterOverlapEntry> monsterOverlaps();
+
+// Whether `attack`'s animation walks its targets to the other row: its row's sprite
+// animation is kAnimationThatWalksTheTargetsToTheOtherRow. True for R. Polarity alone.
+bool animationWalksTheTargetsToTheOtherRow(AttackId attack);
 
 }  // namespace ostinato

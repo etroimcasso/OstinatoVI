@@ -11,6 +11,7 @@
 
 #include "battle/attack.h"
 #include "battle/battle_hooks.h"
+#include "battle/battle_layout.h"
 #include "battle/command_executor.h"
 #include "battle/commands.h"
 #include "battle/targeting.h"
@@ -497,6 +498,38 @@ TEST(AttackFrame, DamageIsHalvedAcrossTwoTargetsAndFromTheBackRow) {
     rngWhere(state, {any, atLeast(8)});
     fight(state, hooks, kTerra, BattlerSet::of(kGuard));
     EXPECT_EQ(hooks.damageAtScale.back(), 100);
+}
+
+// R. Polarity's animation walks every party member it was aimed at to the other row in the picture
+// (InitAnim btlgfx_main.asm:25747-25767, script 411's $80/$54 :30661-30673), and its effect turns the
+// battle's row of each target it hit (TargetEffect_2b battle_main.asm:9280-9285).
+TEST(AttackFrame, RPolarityWalksThePartyMembersItWasAimedAtToTheOtherRow) {
+    BattleState state = armedBattle();
+    battle::layOutParty(state);
+    state.at(kGuard).mp = 50;
+    const battle::PartyPlace terraFront = state.at(kTerra).partyPlace;
+    battle::BattleHooks hooks;
+    const auto script = cast(state, hooks, kGuard, AttackId::R_POLARITY,
+                             BattlerSet::of(kTerra) | BattlerSet::of(kLocke), 20);
+    ASSERT_EQ(animations(script).size(), 1u);
+    for (const BattlerSlot member : {kTerra, kLocke}) {
+        EXPECT_TRUE(state.at(member).backRow) << member.position();
+        EXPECT_TRUE(state.at(member).backRowShown) << member.position();
+    }
+    EXPECT_NE(state.at(kTerra).partyPlace, terraFront);
+    EXPECT_EQ(state.at(kTerra).center, battle::partyMemberCenter(state.at(kTerra).partyPlace));
+}
+
+TEST(AttackFrame, RPolarityWithoutTheMpWalksNoOne) {
+    BattleState state = armedBattle();
+    battle::layOutParty(state);
+    state.at(kGuard).mp = 2;
+    battle::BattleHooks hooks;
+    cast(state, hooks, kGuard, AttackId::R_POLARITY, BattlerSet::of(kTerra) | BattlerSet::of(kLocke), 20);
+    for (const BattlerSlot member : {kTerra, kLocke}) {
+        EXPECT_FALSE(state.at(member).backRow) << member.position();
+        EXPECT_FALSE(state.at(member).backRowShown) << member.position();
+    }
 }
 
 TEST(AttackFrame, MorphAndBerserkRaiseTheMultiplier) {

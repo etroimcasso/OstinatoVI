@@ -146,7 +146,7 @@ const std::uint32_t thrown = battle::takeGil(state.party, 30 * level);   // 0 wh
 | Wallchange, Debilitator | one weakness drawn and the rest nullified; one more weakness |
 | Escape, Sneeze, Smoke Bomb, Engulf, Bababreath | the target leaves the battle: a party member gone (and engulfed, or taken from the party), a monster fallen |
 | Mind Blast, Evil Toot | the waiting statuses emptied, then one of the attack's statuses for each pick that named the target, or one |
-| R. Polarity | turns the row over |
+| R. Polarity | turns the target's row in the battle over; the attack's animation walks every party member it was aimed at to the other row in the picture ([layout.md](layout.md#laying-out-a-battle)) |
 | Love Token, Charm, Seize, Discard, Targetting, Zinger | link two battlers: the target takes the caster's hits, is charmed, is held, is let go, is aimed at next, is swallowed |
 | Doom | an undead party member is healed instead of killed; an undead monster fades out and comes back whole |
 | Overcast, Phantasm | mark the target |

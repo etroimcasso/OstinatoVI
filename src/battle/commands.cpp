@@ -386,13 +386,15 @@ void morphCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& s
     runSelfAttack(state, hooks, script, attack, actor);
 }
 
-// Row, Runic and Def change something about the user and show it with an attack on the user.
+// Row, Runic and Def change something about the user and show it with an attack on the user. Row changes
+// the user's row in the battle and, as its animation's walk does, in the picture.
 void selfCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                  BattlerSlot actor) {
     Battler& battler = state.at(actor);
     switch (attack.command) {
     case BattleCommandId::ROW:
         changeRow(state, actor);
+        walkToTheOtherRow(state, actor);
         break;
     case BattleCommandId::RUNIC:
         battler.triggers.runic = true;

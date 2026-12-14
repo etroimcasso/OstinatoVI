@@ -384,6 +384,11 @@ void applyBattleType(BattleState& state, const FormationAux& aux) {
             state.backAttack = true;
             break;
     }
+    // The picture shows each party member in the row the battle type left it in.
+    for (int position = 0; position < kPartySlots; ++position) {
+        Battler& battler = state.at(BattlerSlot::character(position));
+        battler.backRowShown = battler.backRow;
+    }
 }
 
 // --- the gauges ----------------------------------------------------------------------------------

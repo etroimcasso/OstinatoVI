@@ -18,6 +18,7 @@
 
 #include "battle/battle_hooks.h"
 #include "battle/attack.h"
+#include "battle/battle_layout.h"
 #include "battle/battle_start.h"
 #include "battle/command_executor.h"
 #include "battle/party_setup.h"
@@ -1147,6 +1148,35 @@ TEST(StartFinalBattle, AStageKeepsADancedBackgroundAndStepsTheBackgroundShown) {
                                           executor);
     EXPECT_EQ(next.background, BattleBackgroundId::FIELD_WOB);
     EXPECT_EQ(next.backgroundShown, BattleBackgroundId::FINAL_BATTLE_2);
+}
+
+// The party block's row byte is the graphics program's: InitBattleType writes it from $3AA1 bit 5 after the
+// battle type's own row changes (battle_main.asm:7594-7606), at the opening and at each later stage, and the
+// sheets' load places the member by it (btlgfx_main.asm:8279-8334).
+TEST(StartFinalBattle, TheNextStageShowsEachMemberInTheBattlesRow) {
+    battle::NullExecutor executor;
+    const battle::BattleStart start = finalBattle();
+    game::Party party = sixInLine();
+    party.membership[4].backRow = true;  // Celes, first in line
+    BattleState finished = battle::startBattle(start, party, {}, noNames(), noSprites(), executor);
+    const BattlerSlot celes = BattlerSlot::character(0);
+    ASSERT_EQ(finished.at(celes).actor, CharacterPropId::CELES);
+    EXPECT_TRUE(finished.at(celes).backRowShown);
+    // An R. Polarity that missed her walked her to the front row in the picture alone.
+    finished.at(celes).backRowShown = false;
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    const BattleState next =
+        battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(), noSprites(),
+                                          executor);
+    ASSERT_EQ(next.at(celes).actor, CharacterPropId::CELES);
+    EXPECT_TRUE(next.at(celes).backRow);
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        const battle::Battler& member = next.at(BattlerSlot::character(position));
+        EXPECT_EQ(member.backRowShown, member.backRow) << position;
+    }
+    EXPECT_EQ(next.at(celes).partyPlace,
+              next.castPlaces[0].value_or(battle::partyPlace(next.battleType, 0, true, false, false)));
 }
 
 TEST(StartFinalBattle, TheNextStageStandsTheFormationsMonstersPresent) {

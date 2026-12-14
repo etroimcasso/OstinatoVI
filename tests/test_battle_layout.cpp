@@ -321,19 +321,79 @@ TEST(TurnToFace, AControlledMonsterTurnsByTheWayItIsDrawn) {
     EXPECT_FALSE(state.facingRight.has(kGuard));
 }
 
-TEST(ChangeRow, APartyMembersCenterMovesWithItsRow) {
-    // CmdAnim_14 :27184-27229 moves the line 6 frames of 2 toward the new row, the back-row angle
-    // (CharRowOffsetTbl), and UpdateCharXPos :8124-8161 places the member on it.
+TEST(ChangeRow, TheBattlesRowFlipsAndNothingMoves) {
+    // Cmd_14 battle_main.asm:4064-4070 and TargetEffect_2b :9280-9285 toggle $3AA1 bit 5 alone; the
+    // picture's row and the member's place are the graphics program's.
+    BattleState state = makeBattle();
+    state.battleType = BattleType::Front;
+    battle::layOutParty(state);
+    const battle::Battler before = state.at(kTerra);
+    battle::changeRow(state, kTerra);
+    EXPECT_TRUE(state.at(kTerra).backRow);
+    EXPECT_FALSE(state.at(kTerra).backRowShown);
+    EXPECT_EQ(state.at(kTerra).partyPlace, before.partyPlace);
+    EXPECT_EQ(state.at(kTerra).center, before.center);
+    battle::changeRow(state, kGuard);
+    EXPECT_TRUE(state.at(kGuard).backRow);
+}
+
+TEST(WalkToTheOtherRow, APartyMembersCenterMovesWithTheRowShown) {
+    // CmdAnim_14 :27184-27229 and AnimCmd_80_53 :30679-30712 move the line 6 frames of 2 toward the new
+    // row, the back-row angle (CharRowOffsetTbl), $80/$54 and CmdAnim_14 toggle the row byte
+    // (:30661-30673, :27197), and UpdateCharXPos :8124-8161 places the member on it.
     BattleState state = makeBattle();
     state.battleType = BattleType::Front;
     battle::layOutParty(state);
     EXPECT_EQ(state.at(kTerra).center, (battle::BattlerCenter{.x = 203, .y = 76}));
-    battle::changeRow(state, kTerra);
-    EXPECT_TRUE(state.at(kTerra).backRow);
-    EXPECT_EQ(state.at(kTerra).center.x, battle::partyMemberX(380, 68) + 8);
-    battle::changeRow(state, kTerra);
+    battle::walkToTheOtherRow(state, kTerra);
+    EXPECT_TRUE(state.at(kTerra).backRowShown);
     EXPECT_FALSE(state.at(kTerra).backRow);
+    EXPECT_EQ(state.at(kTerra).center.x, battle::partyMemberX(380, 68) + 8);
+    battle::walkToTheOtherRow(state, kTerra);
+    EXPECT_FALSE(state.at(kTerra).backRowShown);
     EXPECT_EQ(state.at(kTerra).center.x, 203);
+    // A monster walks nowhere (:30665, :27187).
+    const battle::Battler guard = state.at(kGuard);
+    battle::walkToTheOtherRow(state, kGuard);
+    EXPECT_EQ(state.at(kGuard).backRowShown, guard.backRowShown);
+    EXPECT_EQ(state.at(kGuard).center, guard.center);
+}
+
+TEST(LayOutParty, AMemberStandsInTheRowThePictureShows) {
+    // InitCharGfxMain :8279-8334 offsets the member's angle by the party block's row byte, the
+    // graphics program's row.
+    BattleState state = makeBattle();
+    state.battleType = BattleType::Front;
+    state.at(kTerra).backRow = true;
+    state.at(kTerra).backRowShown = false;
+    battle::layOutParty(state);
+    EXPECT_EQ(state.at(kTerra).center, (battle::BattlerCenter{.x = 203, .y = 76}));
+    state.at(kTerra).backRow = false;
+    state.at(kTerra).backRowShown = true;
+    battle::layOutParty(state);
+    EXPECT_EQ(state.at(kTerra).center.x, battle::partyMemberX(380, 68) + 8);
+}
+
+TEST(WalkTheTargetsToTheOtherRow, EveryPartyMemberAimedAtButOneBouncedOffOrBlockedWithAShield) {
+    // InitAnim :25747-25767 gives the animation a thread for each target aimed at, the reflect script
+    // for a target it bounced off and the shield script for a block of type 3 in its place.
+    BattleState state = makeBattle();
+    state.battleType = BattleType::Front;
+    battle::layOutParty(state);
+    const BattlerSlot kBounced = BattlerSlot::character(1);
+    const BattlerSlot kShielded = BattlerSlot::character(2);
+    const BattlerSlot kWalks = BattlerSlot::character(3);
+    battle::AttackAnimationParams params;
+    params.targets = BattlerSet::of(kBounced) | BattlerSet::of(kShielded) | BattlerSet::of(kWalks) |
+                     BattlerSet::of(kGuard);
+    params.reflectedOff = BattlerSet::of(kBounced);
+    params.blocks[2] = battle::BlockShown::Shield;
+    battle::walkTheTargetsToTheOtherRow(state, params);
+    EXPECT_FALSE(state.at(kTerra).backRowShown);
+    EXPECT_FALSE(state.at(kBounced).backRowShown);
+    EXPECT_FALSE(state.at(kShielded).backRowShown);
+    EXPECT_TRUE(state.at(kWalks).backRowShown);
+    EXPECT_FALSE(state.at(kWalks).backRow);
 }
 
 TEST(TurnToFaceTargets, EachAnimationTurnsItsAttackerAndIsRemembered) {
@@ -872,7 +932,7 @@ TEST_F(BattleLayoutCartridgeTest, TheLayoutStandsEveryBattlerAtTheCentersTheTabl
                     for (bool backRow : {false, true}) {
                         state.backgroundShown = train ? BattleBackgroundId::MAGITEK_TRAIN : BattleBackgroundId{};
                         for (int slot = 0; slot < battle::kPartySlots; ++slot) {
-                            state.at(BattlerSlot::character(slot)).backRow = backRow;
+                            state.at(BattlerSlot::character(slot)).backRowShown = backRow;
                         }
                         battle::showTheParty(state);
                         battle::layOutParty(state);

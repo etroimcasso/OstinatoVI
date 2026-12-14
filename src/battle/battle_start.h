@@ -247,7 +247,8 @@ StatusSet loadMonsterTraits(Battler& battler, MonsterId id);
 BattleType chooseBattleType(BattleState& state, std::uint8_t possibleTypes);
 
 // What the battle type does to the party: the chance of a preemptive strike in a front or side
-// attack, the rows in a back or pincer attack. Anything but a front attack keeps Gau away.
+// attack, the rows in a back or pincer attack. Anything but a front attack keeps Gau away. Each party
+// member's row in the picture (Battler::backRowShown) is then set to its row in the battle.
 void applyBattleType(BattleState& state, const FormationAux& aux);
 
 // Where every gauge starts.
