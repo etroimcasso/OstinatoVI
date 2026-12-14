@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -73,6 +74,34 @@ TEST(PlayerIntake, AChosenCommandStepsIntoTheAdvanceWaitLineWithItsMenuClosed) {
     EXPECT_EQ(added[0].command, BattleCommandId::FIGHT);
     EXPECT_EQ(added[0].targets, kAtMonster);
     EXPECT_TRUE(state.chosenActions.empty());
+}
+
+TEST(PlayerIntake, TakingACommandInLeavesItsByteBelowTheRecords) {
+    // The command's bit lookup pushes the command (GetBitPtr battle_main.asm:13476); of two taken in on one frame
+    // the last one's byte stands.
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    EXPECT_FALSE(state.actorLeftBelowTheRecords.has_value());
+    state.chosenActions.push_back({.character = kFriend, .command = BattleCommandId::FIGHT, .targets = kAtMonster});
+    state.chosenActions.push_back({.character = kHero, .command = BattleCommandId::ROW});
+    battle::takePlayerActions(state, executor);
+    EXPECT_EQ(state.actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x14});
+}
+
+TEST(PlayerIntake, TakingASpellCommandInLeavesNothingButZero) {
+    // A command with a spell cost pushes the attacker's slot offset after the command (GetMPCost :12991), whose
+    // high byte is 0 for every party member; X-Magic's second spell leaves the same.
+    for (const BattleCommandId command : {BattleCommandId::MAGIC, BattleCommandId::LORE, BattleCommandId::SUMMON,
+                                          BattleCommandId::X_MAGIC}) {
+        BattleState state = makeBattle();
+        battle::NullExecutor executor;
+        state.chosenActions.push_back({.character = kHero, .command = BattleCommandId::ROW});
+        state.chosenActions.push_back({.character = kFriend, .command = command, .attack = AttackId::FIRE,
+                                       .targets = kAtMonster, .secondAttack = AttackId::ICE,
+                                       .secondTargets = kAtMonster});
+        battle::takePlayerActions(state, executor);
+        EXPECT_EQ(state.actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x00}) << static_cast<int>(command);
+    }
 }
 
 TEST(PlayerIntake, EveryWaitingChoiceIsTakenInTheOrderItWasMade) {

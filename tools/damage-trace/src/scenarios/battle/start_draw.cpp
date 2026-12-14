@@ -69,9 +69,6 @@ constexpr int kSpeedSettings = 6;
 constexpr int kSpellOrders = 8;
 // The play clock's frames, 1 to 60.
 constexpr int kPlayClockFramesMost = 60;
-// The final battle's line: up to twelve records, at least four.
-constexpr std::size_t kFinalLineMost = 12;
-constexpr std::size_t kFinalLineLeast = 4;
 constexpr int kMaxItemQuantity = 99;
 constexpr int kSaveHoursMost = 99;
 constexpr int kSaveMinutesMost = 59;
@@ -391,14 +388,30 @@ PartyCells drawParty(std::mt19937& rng) {
 
 const std::vector<int>& fieldFormationsWithAScriptedSetup() { return setupFormations(); }
 
-void drawTheFinalBattlesLine(std::mt19937& rng, battle::BattleStart& start) {
+namespace {
+
+// The sixteen records in an order drawn from `rng`.
+std::vector<std::size_t> everyRecordInADrawnOrder(std::mt19937& rng) {
     std::vector<std::size_t> records(game::kCharacterRecords);
     for (std::size_t r = 0; r < records.size(); ++r) {
         records[r] = r;
     }
     std::shuffle(records.begin(), records.end(), rng);
+    return records;
+}
+
+}  // namespace
+
+void drawTheFinalBattlesLine(std::mt19937& rng, battle::BattleStart& start) {
+    std::vector<std::size_t> records = everyRecordInADrawnOrder(rng);
     records.resize(kFinalLineLeast + rng() % (kFinalLineMost - kFinalLineLeast + 1));
     start.finalBattleOrder = records;
+}
+
+void drawTheFinalBattlesLine(std::mt19937& rng, battle::BattleStart& start, std::size_t records) {
+    std::vector<std::size_t> line = everyRecordInADrawnOrder(rng);
+    line.resize(records);
+    start.finalBattleOrder = line;
 }
 
 const std::vector<int>& fieldFormationsWhoseScriptsChangeTheFormation() {

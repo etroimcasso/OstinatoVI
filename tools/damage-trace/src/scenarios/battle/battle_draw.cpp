@@ -506,17 +506,31 @@ void startAtTheFinalBattle(StartScenario& start, std::mt19937& rng) {
     giveTheCastRecords(start);
 }
 
-// `record` made fit to dance through the final battle's stages: standing, as bringIntoTheParty() makes a record, at
-// its full HP; out of Magitek armor and no zombie, the two record statuses that take the choice of a command away
-// (Magitek turns the menu's rows to Magitek and Magic, and the chooser picks a Magitek beam; a zombie's HP is zeroed
-// at every check); Dance among its commands and no Rage; and the party knowing a dance other than the one that
-// matches `background`, the start's, so the first dance is not danced in place.
+// The start made the final battle's first stage, with no colosseum, its line `lineRecords` records long.
+void startAtTheFinalBattle(StartScenario& start, std::mt19937& rng, std::size_t lineRecords) {
+    start.start.formation = FormationRef::of(kFinalBattleFormations[0]);
+    start.start.colosseum.reset();
+    drawTheFinalBattlesLine(rng, start.start, lineRecords);
+    giveTheCastRecords(start);
+}
+
+// `record` standing at its full HP, as bringIntoTheParty() makes a record: none of the fallen statuses, its maximum HP
+// at least 1 and its HP the maximum.
+void standAtFullHp(game::CharacterRecord& record) {
+    record.status = record.status.without(battle::kFallen);
+    record.maxHp = std::max<std::uint16_t>(record.maxHp, 1);
+    record.hp = record.maxHp;
+}
+
+// `record` made fit to dance through the final battle's stages: standing at its full HP (standAtFullHp()); out of
+// Magitek armor and no zombie, the two record statuses that take the choice of a command away (Magitek turns the
+// menu's rows to Magitek and Magic, and the chooser picks a Magitek beam; a zombie's HP is zeroed at every check);
+// Dance among its commands and no Rage; and the party knowing a dance other than the one that matches `background`,
+// the start's, so the first dance is not danced in place.
 void makeFitToDance(game::Party& party, std::size_t record, BattleBackgroundId background, std::mt19937& rng) {
     game::CharacterRecord& dancer = party.characters[record];
-    dancer.status = dancer.status.without(battle::kFallen);
+    standAtFullHp(dancer);
     dancer.status.clear(StatusId::MAGITEK);
-    dancer.maxHp = std::max<std::uint16_t>(dancer.maxHp, 1);
-    dancer.hp = dancer.maxHp;
     if (std::find(dancer.commands.begin(), dancer.commands.end(), BattleCommandId::DANCE) == dancer.commands.end()) {
         dancer.commands[rng() % dancer.commands.size()] = BattleCommandId::DANCE;
     }
@@ -587,6 +601,12 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     const bool waitingForRPolarity = aim == BattleAim::RPolarityWalksAPartyMember;
     if (waitingForRPolarity) {
         startAtTheFinalBattle(scenario.start, rng);
+    }
+    // The final battle for a Morph carried into its next stage beside an empty slot: a line of four, every record
+    // seated at the first stage and none left to fill a slot whose member is taken out at the stage's end.
+    const bool carryingAMorph = aim == BattleAim::LaterStageWithACarriedMorphInTheFirstSlotAndAnEmptySlot;
+    if (carryingAMorph) {
+        startAtTheFinalBattle(scenario.start, rng, kFinalLineLeast);
     }
     const bool colosseum = scenario.start.start.colosseum.has_value();
     // A battle aimed through a dancing member, and the two aimed at the background shown, whose start's background
@@ -719,6 +739,26 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
             slotTaken = BattleCommandId::RAGE;
         } else if (parts[r] == MemberPart::Muddled && oneIn(rng, kRageOrDanceOneIn)) {
             slotTaken = BattleCommandId::DANCE;
+        }
+    }
+
+    // A Morph carried into the next stage: the record the line seats first, who takes the Morph, standing at its full
+    // HP, and the three others standing at 1 HP, so the first hit that lands on one of them takes them out. Whether one
+    // falls and the first stands when the stage is won is the battle's.
+    if (carryingAMorph && finalBattle) {
+        const battle::BattleState seating = portStart(scenario.start, text, sprites);
+        bool firstSeated = true;
+        for (int position = 0; position < battle::kPartySlots; ++position) {
+            const std::optional<std::size_t> record = seating.at(battle::BattlerSlot::character(position)).record;
+            if (!record) {
+                continue;
+            }
+            game::CharacterRecord& member = party.characters[*record];
+            standAtFullHp(member);
+            if (!firstSeated) {
+                member.hp = 1;
+            }
+            firstSeated = false;
         }
     }
 

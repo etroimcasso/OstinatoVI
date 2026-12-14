@@ -1,5 +1,6 @@
 #include "battle/past_the_records.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
@@ -199,5 +200,27 @@ RecordBelowTheFirst recordBelowTheFirstAtTheWrapUp(WrapUpCaller caller, std::opt
         .relic2 = static_cast<ItemId>(fieldCall.high),
     };
 }
+
+std::uint8_t actorTheIntakeLeaves(BattleCommandId chosen) {
+    if (std::find(kCommandsWithASpellCost.begin(), kCommandsWithASpellCost.end(), chosen) !=
+        kCommandsWithASpellCost.end()) {
+        return kActorASpellCostCommandLeaves;
+    }
+    return static_cast<std::uint8_t>(chosen);
+}
+
+std::uint8_t actorTheRunRollLeaves(GameVersion version) {
+    return returnOfTheCallAt(RomAsset::RAND_A_MULT_AB_CALL, language(version)).low;
+}
+
+std::uint8_t actorADamageOverTimeActionLeaves(BattlerSlot slot) {
+    return static_cast<std::uint8_t>(kBytesPerBattlerInTheTables * slot.index());
+}
+
+std::uint8_t actorAMenuOpeningLeaves(GameVersion version) {
+    return returnOfTheCallAt(RomAsset::MENU_QUEUE_UPDATE_SLOT_CALL, language(version)).high;
+}
+
+std::uint8_t actorASheetLoadLeaves(CharacterGfxId graphics) { return static_cast<std::uint8_t>(graphics); }
 
 }  // namespace ostinato::battle

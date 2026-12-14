@@ -401,19 +401,20 @@ void joinAdvanceWaitLine(BattleState& state, BattlerSlot slot) {
     state.at(slot).skipAdvanceWait = false;
 }
 
-void openMenuOrJoinLine(BattleState& state, BattlerSlot slot) {
+bool openMenuOrJoinLine(BattleState& state, BattlerSlot slot) {
     if (slot.isMonster()) {
         joinAdvanceWaitLine(state, slot);
-        return;
+        return false;
     }
     Battler& battler = state.at(slot);
     if (!battler.mayActAfterJump || state.menusDisabled) {
-        return;
+        return false;
     }
     battler.inBattleMenu = true;
     const bool controlling = language(state.version) == Language::EN ? battler.triggers.usesControlMenu
                                                                       : battler.status.has(StatusId::CHANT);
     state.requests.push_back(OpenBattleMenu{.character = slot, .controllingMonster = controlling});
+    return true;
 }
 
 void startPartyEscape(BattleState& state, std::optional<BattlerSlot> member) {

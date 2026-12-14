@@ -7,7 +7,11 @@
 
 #include "battle/actions.h"
 #include "battle/battle_core.h"
+#include "battle/past_the_records.h"
 #include "battle/player_intake.h"
+#include "data/rom_regions.h"
+#include "ostinato/game_version.h"
+#include "ostinato/rom_asset.h"
 
 namespace ostinato::battle {
 
@@ -36,6 +40,13 @@ constexpr int kEscapeJob = 15;
 constexpr std::uint8_t kEscapeRetryPhases = 0x70;
 
 const StatusSet kOutOfTheFight = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY);
+
+// Whether `call` has a known place on the battle's cartridge. Where it has none (the Japanese cartridge), the byte
+// its return leaves below the records is not written: every refresh that reads that byte asks for the field's own
+// call sites first and throws there (battle/past_the_records.h).
+bool callIsPlaced(const BattleState& state, RomAsset call) {
+    return romRegion(call, language(state.version)).has_value();
+}
 
 // The advance wait: the battler, gauge full, waits out the pause before its action is ready.
 void advanceTheWait(BattleState& state, BattlerSlot slot) {
@@ -71,7 +82,10 @@ void fillTheGauge(BattleState& state, BattlerSlot slot) {
         }
     }
     battler.menuMayOpen = true;
-    openMenuOrJoinLine(state, slot);
+    if (openMenuOrJoinLine(state, slot) && callIsPlaced(state, RomAsset::MENU_QUEUE_UPDATE_SLOT_CALL)) {
+        // The menu queue update the opening runs leaves its page below the records.
+        state.actorLeftBelowTheRecords = actorAMenuOpeningLeaves(state.version);
+    }
 }
 
 // Whether a fleeing party holds this battler's advance wait: a character running with the party,
@@ -116,6 +130,10 @@ void tryToEscape(BattleState& state, BattlerSlot slot) {
         startPartyEscape(state, slot);
         return;
     }
+    // The roll's call of the multiplication leaves the low byte of its return below the records.
+    if (callIsPlaced(state, RomAsset::RAND_A_MULT_AB_CALL)) {
+        state.actorLeftBelowTheRecords = actorTheRunRollLeaves(state.version);
+    }
     battler.runProgress += 1 + state.rng.below(battler.runFactor);
     if (battler.runProgress >= state.runDifficulty) {
         state.partyJustEscaped.add(slot);
@@ -148,6 +166,8 @@ void queueDamageOverTime(BattleState& state, BattlerSlot slot) {
     } else {
         return;
     }
+    // The action queued leaves the battler's slot offset below the records.
+    state.actorLeftBelowTheRecords = actorADamageOverTimeActionLeaves(slot);
     battler.dotActionPending = true;
 }
 

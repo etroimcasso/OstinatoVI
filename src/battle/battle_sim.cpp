@@ -21,8 +21,9 @@ void BattleSim::tick(const BattleInput& input) {
         return;
     }
     // What the first party member's sheet left past the records this frame, in the presentation's tick
-    // before this one, and the byte the frame's work left below the first record come before anything the
-    // tick does: the graphics program's frame precedes the loop's body (battle_main.asm:72-73).
+    // before this one, and the byte its look refresh left below the first record come before anything the
+    // tick does: the graphics program's frame precedes the loop's body (battle_main.asm:72-73). The battle's
+    // own work in the tick writes that byte over as it runs, before the step's refresh reads it.
     if (input.pastTheRecords) {
         state_.pastTheRecords = *input.pastTheRecords;
     }

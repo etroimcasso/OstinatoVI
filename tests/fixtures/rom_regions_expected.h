@@ -21,7 +21,7 @@ struct ExpectedRomRegion {
     std::uint32_t size;
 };
 
-inline constexpr std::array<ExpectedRomRegion, 339>
+inline constexpr std::array<ExpectedRomRegion, 342>
 kExpectedRomRegions = {{
     { .asset =   0, .language = 0, .at = 0xD1F000, .size =   1299 },
     { .asset =   0, .language = 1, .at = 0xD1F000, .size =   1873 },
@@ -355,13 +355,16 @@ kExpectedRomRegions = {{
     { .asset = 172, .language = 1, .at = 0xC20081, .size =      3 },
     { .asset = 173, .language = 1, .at = 0xC25D71, .size =      3 },
     { .asset = 174, .language = 1, .at = 0xC25FD0, .size =      3 },
-    { .asset = 175, .language = 1, .at = 0xD86E00, .size =   1408 },
-    { .asset = 176, .language = 1, .at = 0xCFFE00, .size =    256 },
-    { .asset = 177, .language = 1, .at = 0xC2574B, .size =     20 },
-    { .asset = 178, .language = 1, .at = 0xC204D0, .size =     20 },
-    { .asset = 179, .language = 1, .at = 0xED821E, .size =  65536 },
-    { .asset = 180, .language = 1, .at = 0xCF3000, .size =  65536 },
-    { .asset = 181, .language = 1, .at = 0xC2E462, .size =    256 },
+    { .asset = 175, .language = 1, .at = 0xC24B73, .size =      3 },
+    { .asset = 176, .language = 1, .at = 0xC10279, .size =      3 },
+    { .asset = 177, .language = 1, .at = 0xC102A9, .size =      3 },
+    { .asset = 178, .language = 1, .at = 0xD86E00, .size =   1408 },
+    { .asset = 179, .language = 1, .at = 0xCFFE00, .size =    256 },
+    { .asset = 180, .language = 1, .at = 0xC2574B, .size =     20 },
+    { .asset = 181, .language = 1, .at = 0xC204D0, .size =     20 },
+    { .asset = 182, .language = 1, .at = 0xED821E, .size =  65536 },
+    { .asset = 183, .language = 1, .at = 0xCF3000, .size =  65536 },
+    { .asset = 184, .language = 1, .at = 0xC2E462, .size =    256 },
 }};
 
 }  // namespace ostinato::test

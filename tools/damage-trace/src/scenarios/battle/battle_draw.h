@@ -69,7 +69,9 @@ enum class BattleAim : std::uint8_t {
     LaterStageEmptySlotWithTheFirstSeated,  // a later final-battle stage, the first slot seated and another empty
     // A later final-battle stage with the first slot's member carried into it under Morph, laid at the first step
     // with a meter that outlasts the stage, and a slot empty: the stage's script loads Esper Terra's sheet for the
-    // first slot before the stage's first step refreshes the empty slot.
+    // first slot before the stage's first step refreshes the empty slot. The start is the final battle's first stage
+    // with a line of kFinalLineLeast records (start_draw.h), all four seated, so a member taken out at the stage's end leaves a slot
+    // the next stage cannot fill; the record seated first stands at its full HP and the three others at 1 HP.
     LaterStageWithACarriedMorphInTheFirstSlotAndAnEmptySlot,
     WinWithASeatNoRecordHolds,            // a won battle with a seat no record holds
     // A dance changing the battle's background, on a start shown on a background a dance does not keep, or on one

@@ -8,6 +8,7 @@
 #include "battle/action_executor.h"
 #include "battle/actions.h"
 #include "battle/battle_state.h"
+#include "battle/past_the_records.h"
 #include "data/battle_commands.h"
 #include "data/battle_tables.h"
 
@@ -117,17 +118,18 @@ void takePlayerAction(BattleState& state, ActionExecutor& executor, const Player
     const bool xMagic = chosen.command == BattleCommandId::X_MAGIC;
     const BattleCommandId first = xMagic ? BattleCommandId::MAGIC : chosen.command;
     addAction(state, slot, settleCommand(state, executor, slot, first, chosen.attack, chosen.targets));
-    if (!xMagic) {
-        return;
+    if (xMagic) {
+        // X-Magic's second spell takes none of the first's adjustments but the confused/zombie rule.
+        BattlerSet secondTargets = chosen.secondTargets;
+        if (battler.status.has(StatusId::ZOMBIE) || battler.status.has(StatusId::CONFUSE)) {
+            secondTargets = {};
+        }
+        addAction(state, slot,
+                  CommandAction{.command = BattleCommandId::X_MAGIC, .attack = chosen.secondAttack,
+                                .targets = secondTargets});
     }
-    // X-Magic's second spell takes none of the first's adjustments but the confused/zombie rule.
-    BattlerSet secondTargets = chosen.secondTargets;
-    if (battler.status.has(StatusId::ZOMBIE) || battler.status.has(StatusId::CONFUSE)) {
-        secondTargets = {};
-    }
-    addAction(state, slot,
-              CommandAction{.command = BattleCommandId::X_MAGIC, .attack = chosen.secondAttack,
-                            .targets = secondTargets});
+    // Taking the command in leaves its byte below the records; the last action taken in this tick stands.
+    state.actorLeftBelowTheRecords = actorTheIntakeLeaves(chosen.command);
 }
 
 }  // namespace

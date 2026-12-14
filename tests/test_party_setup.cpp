@@ -20,6 +20,7 @@
 #include "data/formations.h"
 #include "data/item_properties.h"
 #include "ostinato/char_ai_id.h"
+#include "ostinato/character_gfx_id.h"
 #include "ostinato/game_version.h"
 #include "party_test_support.h"
 
@@ -1332,6 +1333,46 @@ TEST(EquipmentChanges, RunAtTheStartOfEveryLoopStep) {
     RecordingExecutor executor;
     battle::stepBattle(state, executor);
     EXPECT_EQ(state.party.characters[0].weapon, ItemId::DIRK);
+}
+
+// What each writer leaves in the cell below the records. Taking a command in leaves the command's byte, which the
+// bit lookup pushes (GetBitPtr battle_main.asm:13476); a command with a spell cost leaves the high byte of the
+// attacker's slot offset, which the cost pushes after it as a word (GetMPCost :12978-12991), 0 for every member.
+TEST(ActorLeftBelowTheRecords, TheIntakeLeavesTheCommandAndNothingForASpellCost) {
+    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::ROW), 0x14);
+    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::FIGHT), 0x00);
+    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::THROW), 0x08);
+    for (const BattleCommandId spellCost : {BattleCommandId::MAGIC, BattleCommandId::LORE, BattleCommandId::SUMMON,
+                                            BattleCommandId::X_MAGIC}) {
+        EXPECT_EQ(battle::actorTheIntakeLeaves(spellCost), 0) << static_cast<int>(spellCost);
+    }
+}
+
+// A run roll leaves the low byte of the return of RandA's `jsr MultAB` (:12399), the call's last byte at $C2:4B75.
+TEST(ActorLeftBelowTheRecords, TheRunRollLeavesTheLowByteOfRandAsCall) {
+    EXPECT_EQ(battle::actorTheRunRollLeaves(GameVersion::US_1_1), 0x75);
+    EXPECT_EQ(battle::actorTheRunRollLeaves(GameVersion::US_1_0), 0x75);
+}
+
+// A damage-over-time action leaves the battler's slot offset, two bytes to a battler (GetMPCost :12972).
+TEST(ActorLeftBelowTheRecords, ADamageOverTimeActionLeavesTheSlotsOffset) {
+    EXPECT_EQ(battle::actorADamageOverTimeActionLeaves(BattlerSlot::character(0)), 0x00);
+    EXPECT_EQ(battle::actorADamageOverTimeActionLeaves(BattlerSlot::character(3)), 0x06);
+    EXPECT_EQ(battle::actorADamageOverTimeActionLeaves(BattlerSlot::monster(0)), 0x08);
+    EXPECT_EQ(battle::actorADamageOverTimeActionLeaves(BattlerSlot::monster(5)), 0x12);
+}
+
+// A menu opening leaves the high byte of the return of the menu queue update's last `jsr _c102b2`
+// (btlgfx_main.asm:513), the call's last byte at $C1:02AB.
+TEST(ActorLeftBelowTheRecords, AMenuOpeningLeavesTheQueueUpdatesPage) {
+    EXPECT_EQ(battle::actorAMenuOpeningLeaves(GameVersion::US_1_1), 0x02);
+    EXPECT_EQ(battle::actorAMenuOpeningLeaves(GameVersion::US_1_0), 0x02);
+}
+
+// A sheet load leaves the graphics index it loads (LoadCharGfx btlgfx_main.asm:8517-8521).
+TEST(ActorLeftBelowTheRecords, ASheetLoadLeavesTheGraphicsIndex) {
+    EXPECT_EQ(battle::actorASheetLoadLeaves(CharacterGfxId::ESPER_TERRA), 0x12);
+    EXPECT_EQ(battle::actorASheetLoadLeaves(CharacterGfxId::IMP), 0x0F);
 }
 
 }  // namespace

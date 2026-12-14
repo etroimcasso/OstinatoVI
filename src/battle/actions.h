@@ -126,8 +126,9 @@ void removeAllActions(BattleState& state, BattlerSlot slot);
 void joinAdvanceWaitLine(BattleState& state, BattlerSlot slot);
 
 // A battler whose gauge has filled: a party member's battle menu opens, if it is on the ground
-// and menus are allowed; a monster joins the advance-wait line.
-void openMenuOrJoinLine(BattleState& state, BattlerSlot slot);
+// and menus are allowed; a monster joins the advance-wait line. Returns whether it asked the
+// presentation to open the menu (OpenBattleMenu).
+bool openMenuOrJoinLine(BattleState& state, BattlerSlot slot);
 
 // While the party is running and a character has just got away, start the party's escape — once.
 // Not in the colosseum. `member` is the party member whose gauge filled or who got away on a try;

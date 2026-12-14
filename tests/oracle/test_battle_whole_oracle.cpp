@@ -2585,6 +2585,55 @@ TEST_F(BattleWholeOracleTest, AShadowSeatAimLaysWhatTheRowNeeds) {
     }
 }
 
+// The aim at a Morph carried into a later stage of the final battle beside an empty slot
+// (trace::BattleAim::LaterStageWithACarriedMorphInTheFirstSlotAndAnEmptySlot) gives the battle what the row needs and
+// leaves the first stage's fight to the cartridge: for each of eight seeds the aimed battle reaches the row, and its start
+// is the final battle's first stage with no colosseum, a line of trace::kFinalLineLeast records, all four seated at the
+// first stage, so a member taken out at the stage's end leaves a slot the next stage cannot fill (InitParty
+// :7721-7747); the first seated record standing at its full HP, the three others at 1 HP; the Morph laid on the member
+// in the first party slot; and every seat Berserk but Umaro's.
+TEST_F(BattleWholeOracleTest, ACarriedMorphAimLaysWhatTheRowNeeds) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    constexpr std::uint32_t kSeeds = 8;
+    for (std::uint32_t seed = 1; seed <= kSeeds; ++seed) {
+        std::mt19937 rng{seed};
+        const trace::AimedBattle drawn = trace::drawAimedBattleScenario(
+            rng, content().text, content().monsterSprites, *content().noDanceBackground, cartridge(),
+            trace::BattleAim::LaterStageWithACarriedMorphInTheFirstSlotAndAnEmptySlot);
+        EXPECT_TRUE(drawn.reached) << "seed " << seed << ": " << trace::describe(drawn.scenario);
+        const trace::StartScenario& start = drawn.scenario.start;
+        EXPECT_EQ(start.start.formation.raw, FormationRef::of(kFinalBattleFormations[0]).raw) << "seed " << seed;
+        EXPECT_FALSE(start.start.colosseum.has_value()) << "seed " << seed;
+        EXPECT_EQ(start.start.finalBattleOrder.size(), trace::kFinalLineLeast) << "seed " << seed;
+        const battle::BattleState started = trace::portStart(start, content().text, content().monsterSprites);
+        std::vector<std::size_t> seated;
+        for (int position = 0; position < battle::kPartySlots; ++position) {
+            const battle::Battler& member = started.at(battle::BattlerSlot::character(position));
+            if (member.record) {
+                seated.push_back(*member.record);
+            }
+            if (member.actor && *member.actor != CharacterPropId::UMARO) {
+                EXPECT_TRUE(
+                    drawn.scenario.firstStep.statusesAdded[static_cast<std::size_t>(position)].has(StatusId::BERSERK))
+                    << "seed " << seed << ": the seat in party slot " << position << " is not Berserk";
+            }
+        }
+        ASSERT_EQ(seated.size(), trace::kFinalLineLeast) << "seed " << seed << ": " << trace::describe(drawn.scenario);
+        const game::Party& party = start.cells.party;
+        const game::CharacterRecord& first = party.characters[seated[0]];
+        EXPECT_GE(first.maxHp, 1) << "seed " << seed;
+        EXPECT_EQ(first.hp, first.maxHp) << "seed " << seed;
+        EXPECT_FALSE(first.status.hasAny(battle::kFallen)) << "seed " << seed;
+        for (std::size_t other = 1; other < seated.size(); ++other) {
+            EXPECT_EQ(party.characters[seated[other]].hp, 1)
+                << "seed " << seed << ": seated record " << seated[other] << ", place " << other << " in the line";
+        }
+        ASSERT_TRUE(drawn.scenario.firstStep.morph.has_value()) << "seed " << seed;
+        EXPECT_EQ(drawn.scenario.firstStep.morph->member.index(), battle::BattlerSlot::character(0).index())
+            << "seed " << seed;
+    }
+}
+
 // Of the field's formations, SrBehemoth's alone holds a monster whose counterattack changes the formation to one that
 // leaves the monster's own slot empty: once he has fallen, his counterattack script changes to the formation of the
 // undead SrBehemoth (ai_script.asm:5338-5346), whose first slot is empty. Kefka's field formations are on the list of

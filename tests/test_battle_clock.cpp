@@ -5,11 +5,13 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <variant>
 
 #include "battle/actions.h"
 #include "battle/battle_core.h"
+#include "battle/morph.h"
 #include "battle_test_support.h"
 #include "data/rng_table.h"
 
@@ -631,6 +633,109 @@ TEST(Escape, WhenThePartyCannotRunTheEscapeJobSaysSo) {
     ASSERT_EQ(countImmediate<battle::PartyEscape>(state), 1);
     // The job makes the escape with no member (DecCounters :14886-14891).
     EXPECT_FALSE(std::get<battle::PartyEscape>(state.immediateActions[0]).member.has_value());
+}
+
+// --- what the clock's work leaves below the records ------------------------------------------------
+
+TEST(ActorLeftBelowTheRecords, ARunRollLeavesItsByteBelowTheRecords) {
+    // CheckRunAway's roll calls RandA, whose `jsr MultAB` (:12399) leaves the low byte of its return.
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    state.partyRunning = true;
+    state.runDifficulty = 200;
+    state.at(kHero).runFactor = 4;
+    state.at(kHero).statusTimerStep = 255;
+    state.at(kHero).statusTimer = 1;
+    runTimerJobFor(state, executor, kHero);
+    EXPECT_EQ(state.actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x75});
+}
+
+TEST(ActorLeftBelowTheRecords, ADamageOverTimeActionLeavesItsSlotBelowTheRecords) {
+    // The counter queues the action through the spell cost's work, which pushes the battler's slot offset
+    // (GetMPCost :12972): 0 for the first party member, 8 for the first monster.
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    battle::Battler& hero = state.at(kHero);
+    hero.statusTimerStep = 255;
+    hero.statusTimer = 1;
+    hero.triggers.poisonDue = true;
+    hero.status.set(StatusId::POISON);
+    runTimerJobFor(state, executor, kHero);
+    EXPECT_EQ(state.actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x00});
+
+    BattleState seizing = makeBattle();
+    battle::Battler& monster = seizing.at(kMonster);
+    monster.statusTimerStep = 255;
+    monster.statusTimer = 1;
+    monster.seizing = kHero;
+    runTimerJobFor(seizing, executor, kMonster);
+    EXPECT_EQ(seizing.actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x08});
+}
+
+TEST(ActorLeftBelowTheRecords, AGaugeFillingThatOpensTheMenuLeavesItsPageBelowTheRecords) {
+    // The opening's menu queue update ends in `jsr _c102b2` (btlgfx_main.asm:513), whose return's high byte is the
+    // page, $02. A gauge whose menu stays shut leaves nothing.
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    state.at(kHero).takesMenuInput = true;
+    state.at(kHero).gauge.counter = 0xFFFF;
+    runTimeUpdate(state, executor);
+    EXPECT_EQ(state.actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x02});
+
+    BattleState shut = makeBattle();
+    shut.menusDisabled = true;
+    shut.at(kHero).takesMenuInput = true;
+    shut.at(kHero).gauge.counter = 0xFFFF;
+    runTimeUpdate(shut, executor);
+    EXPECT_FALSE(shut.actorLeftBelowTheRecords.has_value());
+
+    // The Japanese cartridge's call has no known place, so its opening writes nothing; every refresh that would read
+    // the byte there throws for its own call sites first.
+    BattleState japanese = makeBattle();
+    japanese.version = GameVersion::JP_1_0;
+    japanese.at(kHero).takesMenuInput = true;
+    japanese.at(kHero).gauge.counter = 0xFFFF;
+    runTimeUpdate(japanese, executor);
+    EXPECT_TRUE(japanese.at(kHero).inBattleMenu);
+    EXPECT_FALSE(japanese.actorLeftBelowTheRecords.has_value());
+}
+
+TEST(ActorLeftBelowTheRecords, TheMorphTimersRevertAndTheRunAwayActionLeaveNothing) {
+    // Neither the Morph meter's Revert (DecMorphCounter) nor the escape a character getting away at once starts
+    // pushes deep enough to reach the cell.
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    state.morphedBattler = kHero;
+    state.morphCounter = 1;
+    state.morphCounterSpeed = 2;
+    battle::runDownMorph(state, kHero);
+    ASSERT_FALSE(state.at(kHero).counterActions.empty());
+    EXPECT_FALSE(state.actorLeftBelowTheRecords.has_value());
+
+    BattleState running = makeBattle();
+    running.partyRunning = true;
+    running.runDifficulty = 0;
+    running.at(kHero).statusTimerStep = 255;
+    running.at(kHero).statusTimer = 1;
+    runTimerJobFor(running, executor, kHero);
+    ASSERT_EQ(countImmediate<battle::PartyEscape>(running), 1);
+    EXPECT_FALSE(running.actorLeftBelowTheRecords.has_value());
+}
+
+TEST(ActorLeftBelowTheRecords, TheLastWriterOfAFrameStands) {
+    // A time update runs the timer job before the gauges: the first monster's seize drain leaves its slot, 8, and
+    // the first party member's menu opening after it leaves the page, 2.
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    battle::Battler& monster = state.at(kMonster);
+    monster.statusTimerStep = 255;
+    monster.statusTimer = 1;
+    monster.seizing = kHero;
+    state.at(kHero).takesMenuInput = true;
+    state.at(kHero).gauge.counter = 0xFFFF;
+    runTimerJobFor(state, executor, kMonster);
+    ASSERT_EQ(monster.counterActions.size(), 1u);
+    EXPECT_EQ(state.actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x02});
 }
 
 }  // namespace

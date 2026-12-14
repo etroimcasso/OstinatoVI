@@ -209,6 +209,9 @@ enum class RomAsset : std::uint8_t {
     BATTLE_LOOP_CHECK_BATTLE_END_CALL,
     WIN_BATTLE_WRAP_UP_CALL,
     LOSE_BATTLE_WRAP_UP_CALL,
+    RAND_A_MULT_AB_CALL,
+    BTL_GFX_02_MENU_QUEUE_CALL,
+    MENU_QUEUE_UPDATE_SLOT_CALL,
     GENJU_PROP,
     BATTLE_CMD_PROP,
     MAGIC_ORDER,
@@ -220,6 +223,6 @@ enum class RomAsset : std::uint8_t {
 
 // How many families there are. The region table's asset column
 // never exceeds this.
-inline constexpr std::size_t kRomAssetCount = 182;
+inline constexpr std::size_t kRomAssetCount = 185;
 
 }  // namespace ostinato

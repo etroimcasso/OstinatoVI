@@ -2,6 +2,7 @@
 // table of what each start reached.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <random>
 #include <span>
@@ -26,10 +27,18 @@ namespace ostinato::trace {
 // character has no record loads them through the record past the party's records (battle::PastTheRecords).
 void giveTheCastRecords(StartScenario& scenario);
 
-// The final battle's line drawn into `start`, as a start of that kind draws it: any four to twelve of the sixteen
-// records, in a drawn order, as battle::BattleStart::finalBattleOrder. The records are seated as the party cells
-// hold them.
+// The final battle's line a start draws: at least four records and at most twelve.
+inline constexpr std::size_t kFinalLineLeast = 4;
+inline constexpr std::size_t kFinalLineMost = 12;
+
+// The final battle's line drawn into `start`, as a start of that kind draws it: any kFinalLineLeast to kFinalLineMost of
+// the sixteen records, in a drawn order, as battle::BattleStart::finalBattleOrder. The records are seated as the party
+// cells hold them.
 void drawTheFinalBattlesLine(std::mt19937& rng, battle::BattleStart& start);
+
+// The final battle's line of `records` records drawn into `start`: the sixteen records in a drawn order, the first
+// `records` of them kept. The order is the one the form above draws from the same generator.
+void drawTheFinalBattlesLine(std::mt19937& rng, battle::BattleStart& start, std::size_t records);
 
 // The field's formations (every one below the colosseum's) that turn a scripted setup on, by number.
 [[nodiscard]] const std::vector<int>& fieldFormationsWithAScriptedSetup();

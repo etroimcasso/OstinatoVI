@@ -30,7 +30,10 @@
 #include <cstdint>
 #include <optional>
 
+#include "battle/battler_set.h"
 #include "game/character_record.h"
+#include "ostinato/battle_command_id.h"
+#include "ostinato/character_gfx_id.h"
 #include "ostinato/game_version.h"
 #include "ostinato/item_id.h"
 
@@ -141,5 +144,53 @@ enum class WrapUpCaller : std::uint8_t { TheWin, TheLoss, ASpecialEnding };
 //     // below.status1: 0x73, whose Imp bit is set, so an empty slot refreshed after a win sums as an Imp
 RecordBelowTheFirst recordBelowTheFirstAtTheWrapUp(WrapUpCaller caller, std::optional<std::uint8_t> actorLeftByTheFrame,
                                                    std::uint8_t partyZLevel, GameVersion version);
+
+// What a frame's work leaves below the records
+//
+// The cell the record below the first takes its actor from ($15DB) lies under the stack at the loop's frame wait,
+// so work on that frame that pushes deep enough writes it after the frame interrupt. Each
+// function below is the byte one such writer leaves there; the battle keeps the last one written in a tick as
+// BattleState::actorLeftBelowTheRecords, and the presentation hands its own through
+// BattleInput::actorLeftBelowTheRecords.
+//
+//     state.actorLeftBelowTheRecords = actorTheIntakeLeaves(BattleCommandId::ROW);    // 0x14
+//     state.actorLeftBelowTheRecords = actorTheIntakeLeaves(BattleCommandId::MAGIC);  // 0, a spell cost's
+//
+// The commands whose intake works out a spell cost (GetMPCost battle_main.asm:12978-12986): Magic, Lore, Summon and
+// X-Magic.
+inline constexpr std::array<BattleCommandId, 4> kCommandsWithASpellCost{BattleCommandId::MAGIC, BattleCommandId::LORE,
+                                                                       BattleCommandId::SUMMON, BattleCommandId::X_MAGIC};
+
+// What the intake of a command with a spell cost leaves: the high byte of the attacker's slot offset, which the
+// spell cost pushes as a word (GetMPCost :12991), 0 for every party member.
+inline constexpr std::uint8_t kActorASpellCostCommandLeaves = 0;
+
+// The byte taking in `chosen` leaves: the command's own byte, which the command's bit lookup pushes (GetBitPtr
+// :13476), or kActorASpellCostCommandLeaves for a command in kCommandsWithASpellCost, whose spell cost pushes after
+// it. X-Magic's second spell, taken in as X-Magic, leaves the same.
+std::uint8_t actorTheIntakeLeaves(BattleCommandId chosen);
+
+// The byte a run roll leaves: the low byte of the return of the random number's call of the multiplication (RandA
+// :12399), 0x75 on the US cartridges. Throws std::runtime_error for a version whose call sites have no known place
+// (the Japanese cartridge).
+std::uint8_t actorTheRunRollLeaves(GameVersion version);
+
+// How many bytes each battler takes in the battle program's per-battler tables: a battler's slot offset is this many
+// times its index.
+inline constexpr std::uint8_t kBytesPerBattlerInTheTables = 2;
+
+// The byte a damage-over-time action queued for `slot` leaves (poison, Sap, Regen, the seize drain): the slot's offset
+// in the battle program's per-battler tables, which the spell cost's work for the queued action pushes (GetMPCost
+// :12972).
+std::uint8_t actorADamageOverTimeActionLeaves(BattlerSlot slot);
+
+// The byte a gauge filling that opens a member's menu leaves: the high byte of the return of the menu queue update's
+// last call of the slot update (btlgfx_main.asm:513), 0x02 on the US cartridges. Throws std::runtime_error for a
+// version whose call sites have no known place (the Japanese cartridge).
+std::uint8_t actorAMenuOpeningLeaves(GameVersion version);
+
+// The byte a look refresh's sheet load leaves: the index of the graphics loaded, which the load pushes
+// (LoadCharGfx btlgfx_main.asm:8517-8521).
+std::uint8_t actorASheetLoadLeaves(CharacterGfxId graphics);
 
 }  // namespace ostinato::battle

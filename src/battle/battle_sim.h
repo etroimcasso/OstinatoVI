@@ -14,7 +14,7 @@
 //         battle.tick({.timeRunning = presentation.timeRuns(),
 //                      .presentationIdle = presentation.idle(),
 //                      .playerActions = menu.finishedActions(),
-//                      .actorLeftBelowTheRecords = presentation.actorLeftBelowTheRecords()});
+//                      .actorLeftBelowTheRecords = battleInput(shown).actorLeftBelowTheRecords});
 //     }
 //     for (const BattleRequest& request : battle.takeRequests()) presentation.handle(request);  // the close
 //     party = battle.result()->party;
@@ -58,9 +58,11 @@ struct BattleInput {
     // when a load or a redraw of that sheet changed them (battle/party_looks.h): the battle takes them
     // in place of its own. Empty when the sheet changed nothing.
     std::optional<PastTheRecords> pastTheRecords;
-    // The actor of the record below the first (RecordBelowTheFirst::actor) as this frame's work left it, when
-    // that work wrote it after the frame interrupt did. A refresh this tick of a party slot whose record index
-    // is none reads it. Empty when the frame's work left the interrupt's byte standing.
+    // The actor of the record below the first (RecordBelowTheFirst::actor) as the presentation's work this frame
+    // left it: the graphics index a look refresh's sheet load pushed (actorASheetLoadLeaves()). Empty when that
+    // work left the frame interrupt's byte standing. The battle's own work in the tick (a command taken in, a run
+    // roll, a damage-over-time action queued, a menu opened) writes over it, and a refresh this tick of a party
+    // slot whose record index is none reads what was written last (BattleState::actorLeftBelowTheRecords).
     std::optional<std::uint8_t> actorLeftBelowTheRecords;
 };
 
