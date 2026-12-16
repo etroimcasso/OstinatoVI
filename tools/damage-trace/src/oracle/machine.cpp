@@ -187,6 +187,10 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
         kBattleExt, {.inputs = {retropp::snes::C, retropp::snes::X, retropp::snes::Y, retropp::snes::P,
                                 retropp::snes::DB, retropp::snes::D},
                      .isa = retropp::Isa::Wdc65816});
+    frameWorkCall_ = machine_.bindRoutine<RegistersCall>(
+        retropp::snes::rtl(kBattleExt), {.inputs = {retropp::snes::C, retropp::snes::X, retropp::snes::Y, retropp::snes::P,
+                                                    retropp::snes::DB, retropp::snes::D},
+                                         .isa = retropp::Isa::Wdc65816});
     updateBattleTime_ = machine_.bindRoutine<Call>(retropp::snes::rtl(kUpdateBattleTimeExt), byteWide);
     const retropp::RoutineBinding graphicsRoutine{
         .inputs = {retropp::snes::C, retropp::snes::P, retropp::snes::DB, retropp::snes::D},
@@ -267,12 +271,14 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(ima
                              .handler = [this](retropp::Vm&, std::uint32_t) { magicEventUndodgeableNext(); },
                              .armed = false}));
     // A routine run on the frame its callers give it (runOnTheLoopsFrame()) ends at the exit its kReturnLandings
-    // row names, in place of the instruction there and with no step ended.
+    // row names, in place of the instruction there and with no step ended. An exit in the battle program's bank ends
+    // the field's call by RTS; one in another bank, the long call's (frameWorkCall_), by RTL.
     retropp::EscapeMap landings;
     for (const ReturnLanding& landing : kReturnLandings) {
+        const bool inTheBattleProgramsBank = (landing.at & kBankBits) == (kBattleExt & kBankBits);
         landings.declarations.push_back(retropp::GuestEscape{
             .key = landing.key,
-            .at = landing.at,
+            .at = inTheBattleProgramsBank ? landing.at : retropp::snes::rtl(landing.at),
             .replaces = retropp::routine(
                 retropp::RoutineBinding{.inputs = {retropp::snes::S}, .output = retropp::snes::S},
                 [this](std::uint16_t stackPointer) -> std::uint16_t { return leaveTheStep(stackPointer); }),

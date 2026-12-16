@@ -721,8 +721,9 @@ private:
     void layTheBackgroundTheScriptChanges(std::span<const ScriptCommandRead> script);
     // Whose frame a frame of a whole battle is: the graphics program's own (WaitFrame
     // btlgfx_main.asm:425-439), or a one-frame command the battle program asks for (BtlGfx_01 :392-409),
-    // on which one party slot's look is refreshed.
-    enum class FrameWait : std::uint8_t { TheGraphicsPrograms, TheBattles };
+    // on which one party slot's look is refreshed — the loop's own frame wait (BattleLoop battle_main.asm:72-73),
+    // whose look refresh and clock run on the loop's frame (runTheFrameWork()), or another, the wrap-up's.
+    enum class FrameWait : std::uint8_t { TheGraphicsPrograms, TheBattles, TheLoops };
     // One frame of a whole battle, as the interrupt's body and the frame wait run it: the vanish fade's
     // turn and the counters, the look refresh of a frame that is the battle's, then the clock.
     void runFrame(Frame frame, FrameWait wait = FrameWait::TheGraphicsPrograms);
@@ -994,6 +995,10 @@ private:
     // accumulator, X and Y it is called with (runOnTheLoopsFrame()).
     using RegistersCall = void(std::uint16_t, std::uint16_t, std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
     retropp::Routine<RegistersCall> fieldCall_;
+    // The same call made long, for the loop's frame wait's own work (runTheFrameWork()): its routines return into the
+    // graphics program's bank, and a call returns where its return is taken, so the call's return is a bank and an
+    // address, popped by RTL at the routine's exit.
+    retropp::Routine<RegistersCall> frameWorkCall_;
     // The clock the graphics program calls.
     retropp::Routine<Call> updateBattleTime_;
     // The graphics program's routines for the party's sheets, looks and place in the scene, each entered with the
@@ -1042,6 +1047,11 @@ private:
     struct FieldStackRun {
         // The routine being run on the loop's frame, in place of a step of the battle.
         std::optional<RoutineOnTheLoopsFrame> routine;
+        // A routine of the loop's frame wait's own work being run on the loop's frame inside a step
+        // (runTheFrameWork()): the loop's ten bytes and the graphics call's stand as the machine holds them. Its
+        // call's long return, laid back for the exit's RTL to pop.
+        std::optional<RoutineOnTheLoopsFrame> frameWork;
+        std::array<std::uint8_t, 3> frameWorkCallReturnBytes{};
         // The stack pointer the call's own return is popped from: the step's end returns there.
         std::uint16_t callReturn = 0;
         // The loop's head's stack pointer, once a step has ended there: the next step resumes on it.
@@ -1068,6 +1078,9 @@ private:
     // and its code entered for a battle's first step, the loop's head entered for every step after. Returns
     // the stack pointer the return standing in at Battle_ext pops from.
     std::uint16_t enterTheBattle(std::uint16_t stackPointer);
+    // The field-call escape's answer for the loop's frame wait's own work (runTheFrameWork()), with `stackPointer` the
+    // long call's, below its return: the bytes below the graphics call laid and the routine entered below them.
+    std::uint16_t enterTheFrameWork(std::uint16_t stackPointer);
     // The stack pointer a step's end returns from: the call's own return while a battle runs on the field's
     // stack, `stackPointer` itself (the routine's own caller) otherwise.
     std::uint16_t leaveTheStep(std::uint16_t stackPointer);
@@ -1098,6 +1111,18 @@ private:
     // `routine` called at Battle_ext on its frame (runOnTheLoopsFrame()) with its registers, both register widths
     // narrow, in the battle's data bank and direct page.
     void callOnItsFrame(const RoutineOnTheLoopsFrame& routine);
+    // A routine of the loop's frame wait's own work, `to`, entered where BtlGfx_01 enters it: below the loop's ten
+    // bytes, the loop's `jsr ExecBtlGfx`, ExecBtlGfx's narrow X, Y and status as the stack holds them, its long call of
+    // the graphics program, BtlGfx_01's two wide index registers (kLoopsIndexRegister) and the routine's own call,
+    // `routineCall`, top first; its return lands on the escape `exitKey` names.
+    [[nodiscard]] RoutineOnTheLoopsFrame frameWorkOnTheLoopsFrame(const std::vector<std::uint8_t>& routineCall,
+                                                                  std::uint32_t to, const char* exitKey);
+    // `routine`, part of the loop's frame wait's own work, run on the loop's frame from inside the wait's answer, in
+    // `status`, so that its pushes land where the real machine's do: the call at Battle_ext is made again, the
+    // field-call escape lays the bytes below the graphics call and enters the routine below them, laying no byte of
+    // the interrupt's (the wait's answer laid it, and the frame's work before may have written over it since), and
+    // the routine's return lands on its exit, which ends the nested call. The step's run is left as it stood.
+    void runTheFrameWork(RoutineOnTheLoopsFrame routine, std::uint8_t status);
     // The lowest cell of the stack page the last frame laid holds (RoutineOnAStep::frameBottom), until a routine
     // run takes it.
     std::optional<std::uint16_t> lastFrameBottom_;
@@ -1119,6 +1144,9 @@ private:
         // The final battle's scroll ($0C) has been asked for since the loop's last frame wait: battle time
         // stops for the script that follows it (BtlGfx_0c :135 to GfxCmd_12's :22104).
         bool scrolling = false;
+        // The clock is running on the loop's frame (runTheFrameWork()): a menu it opens leaves the menu queue
+        // update's returns where the real machine's do.
+        bool clockOnTheLoopsFrame = false;
         std::vector<std::uint16_t> facings;  // the facings written each frame (wholeBattle())
         std::vector<StepCellWrite> cartridgeWrites;  // BattleScenario::cartridgeWrites
     };

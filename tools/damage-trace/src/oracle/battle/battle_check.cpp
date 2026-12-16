@@ -23,6 +23,8 @@
 
 #include "cells/battle/state.h"
 #include "cells/status/effects.h"
+#include "oracle/battle/interrupt_frame.h"
+#include "oracle/routines.h"
 
 namespace ostinato::trace {
 
@@ -196,6 +198,16 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
         lines += named(at + ", past the party's records", differences(ours.pastTheRecords, theirs.pastTheRecords));
         lines += named(at + ", the party's looks", differences(port.looks[step], theirs.looks));
         lines += named(at + ", the party as shown", differences(shownPartyOf(ours), theirs.shownParty));
+        // The byte below the records the step's refresh read: the port's own once its frame's work wrote one, the
+        // frame interrupt's at the loop's wait when it wrote none.
+        const std::uint8_t portsActor = ours.actorLeftBelowTheRecords.value_or(
+            byteTheInterruptLeaves(cells::kBelowTheRecordsActor, routines::kLoopsFrameWaitStackPointer));
+        if (portsActor != theirs.actorLeftBelowTheRecords) {
+            char text[96];
+            std::snprintf(text, sizeof text, "%s, below the party's records: port %02X cartridge %02X\n", at.c_str(),
+                          portsActor, theirs.actorLeftBelowTheRecords);
+            lines += text;
+        }
         lines += named(at + ", write-set gate", uncoveredWrites(ours, theirs.writes, &theirs.cells));
         if (step > 0) {
             // The carried reads are held by the step before's state, laid as that step is.

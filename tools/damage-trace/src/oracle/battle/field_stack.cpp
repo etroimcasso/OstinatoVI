@@ -132,6 +132,50 @@ void DamageOracle::callOnItsFrame(const RoutineOnTheLoopsFrame& routine) {
     });
 }
 
+DamageOracle::RoutineOnTheLoopsFrame DamageOracle::frameWorkOnTheLoopsFrame(const std::vector<std::uint8_t>& routineCall,
+                                                                            std::uint32_t to, const char* exitKey) {
+    // ExecBtlGfx's `phx`, `phy` and `php` (battle_main.asm:16370-16372), just below the loop's `jsr ExecBtlGfx` return:
+    // the bytes the loop left there, read top first.
+    constexpr std::uint32_t kExecBtlGfxPushes = 3;
+    const auto loopBottom = static_cast<std::uint16_t>(kFieldStackTop + 1 - kLoopsFrameBytes);
+    const std::uint32_t pushesBottom = kWorkRam + loopBottom - kCallReturnBytes - kExecBtlGfxPushes;
+    std::vector<std::uint8_t> pushes = machine_.read(retropp::MemoryRegion{.at = pushesBottom, .size = kExecBtlGfxPushes});
+    std::reverse(pushes.begin(), pushes.end());
+    return RoutineOnTheLoopsFrame{
+        .to = to,
+        .belowTheLoop = frameOf({returnBytes(kLoopFrameWaitCall), pushes, longReturnBytes(kExecBtlGfxExtCall),
+                                 {kLoopsIndexRegister, kLoopsIndexRegister, kLoopsIndexRegister, kLoopsIndexRegister},
+                                 routineCall}),
+        .in = {},
+        .partyZLevel = 0,
+        .exitKey = exitKey};
+}
+
+void DamageOracle::runTheFrameWork(RoutineOnTheLoopsFrame routine, std::uint8_t status) {
+    if (!fieldStack_ || routine.exitKey == nullptr) {
+        throw std::logic_error("the loop's frame wait's own work runs on the loop's frame of a battle run on the field's "
+                               "stack, and names the escape its return lands on");
+    }
+    const char* exitKey = routine.exitKey;
+    // The step's run as it stood, put back once the nested call has ended: its entry and exit keep their own call's
+    // return in it.
+    const FieldStackRun step = *fieldStack_;
+    fieldStack_->frameWork = std::move(routine);
+    struct Done {
+        DamageOracle& oracle;
+        const char* exitKey;
+        const FieldStackRun& step;
+        ~Done() {
+            oracle.machine_.escapes()[kFieldCallKey].armed(false);
+            oracle.machine_.escapes()[exitKey].armed(false);
+            *oracle.fieldStack_ = step;
+        }
+    } done{*this, exitKey, step};
+    machine_.escapes()[kFieldCallKey].armed(true);
+    machine_.escapes()[exitKey].armed(true);
+    frameWorkCall_(0, 0, 0, status, kBattleDataBank, kBattleDirectPage);
+}
+
 void DamageOracle::runOnTheLoopsFrame(RoutineOnTheLoopsFrame routine, const std::function<void()>& work) {
     // The routine's return lands where its exit escape ends the call (kReturnLandings).
     if (routine.exitKey == nullptr) {
@@ -182,6 +226,9 @@ std::uint16_t DamageOracle::enterTheBattle(std::uint16_t stackPointer) {
     // The escape stays armed through this answer: the core asks what stands at Battle_ext once it returns, and
     // the RTL must stand there. The instruction the RTL lands on disarms it.
     FieldStackRun& run = *fieldStack_;
+    if (run.frameWork) {
+        return enterTheFrameWork(stackPointer);
+    }
     run.callReturn = stackPointer;
     run.oracleReadsLeft = static_cast<int>(kRtlBytes);
     // The call's return, just laid below the stack pointer the machine was parked with; and the battle's two
@@ -233,11 +280,41 @@ std::uint16_t DamageOracle::enterTheBattle(std::uint16_t stackPointer) {
     return static_cast<std::uint16_t>(top - kRtlBytes);
 }
 
+std::uint16_t DamageOracle::enterTheFrameWork(std::uint16_t stackPointer) {
+    FieldStackRun& run = *fieldStack_;
+    run.callReturn = stackPointer;
+    run.oracleReadsLeft = static_cast<int>(kRtlBytes);
+    // The long call's return, kept for the exit to lay back: BtlGfx_01's pushes are laid over it.
+    const retropp::MemoryRegion callReturnPlace{.at = kWorkRam + stackPointer + 1, .size = kRtlBytes};
+    const std::vector<std::uint8_t> laid = machine_.read(callReturnPlace);
+    std::copy(laid.begin(), laid.end(), run.frameWorkCallReturnBytes.begin());
+    // The loop's ten bytes and the bytes above the graphics call stand as the machine holds them, the frame's lay of
+    // them writing what is there; the routine is entered below BtlGfx_01's pushes and its own call. No byte of the
+    // interrupt's is laid: the wait's answer laid it.
+    const auto loopBottom = static_cast<std::uint16_t>(kFieldStackTop + 1 - kLoopsFrameBytes);
+    std::uint16_t below = loopBottom;
+    for (const std::uint8_t byte : run.frameWork->belowTheLoop) {
+        --below;
+        writeByte(kWorkRam + below, byte);
+    }
+    const auto top = static_cast<std::uint16_t>(below - 1);
+    machine_.write(retropp::MemoryRegion{.at = kWorkRam + top - (kRtlBytes - 1), .size = kRtlBytes},
+                   wayTo(run.frameWork->to));
+    return static_cast<std::uint16_t>(top - kRtlBytes);
+}
+
 std::uint16_t DamageOracle::leaveTheStep(std::uint16_t stackPointer) {
     if (!fieldStack_) {
         return stackPointer;
     }
     FieldStackRun& run = *fieldStack_;
+    if (run.frameWork) {
+        // The frame's work ends: the long call's return laid back for the exit's RTL to pop.
+        machine_.write(retropp::MemoryRegion{.at = kWorkRam + run.callReturn + 1, .size = kRtlBytes},
+                       run.frameWorkCallReturnBytes);
+        run.oracleReadsLeft = static_cast<int>(kRtlBytes);
+        return run.callReturn;
+    }
     run.loopStack = stackPointer;
     // The call's return laid back for the return standing in here to pop, keeping what the battle had there.
     const retropp::MemoryRegion callReturnPlace{.at = kWorkRam + run.callReturn + 1, .size = kCallReturnBytes};

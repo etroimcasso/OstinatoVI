@@ -117,6 +117,8 @@ void takePlayerAction(BattleState& state, ActionExecutor& executor, const Player
 
     const bool xMagic = chosen.command == BattleCommandId::X_MAGIC;
     const BattleCommandId first = xMagic ? BattleCommandId::MAGIC : chosen.command;
+    // Mimic's mark as the command comes in, which pricing its first action takes.
+    const bool mimicking = state.mimicking;
     addAction(state, slot, settleCommand(state, executor, slot, first, chosen.attack, chosen.targets));
     if (xMagic) {
         // X-Magic's second spell takes none of the first's adjustments but the confused/zombie rule.
@@ -129,7 +131,7 @@ void takePlayerAction(BattleState& state, ActionExecutor& executor, const Player
                                 .targets = secondTargets});
     }
     // Taking the command in leaves its byte below the records; the last action taken in this tick stands.
-    state.actorLeftBelowTheRecords = actorTheIntakeLeaves(chosen.command);
+    state.actorLeftBelowTheRecords = actorTheIntakeLeaves(chosen.command, mimicking);
 }
 
 }  // namespace

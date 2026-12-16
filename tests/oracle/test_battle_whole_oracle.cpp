@@ -823,6 +823,19 @@ TEST_F(BattleWholeOracleTest, AnEmptySlotsRefreshGivesItTheRecordBelowTheFirstsS
     });
 }
 
+// A drawn loop step hands its state out at the start of its own frame, where the frame interrupt's byte stands below
+// the records: the routine checks lay the frame's work themselves, the intake's among them.
+TEST_F(BattleWholeOracleTest, ADrawnLoopStepBeginsAtTheInterruptsByte) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    for (const std::uint32_t seed : {1u, 2u, 3u, 4u}) {
+        SCOPED_TRACE(seed);
+        std::mt19937 rng{seed};
+        const trace::LoopStep step = trace::drawLoopStep(rng, content().text, content().monsterSprites,
+                                                         *content().noDanceBackground, cartridge());
+        EXPECT_FALSE(step.state.actorLeftBelowTheRecords.has_value());
+    }
+}
+
 // The slot's four command rows are the start's fill before the refresh and after it: UpdateCmdList skips a row
 // whose command byte has bit 7 and rotates the carry it set back into the row's second byte (:13581-13584,
 // :13610-13611). Its Genji Glove byte is the fill's $FF before, and after it the Genji Glove bit of the record
@@ -2480,6 +2493,143 @@ TEST_F(BattleWholeOracleTest, ALaterStagesEmptySlotIsRefreshedWithTheWeaponACarr
         EXPECT_EQ(first.pastTheRecords.weaponBelowTheFirst, kEsperTerrasWeaponPastTheRecords);
         EXPECT_EQ(check.cartridge.steps[*stage].pastTheRecords.weaponBelowTheFirst, kEsperTerrasWeaponPastTheRecords);
         EXPECT_EQ(first.actorLeftBelowTheRecords, std::nullopt) << "the interrupt's byte, as the frame's work left none";
+    });
+}
+
+// The first battle of the sweep's draws, looked through up to kDrawsLookedThrough, whose port battle has a step at
+// which `holds` holds, with that step.
+struct DrawnStep {
+    trace::BattleScenario scenario;
+    std::size_t step = 0;
+};
+std::optional<DrawnStep> firstDrawnStepWhere(
+    const assets::IngestedContent& content, const assets::HiRomImage& cartridge,
+    const std::function<bool(const trace::PortBattle&, std::size_t)>& holds) {
+    std::mt19937 rng{trace::kSweepSeed};
+    for (int draw = 0; draw < kDrawsLookedThrough; ++draw) {
+        trace::BattleScenario scenario =
+            trace::drawBattleScenario(rng, content.text, content.monsterSprites, *content.noDanceBackground, cartridge);
+        const trace::PortBattle port = trace::portBattle(scenario, content.text, content.monsterSprites, content.characterSheets);
+        for (std::size_t step = 0; step + 1 < port.steps.size(); ++step) {
+            if (holds(port, step)) {
+                return DrawnStep{.scenario = std::move(scenario), .step = step};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+// The byte below the records a step's refresh read, three ways: the cartridge's after the step's frame work, the
+// port's (the frame interrupt's, 0, where the frame's work wrote none), and `listing`, the listing's reading.
+void expectLeftBelowTheRecords(const trace::BattleCheck& check, std::size_t step, std::uint8_t listing) {
+    ASSERT_LT(step, check.cartridge.steps.size());
+    ASSERT_LT(step, check.port.steps.size());
+    EXPECT_EQ(check.cartridge.steps[step].actorLeftBelowTheRecords, listing);
+    EXPECT_EQ(check.port.steps[step].actorLeftBelowTheRecords, std::optional<std::uint8_t>{listing});
+}
+
+// A run roll on a step's frame: RandA's `jsr MultAB` (battle_main.asm:12399) at $C2:4B73 leaves its return, the
+// address of its last byte, $4B75, and the low byte lands at $15DB.
+TEST_F(BattleWholeOracleTest, AFramesRunRollLeavesItsByteBelowTheRecords) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    constexpr std::uint8_t kReturnsLowByte = 0x75;
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const std::optional<DrawnStep> drawn =
+            firstDrawnStepWhere(content(), oracle.cartridge(), [](const trace::PortBattle& port, std::size_t step) {
+                return port.steps[step].actorLeftBelowTheRecords == battle::actorTheRunRollLeaves(port.steps[step].version);
+            });
+        ASSERT_TRUE(drawn.has_value()) << "no battle of " << kDrawsLookedThrough << " draws rolls to run on a step's frame";
+        const trace::BattleCheck check = checkedWhole(oracle, drawn->scenario);
+        EXPECT_EQ(battle::actorTheRunRollLeaves(GameVersion::US_1_1), kReturnsLowByte);
+        expectLeftBelowTheRecords(check, drawn->step, kReturnsLowByte);
+    });
+}
+
+// A damage-over-time action queued on a step's frame: GetMPCost's `phx` under CreateRetalAction (:12972) pushes the
+// battler's slot offset, twice its index, whose low byte lands at $15DB.
+TEST_F(BattleWholeOracleTest, AFramesDamageOverTimeActionLeavesItsSlotBelowTheRecords) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        std::optional<battle::BattlerSlot> queuedFor;
+        const std::optional<DrawnStep> drawn = firstDrawnStepWhere(
+            content(), oracle.cartridge(), [&](const trace::PortBattle& port, std::size_t step) {
+                const battle::BattleState& state = port.steps[step];
+                for (int index = 0; index < battle::kBattlerSlots && state.actorLeftBelowTheRecords; ++index) {
+                    const battle::BattlerSlot slot = battle::BattlerSlot::fromIndex(index);
+                    const auto damageOverTime = [](const std::deque<battle::Action>& list) {
+                        return std::count_if(list.begin(), list.end(), [](const battle::Action& action) {
+                            return std::holds_alternative<battle::DamageOverTime>(action);
+                        });
+                    };
+                    if (damageOverTime(port.steps[step + 1].at(slot).counterActions) >
+                            damageOverTime(state.at(slot).counterActions) &&
+                        *state.actorLeftBelowTheRecords == battle::actorADamageOverTimeActionLeaves(slot)) {
+                        queuedFor = slot;
+                        return true;
+                    }
+                }
+                return false;
+            });
+        ASSERT_TRUE(drawn.has_value()) << "no battle of " << kDrawsLookedThrough
+                                       << " draws queues damage over time on a step's frame";
+        const trace::BattleCheck check = checkedWhole(oracle, drawn->scenario);
+        expectLeftBelowTheRecords(check, drawn->step, static_cast<std::uint8_t>(2 * queuedFor->index()));
+    });
+}
+
+// A menu opening on a step's frame: BtlGfx_02's `jsr _c10286` (btlgfx_main.asm:481) and _c10286's last `jsr _c102b2`
+// (:513) at $C1:02A9, whose return, $02AB, leaves its high byte at $15DB.
+TEST_F(BattleWholeOracleTest, AFramesMenuOpeningLeavesItsPageBelowTheRecords) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    constexpr std::uint8_t kReturnsHighByte = 0x02;
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const std::optional<DrawnStep> drawn =
+            firstDrawnStepWhere(content(), oracle.cartridge(), [](const trace::PortBattle& port, std::size_t step) {
+                const battle::BattleState& state = port.steps[step];
+                for (int position = 0; position < battle::kPartySlots; ++position) {
+                    const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
+                    if (!state.at(slot).inBattleMenu && port.steps[step + 1].at(slot).inBattleMenu &&
+                        state.actorLeftBelowTheRecords == battle::actorAMenuOpeningLeaves(state.version)) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        ASSERT_TRUE(drawn.has_value()) << "no battle of " << kDrawsLookedThrough << " draws opens a menu on a step's frame";
+        const trace::BattleCheck check = checkedWhole(oracle, drawn->scenario);
+        EXPECT_EQ(battle::actorAMenuOpeningLeaves(GameVersion::US_1_1), kReturnsHighByte);
+        expectLeftBelowTheRecords(check, drawn->step, kReturnsHighByte);
+    });
+}
+
+// The first battle aimed at a look's load at the loop's frame wait, counted from 0 (theAimedDraw()).
+constexpr int kLookLoadAimedDraw = 0;
+
+// A morph laid on the second party slot's member at the first step: the first loop wait's look refresh is that
+// slot's (the opening leaves $7B78 at 1, _c12f79 :6701-6702, :6784), and its load of Esper Terra's sheet pushes the
+// graphics index at $15DB (LoadCharGfx :8517-8521).
+TEST_F(BattleWholeOracleTest, AFramesSheetLoadLeavesTheGraphicsBelowTheRecords) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const trace::BattleScenario scenario =
+            theAimedDraw(trace::BattleAim::ALookLoadAtTheLoopsWait, kLookLoadAimedDraw, content(), oracle.cartridge());
+        const trace::BattleCheck check = checkedWhole(oracle, scenario);
+        const std::optional<std::size_t> step = firstStepWhere(check.port, [](const battle::BattleState& state) {
+            return state.actorLeftBelowTheRecords ==
+                   std::optional<std::uint8_t>{static_cast<std::uint8_t>(CharacterGfxId::ESPER_TERRA)};
+        });
+        ASSERT_TRUE(step.has_value());
+        ASSERT_LT(*step + 1, check.cartridge.steps.size());
+        EXPECT_EQ(check.cartridge.steps[*step + 1].looks.members[1].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+        expectLeftBelowTheRecords(check, *step, static_cast<std::uint8_t>(CharacterGfxId::ESPER_TERRA));
     });
 }
 

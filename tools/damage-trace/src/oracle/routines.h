@@ -149,6 +149,24 @@ inline constexpr const char* kAfterTheEnabledMagicKey = "AfterAction2 after the 
 inline constexpr std::uint32_t kLoopFrameWaitCall = 0xC20025;
 inline constexpr std::uint32_t kExecBtlGfxExtCall = 0xC26425;
 inline constexpr std::uint32_t kBtlGfx01ClockCall = 0xC1021F;
+// The index registers the loop's routines save below the loop's frame where the loop holds them: nothing of the
+// battle reads these bytes, and the stack page is out of the comparison, so they are laid as 0.
+inline constexpr std::uint8_t kLoopsIndexRegister = 0;
+// The frame's work at the loop's frame wait, run on the loop's frame (DamageOracle::runTheFrameWork()): BtlGfx_01's
+// `jsr _c12f79` (btlgfx_main.asm:398), whose return lands on its `jsr _c102ca` (:399), and its call of the clock
+// (kBtlGfx01ClockCall, :406), whose return lands on its `ply` (:407). Each exit stands before the graphics program
+// goes on to the menus, the status window and the death fade.
+inline constexpr std::uint32_t kRefreshALookCall = 0xC10206;
+inline constexpr std::uint32_t kBtlGfx01AfterTheLooks = 0xC10209;
+inline constexpr const char* kBtlGfx01AfterTheLooksKey = "BtlGfx_01 after the look refresh";
+inline constexpr std::uint32_t kBtlGfx01AfterTheClock = 0xC10223;
+inline constexpr const char* kBtlGfx01AfterTheClockKey = "BtlGfx_01 after the clock";
+// The calls whose returns a menu opening leaves on the stack (BtlGfx_02 :463-486): its `jsr _c10286` (:481) and
+// _c10286's second `jsr _c102b2` (:513), whose return's high byte stands at $15DB when the clock opens the menu on
+// the loop's frame; and RandA's `jsr MultAB` (battle_main.asm:12399), whose return a run roll leaves there.
+inline constexpr std::uint32_t kBtlGfx02MenuQueueCall = 0xC10279;
+inline constexpr std::uint32_t kMenuQueueUpdateSlotCall = 0xC102A9;
+inline constexpr std::uint32_t kRandAMultAbCall = 0xC24B73;
 inline constexpr std::uint32_t kUpdateBattleTimeIntakeCall = 0xC2111E;
 inline constexpr std::uint32_t kAfterTheIntake = 0xC21121;
 inline constexpr const char* kAfterTheIntakeKey = "UpdateBattleTime after the intake";
@@ -281,6 +299,7 @@ using graphics::kMenuQueuePosition;
 using graphics::kMergeItemsObtained;
 using graphics::kOneFrame;
 using graphics::kOpenBattleScene;
+using graphics::kOpenMenu;
 using graphics::kScrollFinalBattle;
 using graphics::kVictory;
 inline constexpr const char* kGraphicsKey = "graphics";
@@ -342,7 +361,7 @@ struct RoutineOpening {
     std::size_t length;
 };
 // Each routine's first instruction, as the cartridge holds it.
-inline constexpr std::array<RoutineOpening, 107> kOpenings{{
+inline constexpr std::array<RoutineOpening, 113> kOpenings{{
     {"FieldMain's call of ExecBattle", kExecBattleCall, {0x20, 0x3E, 0xC1, 0x4C, 0x7F}, 5},  // jsr ExecBattle; jmp
     {"ExecBattle after its calls", kExecBattleAfterItsCalls, {0xAE, 0x03, 0x08, 0x8E, 0xA6}, 5},  // ldx $0803; stx
     {"ExecBattle's call of the battle", kExecBattleBattleCall, {0x22, 0x00, 0x00, 0xC2, 0x2B}, 5},  // jsl Battle_ext; pld
@@ -436,6 +455,8 @@ inline constexpr std::array<RoutineOpening, 107> kOpenings{{
     {"a member's action after its delay", kAfterTheMembersDelay, {0x4C, 0xCB, 0x4E}, 3},      // jmp CreateNormalAction
     {"a random action after its delay", kAfterTheRandomDelay, {0x4C, 0xCB, 0x4E}, 3},         // jmp CreateNormalAction
     {"a script's command after its delay", kAfterTheScriptsDelay, {0x20, 0xAD, 0x4E}, 3},     // jsr CreateDefaultAction
+    {"BtlGfx_01 after the look refresh", kBtlGfx01AfterTheLooks, {0x20, 0xCA, 0x02}, 3},       // jsr _c102ca
+    {"BtlGfx_01 after the clock", kBtlGfx01AfterTheClock, {0x7A, 0xFA, 0x6B}, 3},              // ply; plx; rtl
     // The calls whose returns lie on the loop's routines' frames.
     {"ExecAction's call of ExecCmd", kExecActionCommandCall, {0x20, 0xD3, 0x13}, 3},           // jsr ExecCmd
     {"ExecCmd's call of AfterAction2", kExecCmdAfterActionCall, {0x20, 0x3F, 0x08}, 3},        // jsr AfterAction2
@@ -444,6 +465,10 @@ inline constexpr std::array<RoutineOpening, 107> kOpenings{{
     {"the loop's call of ExecBtlGfx", kLoopFrameWaitCall, {0x20, 0x11, 0x64}, 3},              // jsr ExecBtlGfx
     {"ExecBtlGfx's call of the graphics program", kExecBtlGfxExtCall, {0x22, 0x00, 0x00, 0xC1}, 4},  // jsl
     {"BtlGfx_01's call of the clock", kBtlGfx01ClockCall, {0x22, 0x03, 0x00, 0xC2}, 4},        // jsl UpdateBattleTime_ext
+    {"BtlGfx_01's call of the look refresh", kRefreshALookCall, {0x20, 0x76, 0x2F}, 3},        // jsr _c12f79
+    {"BtlGfx_02's call of the menu queue update", kBtlGfx02MenuQueueCall, {0x20, 0x86, 0x02}, 3},  // jsr _c10286
+    {"the menu queue update's last call", kMenuQueueUpdateSlotCall, {0x20, 0xB2, 0x02}, 3},    // jsr _c102b2
+    {"RandA's call of MultAB", kRandAMultAbCall, {0x20, 0x81, 0x47}, 3},                       // jsr MultAB
     {"UpdateBattleTime's call of GetPlayerAction", kUpdateBattleTimeIntakeCall, {0x20, 0x1F, 0x4D}, 3},
     {"a member's call of CalcCmdDelay", kQueueActionDelayCall, {0x20, 0xE4, 0x03}, 3},         // jsr CalcCmdDelay
     {"a random action's call of CalcCmdDelay", kQueueActionRandomDelayCall, {0x20, 0xE4, 0x03}, 3},
@@ -470,8 +495,12 @@ struct ReturnLanding {
     const char* key;
     std::uint32_t at;
 };
-inline constexpr std::array<ReturnLanding, 9> kReturnLandings{{
+// The bank of a long address: a near return lands in the bank it is taken in.
+inline constexpr std::uint32_t kBankBits = 0xFF0000;
+inline constexpr std::array<ReturnLanding, 11> kReturnLandings{{
     {kLoopAfterTheRefreshKey, kBattleLoopAfterTheRefresh},  // the loop's `jsr UpdateCharProp`, :74
+    {kBtlGfx01AfterTheLooksKey, kBtlGfx01AfterTheLooks},    // BtlGfx_01's `jsr _c12f79`, btlgfx_main.asm:398
+    {kBtlGfx01AfterTheClockKey, kBtlGfx01AfterTheClock},    // BtlGfx_01's `jsl UpdateBattleTime_ext`, :406
     {kAfterTheCommandListKey, kAfterTheCommandList},        // AfterAction2's `jsr UpdateCmdList`, :1360
     {kAfterTheEnabledMagicKey, kAfterTheEnabledMagic},      // AfterAction2's `jsr UpdateEnabledMagic`, :1344
     {kAfterTheCommandBodyKey, kExecCmdAfterTheBody},        // ExecCmd's `jsr (CmdTbl,x)`, :3113

@@ -84,6 +84,10 @@ enum class BattleAim : std::uint8_t {
     // The final battle with every member's menu never answered and the run buttons held from the first frame, so the
     // first tier's monsters act until Face casts R. Polarity, whose animation walks the party members aimed at.
     RPolarityWalksAPartyMember,
+    // A morph laid at the first step on the member seated in the second party slot, whose look the first loop wait's
+    // look refresh refreshes (the opening leaves the next look slot at the second): its load of Esper Terra's sheet
+    // leaves the graphics below the records.
+    ALookLoadAtTheLoopsWait,
 };
 
 // A record's four command rows: `first`, `second` and two empty rows.
@@ -193,7 +197,9 @@ struct AimedBattle {
 //     Magitek armor and no zombie, holding Dance and no Rage, the party knowing a dance other than the one that
 //     matches the start's background, and the switch that lets only magic work cleared;
 //   - a dance with the background shown past the table: the same, the start's background drawn from FINAL_BATTLE_3,
-//     FINAL_BATTLE_4 and TENTACLES, so a later stage shows 56 to 58.
+//     FINAL_BATTLE_4 and TENTACLES, so a later stage shows 56 to 58;
+//   - a look's load leaving its graphics below the records: a morph laid at the first step on the member seated in
+//     the second party slot, as a morph timer's Revert lays one (a start with that slot empty is a try spent).
 // Every seat Berserk is every party member the start seats but Umaro, outside a colosseum match, a seat no record
 // holds and a cast member seated through a record not played among them, so no seat stands still until the
 // countdown ends the battle. BattleAim::None draws once.

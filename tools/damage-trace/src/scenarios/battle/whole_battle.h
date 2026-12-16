@@ -98,6 +98,9 @@ struct CartridgeStep {
     battle::PartyLooks looks;
     // The graphics program's cells that show the party (cells/battle/shown_party.h), read with the cells.
     ShownPartyCells shownParty;
+    // The byte at $15DB after this step's frame work, which the step's refresh of a slot with no record index reads
+    // as its actor: the frame interrupt's, or what the look refresh's sheet load and the clock's work left after it.
+    std::uint8_t actorLeftBelowTheRecords = 0;
     std::uint64_t frame = 0;     // the frames run before this one
     std::size_t firstCall = 0;   // this step's frame wait among WholeBattleResult::calls
     // Every cell of $7E:0000-3FFF the battle program wrote from the step before's frame wait to this one.
@@ -171,6 +174,9 @@ struct WholeBattleResult {
 // The port's whole battle over the same scenario: its state at each loop step's frame wait, before the
 // frame runs, and every request in order.
 struct PortBattle {
+    // Each step's state as the loop is about to read it, with the sheet's bytes a load laid since the last tick, and
+    // the byte below the records (BattleState::actorLeftBelowTheRecords) as the step's refresh read it, written after
+    // the step frame's tick.
     std::vector<battle::BattleState> steps;
     // The party's looks at each step's frame wait, before the frame's fade turn and look refresh.
     std::vector<battle::PartyLooks> looks;

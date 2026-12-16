@@ -23,6 +23,7 @@
 
 #include "cells/battle/state.h"
 #include "cells/damage/per_target.h"
+#include "oracle/battle/interrupt_frame.h"
 #include "oracle/routines.h"
 #include "scenarios/battle/battle_cells.h"
 #include "scenarios/common/bytes.h"
@@ -34,10 +35,6 @@ using namespace routines;
 using namespace detail;
 
 namespace {
-
-// The index registers the loop's routines save below the loop's frame where the loop holds them: nothing of the
-// battle reads these bytes, and the stack page is out of the comparison, so they are laid as 0.
-constexpr std::uint8_t kLoopsIndexRegister = 0;
 
 std::string named(const std::string& what, const std::string& lines) {
     return lines.empty() ? std::string{} : what + ":\n" + lines;
@@ -162,7 +159,14 @@ RoutineOnAStep DamageOracle::aim(const AimCase& c) {
 
 std::string DamageOracle::checkIntake(const IntakeCase& c) {
     const RoutineOnAStep cartridge = intake(c);
-    return stepRoutineDifferences(c.step, portIntake(c), cartridge);
+    const battle::BattleState port = portIntake(c);
+    // The byte below the records the intake left (actorTheIntakeLeaves()): the port's own once it took a command in,
+    // the frame interrupt's at the loop's wait when it took none.
+    const std::uint8_t portsActor = port.actorLeftBelowTheRecords.value_or(
+        byteTheInterruptLeaves(kBelowTheRecordsActor, kLoopsFrameWaitStackPointer));
+    std::string lines = byteDifference("below the party's records", portsActor,
+                                       cartridge.after[kBelowTheRecordsActor - kWorkRam]);
+    return lines + stepRoutineDifferences(c.step, port, cartridge);
 }
 
 std::string DamageOracle::checkAim(const AimCase& c) {

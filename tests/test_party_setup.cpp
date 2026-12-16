@@ -1340,13 +1340,23 @@ TEST(EquipmentChanges, RunAtTheStartOfEveryLoopStep) {
 // bit lookup pushes (GetBitPtr battle_main.asm:13476); a command with a spell cost leaves the high byte of the
 // attacker's slot offset, which the cost pushes after it as a word (GetMPCost :12978-12991), 0 for every member.
 TEST(ActorLeftBelowTheRecords, TheIntakeLeavesTheCommandAndNothingForASpellCost) {
-    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::ROW), 0x14);
-    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::FIGHT), 0x00);
-    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::THROW), 0x08);
+    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::ROW, false), 0x14);
+    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::FIGHT, false), 0x00);
+    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::THROW, false), 0x08);
     for (const BattleCommandId spellCost : {BattleCommandId::MAGIC, BattleCommandId::LORE, BattleCommandId::SUMMON,
                                             BattleCommandId::X_MAGIC}) {
-        EXPECT_EQ(battle::actorTheIntakeLeaves(spellCost), 0) << static_cast<int>(spellCost);
+        EXPECT_EQ(battle::actorTheIntakeLeaves(spellCost, false), 0) << static_cast<int>(spellCost);
     }
+}
+
+// Under Mimic's mark the spell cost clears the mark and returns before its push (GetMPCost :12975-12977), so the bit
+// lookup's command byte stands. X-Magic's second spell is priced after the first has cleared the mark, and pushes.
+TEST(ActorLeftBelowTheRecords, ASpellCostUnderMimicLeavesTheCommand) {
+    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::MAGIC, true), 0x02);
+    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::LORE, true), 0x0C);
+    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::SUMMON, true), 0x19);
+    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::X_MAGIC, true), 0);
+    EXPECT_EQ(battle::actorTheIntakeLeaves(BattleCommandId::ROW, true), 0x14);
 }
 
 // A run roll leaves the low byte of the return of RandA's `jsr MultAB` (:12399), the call's last byte at $C2:4B75.

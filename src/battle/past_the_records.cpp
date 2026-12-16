@@ -201,9 +201,12 @@ RecordBelowTheFirst recordBelowTheFirstAtTheWrapUp(WrapUpCaller caller, std::opt
     };
 }
 
-std::uint8_t actorTheIntakeLeaves(BattleCommandId chosen) {
-    if (std::find(kCommandsWithASpellCost.begin(), kCommandsWithASpellCost.end(), chosen) !=
-        kCommandsWithASpellCost.end()) {
+std::uint8_t actorTheIntakeLeaves(BattleCommandId chosen, bool mimicking) {
+    const bool spellCost = std::find(kCommandsWithASpellCost.begin(), kCommandsWithASpellCost.end(), chosen) !=
+                           kCommandsWithASpellCost.end();
+    // The last action taken in is the one priced last: X-Magic's second spell, priced after the first took the mark.
+    const bool lastPricedUnderMimic = mimicking && chosen != BattleCommandId::X_MAGIC;
+    if (spellCost && !lastPricedUnderMimic) {
         return kActorASpellCostCommandLeaves;
     }
     return static_cast<std::uint8_t>(chosen);

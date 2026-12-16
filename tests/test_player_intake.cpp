@@ -104,6 +104,19 @@ TEST(PlayerIntake, TakingASpellCommandInLeavesNothingButZero) {
     }
 }
 
+TEST(PlayerIntake, TakingASpellCommandInUnderMimicLeavesTheCommand) {
+    // Under Mimic's mark the spell cost clears the mark and returns before its push (GetMPCost :12975-12977): the
+    // command's byte the bit lookup pushed stands.
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    state.mimicking = true;
+    state.chosenActions.push_back({.character = kFriend, .command = BattleCommandId::MAGIC, .attack = AttackId::FIRE,
+                                   .targets = kAtMonster});
+    battle::takePlayerActions(state, executor);
+    EXPECT_EQ(state.actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x02});
+    EXPECT_FALSE(state.mimicking);
+}
+
 TEST(PlayerIntake, EveryWaitingChoiceIsTakenInTheOrderItWasMade) {
     BattleState state = makeBattle();
     battle::NullExecutor executor;

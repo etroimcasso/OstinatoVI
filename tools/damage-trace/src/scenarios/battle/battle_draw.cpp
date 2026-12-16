@@ -27,6 +27,7 @@
 #include "battle/battler_set.h"
 #include "battle/commands.h"
 #include "battle/party_looks.h"
+#include "battle/past_the_records.h"
 #include "battle/record_index.h"
 #include "data/attack_animations.h"
 #include "data/attack_properties.h"
@@ -113,7 +114,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 46> kReachRows{{
+constexpr std::array<std::string_view, 51> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -160,6 +161,11 @@ constexpr std::array<std::string_view, 46> kReachRows{{
     "a dance with the background shown past the table",
     "R. Polarity walking a party member to the other row",
     "a later stage's empty slot refreshed with the weapon a carried Morph's sheet left past the records",
+    "the intake leaving the command taken in below the records",
+    "a run roll leaving its byte below the records",
+    "a damage-over-time action leaving its slot below the records",
+    "a menu opening leaving its page below the records",
+    "a look's load leaving its graphics below the records",
 }};
 
 enum ReachRow : std::size_t {
@@ -209,6 +215,11 @@ enum ReachRow : std::size_t {
     kDanceWithTheBackgroundShownPastTheTableRow,
     kRPolarityWalksAPartyMemberRow,
     kLaterStageCarriedMorphRow,
+    kIntakeBelowTheRecordsRow,
+    kRunRollBelowTheRecordsRow,
+    kDamageOverTimeBelowTheRecordsRow,
+    kMenuOpeningBelowTheRecordsRow,
+    kLookLoadBelowTheRecordsRow,
 };
 
 // The battle's own commands the random pick can let through, each with its row.
@@ -834,6 +845,18 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         }
     }
 
+    // A morph laid on the member seated in the second party slot, as a morph timer's Revert lays one: the first loop
+    // wait's look refresh is that slot's.
+    if (aim == BattleAim::ALookLoadAtTheLoopsWait) {
+        const battle::BattlerSlot second = battle::BattlerSlot::character(1);
+        if (started.at(second).actor) {
+            const auto updates = static_cast<std::uint16_t>(1 + rng() % kMorphUpdatesMost);
+            scenario.firstStep.morph =
+                MorphLaid{.member = second, .counter = static_cast<std::uint16_t>(updates * kMorphSpeed), .speed = kMorphSpeed};
+            party.morphSupply = kMorphSupply;
+        }
+    }
+
     // A morph laid on the member in the first party slot of the final battle, its meter outlasting the stage.
     if (aim == BattleAim::LaterStageWithACarriedMorphInTheFirstSlotAndAnEmptySlot && finalBattle) {
         const battle::BattlerSlot first = battle::BattlerSlot::character(0);
@@ -955,6 +978,7 @@ std::string_view aimName(BattleAim aim) {
         case BattleAim::DanceWithTheBackgroundShownPastTheTable:
             return kReachRows[kDanceWithTheBackgroundShownPastTheTableRow];
         case BattleAim::RPolarityWalksAPartyMember: return kReachRows[kRPolarityWalksAPartyMemberRow];
+        case BattleAim::ALookLoadAtTheLoopsWait: return kReachRows[kLookLoadBelowTheRecordsRow];
     }
     return "nothing";
 }
@@ -979,7 +1003,7 @@ std::optional<BattleAim> aimFor(std::string_view row) {
                                 BattleAim::DanceOnABackgroundTheTableKeeps,
                                 BattleAim::FinalStageAfterADanceChangedTheBattlesBackground,
                                 BattleAim::DanceWithTheBackgroundShownPastTheTable,
-                                BattleAim::RPolarityWalksAPartyMember}) {
+                                BattleAim::RPolarityWalksAPartyMember, BattleAim::ALookLoadAtTheLoopsWait}) {
         if (aimName(aim) == row) {
             return aim;
         }
@@ -1235,6 +1259,45 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
             break;
         }
     }
+    // What a step frame's work left below the records, from the byte each step records (PortBattle::steps), the
+    // step after it and the looks: the records waiting at a step taken in, with a byte left; a run roll's byte; a
+    // damage-over-time action gained across the step with its slot's byte; a member's menu opened across the step with
+    // the menu opening's byte; and the look the step frame refreshed loaded anew, with its graphics' byte.
+    for (std::size_t step = 0; step + 1 < portSteps.size(); ++step) {
+        const battle::BattleState& state = portSteps[step];
+        const battle::BattleState& next = portSteps[step + 1];
+        if (!state.actorLeftBelowTheRecords) {
+            continue;
+        }
+        const std::uint8_t left = *state.actorLeftBelowTheRecords;
+        if (!state.chosenActions.empty()) reach(kIntakeBelowTheRecordsRow);
+        if (left == battle::actorTheRunRollLeaves(state.version)) reach(kRunRollBelowTheRecordsRow);
+        for (int index = 0; index < battle::kBattlerSlots; ++index) {
+            const battle::BattlerSlot slot = battle::BattlerSlot::fromIndex(index);
+            const auto damageOverTime = [](const std::deque<battle::Action>& list) {
+                return std::count_if(list.begin(), list.end(), [](const battle::Action& action) {
+                    return std::holds_alternative<battle::DamageOverTime>(action);
+                });
+            };
+            if (damageOverTime(next.at(slot).counterActions) > damageOverTime(state.at(slot).counterActions) &&
+                left == battle::actorADamageOverTimeActionLeaves(slot)) {
+                reach(kDamageOverTimeBelowTheRecordsRow);
+            }
+        }
+        for (int position = 0; position < battle::kPartySlots; ++position) {
+            const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
+            if (!state.at(slot).inBattleMenu && next.at(slot).inBattleMenu &&
+                left == battle::actorAMenuOpeningLeaves(state.version)) {
+                reach(kMenuOpeningBelowTheRecordsRow);
+            }
+        }
+        const std::size_t refreshed = portLooks[step].nextLookSlot;
+        const std::optional<CharacterGfxId>& loaded = portLooks[step + 1].members[refreshed].sheetLoaded;
+        if (loaded && loaded != portLooks[step].members[refreshed].sheetLoaded &&
+            left == battle::actorASheetLoadLeaves(*loaded)) {
+            reach(kLookLoadBelowTheRecordsRow);
+        }
+    }
     // The background shown: a dance changing the battle's background, the one writer of BattleState::background in a
     // battle, with the background shown before it one the run a dance reads does not keep, or one it keeps, and with it
     // past the table; and a later final-battle stage whose first step holds a battle's background other than the
@@ -1377,6 +1440,9 @@ LoopStep drawLoopStep(std::mt19937& rng, const TextCorpus& text, const MonsterSp
             continue;
         }
         const auto step = static_cast<std::size_t>(rng() % port.steps.size());
+        // A step's own frame begins at the interrupt's byte below the records; the routine checks lay the frame's
+        // work themselves.
+        port.steps[step].actorLeftBelowTheRecords.reset();
         return LoopStep{.state = std::move(port.steps[step]),
                         .byteAboveRngPosition = scenario.start.byteAboveRngPosition};
     }
@@ -1407,6 +1473,9 @@ std::optional<LoopStep> drawLaterFinalStageStep(std::mt19937& rng, const TextCor
             continue;
         }
         const std::size_t step = later[rng() % later.size()];
+        // A step's own frame begins at the interrupt's byte below the records; the routine checks lay the frame's
+        // work themselves.
+        port.steps[step].actorLeftBelowTheRecords.reset();
         return LoopStep{.state = std::move(port.steps[step]),
                         .byteAboveRngPosition = drawn.scenario.start.byteAboveRngPosition};
     }

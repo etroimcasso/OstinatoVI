@@ -446,6 +446,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         bool idle = true;
         bool endsTheScroll = false;
         bool loadsThePartysSheetsAfter = false;
+        bool aStep = false;
         if (playing.empty()) {
             // The loop's frame wait. Once the battle has its outcome the loop takes no step: every tick
             // after it plays the end's frames.
@@ -454,7 +455,9 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                     layFirstStep(sim.state(), scenario.firstStep);
                 }
                 // The step's state as the loop is about to read it: with what a load laid past the records
-                // since the battle's last tick, which the tick takes before anything else.
+                // since the battle's last tick, which the tick takes before anything else, and the byte below the
+                // records as the step's refresh read it, written after the tick.
+                aStep = true;
                 port.steps.push_back(sim.state());
                 if (looks.pastTheRecordsFromTheSheet) {
                     port.steps.back().pastTheRecords = *looks.pastTheRecordsFromTheSheet;
@@ -473,6 +476,10 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
             idle = playing.empty();
         }
         playFrame(played, idle);
+        if (aStep) {
+            // The tick wrote the frame's hand and the clock's writers over it; the step's refresh read what stood.
+            port.steps.back().actorLeftBelowTheRecords = sim.state().actorLeftBelowTheRecords;
+        }
         if (endsTheScroll) {
             scrolling = false;
         }

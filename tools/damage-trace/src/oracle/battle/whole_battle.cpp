@@ -28,6 +28,7 @@
 #include "battle/battle_script.h"
 
 #include "cells/battle/looks.h"
+#include "cells/battle/menu_queue.h"
 #include "cells/battle/shown_party.h"
 #include "cells/battle/state.h"
 #include "cells/damage/frame.h"
@@ -231,8 +232,14 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
         }
         // The interrupt that ends this wait leaves one byte of its frame at $15DB, the actor of the record below
         // the first, which the loop's next equipment refresh reads for a slot with no record index.
+        if (call.stackPointer != kLoopsFrameWaitStackPointer + kGraphicsProgramBytesToTheWait) {
+            throw std::logic_error("the loop's frame wait called the graphics program with its stack pointer at $" +
+                                   std::to_string(call.stackPointer) + ", where the loop's frame does not end");
+        }
         layWhatTheInterruptLeavesAtTheWait(call);
-        runFrame(Frame{.clockCalled = true}, FrameWait::TheBattles);
+        runFrame(Frame{.clockCalled = true}, FrameWait::TheLoops);
+        // What stands at $15DB once the frame's work is done, which the step's refresh reads.
+        run.result.steps.back().actorLeftBelowTheRecords = readByte(kBelowTheRecordsActor);
         return;
     }
     // The wrap-up's frame waits (:12076-12080): the same routine as the loop's, a frame with the clock
@@ -241,6 +248,17 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
     if (call.command == kOneFrame) {
         layWhatTheInterruptLeavesAtTheWait(call);
         runFrame(Frame{.clockCalled = true}, FrameWait::TheBattles);
+        return;
+    }
+    // A menu opening the clock makes on the loop's frame (BtlGfx_02 btlgfx_main.asm:463-486), unless the guard holds
+    // it back (:464-465): BtlGfx_02's call of the menu queue update and that update's last call of _c102b2 (:481,
+    // :513) leave their returns below the graphics call, the second's high byte at $15DB. A member queued already
+    // never reaches this route. Outside the loop's frame the next wait's interrupt covers what they leave.
+    if (call.command == kOpenMenu && run.clockOnTheLoopsFrame && readByte(kMenuQueueGuard) == 0) {
+        std::uint16_t at = call.stackPointer;
+        for (const std::uint8_t byte : frameOf({returnBytes(kBtlGfx02MenuQueueCall), returnBytes(kMenuQueueUpdateSlotCall)})) {
+            writeByte(kWorkRam + at--, byte);
+        }
         return;
     }
     if (call.command == kPlayBattleScript) {
@@ -406,14 +424,28 @@ void DamageOracle::runFrame(Frame frame, FrameWait wait) {
     }
     ++run.result.frames;
     // A whole frame of the graphics program — the battle's own frame wait, or one of a script's tail — refreshes
-    // a party slot's look once the frame has passed and before the clock (BtlGfx_01 :394-404).
-    if (wait == FrameWait::TheBattles || frame.refreshesALook) {
+    // a party slot's look once the frame has passed and before the clock (BtlGfx_01 :394-404). At the loop's frame
+    // wait the refresh and the clock run on the loop's frame, so that what their pushes leave at $15DB is the real
+    // machine's (runTheFrameWork()).
+    if (wait == FrameWait::TheLoops) {
+        copyStatusesForGraphics_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+        runTheFrameWork(frameWorkOnTheLoopsFrame(returnBytes(kRefreshALookCall), kRefreshALook, kBtlGfx01AfterTheLooksKey),
+                        kWideIndexStatus);
+    } else if (wait == FrameWait::TheBattles || frame.refreshesALook) {
         refreshALook();
     }
     if (frame.clockCalled) {
         // The clock is the battle program's: its reads and writes are the battle's, not the answer's.
         const bool wasAnswering = std::exchange(answering_, false);
-        updateBattleTime_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        if (wait == FrameWait::TheLoops) {
+            run.clockOnTheLoopsFrame = true;
+            runTheFrameWork(
+                frameWorkOnTheLoopsFrame(longReturnBytes(kBtlGfx01ClockCall), kUpdateBattleTimeExt, kBtlGfx01AfterTheClockKey),
+                kByteWideStatus);
+            run.clockOnTheLoopsFrame = false;
+        } else {
+            updateBattleTime_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        }
         answering_ = wasAnswering;
     }
 }

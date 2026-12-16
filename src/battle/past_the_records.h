@@ -154,8 +154,9 @@ RecordBelowTheFirst recordBelowTheFirstAtTheWrapUp(WrapUpCaller caller, std::opt
 // BattleInput::actorLeftBelowTheRecords. On a cartridge whose calls have no known place (the Japanese cartridge)
 // the battle writes no byte for a menu opening or a run roll, and a refresh that would read the cell throws.
 //
-//     state.actorLeftBelowTheRecords = actorTheIntakeLeaves(BattleCommandId::ROW);    // 0x14
-//     state.actorLeftBelowTheRecords = actorTheIntakeLeaves(BattleCommandId::MAGIC);  // 0, a spell cost's
+//     state.actorLeftBelowTheRecords = actorTheIntakeLeaves(BattleCommandId::ROW, false);    // 0x14
+//     state.actorLeftBelowTheRecords = actorTheIntakeLeaves(BattleCommandId::MAGIC, false);  // 0, a spell cost's
+//     state.actorLeftBelowTheRecords = actorTheIntakeLeaves(BattleCommandId::MAGIC, true);   // 0x02, Mimic's
 //
 // The commands whose intake works out a spell cost (GetMPCost battle_main.asm:12978-12986): Magic, Lore, Summon and
 // X-Magic.
@@ -168,8 +169,10 @@ inline constexpr std::uint8_t kActorASpellCostCommandLeaves = 0;
 
 // The byte taking in `chosen` leaves: the command's own byte, which the command's bit lookup pushes (GetBitPtr
 // :13476), or kActorASpellCostCommandLeaves for a command in kCommandsWithASpellCost, whose spell cost pushes after
-// it. X-Magic's second spell, taken in as X-Magic, leaves the same.
-std::uint8_t actorTheIntakeLeaves(BattleCommandId chosen);
+// it. `mimicking` is Mimic's mark as the command is taken in: the spell cost clears the mark and returns before its
+// push (GetMPCost :12975-12977), so a command priced under it leaves its own byte. X-Magic's second spell, taken in
+// as X-Magic, is priced after the first has cleared the mark, and leaves kActorASpellCostCommandLeaves either way.
+std::uint8_t actorTheIntakeLeaves(BattleCommandId chosen, bool mimicking);
 
 // The byte a run roll leaves: the low byte of the return of the random number's call of the multiplication (RandA
 // :12399), 0x75 on the US cartridges. Throws std::runtime_error for a version whose call sites have no known place
