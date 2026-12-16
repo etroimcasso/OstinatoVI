@@ -165,7 +165,7 @@ constexpr std::array<std::string_view, 51> kReachRows{{
     "a run roll leaving its byte below the records",
     "a damage-over-time action leaving its slot below the records",
     "a menu opening leaving its page below the records",
-    "a look's load leaving its graphics below the records",
+    "a look's load leaving the data bank below the records",
 }};
 
 enum ReachRow : std::size_t {
@@ -1262,7 +1262,7 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     // What a step frame's work left below the records, from the byte each step records (PortBattle::steps), the
     // step after it and the looks: the records waiting at a step taken in, with a byte left; a run roll's byte; a
     // damage-over-time action gained across the step with its slot's byte; a member's menu opened across the step with
-    // the menu opening's byte; and the look the step frame refreshed loaded anew, with its graphics' byte.
+    // the menu opening's byte; and the look the step frame refreshed loaded anew, with the data bank the load saves.
     for (std::size_t step = 0; step + 1 < portSteps.size(); ++step) {
         const battle::BattleState& state = portSteps[step];
         const battle::BattleState& next = portSteps[step + 1];
@@ -1294,7 +1294,7 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
         const std::size_t refreshed = portLooks[step].nextLookSlot;
         const std::optional<CharacterGfxId>& loaded = portLooks[step + 1].members[refreshed].sheetLoaded;
         if (loaded && loaded != portLooks[step].members[refreshed].sheetLoaded &&
-            left == battle::actorASheetLoadLeaves(*loaded)) {
+            left == battle::kActorASheetLoadLeaves) {
             reach(kLookLoadBelowTheRecordsRow);
         }
     }

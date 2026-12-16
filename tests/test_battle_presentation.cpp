@@ -1211,10 +1211,10 @@ TEST_F(BattlePresentationTest, AHostsFrameCarriesTheSheetsBytesIntoTheBattle) {
 
 TEST_F(BattlePresentationTest, ALookRefreshsSheetLoadIsHandedToTheBattle) {
     // A look refresh that loads a sheet (_c12f79 :6737-6744, :6766-6770) loads it through LoadCharGfx, which
-    // pushes the graphics index into the cell below the first record (:8517-8521): the imp's $0F, Esper Terra's
-    // $12. A refresh that loads nothing hands nothing, and so does a member with no graphics, whose load returns
-    // before the push (:8512-8514), and a Clear redraw (_c13106 :6904-6945). The fixture's opening frame left
-    // the turn with slot 2.
+    // saves the data bank, $7E, into the cell below the first record (:8531), whichever sheet it loads. A refresh
+    // that loads nothing hands nothing, and so does a member with no graphics, whose load returns before any push
+    // (:8512-8514), and a Clear redraw (_c13106 :6904-6945). The fixture's opening frame left the turn with
+    // slot 2.
     tick();  // slot 2's look: Edgar's sheet, loaded already
     EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords, std::nullopt);
 
@@ -1222,7 +1222,8 @@ TEST_F(BattlePresentationTest, ALookRefreshsSheetLoadIsHandedToTheBattle) {
     looks().nextLookSlot = 1;
     tick();
     ASSERT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::IMP);
-    EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x0F});
+    EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords,
+              std::optional<std::uint8_t>{battle::kActorASheetLoadLeaves});
     tick();  // slot 2's look again: the hand lasts its own frame
     EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords, std::nullopt);
 
@@ -1231,7 +1232,7 @@ TEST_F(BattlePresentationTest, ALookRefreshsSheetLoadIsHandedToTheBattle) {
     ASSERT_EQ(looks().members[3].sheetLoaded, std::nullopt);
     EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords, std::nullopt);
 
-    // Clear's redraw hands nothing; the load as Clear goes hands the sheet's graphics.
+    // Clear's redraw hands nothing; the load as Clear goes hands the data bank.
     giveStatus(2, StatusId::INVISIBLE);
     looks().actorLeftBelowTheRecords.reset();
     refreshLookOf(2);
@@ -1243,16 +1244,15 @@ TEST_F(BattlePresentationTest, ALookRefreshsSheetLoadIsHandedToTheBattle) {
     takeStatus(2, StatusId::INVISIBLE);
     refreshLookOf(2);
     ASSERT_FALSE(looks().members[2].clearLook);
-    EXPECT_EQ(looks().actorLeftBelowTheRecords,
-              std::optional<std::uint8_t>{static_cast<std::uint8_t>(CharacterGfxId::EDGAR)});
+    EXPECT_EQ(looks().actorLeftBelowTheRecords, std::optional<std::uint8_t>{battle::kActorASheetLoadLeaves});
 
-    // A host's frame: the battle holds Esper Terra's graphics once the same frame's battle tick has run.
+    // A host's frame: the battle holds the load's byte once the same frame's battle tick has run.
     sim_->takeRequests();
     giveStatus(0, StatusId::MORPH);
     looks().nextLookSlot = 0;
     frame();
     ASSERT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
-    EXPECT_EQ(state().actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x12});
+    EXPECT_EQ(state().actorLeftBelowTheRecords, std::optional<std::uint8_t>{battle::kActorASheetLoadLeaves});
 }
 
 TEST_F(BattlePresentationTest, TheOpeningsAndAStagesLoadsHandNothing) {
@@ -1260,8 +1260,8 @@ TEST_F(BattlePresentationTest, TheOpeningsAndAStagesLoadsHandNothing) {
     // :8492-8501, BtlGfx_00 :382) come before the battle loop's first frame wait (battle_main.asm:64, :72-73),
     // whose frame interrupt writes the cell below the first record after them: an imp's load among them hands
     // nothing. The final battle's next stage loads every sheet in its script (_c19275 :22093), frames before
-    // the stage's first wait, and hands nothing either; the script's tail then refreshes each look and hands
-    // what it loads.
+    // the stage's first wait, and hands nothing either; the script's tail then refreshes each look, and a
+    // refresh that loads a sheet hands the data bank the load saves.
     giveStatus(1, StatusId::IMP);
     openOnAScriptsFrame();
     ASSERT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::IMP);
@@ -1275,7 +1275,8 @@ TEST_F(BattlePresentationTest, TheOpeningsAndAStagesLoadsHandNothing) {
     bool impsHanded = false;
     for (int frame = 0; frame < kScriptTailFrames && !shown_.idle; ++frame) {
         tick();
-        impsHanded = impsHanded || battleInput(shown_).actorLeftBelowTheRecords == std::optional<std::uint8_t>{0x0F};
+        impsHanded = impsHanded || battleInput(shown_).actorLeftBelowTheRecords ==
+                                       std::optional<std::uint8_t>{battle::kActorASheetLoadLeaves};
     }
     EXPECT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::IMP);
     EXPECT_TRUE(impsHanded) << "the tail's refresh of slot 1 loads the imp's sheet";

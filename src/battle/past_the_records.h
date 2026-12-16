@@ -193,8 +193,12 @@ std::uint8_t actorADamageOverTimeActionLeaves(BattlerSlot slot);
 // version whose call sites have no known place (the Japanese cartridge).
 std::uint8_t actorAMenuOpeningLeaves(GameVersion version);
 
-// The byte a look refresh's sheet load leaves: the index of the graphics loaded, which the load pushes
-// (LoadCharGfx btlgfx_main.asm:8517-8521).
-std::uint8_t actorASheetLoadLeaves(CharacterGfxId graphics);
+// The byte a look refresh's sheet load leaves at the loop's frame wait: the data bank the load saves (LoadCharGfx
+// btlgfx_main.asm:8531), $7E, which the battle program sets at its start (BattleMain battle_main.asm:58-60) and the
+// graphics program keeps. It lands below the records because the load's two pushes and its wide index register come
+// first (:8519-8521) and the look step's own call and saved registers above them (_c13157 :6953-6967). The hand on
+// one of a script's four closing frames is read by nothing: the battle takes no step on those frames, and the next
+// frame's look step starts with no hand.
+inline constexpr std::uint8_t kActorASheetLoadLeaves = 0x7E;
 
 }  // namespace ostinato::battle

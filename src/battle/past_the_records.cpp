@@ -224,6 +224,4 @@ std::uint8_t actorAMenuOpeningLeaves(GameVersion version) {
     return returnOfTheCallAt(RomAsset::MENU_QUEUE_UPDATE_SLOT_CALL, language(version)).high;
 }
 
-std::uint8_t actorASheetLoadLeaves(CharacterGfxId graphics) { return static_cast<std::uint8_t>(graphics); }
-
 }  // namespace ostinato::battle

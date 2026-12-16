@@ -20,7 +20,7 @@
 // (battle/first_slot_sheet_tiles.h). A load of that sheet and its redraw for the Clear look change those
 // bytes, and the looks hand the changed bytes on for the battle to take
 // (PartyLooks::pastTheRecordsFromTheSheet). A look refresh that loads any member's sheet also leaves the
-// graphics loaded in the cell below the first record, and the looks hand that byte on too
+// data bank the load saves in the cell below the first record, and the looks hand that byte on too
 // (PartyLooks::actorLeftBelowTheRecords).
 //
 //     PartyLooks looks;
@@ -90,8 +90,8 @@ struct PartyLooks {
     // reads past the party's records. Empty on a frame with neither. The battle takes it in its tick of
     // the same frame, which follows the presentation's (BattleInput::pastTheRecords).
     std::optional<PastTheRecords> pastTheRecordsFromTheSheet;
-    // What a look refresh's sheet load left this frame in the cell below the first record: the index of the
-    // graphics loaded (actorASheetLoadLeaves()). Empty on a frame the refresh loaded nothing on. The battle
+    // What a look refresh's sheet load left this frame in the cell below the first record: the data bank the
+    // load saves (kActorASheetLoadLeaves). Empty on a frame the refresh loaded nothing on. The battle
     // takes it in its tick of the same frame and keeps it for that tick alone
     // (BattleInput::actorLeftBelowTheRecords), so a load on one of the four frames that end a script, on
     // which the battle loop takes no step, is read by no step.
@@ -122,7 +122,7 @@ void loadPartySheets(PartyLooks& looks, const BattleState& battle, const Charact
 // vanish fade. Where the formation turns running off, Clear redraws nothing.
 //
 // A load of the first member's sheet lays its three tiles, a redraw redraws them as they stand, and both
-// hand the tiles' bytes on for the battle. A load of any member's sheet hands the graphics loaded on as the
+// hand the tiles' bytes on for the battle. A load of any member's sheet hands the data bank it saves on as the
 // byte it leaves below the first record (PartyLooks::actorLeftBelowTheRecords); a member with no graphics
 // loads nothing and hands nothing.
 void refreshPartyMemberLook(PartyLooks& looks, const BattleState& battle, const CharacterBattleSheets& sheets);

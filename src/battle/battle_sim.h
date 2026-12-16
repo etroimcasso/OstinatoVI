@@ -59,7 +59,7 @@ struct BattleInput {
     // in place of its own. Empty when the sheet changed nothing.
     std::optional<PastTheRecords> pastTheRecords;
     // The actor of the record below the first (RecordBelowTheFirst::actor) as the presentation's work this frame
-    // left it: the graphics index a look refresh's sheet load pushed (actorASheetLoadLeaves()). Empty when that
+    // left it: the data bank a look refresh's sheet load saved (kActorASheetLoadLeaves). Empty when that
     // work left the frame interrupt's byte standing. The battle's own work in the tick (a command taken in, a run
     // roll, a damage-over-time action queued, a menu opened) writes over it, and a refresh this tick of a party
     // slot whose record index is none reads what was written last (BattleState::actorLeftBelowTheRecords).

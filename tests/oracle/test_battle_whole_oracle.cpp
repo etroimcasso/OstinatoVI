@@ -2612,9 +2612,9 @@ TEST_F(BattleWholeOracleTest, AFramesMenuOpeningLeavesItsPageBelowTheRecords) {
 constexpr int kLookLoadAimedDraw = 0;
 
 // A morph laid on the second party slot's member at the first step: the first loop wait's look refresh is that
-// slot's (the opening leaves $7B78 at 1, _c12f79 :6701-6702, :6784), and its load of Esper Terra's sheet pushes the
-// graphics index at $15DB (LoadCharGfx :8517-8521).
-TEST_F(BattleWholeOracleTest, AFramesSheetLoadLeavesTheGraphicsBelowTheRecords) {
+// slot's (the opening leaves $7B78 at 1, _c12f79 :6701-6702, :6784), and its load of Esper Terra's sheet saves the
+// data bank, $7E, at $15DB (LoadCharGfx :8531).
+TEST_F(BattleWholeOracleTest, AFramesSheetLoadLeavesTheDataBankBelowTheRecords) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
@@ -2623,13 +2623,12 @@ TEST_F(BattleWholeOracleTest, AFramesSheetLoadLeavesTheGraphicsBelowTheRecords) 
             theAimedDraw(trace::BattleAim::ALookLoadAtTheLoopsWait, kLookLoadAimedDraw, content(), oracle.cartridge());
         const trace::BattleCheck check = checkedWhole(oracle, scenario);
         const std::optional<std::size_t> step = firstStepWhere(check.port, [](const battle::BattleState& state) {
-            return state.actorLeftBelowTheRecords ==
-                   std::optional<std::uint8_t>{static_cast<std::uint8_t>(CharacterGfxId::ESPER_TERRA)};
+            return state.actorLeftBelowTheRecords == std::optional<std::uint8_t>{battle::kActorASheetLoadLeaves};
         });
         ASSERT_TRUE(step.has_value());
         ASSERT_LT(*step + 1, check.cartridge.steps.size());
         EXPECT_EQ(check.cartridge.steps[*step + 1].looks.members[1].sheetLoaded, CharacterGfxId::ESPER_TERRA);
-        expectLeftBelowTheRecords(check, *step, static_cast<std::uint8_t>(CharacterGfxId::ESPER_TERRA));
+        expectLeftBelowTheRecords(check, *step, battle::kActorASheetLoadLeaves);
     });
 }
 

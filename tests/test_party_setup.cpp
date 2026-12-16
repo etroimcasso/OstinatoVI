@@ -1384,10 +1384,12 @@ TEST(ActorLeftBelowTheRecords, AMenuOpeningLeavesTheQueueUpdatesPage) {
     EXPECT_THROW(battle::actorAMenuOpeningLeaves(GameVersion::JP_1_0), std::runtime_error);
 }
 
-// A sheet load leaves the graphics index it loads (LoadCharGfx btlgfx_main.asm:8517-8521).
-TEST(ActorLeftBelowTheRecords, ASheetLoadLeavesTheGraphicsIndex) {
-    EXPECT_EQ(battle::actorASheetLoadLeaves(CharacterGfxId::ESPER_TERRA), 0x12);
-    EXPECT_EQ(battle::actorASheetLoadLeaves(CharacterGfxId::IMP), 0x0F);
+// A sheet load leaves the data bank it saves (LoadCharGfx btlgfx_main.asm:8531), $7E, which the battle program
+// sets at its start (BattleMain battle_main.asm:58-60): from the loop's frame wait the look step's call and saved
+// registers (_c13157 :6953-6955, the pha taken back at :6966), the load's call (:6967), its two pushes and wide
+// index register (:8519-8521) come first, so the saved bank is the push that lands below the records.
+TEST(ActorLeftBelowTheRecords, ASheetLoadLeavesTheDataBank) {
+    EXPECT_EQ(battle::kActorASheetLoadLeaves, 0x7E);
 }
 
 }  // namespace

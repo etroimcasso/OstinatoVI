@@ -26,14 +26,14 @@ void loadSheet(PartyLooks& looks, std::size_t slot, std::optional<CharacterGfxId
     }
 }
 
-// A look refresh's load of `graphics`' sheet for party slot `slot`: the load pushes the graphics index into the
-// cell below the first record (LoadCharGfx :8517-8521) and hands it on for the battle. No graphics loads nothing
-// and returns before the push (:8512-8514).
+// A look refresh's load of `graphics`' sheet for party slot `slot`: the load saves the data bank into the cell
+// below the first record (LoadCharGfx :8531, kActorASheetLoadLeaves) and hands it on for the battle. No graphics
+// loads nothing and returns before any push (:8512-8514).
 void loadSheetInARefresh(PartyLooks& looks, std::size_t slot, std::optional<CharacterGfxId> graphics,
                          const CharacterBattleSheets& sheets) {
     loadSheet(looks, slot, graphics, sheets);
     if (graphics) {
-        looks.actorLeftBelowTheRecords = actorASheetLoadLeaves(*graphics);
+        looks.actorLeftBelowTheRecords = kActorASheetLoadLeaves;
     }
 }
 
