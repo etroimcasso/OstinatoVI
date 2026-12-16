@@ -151,7 +151,8 @@ RecordBelowTheFirst recordBelowTheFirstAtTheWrapUp(WrapUpCaller caller, std::opt
 // so work on that frame that pushes deep enough writes it after the frame interrupt. Each
 // function below is the byte one such writer leaves there; the battle keeps the last one written in a tick as
 // BattleState::actorLeftBelowTheRecords, and the presentation hands its own through
-// BattleInput::actorLeftBelowTheRecords.
+// BattleInput::actorLeftBelowTheRecords. On a cartridge whose calls have no known place (the Japanese cartridge)
+// the battle writes no byte for a menu opening or a run roll, and a refresh that would read the cell throws.
 //
 //     state.actorLeftBelowTheRecords = actorTheIntakeLeaves(BattleCommandId::ROW);    // 0x14
 //     state.actorLeftBelowTheRecords = actorTheIntakeLeaves(BattleCommandId::MAGIC);  // 0, a spell cost's

@@ -1209,6 +1209,78 @@ TEST_F(BattlePresentationTest, AHostsFrameCarriesTheSheetsBytesIntoTheBattle) {
     EXPECT_EQ(state().pastTheRecords, left);
 }
 
+TEST_F(BattlePresentationTest, ALookRefreshsSheetLoadIsHandedToTheBattle) {
+    // A look refresh that loads a sheet (_c12f79 :6737-6744, :6766-6770) loads it through LoadCharGfx, which
+    // pushes the graphics index into the cell below the first record (:8517-8521): the imp's $0F, Esper Terra's
+    // $12. A refresh that loads nothing hands nothing, and so does a member with no graphics, whose load returns
+    // before the push (:8512-8514), and a Clear redraw (_c13106 :6904-6945). The fixture's opening frame left
+    // the turn with slot 2.
+    tick();  // slot 2's look: Edgar's sheet, loaded already
+    EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords, std::nullopt);
+
+    giveStatus(1, StatusId::IMP);
+    looks().nextLookSlot = 1;
+    tick();
+    ASSERT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::IMP);
+    EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x0F});
+    tick();  // slot 2's look again: the hand lasts its own frame
+    EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords, std::nullopt);
+
+    looks().nextLookSlot = 3;
+    tick();
+    ASSERT_EQ(looks().members[3].sheetLoaded, std::nullopt);
+    EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords, std::nullopt);
+
+    // Clear's redraw hands nothing; the load as Clear goes hands the sheet's graphics.
+    giveStatus(2, StatusId::INVISIBLE);
+    looks().actorLeftBelowTheRecords.reset();
+    refreshLookOf(2);
+    ASSERT_TRUE(looks().members[2].clearLook);
+    EXPECT_EQ(looks().actorLeftBelowTheRecords, std::nullopt);
+    while (looks().vanishFading) {
+        countVanishFade(looks());
+    }
+    takeStatus(2, StatusId::INVISIBLE);
+    refreshLookOf(2);
+    ASSERT_FALSE(looks().members[2].clearLook);
+    EXPECT_EQ(looks().actorLeftBelowTheRecords,
+              std::optional<std::uint8_t>{static_cast<std::uint8_t>(CharacterGfxId::EDGAR)});
+
+    // A host's frame: the battle holds Esper Terra's graphics once the same frame's battle tick has run.
+    sim_->takeRequests();
+    giveStatus(0, StatusId::MORPH);
+    looks().nextLookSlot = 0;
+    frame();
+    ASSERT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
+    EXPECT_EQ(state().actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x12});
+}
+
+TEST_F(BattlePresentationTest, TheOpeningsAndAStagesLoadsHandNothing) {
+    // The opening's load of every sheet and its five look refreshes (InitCharGfxMain :8236-8257, InitCharGfx
+    // :8492-8501, BtlGfx_00 :382) come before the battle loop's first frame wait (battle_main.asm:64, :72-73),
+    // whose frame interrupt writes the cell below the first record after them: an imp's load among them hands
+    // nothing. The final battle's next stage loads every sheet in its script (_c19275 :22093), frames before
+    // the stage's first wait, and hands nothing either; the script's tail then refreshes each look and hands
+    // what it loads.
+    giveStatus(1, StatusId::IMP);
+    openOnAScriptsFrame();
+    ASSERT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::IMP);
+    EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords, std::nullopt);
+
+    tick({ScrollFinalBattleBackground{}});
+    play({FormationChanges{.scrollBackground = true, .monsters = shown_.monstersShown}});
+    ASSERT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::LOCKE);
+    EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords, std::nullopt);
+
+    bool impsHanded = false;
+    for (int frame = 0; frame < kScriptTailFrames && !shown_.idle; ++frame) {
+        tick();
+        impsHanded = impsHanded || battleInput(shown_).actorLeftBelowTheRecords == std::optional<std::uint8_t>{0x0F};
+    }
+    EXPECT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::IMP);
+    EXPECT_TRUE(impsHanded) << "the tail's refresh of slot 1 loads the imp's sheet";
+}
+
 // --- a script's tail (btlgfx_main.asm:22413-22418) ------------------------------------------------------
 
 TEST_F(BattlePresentationTest, AScriptsLastCommandIsFollowedByFourFramesThatRefreshALook) {

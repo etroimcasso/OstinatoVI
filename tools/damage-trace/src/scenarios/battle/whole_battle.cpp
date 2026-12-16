@@ -312,6 +312,9 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                     battle::refreshPartyMemberLook(looks, sim.state(), sheets);
                 }
                 battle::refreshPartyMemberLook(looks, sim.state(), sheets);
+                // The loop's first frame wait comes after them, and its interrupt writes the cell below the first
+                // record over whatever their loads left there.
+                looks.actorLeftBelowTheRecords.reset();
             } else if (std::holds_alternative<battle::ScrollFinalBattleBackground>(request)) {
                 scrolling = true;
                 // The scroll cuts every vanish fade's count.
@@ -408,8 +411,8 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         }
     };
     // One frame: the interrupt's part, the look refresh of a whole frame of the graphics program, then the
-    // battle's tick, which first takes what the first member's sheet left past the records. The frame whose
-    // tick gives the battle its outcome is kept.
+    // battle's tick, which first takes what the first member's sheet left past the records and the graphics
+    // the refresh's load left below the first record. The frame whose tick gives the battle its outcome is kept.
     const auto playFrame = [&](Frame played, bool idle) {
         beginFrame(played);
         if (played.refreshesALook) {
@@ -419,7 +422,8 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         sim.tick({.timeRunning = played.clockCalled,
                   .presentationIdle = idle,
                   .playerActions = {},
-                  .pastTheRecords = std::exchange(looks.pastTheRecordsFromTheSheet, std::nullopt)});
+                  .pastTheRecords = std::exchange(looks.pastTheRecordsFromTheSheet, std::nullopt),
+                  .actorLeftBelowTheRecords = std::exchange(looks.actorLeftBelowTheRecords, std::nullopt)});
         if (!hadItsOutcome && sim.state().outcome) {
             port.outcomeFrame = port.frames;
         }

@@ -708,6 +708,9 @@ void openPartyLooks(BattlePresentationState& shown, const BattleState& battle, c
         refreshPartyMemberLook(looks, battle, sheets);
     }
     refreshPartyMemberLook(looks, battle, sheets);
+    // The battle loop's first frame wait comes after these refreshes (battle_main.asm:72-73), and its frame
+    // interrupt writes the cell below the first record over whatever their loads left there.
+    looks.actorLeftBelowTheRecords.reset();
 }
 
 }  // namespace
@@ -792,6 +795,7 @@ void tickBattlePresentation(BattlePresentationState& shown, const BattleState& b
     // The first party member's tiles take in what the battle has written past the records since the last
     // frame, last frame's bytes for the battle have been taken, and the vanish fade counts a frame.
     shown.looks.pastTheRecordsFromTheSheet.reset();
+    shown.looks.actorLeftBelowTheRecords.reset();
     writePastTheRecordsInto(shown.looks.firstSlotTiles, battle.pastTheRecords);
     countVanishFade(shown.looks);
 
@@ -854,7 +858,8 @@ BattleInput battleInput(const BattlePresentationState& shown) {
     return BattleInput{.timeRunning = shown.timeRunning,
                        .presentationIdle = shown.idle,
                        .playerActions = {},
-                       .pastTheRecords = shown.looks.pastTheRecordsFromTheSheet};
+                       .pastTheRecords = shown.looks.pastTheRecordsFromTheSheet,
+                       .actorLeftBelowTheRecords = shown.looks.actorLeftBelowTheRecords};
 }
 
 bool awaitingKey(const BattlePresentationState& shown) {

@@ -648,6 +648,20 @@ TEST(ActorLeftBelowTheRecords, ARunRollLeavesItsByteBelowTheRecords) {
     state.at(kHero).statusTimer = 1;
     runTimerJobFor(state, executor, kHero);
     EXPECT_EQ(state.actorLeftBelowTheRecords, std::optional<std::uint8_t>{0x75});
+
+    // The Japanese cartridge's call has no known place, so its roll writes nothing; the roll is made all the same and
+    // its progress summed as on the US cartridges.
+    BattleState japanese = makeBattle();
+    japanese.version = GameVersion::JP_1_0;
+    japanese.partyRunning = true;
+    japanese.runDifficulty = 200;
+    japanese.at(kHero).runFactor = 4;
+    japanese.at(kHero).statusTimerStep = 255;
+    japanese.at(kHero).statusTimer = 1;
+    runTimerJobFor(japanese, executor, kHero);
+    EXPECT_FALSE(japanese.actorLeftBelowTheRecords.has_value());
+    EXPECT_GT(japanese.at(kHero).runProgress, 0);
+    EXPECT_EQ(japanese.at(kHero).runProgress, state.at(kHero).runProgress);
 }
 
 TEST(ActorLeftBelowTheRecords, ADamageOverTimeActionLeavesItsSlotBelowTheRecords) {

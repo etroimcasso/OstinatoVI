@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
 
 #include "battle/battle_inventory.h"
 #include "battle/command_menu.h"
@@ -1352,6 +1353,8 @@ TEST(ActorLeftBelowTheRecords, TheIntakeLeavesTheCommandAndNothingForASpellCost)
 TEST(ActorLeftBelowTheRecords, TheRunRollLeavesTheLowByteOfRandAsCall) {
     EXPECT_EQ(battle::actorTheRunRollLeaves(GameVersion::US_1_1), 0x75);
     EXPECT_EQ(battle::actorTheRunRollLeaves(GameVersion::US_1_0), 0x75);
+    // The Japanese cartridge's call has no known place.
+    EXPECT_THROW(battle::actorTheRunRollLeaves(GameVersion::JP_1_0), std::runtime_error);
 }
 
 // A damage-over-time action leaves the battler's slot offset, two bytes to a battler (GetMPCost :12972).
@@ -1367,6 +1370,8 @@ TEST(ActorLeftBelowTheRecords, ADamageOverTimeActionLeavesTheSlotsOffset) {
 TEST(ActorLeftBelowTheRecords, AMenuOpeningLeavesTheQueueUpdatesPage) {
     EXPECT_EQ(battle::actorAMenuOpeningLeaves(GameVersion::US_1_1), 0x02);
     EXPECT_EQ(battle::actorAMenuOpeningLeaves(GameVersion::US_1_0), 0x02);
+    // The Japanese cartridge's call has no known place.
+    EXPECT_THROW(battle::actorAMenuOpeningLeaves(GameVersion::JP_1_0), std::runtime_error);
 }
 
 // A sheet load leaves the graphics index it loads (LoadCharGfx btlgfx_main.asm:8517-8521).

@@ -26,6 +26,17 @@ void loadSheet(PartyLooks& looks, std::size_t slot, std::optional<CharacterGfxId
     }
 }
 
+// A look refresh's load of `graphics`' sheet for party slot `slot`: the load pushes the graphics index into the
+// cell below the first record (LoadCharGfx :8517-8521) and hands it on for the battle. No graphics loads nothing
+// and returns before the push (:8512-8514).
+void loadSheetInARefresh(PartyLooks& looks, std::size_t slot, std::optional<CharacterGfxId> graphics,
+                         const CharacterBattleSheets& sheets) {
+    loadSheet(looks, slot, graphics, sheets);
+    if (graphics) {
+        looks.actorLeftBelowTheRecords = actorASheetLoadLeaves(*graphics);
+    }
+}
+
 // Redraw party slot `slot`'s sheet for the Clear look (_c13106 :6904-6945).
 void redrawForTheClearLook(PartyLooks& looks, std::size_t slot) {
     if (slot == kFirstSlot) {
@@ -75,7 +86,7 @@ void refreshPartyMemberLook(PartyLooks& looks, const BattleState& battle, const 
 
     const std::optional<CharacterGfxId> asked = graphicsAskedFor(member, told, statusesChangeLooks);
     if (look.sheetLoaded != asked) {
-        loadSheet(looks, slot, asked, sheets);
+        loadSheetInARefresh(looks, slot, asked, sheets);
         look.clearLook = false;
     }
 
@@ -88,7 +99,7 @@ void refreshPartyMemberLook(PartyLooks& looks, const BattleState& battle, const 
     if (clear) {
         redrawForTheClearLook(looks, slot);
     } else {
-        loadSheet(looks, slot, look.sheetLoaded, sheets);
+        loadSheetInARefresh(looks, slot, look.sheetLoaded, sheets);
     }
     look.clearLook = clear;
     look.vanishFadeLeft = kVanishFadeStart;

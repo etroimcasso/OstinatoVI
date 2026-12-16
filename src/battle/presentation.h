@@ -260,9 +260,10 @@ void tickBattlePresentation(BattlePresentationState& shown, const BattleState& b
                             bool confirmPressed);
 
 // What the presentation tells the battle for its tick of this frame, once the presentation has
-// ticked: whether time runs, whether nothing is playing, and what the first party member's sheet left
-// past the party's records this frame (PartyLooks::pastTheRecordsFromTheSheet). The player's actions
-// are the menu's to add.
+// ticked: whether time runs, whether nothing is playing, what the first party member's sheet left
+// past the party's records this frame (PartyLooks::pastTheRecordsFromTheSheet), and the graphics a look
+// refresh's sheet load left below the first record this frame (PartyLooks::actorLeftBelowTheRecords).
+// The player's actions are the menu's to add.
 BattleInput battleInput(const BattlePresentationState& shown);
 
 // Whether the message shown is waiting for the player to confirm it.

@@ -41,9 +41,10 @@ constexpr std::uint8_t kEscapeRetryPhases = 0x70;
 
 const StatusSet kOutOfTheFight = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY);
 
-// Whether `call` has a known place on the battle's cartridge. Where it has none (the Japanese cartridge), the byte
-// its return leaves below the records is not written: every refresh that reads that byte asks for the field's own
-// call sites first and throws there (battle/past_the_records.h).
+// Whether `call` has a known place on the battle's cartridge. The cartridge leaves a byte of the call's own return
+// below the records, which the battle can name only from a placed call; where the call has no place (the Japanese
+// cartridge) the battle writes nothing and the cell is left as it was. Every refresh that reads that cell asks for
+// the field's own call sites first and throws there (battle/past_the_records.h).
 bool callIsPlaced(const BattleState& state, RomAsset call) {
     return romRegion(call, language(state.version)).has_value();
 }
