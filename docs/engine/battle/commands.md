@@ -408,7 +408,7 @@ The commands:
 | `ReadyStance`, `StepBack` | written by the battle core |
 | `Wait`, `BattleWait` | nothing new for `frames` frames: a `Wait` is the script's own, a `BattleWait` the battle itself waiting as between its loop's steps, a party member's look refreshed on each of its frames (the battle's end waits this way before it puts the party's items away) |
 
-How long each command takes on screen is [presentation.md](presentation.md).
+Every script ends in four frames the battle waits on after its last command (`kScriptTailFrames` in `src/battle/battle_script.h`): on each, battle time runs, one party member's look is refreshed and the fallen monsters' fade plays on. A script that is one `Wait` or one `BattleWait` and nothing else has none (`onlyAWait()`). How long each command takes on screen is [presentation.md](presentation.md).
 
 An attack shown as `kNothingShown` (Mimic's command, whose animation is empty) shows no animation. `kJokerDoomName` is the attack-name entry that reads "Joker Doom".
 

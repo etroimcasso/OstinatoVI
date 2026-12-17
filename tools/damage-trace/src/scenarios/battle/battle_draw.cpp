@@ -91,6 +91,9 @@ constexpr AttackId kTerrasSpell = AttackId::FIRE;
 constexpr std::uint16_t kMorphSpeed = 0x0100;
 constexpr std::uint16_t kMorphUpdatesMost = 16;
 constexpr std::uint8_t kMorphSupply = 200;
+// The sum a gauge's word passes as it fills (battle::AtbGauge::fill()): a gauge this less its rate fills at the
+// next time update that fills it.
+constexpr std::uint32_t kGaugeFillsPast = 0x10000;
 // A battle aimed at the first member's sheet under Morph: the meter is the same speed times 1 to
 // kLongMorphUpdatesMost time updates, the most a meter holds at that speed, so that an action can end, and
 // tell the presentation of the morph, before it runs out.
@@ -568,6 +571,28 @@ std::optional<std::array<BattleCommandId, 4>> pickRows(BattleAim aim) {
 }
 
 // One battle drawn whole from `rng`, given what `aim` needs.
+// A morph laid on the member in party slot `position`, its meter `counter`, already told to the graphics program so
+// the slot's next look refresh loads the morph's sheet, with the member's gauge one time update short of full so
+// that update opens the member's menu. Lays nothing and answers false when no record holds the seat.
+bool layAToldMorphWithItsGaugeAboutToFill(BattleScenario& scenario, const battle::BattleState& started, int position,
+                                          std::uint16_t counter) {
+    const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
+    if (!started.at(slot).actor) {
+        return false;
+    }
+    scenario.firstStep.morph =
+        MorphLaid{.member = slot, .counter = counter, .speed = kMorphSpeed, .toldToThePresentation = true};
+    scenario.firstStep.gauge =
+        GaugeLaid{.member = slot, .counter = static_cast<std::uint16_t>(kGaugeFillsPast - started.at(slot).atbRate)};
+    return true;
+}
+
+// The party slots a look's load and a menu opening on one frame is laid on, in order: the second, whose look the
+// first step's refresh takes, and the third, whose look the second step's takes, for a battle whose first time update
+// comes at the second step.
+constexpr int kLoadAndOpeningFirstSlot = 1;
+constexpr int kLoadAndOpeningSecondSlot = 2;
+
 BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                         BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge, BattleAim aim) {
     BattleScenario scenario{.start = drawStartScenario(rng, text, sprites, noDanceBackground, cartridge),
@@ -861,12 +886,24 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
 
     // A morph laid on the member seated in the second party slot, as a morph timer's Revert lays one: the first loop
     // wait's look refresh is that slot's.
-    if (aim == BattleAim::ALookLoadAtTheLoopsWait || aim == BattleAim::ALookLoadAndAMenuOpeningOnOneFrame) {
+    if (aim == BattleAim::ALookLoadAtTheLoopsWait) {
         const battle::BattlerSlot second = battle::BattlerSlot::character(1);
         if (started.at(second).actor) {
             const auto updates = static_cast<std::uint16_t>(1 + rng() % kMorphUpdatesMost);
             scenario.firstStep.morph =
                 MorphLaid{.member = second, .counter = static_cast<std::uint16_t>(updates * kMorphSpeed), .speed = kMorphSpeed};
+            party.morphSupply = kMorphSupply;
+        }
+    }
+
+    // A morph told to the graphics program on the member in the second party slot, whose look the first step's refresh
+    // loads, with that member's gauge filling at the first time update; on the third slot when no record holds the
+    // second (drawAimedBattleScenario() moves it there on a miss).
+    if (aim == BattleAim::ALookLoadAndAMenuOpeningOnOneFrame) {
+        const auto updates = static_cast<std::uint16_t>(1 + rng() % kMorphUpdatesMost);
+        const auto counter = static_cast<std::uint16_t>(updates * kMorphSpeed);
+        if (layAToldMorphWithItsGaugeAboutToFill(scenario, started, kLoadAndOpeningFirstSlot, counter) ||
+            layAToldMorphWithItsGaugeAboutToFill(scenario, started, kLoadAndOpeningSecondSlot, counter)) {
             party.morphSupply = kMorphSupply;
         }
     }
@@ -949,6 +986,18 @@ AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text, c
         if (portReaches(drawn.scenario, aim, text, sprites, sheets)) {
             drawn.reached = true;
             return drawn;
+        }
+        // A look's load and a menu opening on one frame laid on the second slot and missed: the first time update came
+        // at the second step, whose refresh is the third slot's. The same draw, laid there.
+        if (aim == BattleAim::ALookLoadAndAMenuOpeningOnOneFrame && drawn.scenario.firstStep.morph &&
+            drawn.scenario.firstStep.morph->member == battle::BattlerSlot::character(kLoadAndOpeningFirstSlot)) {
+            const battle::BattleState started = portStart(drawn.scenario.start, text, sprites);
+            if (layAToldMorphWithItsGaugeAboutToFill(drawn.scenario, started, kLoadAndOpeningSecondSlot,
+                                                     drawn.scenario.firstStep.morph->counter) &&
+                portReaches(drawn.scenario, aim, text, sprites, sheets)) {
+                drawn.reached = true;
+                return drawn;
+            }
         }
     }
     return drawn;
@@ -1292,9 +1341,8 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     }
     // What a step frame's work left below the records, from the byte each step records (PortBattle::steps), the
     // step after it and the looks: a run roll's byte; a damage-over-time action gained across the step with its
-    // slot's byte; a member's menu opened across the step with the menu opening's byte; the look the step frame
-    // refreshed loaded anew, with the data bank the load saves; and both on one step, with the opening's byte, which its
-    // pushes leave over the load's.
+    // slot's byte; a member's menu opened across the step with the menu opening's byte; and the look the step frame
+    // refreshed loaded anew, with the data bank the load saves.
     for (std::size_t step = 0; step + 1 < portSteps.size(); ++step) {
         const battle::BattleState& state = portSteps[step];
         const battle::BattleState& next = portSteps[step + 1];
@@ -1329,8 +1377,17 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
         if (aSheetLoaded && left == battle::kActorASheetLoadLeaves) {
             reach(kLookLoadBelowTheRecordsRow);
         }
-        if (aSheetLoaded && aMenuOpened && left == battle::actorAMenuOpeningLeaves(state.version)) {
+    }
+    // A look's load and a menu opening on the step's own frame: the step frame's refresh handed the battle the data
+    // bank its load leaves (PortBattle::handedBelowTheRecords), and the byte the step records is the menu opening's,
+    // whose pushes leave it over the load's. The hand is the load's own mark and the byte the opening's, so neither the
+    // looks nor the menus are read: a load or an opening on a script's frames, across the step, shows in neither.
+    const std::span<const std::optional<std::uint8_t>> handed = std::span(port.handedBelowTheRecords).first(compared);
+    for (std::size_t step = 0; step < portSteps.size(); ++step) {
+        if (handed[step] == battle::kActorASheetLoadLeaves &&
+            portSteps[step].actorLeftBelowTheRecords == battle::actorAMenuOpeningLeaves(portSteps[step].version)) {
             reach(kLookLoadAndMenuOpeningOnOneFrameRow);
+            break;
         }
     }
     // The background shown: a dance changing the battle's background, the one writer of BattleState::background in a

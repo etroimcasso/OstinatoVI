@@ -222,6 +222,12 @@ void layFirstStep(battle::BattleState& state, const FirstStepLaid& laid) {
         state.morphedBattler = laid.morph->member;
         state.morphCounter = laid.morph->counter;
         state.morphCounterSpeed = laid.morph->speed;
+        if (laid.morph->toldToThePresentation) {
+            state.statusesForThePresentation[static_cast<std::size_t>(laid.morph->member.position())] = member.status;
+        }
+    }
+    if (laid.gauge) {
+        state.at(laid.gauge->member).gauge.counter = laid.gauge->counter;
     }
 }
 
@@ -411,12 +417,16 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         }
     };
     // One frame: the interrupt's part, the look refresh of a whole frame of the graphics program, then the
-    // battle's tick, which first takes what the first member's sheet left past the records and the graphics
-    // the refresh's load left below the first record. The frame whose tick gives the battle its outcome is kept.
-    const auto playFrame = [&](Frame played, bool idle) {
+    // battle's tick, which first takes what the first member's sheet left past the records and the data bank
+    // the refresh's load left below the first record. A step's frame records that hand. The frame whose tick gives
+    // the battle its outcome is kept.
+    const auto playFrame = [&](Frame played, bool idle, bool aStep) {
         beginFrame(played);
         if (played.refreshesALook) {
             battle::refreshPartyMemberLook(looks, sim.state(), sheets);
+        }
+        if (aStep) {
+            port.handedBelowTheRecords.push_back(looks.actorLeftBelowTheRecords);
         }
         const bool hadItsOutcome = sim.state().outcome.has_value();
         sim.tick({.timeRunning = played.clockCalled,
@@ -435,7 +445,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
     for (std::size_t frame = 0; frame < openingFrames && !sim.result(); ++frame) {
         const Frame played = playing.front().frame;
         playing.pop_front();
-        playFrame(played, false);
+        playFrame(played, false, false);
     }
     while (!sim.result()) {
         if (port.frames >= scenario.frameCap) {
@@ -475,7 +485,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
             // The script's last frame is the one the battle goes on from.
             idle = playing.empty();
         }
-        playFrame(played, idle);
+        playFrame(played, idle, aStep);
         if (aStep) {
             // The tick wrote the frame's hand and the clock's writers over it; the step's refresh read what stood.
             port.steps.back().actorLeftBelowTheRecords = sim.state().actorLeftBelowTheRecords;

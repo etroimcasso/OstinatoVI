@@ -476,7 +476,8 @@ void DamageOracle::writeFirstStep(const FirstStepLaid& laid) {
     }
     // A morph under way, as UpdateMorph leaves a member it has just morphed (:1679-1756), as layFirstStep()
     // lays it: the status, Morph traded for Revert in the member's commands, the member, the meter and its
-    // speed.
+    // speed; told to the presentation, the member's two status words copied for the graphics program as
+    // UpdateCharGfxBuf copies them (:15269-15272).
     if (laid.morph) {
         const std::uint32_t at = detail::slotIndex(laid.morph->member);
         const StatusSet morph = StatusSet::of(StatusId::MORPH);
@@ -491,6 +492,14 @@ void DamageOracle::writeFirstStep(const FirstStepLaid& laid) {
         writeByte(kMorphedPartyMember, static_cast<std::uint8_t>(at));
         writeWord(kMorphMeter, laid.morph->counter);
         writeWord(kMorphCounterSpeed, laid.morph->speed);
+        if (laid.morph->toldToThePresentation) {
+            writeWord(kStatusesForTheGraphics12 + at, readWord(kStatus12 + at));
+            writeWord(kStatusesForTheGraphics34 + at, readWord(kStatus34 + at));
+        }
+    }
+    // A member's ATB gauge, the word the time update fills (_c211bb :2755-2763).
+    if (laid.gauge) {
+        writeWord(kGauge + detail::slotIndex(laid.gauge->member), laid.gauge->counter);
     }
 }
 

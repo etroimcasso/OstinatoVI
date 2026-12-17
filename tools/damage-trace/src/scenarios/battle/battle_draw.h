@@ -88,10 +88,13 @@ enum class BattleAim : std::uint8_t {
     // look refresh refreshes (the opening leaves the next look slot at the second): its load of Esper Terra's sheet
     // leaves the data bank below the records.
     ALookLoadAtTheLoopsWait,
-    // A morph laid at the first step on the member seated in the second party slot, as a look's load at the loop's
-    // wait lays one, and every record played waiting on a menu never answered, so each opens a menu once at the
-    // clock's time update; drawn until a step's look refresh loads a sheet on the frame a member's menu opens, where
-    // the opening's pushes stand over the load's.
+    // A morph laid at the first step on the member seated in the second party slot, already told to the graphics
+    // program, with that member's gauge one time update short of full, and every record played waiting on a menu
+    // never answered: the first step's look refresh loads the morph's sheet, and the first time update fills the
+    // gauge and opens the member's menu on the same frame, where the opening's pushes stand over the load's. A morph
+    // the battle tells the graphics program of itself loads in its action's script, never on a step's frame. Where the
+    // first time update comes at the second step, the same draw is laid on the third slot, whose look that step's
+    // refresh takes.
     ALookLoadAndAMenuOpeningOnOneFrame,
     // The run buttons held from the first frame in a start at a formation whose run difficulty is other than 0,
     // neither a side attack nor a preemptive one (a start of another kind is a try spent), so a seated member who is
@@ -213,8 +216,10 @@ struct AimedBattle {
 //     FINAL_BATTLE_4 and TENTACLES, so a later stage shows 56 to 58;
 //   - a look's load leaving the data bank below the records: a morph laid at the first step on the member seated in
 //     the second party slot, as a morph timer's Revert lays one (a start with that slot empty is a try spent);
-//   - a look's load and a menu opening on one frame: the same morph, every record of the party played waiting on a
-//     menu never answered, with no Umaro drawn;
+//   - a look's load and a menu opening on one frame: the same morph already told to the graphics program, with that
+//     member's gauge one time update short of full, every record of the party played waiting on a menu never
+//     answered, with no Umaro drawn; laid again on the third slot on a miss (a start with neither slot seated is a try
+//     spent);
 //   - a run roll leaving its byte below the records: the run buttons held from the first frame, the start drawn again
 //     while its formation's run difficulty is 0 (a side attack or a preemptive start is a try spent);
 //   - a damage-over-time action leaving its slot below the records: Poison laid at the first step on the first
@@ -285,8 +290,8 @@ struct LoopStep {
 // background shown past the table of the backgrounds a dance keeps; R. Polarity walking a party member to the other
 // row; a later stage's empty slot refreshed with the weapon a carried Morph's sheet left past the records; and what a
 // step frame's work leaves below the records: a run roll's byte, a damage-over-time action's slot, a menu opening's
-// page, the data bank a look's load saves, and a look's load and a menu opening on one frame, the opening's byte
-// standing. A drawn battle has no player, so no step of one takes a command in.
+// page, the data bank a look's load saves, and a look's load and a menu opening on a step's own frame, the opening's
+// byte standing. A drawn battle has no player, so no step of one takes a command in.
 [[nodiscard]] std::span<const std::string_view> battleReachRows();
 
 // The rows of a battle the cartridge stopped where it jumps through a table past its end, one per place a battle

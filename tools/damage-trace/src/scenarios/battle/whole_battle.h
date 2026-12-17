@@ -51,17 +51,31 @@ inline constexpr std::uint64_t kBattleFrameCap = 20'000;
 // nothing (SetStatusNoEffect). A morph under way is laid as UpdateMorph leaves a member it has just
 // morphed (:1679-1756): Morph's status, the member as the one morphed ($3EE2), Morph and Revert traded in
 // their battle commands ($202E), and the meter and its speed ($3F30, $3F32), here of the scenario's
-// choosing.
+// choosing; told to the presentation, its slot's statuses copied for the graphics program as well ($2E98,
+// $2EA0). A gauge is laid as the word the time update fills.
 struct MorphLaid {
     battle::BattlerSlot member;
     std::uint16_t counter = 0;
     std::uint16_t speed = 1;
+    // The morph's status already copied for the graphics program, as the Morph command's end copies it
+    // (battle::copyStatusesForThePresentation(); UpdateCharGfxBuf :15269-15272): the member's next look refresh
+    // loads the morph's sheet. Left false, the copy waits for the first action's end and the load for its
+    // script's tail.
+    bool toldToThePresentation = false;
+};
+
+// A member's ATB gauge at the first step ($3218 + 2 × slot), of the scenario's choosing. A counter of
+// 0x10000 minus the member's rate fills at the first time update that fills it.
+struct GaugeLaid {
+    battle::BattlerSlot member;
+    std::uint16_t counter = 0;
 };
 
 struct FirstStepLaid {
     std::array<StatusSet, battle::kBattlerSlots> statusesAdded{};
     std::array<std::optional<std::uint16_t>, battle::kBattlerSlots> hp{};
     std::optional<MorphLaid> morph;
+    std::optional<GaugeLaid> gauge;
 };
 
 // `laid` laid onto the port's state.
@@ -180,6 +194,10 @@ struct PortBattle {
     std::vector<battle::BattleState> steps;
     // The party's looks at each step's frame wait, before the frame's fade turn and look refresh.
     std::vector<battle::PartyLooks> looks;
+    // What each step frame's look refresh handed the battle (battle::PartyLooks::actorLeftBelowTheRecords after the
+    // refresh, before the tick takes it): the data bank a sheet load leaves (battle::kActorASheetLoadLeaves), none
+    // when the refresh loaded nothing. The step's byte in `steps` is what stood once the tick's own writers ran.
+    std::vector<std::optional<std::uint8_t>> handedBelowTheRecords;
     std::vector<std::uint64_t> stepFrames;
     // Each step's first request among `requests`: the requests made from its frame wait on.
     std::vector<std::size_t> stepRequests;

@@ -1398,7 +1398,7 @@ TEST_F(BattleWholeOracleTest, AMorphTimersRevertCarriesTheAttackLastMade) {
 
 // The battle's own escape job makes the party's escape with its table offset in X (DecCounters :14886-14891,
 // GlobalCounter_05 :15067-15076), and CreateImmediateAction stores it as the escape's attack byte (:12886):
-// in the sweep's draw 1 the first slot written with the escape's command holds attack $0A, at step 8 on the
+// in the sweep's draw 1 the first slot written with the escape's command holds attack $0A, at step 2 on the
 // cartridge, and the battle agrees with the port to its end with every slot's attack byte compared.
 TEST_F(BattleWholeOracleTest, AnEscapeTheJobMakesStoresTheJobsOffset) {
     OSTINATO_SKIP_WHEN_BRIEF();
@@ -1422,7 +1422,7 @@ TEST_F(BattleWholeOracleTest, AnEscapeTheJobMakesStoresTheJobsOffset) {
         ASSERT_TRUE(step.has_value()) << "no escape is made in draw " << kEscapeJobDraw;
         RecordProperty("step", static_cast<int>(*step));
         RecordProperty("slot", int{slot});
-        EXPECT_EQ(*step, 8u);
+        EXPECT_EQ(*step, 2u);
         EXPECT_EQ(attackIn(check.cartridge.steps[*step], slot), battle::kEscapeJobOffset);
         ASSERT_LT(*step, check.port.steps.size());
         EXPECT_EQ(check.port.steps[*step].attackBeingMade, cellAt(check.cartridge.steps[*step], cells::kAttackBeingMade));
@@ -2647,7 +2647,9 @@ constexpr int kLookLoadAndMenuOpeningAimedDraw = 0;
 
 // A look's load and a menu opening on one step's frame: the look step runs before the clock (BtlGfx_01
 // btlgfx_main.asm:398, :406), so the load's data bank lands at $15DB first and the opening's returns, BtlGfx_02's
-// `jsr _c10286` (:481) and _c10286's `jsr _c102b2` (:513), land over it: the opening's page stands.
+// `jsr _c10286` (:481) and _c10286's `jsr _c102b2` (:513), land over it: the opening's page stands. The aim lays a
+// morph already told to the graphics program, so the step's own refresh loads it, with the member's gauge filling at
+// the step's time update.
 TEST_F(BattleWholeOracleTest, AFramesLookLoadAndMenuOpeningLeaveTheOpeningsByte) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
@@ -2657,33 +2659,21 @@ TEST_F(BattleWholeOracleTest, AFramesLookLoadAndMenuOpeningLeaveTheOpeningsByte)
                                                             kLookLoadAndMenuOpeningAimedDraw, content(),
                                                             oracle.cartridge());
         const trace::BattleCheck check = checkedWhole(oracle, scenario);
-        const auto aMenuOpens = [&](std::size_t at) {
-            for (int position = 0; position < battle::kPartySlots; ++position) {
-                const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
-                if (!check.port.steps[at].at(slot).inBattleMenu && check.port.steps[at + 1].at(slot).inBattleMenu) {
-                    return true;
-                }
-            }
-            return false;
-        };
-        const auto aSheetLoads = [&](std::size_t at) {
-            const std::size_t refreshed = check.port.looks[at].nextLookSlot;
-            const std::optional<CharacterGfxId>& loaded = check.port.looks[at + 1].members[refreshed].sheetLoaded;
-            return loaded && loaded != check.port.looks[at].members[refreshed].sheetLoaded;
-        };
+        const std::uint8_t opening = battle::actorAMenuOpeningLeaves(GameVersion::US_1_1);
         std::optional<std::size_t> step;
-        for (std::size_t at = 0; at + 1 < check.port.steps.size() && !step; ++at) {
-            if (aMenuOpens(at) && aSheetLoads(at)) {
+        for (std::size_t at = 0; at < check.port.steps.size() && !step; ++at) {
+            if (check.port.handedBelowTheRecords[at] == battle::kActorASheetLoadLeaves &&
+                check.port.steps[at].actorLeftBelowTheRecords == opening) {
                 step = at;
             }
         }
-        ASSERT_TRUE(step.has_value()) << "the aimed battle loads no sheet on a step a menu opens: "
+        ASSERT_TRUE(step.has_value()) << "no step's frame of the aimed battle both loads a sheet and opens a menu: "
                                       << trace::describe(scenario);
         ASSERT_LT(*step + 1, check.cartridge.steps.size());
         const std::size_t refreshed = check.port.looks[*step].nextLookSlot;
         EXPECT_NE(check.cartridge.steps[*step + 1].looks.members[refreshed].sheetLoaded,
                   check.cartridge.steps[*step].looks.members[refreshed].sheetLoaded);
-        expectLeftBelowTheRecords(check, *step, battle::actorAMenuOpeningLeaves(GameVersion::US_1_1));
+        expectLeftBelowTheRecords(check, *step, opening);
     });
 }
 

@@ -59,11 +59,11 @@ input.playerActions = menu.finishedActions();
 battle.tick(input);
 ```
 
-`BattleInput::actorLeftBelowTheRecords` carries the byte the frame's work left in the cell below the first record when that work wrote it after the frame interrupt, and is empty otherwise. A refresh on that tick of a party slot whose record index is none takes it as the actor of the record below the first, and takes the interrupt's byte when it is empty ([start.md](start.md#a-seat-no-record-holds)). `battleInput()` leaves it empty; a host that knows the byte sets it on that frame's input:
+`BattleInput::actorLeftBelowTheRecords` carries the byte the presentation's work on the frame left in the cell below the first record after the frame interrupt, and is empty otherwise: `battleInput()` hands `kActorASheetLoadLeaves`, the data bank a sheet load saves, on a frame whose look refresh loads a sheet, and nothing for the opening's refreshes. The battle's own work in the tick writes the byte over as it runs — taking a command in, a party member's run roll, a damage-over-time action queued and a gauge filling that opens a member's menu each leave a byte of their own (`src/battle/past_the_records.h`) — and the last written stands. A refresh on that tick of a party slot whose record index is none takes the byte as the actor of the record below the first, and the frame interrupt's when nothing wrote it ([start.md](start.md#a-seat-no-record-holds)). On a cartridge whose calls have no known place (the Japanese cartridge) the battle writes no byte for a menu opening or a run roll, and a refresh that would read the cell throws. A host with a presentation of its own hands what that presentation's frame work left:
 
 ```cpp
 BattleInput input = battleInput(shown);
-input.actorLeftBelowTheRecords = std::uint8_t{0x1D};  // this frame's work left $1D below the first record
+input.actorLeftBelowTheRecords = kActorASheetLoadLeaves;  // this frame's look refresh loaded a sheet
 battle.tick(input);
 ```
 
