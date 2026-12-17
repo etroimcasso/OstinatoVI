@@ -12,7 +12,8 @@
 
 namespace ostinato::trace::cells {
 
-// w7e628b: nonzero holds every menu opening back (:464-465; also read by _c102ca :560).
+// w7e628b: nonzero holds every menu opening back (:464-465; also read by _c102ca :560). The graphics program's start
+// clears it with the rest of $6178-$8D12 (_c2d3d5 :43456-43460); two animations count it up (:30186, :38750).
 inline constexpr std::uint32_t kMenuQueueGuard = kWorkRam + 0x628B;
 
 }  // namespace ostinato::trace::cells

@@ -32,6 +32,7 @@
 #include "ostinato/wallpaper_id.h"
 
 #include "cells/ai/ai.h"
+#include "cells/battle/menu_queue.h"
 #include "cells/battle/shown_party.h"
 #include "cells/battle/state.h"
 #include "cells/damage/per_target.h"
@@ -114,6 +115,10 @@ void DamageOracle::layTheOpening() {
     std::array<std::uint8_t, kItemsObtainedEmptiedBytes> emptied{};
     emptied.fill(kNoItemObtained);
     writeBytes(retropp::MemoryRegion{.at = kItemsObtainedRecords, .size = kItemsObtainedEmptiedBytes}, emptied);
+    // The menu queue guard: the graphics program's start clears its RAM from $6178 to $8D12 (_c2d3d5
+    // btlgfx_main.asm:43456-43460, from BtlGfx_00 :380), the guard among it, which the oracle's machine otherwise
+    // holds as the field left it. A later final-battle stage runs no such clear (_c10076 :155-174).
+    writeByte(kMenuQueueGuard, 0);
 }
 
 void DamageOracle::layTheMonsters() {

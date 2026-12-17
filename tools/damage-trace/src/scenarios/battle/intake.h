@@ -52,6 +52,9 @@ struct RoutineOnAStep {
 struct IntakeCase {
     LoopStep step;
     std::uint8_t recordsNext = 0;
+    // The listing's reading of the byte the intake leaves below the records, when a row states one;
+    // DamageOracle::checkIntake() compares both sides with it.
+    std::optional<std::uint8_t> leftBelowTheRecords;
 };
 
 // One case drawn over drawLoopStep()'s state: one to four records; one member in four of those with a record

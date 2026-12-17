@@ -88,6 +88,19 @@ enum class BattleAim : std::uint8_t {
     // look refresh refreshes (the opening leaves the next look slot at the second): its load of Esper Terra's sheet
     // leaves the data bank below the records.
     ALookLoadAtTheLoopsWait,
+    // A morph laid at the first step on the member seated in the second party slot, as a look's load at the loop's
+    // wait lays one, and every record played waiting on a menu never answered, so each opens a menu once at the
+    // clock's time update; drawn until a step's look refresh loads a sheet on the frame a member's menu opens, where
+    // the opening's pushes stand over the load's.
+    ALookLoadAndAMenuOpeningOnOneFrame,
+    // The run buttons held from the first frame in a start at a formation whose run difficulty is other than 0,
+    // neither a side attack nor a preemptive one (a start of another kind is a try spent), so a seated member who is
+    // not away rolls to run at a time update.
+    ARunRollAtTheLoopsWait,
+    // Poison laid at the first step on the first member seated (FirstStepLaid::statusesAdded; its set handler leaves
+    // nothing beside the bit, SetStatusTbl battle_main.asm:11664), so the status timers' job queues its beat at a
+    // time update.
+    ADamageOverTimeActionAtTheLoopsWait,
 };
 
 // A record's four command rows: `first`, `second` and two empty rows.
@@ -199,7 +212,13 @@ struct AimedBattle {
 //   - a dance with the background shown past the table: the same, the start's background drawn from FINAL_BATTLE_3,
 //     FINAL_BATTLE_4 and TENTACLES, so a later stage shows 56 to 58;
 //   - a look's load leaving the data bank below the records: a morph laid at the first step on the member seated in
-//     the second party slot, as a morph timer's Revert lays one (a start with that slot empty is a try spent).
+//     the second party slot, as a morph timer's Revert lays one (a start with that slot empty is a try spent);
+//   - a look's load and a menu opening on one frame: the same morph, every record of the party played waiting on a
+//     menu never answered, with no Umaro drawn;
+//   - a run roll leaving its byte below the records: the run buttons held from the first frame, the start drawn again
+//     while its formation's run difficulty is 0 (a side attack or a preemptive start is a try spent);
+//   - a damage-over-time action leaving its slot below the records: Poison laid at the first step on the first
+//     member seated.
 // Every seat Berserk is every party member the start seats but Umaro, outside a colosseum match, a seat no record
 // holds and a cast member seated through a record not played among them, so no seat stands still until the
 // countdown ends the battle. BattleAim::None draws once.
@@ -218,15 +237,20 @@ struct LoopStep {
     std::uint8_t byteAboveRngPosition = 0;
 };
 
+// One loop step of a port battle, handed out as a routine run alone receives it: the state at `step`'s frame wait
+// with the byte below the records reset, since a step's own frame begins at the interrupt's byte and the routine
+// checks lay the frame's work themselves. `byteAboveRngPosition` is the start's (StartScenario::byteAboveRngPosition).
+[[nodiscard]] LoopStep loopStepOf(PortBattle port, std::size_t step, std::uint8_t byteAboveRngPosition);
+
 // drawBattleScenario()'s battle run on the port (portBattle()) and one of its loop steps, the first to the
-// last alike.
+// last alike (loopStepOf()).
 [[nodiscard]] LoopStep drawLoopStep(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                                     BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge);
 
 // A loop step at the final battle's second stage or later with a party slot left empty: a battle aimed at a
 // final stage scrolled on (drawAimedBattleScenario()), drawn until the port's battle over it reaches a later
-// stage seating fewer than four, and one of the steps of such a stage, at most kAimTries battles. Nothing
-// when none does.
+// stage seating fewer than four, and one of the steps of such a stage (loopStepOf()), at most kAimTries battles.
+// Nothing when none does.
 [[nodiscard]] std::optional<LoopStep> drawLaterFinalStageStep(std::mt19937& rng, const TextCorpus& text,
                                                               const MonsterSprites& sprites,
                                                               BattleBackgroundId noDanceBackground,
@@ -258,7 +282,11 @@ struct LoopStep {
 // seated and another empty, and a win with a seat no record holds; and the background shown: a dance changing the
 // battle's background with the background shown one a dance does not keep, and with one it keeps, a later
 // final-battle stage whose battle's background a dance changed, and a dance changing the battle's background with the
-// background shown past the table of the backgrounds a dance keeps.
+// background shown past the table of the backgrounds a dance keeps; R. Polarity walking a party member to the other
+// row; a later stage's empty slot refreshed with the weapon a carried Morph's sheet left past the records; and what a
+// step frame's work leaves below the records: a run roll's byte, a damage-over-time action's slot, a menu opening's
+// page, the data bank a look's load saves, and a look's load and a menu opening on one frame, the opening's byte
+// standing. A drawn battle has no player, so no step of one takes a command in.
 [[nodiscard]] std::span<const std::string_view> battleReachRows();
 
 // The rows of a battle the cartridge stopped where it jumps through a table past its end, one per place a battle

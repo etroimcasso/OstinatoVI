@@ -49,6 +49,16 @@ std::string byteDifference(const char* what, unsigned port, unsigned cartridge) 
     return text;
 }
 
+// A line naming `side`'s byte where it is not the listing's reading of it.
+std::string listingDifference(const char* what, const char* side, std::uint8_t found, std::uint8_t listing) {
+    if (found == listing) {
+        return {};
+    }
+    char text[128];
+    std::snprintf(text, sizeof text, "%s: %s %02X listing %02X\n", what, side, found, listing);
+    return text;
+}
+
 }  // namespace
 
 RoutineOnAStep DamageOracle::runOnALaidStep(const LoopStep& step, const std::function<void()>& inFlight,
@@ -164,8 +174,12 @@ std::string DamageOracle::checkIntake(const IntakeCase& c) {
     // the frame interrupt's at the loop's wait when it took none.
     const std::uint8_t portsActor = port.actorLeftBelowTheRecords.value_or(
         byteTheInterruptLeaves(kBelowTheRecordsActor, kLoopsFrameWaitStackPointer));
-    std::string lines = byteDifference("below the party's records", portsActor,
-                                       cartridge.after[kBelowTheRecordsActor - kWorkRam]);
+    const std::uint8_t cartridgesActor = cartridge.after[kBelowTheRecordsActor - kWorkRam];
+    std::string lines = byteDifference("below the party's records", portsActor, cartridgesActor);
+    if (c.leftBelowTheRecords) {
+        lines += listingDifference("below the party's records", "port", portsActor, *c.leftBelowTheRecords);
+        lines += listingDifference("below the party's records", "cartridge", cartridgesActor, *c.leftBelowTheRecords);
+    }
     return lines + stepRoutineDifferences(c.step, port, cartridge);
 }
 

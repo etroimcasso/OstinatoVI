@@ -51,7 +51,7 @@ using trace::rowsOf;
 namespace cells = trace::cells;
 
 // The sweep's drawn battles each case looks through for one that suits it.
-constexpr int kDrawsLooked = 200;
+constexpr int kDrawsLooked = 400;
 // Bytes past the menu's commands: one the confused test drops (bit 2 of BerserkCmdTbl's first byte, $41), and two
 // with bit 7, which the pick skips before either test: $85, whose bit in the bytes past the tables is clear, and
 // $84, whose bit is set ($1D bit 4, RandCmdIDTbl's ninth byte), so only the skip keeps it out.

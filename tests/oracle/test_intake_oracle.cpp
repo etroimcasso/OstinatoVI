@@ -237,6 +237,8 @@ struct IntakeRow {
     std::uint8_t next = 0;
     std::function<std::vector<QueuedAction>(const battle::BattleState&, BattlerSlot monster)> actions;
     std::vector<std::pair<std::uint32_t, std::uint8_t>> cells;
+    // The listing's reading of the byte the intake leaves below the records, where the row states one.
+    std::optional<std::uint8_t> leftBelowTheRecords;
 };
 
 battle::PlayerAction record(int member, BattleCommandId id, std::uint8_t attack, BattlerSet targets) {
@@ -268,13 +270,29 @@ std::vector<IntakeRow> intakeRows() {
     using Id = BattleCommandId;
     std::vector<IntakeRow> rows;
     // One record (:12621-12644): the member steps into the advance-wait line, its menu closes, the record is
-    // cleared and the ring moves on by eight; the command and attack are queued as they came.
+    // cleared and the ring moves on by eight; the command and attack are queued as they came. Fight's own byte, 0,
+    // is left below the records (GetBitPtr :13476).
     rows.push_back({.name = "one record",
                     .setUp = noSetUp,
                     .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::FIGHT, 0, BattlerSet::of(m))}; },
                     .next = 0,
                     .actions = [](const auto&, BattlerSlot m) { return std::vector{queued(0, Id::FIGHT, 0, BattlerSet::of(m))}; },
-                    .cells = {{trace::cells::kRecordsNext, 8}, {trace::cells::kPlayerRecords, 0xFF}}});
+                    .cells = {{trace::cells::kRecordsNext, 8}, {trace::cells::kPlayerRecords, 0xFF}},
+                    .leftBelowTheRecords = 0x00});
+    // A Row record: FixPlayerAttack passes its attack and targets through (:12686-12785; Row is no command with an
+    // attack number and none that retargets), FixPlayerCmd sets the command (:12671-12680) and the action is queued
+    // as it came, with no cost (GetMPCost :12978-12986). Row's own byte, $14, is left below the records.
+    rows.push_back({.name = "a Row record",
+                    .setUp = noSetUp,
+                    .records = [](const auto&, BattlerSlot) {
+                        return std::vector{record(0, Id::ROW, 0, BattlerSet::of(BattlerSlot::character(0)))};
+                    },
+                    .next = 0,
+                    .actions = [](const auto&, BattlerSlot) {
+                        return std::vector{queued(0, Id::ROW, 0, BattlerSet::of(BattlerSlot::character(0)))};
+                    },
+                    .cells = {{trace::cells::kRecordsNext, 8}, {trace::cells::kPlayerRecords, 0xFF}},
+                    .leftBelowTheRecords = 0x14});
     // Four records from place 8: each taken in turn, the ring wrapping at 32 back to 8 (:12631-12634).
     rows.push_back({.name = "four records",
                     .setUp = noSetUp,
@@ -466,7 +484,9 @@ std::vector<IntakeRow> intakeRows() {
                         battle::BattleState copy = state;
                         return std::vector{queued(0, Id::MAGIC, static_cast<std::uint8_t>(firstMagicEntry(copy, 0).spell),
                                                   BattlerSet::of(m), 7)};
-                    }});
+                    },
+                    // The spell cost pushes the member's index as a word (:12991): 0 for every party member.
+                    .leftBelowTheRecords = 0x00});
     rows.push_back({.name = "Mimic's action costs nothing",
                     .setUp = [](battle::BattleState& state, BattlerSlot) {
                         firstMagicEntry(state, 0).mpCost = 7;
@@ -481,7 +501,9 @@ std::vector<IntakeRow> intakeRows() {
                         battle::BattleState copy = state;
                         return std::vector{queued(0, Id::MAGIC, static_cast<std::uint8_t>(firstMagicEntry(copy, 0).spell),
                                                   BattlerSet::of(m), 0)};
-                    }});
+                    },
+                    // The cost clears Mimic's mark and returns before its push (:12975-12977): Magic's own byte.
+                    .leftBelowTheRecords = 0x02});
     // A record taken in while the battle's end plays: the same as any other.
     rows.push_back({.name = "while the end plays",
                     .setUp = [](battle::BattleState& state, BattlerSlot) {
@@ -504,7 +526,7 @@ TEST_F(IntakeOracleTest, EachRecordIsTakenInAsTheListingSays) {
         ready(oracle);
         for (const IntakeRow& row : intakeRows()) {
             SCOPED_TRACE(row.name);
-            trace::IntakeCase c{.step = base(oracle), .recordsNext = row.next};
+            trace::IntakeCase c{.step = base(oracle), .recordsNext = row.next, .leftBelowTheRecords = row.leftBelowTheRecords};
             const BattlerSlot monster = *firstMonster(c.step.state);
             row.setUp(c.step.state, monster);
             for (const battle::PlayerAction& r : row.records(c.step.state, monster)) {
