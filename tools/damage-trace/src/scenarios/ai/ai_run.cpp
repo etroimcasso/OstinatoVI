@@ -35,18 +35,20 @@
 #include "ostinato/monster_id.h"
 #include "ostinato/status_id.h"
 
-#include "cells/ai/ai.h"
+#include "cartridge/cells/ai/ai.h"
 #include "scenarios/ai/ai_run_shared.h"
 #include "scenarios/ai/ai_targets.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
+#include "cartridge/lay/state_layer.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/status/attacker_effects_shared.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
+using namespace cartridge::cells;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -99,9 +101,6 @@ std::uint16_t placeOf(const AiStep* step) {
     return found->second;
 }
 
-std::uint16_t partPlace(std::span<const AiStep> part) {
-    return part.empty() ? kNoPlace : placeOf(part.data());
-}
 }  // namespace
 
 namespace detail {
@@ -228,13 +227,7 @@ std::string listedActionText(const battle::Action& action) {
 }
 
 AiScriptPlaces portScriptPlaces(const battle::BattleState& state, battle::BattlerSlot slot) {
-    const battle::Battler& battler = state.at(slot);
-    return AiScriptPlaces{.turn = partPlace(battler.turnScript),
-                          .counter = partPlace(battler.counterScript),
-                          .turnSkipped = battler.turnResume.blocksSkipped,
-                          .turnWaitPlace = placeOf(battler.turnResume.at),
-                          .counterSkipped = battler.counterResume.blocksSkipped,
-                          .counterWaitPlace = placeOf(battler.counterResume.at)};
+    return cartridge::scriptPlacesOf(state, slot, [](const AiStep& step) { return placeOf(&step); });
 }
 
 std::string differences(const AiScriptPlaces& port, const AiScriptPlaces& guest) {

@@ -21,10 +21,10 @@
 #include "battle/items_obtained.h"
 #include "battle/party_setup.h"
 
-#include "cells/battle/state.h"
-#include "cells/status/effects.h"
-#include "oracle/battle/interrupt_frame.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/frame/interrupt_frame.h"
+#include "cartridge/routines.h"
 
 namespace ostinato::trace {
 
@@ -79,10 +79,10 @@ std::vector<std::string> cartridgeShown(const WholeBattleResult& cartridge, std:
     bool merged = false;
     for (std::size_t i = first; i < std::min(last, cartridge.calls.size()); ++i) {
         const GraphicsCall& call = cartridge.calls[i];
-        if (end && call.command == graphics::kMergeItemsObtained) {
+        if (end && call.command == cartridge::graphics::kMergeItemsObtained) {
             merged = true;
         }
-        if (end && merged && call.command == graphics::kAddItemObtained) {
+        if (end && merged && call.command == cartridge::graphics::kAddItemObtained) {
             continue;
         }
         const auto script = cartridge.scripts.find(i);
@@ -134,13 +134,13 @@ std::string DamageOracle::carriedTargetsCompared(const battle::BattleState& stat
         if (!laid.cells.contains(cell) || comparedBits(laid, cell) == 0) {
             continue;
         }
-        const std::uint32_t offset = cell - cells::kActionTargets;
+        const std::uint32_t offset = cell - cartridge::cells::kActionTargets;
         const std::uint32_t word = offset & ~1u;
         char text[192];
         std::snprintf(text, sizeof text,
                       "slot %u, command $%02X: its targets' %s byte came from $B8 carried into the step "
                       "(CreateAction :12960-12961) and is compared\n",
-                      word / 2, step.cells[cells::kActionCommand + word - kWorkRam], (offset & 1u) != 0 ? "high" : "low");
+                      word / 2, step.cells[cartridge::cells::kActionCommand + word - kWorkRam], (offset & 1u) != 0 ? "high" : "low");
         lines += text;
     }
     return lines;
@@ -152,8 +152,8 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
     PortBattle portRun = portBattle(scenario, corpus, monsterSprites(), characterSheetsOf(cartridge_));
     WholeBattleResult cartridgeRun = wholeBattle(scenario, portRun.facings);
     BattleCheck check{.differences = {}, .cartridge = std::move(cartridgeRun), .port = std::move(portRun)};
-    facingsHandedOver_ = true;
-    byteAboveRngPosition_ = scenario.start.byteAboveRngPosition;
+    layer_.facingsHandedOver = true;
+    layer_.byteAboveRngPosition = scenario.start.byteAboveRngPosition;
     struct HandBack {
         bool& handed;
         std::optional<std::uint8_t>& aboveRngPosition;
@@ -161,7 +161,7 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
             handed = false;
             aboveRngPosition.reset();
         }
-    } handBack{facingsHandedOver_, byteAboveRngPosition_};
+    } handBack{layer_.facingsHandedOver, layer_.byteAboveRngPosition};
     std::string& lines = check.differences;
     const WholeBattleResult& cartridge = check.cartridge;
     const PortBattle& port = check.port;
@@ -201,7 +201,7 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
         // The byte below the records the step's refresh read: the port's own once its frame's work wrote one, the
         // frame interrupt's at the loop's wait when it wrote none.
         const std::uint8_t portsActor = ours.actorLeftBelowTheRecords.value_or(
-            byteTheInterruptLeaves(cells::kBelowTheRecordsActor, routines::kLoopsFrameWaitStackPointer));
+            cartridge::byteTheInterruptLeaves(cartridge::cells::kBelowTheRecordsActor, cartridge::routines::kLoopsFrameWaitStackPointer));
         if (portsActor != theirs.actorLeftBelowTheRecords) {
             char text[96];
             std::snprintf(text, sizeof text, "%s, below the party's records: port %02X cartridge %02X\n", at.c_str(),

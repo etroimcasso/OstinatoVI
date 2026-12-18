@@ -24,13 +24,13 @@
 #include "retropp/snes.h"
 #include "retropp/vm.h"
 
-#include "cells/damage/per_target.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/routines.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 
 DamageOracle::DamageOracle(std::span<const std::uint8_t> image) : cartridge_(image) {
     machine_.hostRom(image);

@@ -27,23 +27,23 @@
 
 #include "battle/battle_script.h"
 
-#include "cells/battle/looks.h"
-#include "cells/battle/menu_queue.h"
-#include "cells/battle/shown_party.h"
-#include "cells/battle/state.h"
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
-#include "cells/ending/ending.h"
-#include "cells/ending/records.h"
-#include "cells/status/effects.h"
+#include "cartridge/cells/battle/looks.h"
+#include "cartridge/cells/battle/menu_queue.h"
+#include "cartridge/cells/battle/shown_party.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/ending/ending.h"
+#include "cartridge/cells/ending/records.h"
+#include "cartridge/cells/status/effects.h"
 #include "oracle/battle/script_read.h"
-#include "oracle/routines.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/routines.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 
 namespace {
 
@@ -452,7 +452,7 @@ void DamageOracle::runFrame(Frame frame, FrameWait wait) {
 
 void DamageOracle::writeFirstStep(const FirstStepLaid& laid) {
     for (int index = 0; index < battle::kBattlerSlots; ++index) {
-        const std::uint32_t at = detail::slotIndex(battle::BattlerSlot::fromIndex(index));
+        const std::uint32_t at = cartridge::detail::slotIndex(battle::BattlerSlot::fromIndex(index));
         const StatusSet& added = laid.statusesAdded[static_cast<std::size_t>(index)];
         const std::array<std::uint32_t, 4> statusCells{kStatus12 + at, kStatus12 + at + 1, kStatus34 + at,
                                                        kStatus34 + at + 1};
@@ -464,7 +464,7 @@ void DamageOracle::writeFirstStep(const FirstStepLaid& laid) {
         // Muddled with what its set handler leaves (SetStatus_0d :11366-11383), as layFirstStep() lays it.
         const battle::BattlerSlot slot = battle::BattlerSlot::fromIndex(index);
         if (added.has(StatusId::CONFUSE)) {
-            const std::uint16_t mask = detail::maskOf(battle::BattlerSet::of(slot));
+            const std::uint16_t mask = cartridge::detail::maskOf(battle::BattlerSet::of(slot));
             writeWord(kFlippedSet, static_cast<std::uint16_t>(readWord(kFlippedSet) | mask));
             if (slot.isCharacter()) {
                 writeWord(kStatusChangedSet, static_cast<std::uint16_t>(readWord(kStatusChangedSet) | mask));
@@ -479,7 +479,7 @@ void DamageOracle::writeFirstStep(const FirstStepLaid& laid) {
     // speed; told to the presentation, the member's two status words copied for the graphics program as
     // UpdateCharGfxBuf copies them (:15269-15272).
     if (laid.morph) {
-        const std::uint32_t at = detail::slotIndex(laid.morph->member);
+        const std::uint32_t at = cartridge::detail::slotIndex(laid.morph->member);
         const StatusSet morph = StatusSet::of(StatusId::MORPH);
         writeByte(kStatus34 + at, static_cast<std::uint8_t>(readByte(kStatus34 + at) | morph.bytes[2]));
         writeByte(kStatus34 + at + 1, static_cast<std::uint8_t>(readByte(kStatus34 + at + 1) | morph.bytes[3]));
@@ -499,7 +499,7 @@ void DamageOracle::writeFirstStep(const FirstStepLaid& laid) {
     }
     // A member's ATB gauge, the word the time update fills (_c211bb :2755-2763).
     if (laid.gauge) {
-        writeWord(kGauge + detail::slotIndex(laid.gauge->member), laid.gauge->counter);
+        writeWord(kGauge + cartridge::detail::slotIndex(laid.gauge->member), laid.gauge->counter);
     }
 }
 

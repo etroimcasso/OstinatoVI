@@ -14,21 +14,12 @@
 #include "battle/items_obtained.h"
 #include "data/ai_scripts.h"
 
+#include "cartridge/lay/laid.h"
+
 namespace ostinato::trace {
 
-// One battle as a monster's AI script reads it: the state, the battler whose script it is, and what
-// the script's run holds so far — its targets, the targets it started with, and whether it is
-// restricted.
-//
-// A scenario run as a turn or a counterattack reads every battler's script as the state holds it
-// (Battler::turnScript, counterScript and the two resumes, readied with battle::readyAi()), and a
-// counterattack answers `answering`.
-struct AiScenario {
-    battle::BattleState state;
-    battle::BattlerSlot actor = battle::BattlerSlot::monster(0);
-    battle::AiRun run;
-    battle::BattlerSet answering;
-};
+using cartridge::AiScenario;
+
 
 // What finding a script's targets leaves, as the same fields on both sides: the battlers found,
 // whether any were (the cartridge's carry), the battler's Targetting mark and the random-number

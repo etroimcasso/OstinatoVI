@@ -12,13 +12,13 @@
 #include "battle/party_looks.h"
 #include "ostinato/character_gfx_id.h"
 
-#include "cells/battle/looks.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/battle/looks.h"
+#include "cartridge/routines.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 
 void DamageOracle::openTheLooks() {
     writeByte(kLooksFrameCounter, 0);

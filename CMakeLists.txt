@@ -49,6 +49,12 @@ else()
     set(_ostinato_warn -Wall -Wextra -Wpedantic)
 endif()
 
+# The port's library and the cartridge's link each other, so CMake names both twice on a link line, which GNU ld
+# needs. Apple's linker resolves archives in any order and notes the second naming; the note is left out.
+if(APPLE)
+    add_link_options(LINKER:-no_warn_duplicate_libraries)
+endif()
+
 # ---------------------------------------------------------------------------
 # Port library: all port code lives here so the binary and the tests build
 # against it without duplicating a main(). Links the engine PUBLIC so both
@@ -190,7 +196,37 @@ add_library(ostinato-vi-lib STATIC
 target_include_directories(ostinato-vi-lib PUBLIC include src)
 target_compile_features(ostinato-vi-lib PUBLIC cxx_std_20)
 target_compile_options(ostinato-vi-lib PRIVATE ${_ostinato_warn})
-target_link_libraries(ostinato-vi-lib PUBLIC retropp::engine)
+target_link_libraries(ostinato-vi-lib PUBLIC retropp::engine ostinato-cartridge)
+
+# The cartridge's battle program as the game knows it: the cells it reads and writes, the addresses of its
+# routines, the frame its interrupt pushes, and a battle's state laid into its cells. It reads the port's
+# battle state, and the port's library links it, so each links the other; both are static.
+add_library(ostinato-cartridge STATIC
+    src/cartridge/frame/interrupt_frame.cpp
+    src/cartridge/lay/attack.cpp
+    src/cartridge/lay/ai_commands.cpp
+    src/cartridge/lay/ai_run.cpp
+    src/cartridge/lay/ai_targets.cpp
+    src/cartridge/lay/attacker_effects.cpp
+    src/cartridge/lay/battle_state.cpp
+    src/cartridge/lay/bytes.cpp
+    src/cartridge/lay/damage.cpp
+    src/cartridge/lay/ending.cpp
+    src/cartridge/lay/party.cpp
+    src/cartridge/lay/past_the_records.cpp
+    src/cartridge/lay/rewards.cpp
+    src/cartridge/lay/start.cpp
+    src/cartridge/lay/state_actions.cpp
+    src/cartridge/lay/state_battle.cpp
+    src/cartridge/lay/state_battlers.cpp
+    src/cartridge/lay/state_layer.cpp
+    src/cartridge/lay/state_menus.cpp
+    src/cartridge/lay/status.cpp
+    src/cartridge/lay/target_effects.cpp)
+target_include_directories(ostinato-cartridge PUBLIC include src)
+target_compile_features(ostinato-cartridge PUBLIC cxx_std_20)
+target_compile_options(ostinato-cartridge PRIVATE ${_ostinato_warn})
+target_link_libraries(ostinato-cartridge PUBLIC retropp::engine ostinato-vi-lib)
 
 # ---------------------------------------------------------------------------
 # The game binary: publishes its identity, installs a cartridge (--install-rom, or the first-start
@@ -281,7 +317,6 @@ add_library(ostinato-battle-scenarios STATIC
     tools/damage-trace/src/scenarios/battle/start.cpp
     tools/damage-trace/src/scenarios/battle/start_draw.cpp
     tools/damage-trace/src/scenarios/battle/whole_battle.cpp
-    tools/damage-trace/src/scenarios/common/bytes.cpp
     tools/damage-trace/src/scenarios/common/draws.cpp
     tools/damage-trace/src/scenarios/common/report_text.cpp
     tools/damage-trace/src/scenarios/damage/attack.cpp
@@ -330,10 +365,6 @@ add_library(ostinato-damage-oracle STATIC
     tools/damage-trace/src/oracle/battle/script_read_text.cpp
     tools/damage-trace/src/oracle/battle/start.cpp
     tools/damage-trace/src/oracle/battle/start_check.cpp
-    tools/damage-trace/src/oracle/battle/state_actions.cpp
-    tools/damage-trace/src/oracle/battle/state_battle.cpp
-    tools/damage-trace/src/oracle/battle/state_battlers.cpp
-    tools/damage-trace/src/oracle/battle/state_menus.cpp
     tools/damage-trace/src/oracle/battle/whole_battle.cpp
     tools/damage-trace/src/oracle/cell_access.cpp
     tools/damage-trace/src/oracle/damage/attack.cpp
@@ -342,6 +373,7 @@ add_library(ostinato-damage-oracle STATIC
     tools/damage-trace/src/oracle/ending/ending.cpp
     tools/damage-trace/src/oracle/ending/records.cpp
     tools/damage-trace/src/oracle/ending/rewards.cpp
+    tools/damage-trace/src/oracle/lay_forwards.cpp
     tools/damage-trace/src/oracle/machine.cpp
     tools/damage-trace/src/oracle/replay.cpp
     tools/damage-trace/src/oracle/status/attacker_effects.cpp

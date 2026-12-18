@@ -1,7 +1,6 @@
-// The frame interrupt's frame below the graphics program's frame wait (tools/damage-trace/src/oracle/battle/
-// interrupt_frame.h), laid out from BattleNMI btlgfx_main.asm:1630-1639: what lands at $15DB, the actor of the
-// record below the first, at each of the three depths the battle waits for a frame at, and the cells the rule
-// refuses to name.
+// The frame interrupt's frame below the graphics program's frame wait (src/cartridge/frame/interrupt_frame.h), laid
+// out from BattleNMI btlgfx_main.asm:1630-1639: what lands at $15DB, the actor of the record below the first, at each
+// of the three depths the battle waits for a frame at, and the cells the rule refuses to name.
 
 #include <gtest/gtest.h>
 
@@ -9,11 +8,11 @@
 #include <stdexcept>
 #include <string>
 
-#include "cells/battle/state.h"
-#include "oracle/battle/interrupt_frame.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/frame/interrupt_frame.h"
+#include "cartridge/routines.h"
 
-namespace ostinato::trace {
+namespace ostinato::cartridge {
 namespace {
 
 using cells::kBelowTheRecordsActor;
@@ -28,7 +27,7 @@ constexpr std::uint16_t kSpecialEndingsWrapUpWait = 0x15E3;
 TEST(InterruptFrame, AtTheLoopsWaitTheActorIsTheDirectPagesHighByte) {
     // $15DB lies twelve below $15E7: the direct page's high byte (`phd`, :1636).
     EXPECT_EQ(byteTheInterruptLeaves(kBelowTheRecordsActor, kLoopsWait), cells::kDirectPageHighByteTheInterruptSaves);
-    EXPECT_EQ(routines::kLoopsFrameWaitStackPointer, kLoopsWait);
+    EXPECT_EQ(cartridge::routines::kLoopsFrameWaitStackPointer, kLoopsWait);
 }
 
 TEST(InterruptFrame, AtAWinsOrALosssWrapUpWaitTheActorIsTheAccumulatorsHighByte) {
@@ -77,4 +76,4 @@ TEST(InterruptFrame, ARefusalNamesTheWaitAndTheCellInHexadecimal) {
 }
 
 }  // namespace
-}  // namespace ostinato::trace
+}  // namespace ostinato::cartridge

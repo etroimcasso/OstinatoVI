@@ -6,12 +6,12 @@
 #include <cstdint>
 #include <span>
 
-#include "cells/battle/state.h"
-#include "cells/damage/per_target.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
+using namespace cartridge::cells;
 
 bool leftAsTheMachineHasIt(std::uint32_t cell) {
     return std::any_of(kCellsLeftAsTheMachineHasThem.begin(), kCellsLeftAsTheMachineHasThem.end(),

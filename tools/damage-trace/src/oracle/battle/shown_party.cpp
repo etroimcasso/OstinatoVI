@@ -6,11 +6,11 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "cells/battle/shown_party.h"
+#include "cartridge/cells/battle/shown_party.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
+using namespace cartridge::cells;
 
 ShownPartyCells DamageOracle::shownPartyAsItStands() {
     ShownPartyCells shown;

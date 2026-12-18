@@ -30,8 +30,8 @@
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 #include "battle/party_setup.h"
-#include "cells/battle/state.h"
-#include "cells/ending/records.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/ending/records.h"
 #include "data/battle_commands.h"
 #include "data/item_properties.h"
 #include "game/character_record.h"
@@ -180,8 +180,8 @@ ItemId aWeaponFor(const battle::BattleState& state, BattlerSlot slot, WeaponFlag
 // The record cells a refresh writes for the member in `slot` (UpdateCharProp :5614-5620): the weapon, the
 // shield and the first status byte.
 std::uint32_t recordCell(const battle::BattleState& state, BattlerSlot slot, std::size_t field) {
-    return trace::cells::kCharacterRecords +
-           static_cast<std::uint32_t>(*state.at(slot).record) * trace::cells::kRecordSize + static_cast<std::uint32_t>(field);
+    return cartridge::cells::kCharacterRecords +
+           static_cast<std::uint32_t>(*state.at(slot).record) * cartridge::cells::kRecordSize + static_cast<std::uint32_t>(field);
 }
 
 // One refresh read against the listing: what the step is given, and what the refresh and the Possess after it
@@ -331,9 +331,9 @@ TEST_F(EquipmentChangeOracleTest, EachRefreshAndTheCommandAfterItRunAsTheListing
             const battle::BattleState& before = c.step.state;
             const DamageOracle::EquipmentChangeRun guest = oracle.equipmentChange(c);
             const trace::PortEquipmentChange port = trace::portEquipmentChange(c);
-            const auto cell = [&](const trace::BattleCells& cells, std::uint32_t at) { return cells[at - trace::cells::kWorkRam]; };
+            const auto cell = [&](const trace::BattleCells& cells, std::uint32_t at) { return cells[at - cartridge::cells::kWorkRam]; };
             for (int position = 0; position < battle::kPartySlots; ++position) {
-                EXPECT_EQ(cell(guest.refresh.after, trace::cells::kWorkRam + 0x2F30 + static_cast<std::uint32_t>(position)), 0);
+                EXPECT_EQ(cell(guest.refresh.after, cartridge::cells::kWorkRam + 0x2F30 + static_cast<std::uint32_t>(position)), 0);
                 EXPECT_EQ(port.refreshed.equipmentChangeFlags[static_cast<std::size_t>(position)], 0);
             }
             for (int position = 0; position < battle::kPartySlots; ++position) {
@@ -342,28 +342,28 @@ TEST_F(EquipmentChangeOracleTest, EachRefreshAndTheCommandAfterItRunAsTheListing
                     continue;
                 }
                 EXPECT_TRUE(port.refreshed.menusToRefresh.has(slot));
-                EXPECT_NE(cell(guest.refresh.after, trace::cells::kMenusToRefresh) & (1u << position), 0u);
+                EXPECT_NE(cell(guest.refresh.after, cartridge::cells::kMenusToRefresh) & (1u << position), 0u);
                 if (!before.at(slot).actor) {
                     continue;
                 }
                 const auto at = static_cast<std::size_t>(position);
                 const ItemId weapon = before.inventory.weaponHands[at].item;
                 const ItemId shield = before.inventory.shieldHands[at].item;
-                EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, trace::cells::kRecordEquipment)),
+                EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, cartridge::cells::kRecordEquipment)),
                           static_cast<std::uint8_t>(weapon));
-                EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, trace::cells::kRecordEquipment + 1)),
+                EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, cartridge::cells::kRecordEquipment + 1)),
                           static_cast<std::uint8_t>(shield));
                 const game::CharacterRecord& record = port.refreshed.party.characters[*before.at(slot).record];
                 EXPECT_EQ(record.weapon, weapon);
                 EXPECT_EQ(record.shield, shield);
-                EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, trace::cells::kRecordFirstStatus)),
-                          cell(guest.refresh.before, trace::cells::kStatus12 + static_cast<std::uint32_t>(slot.index()) * 2));
+                EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, cartridge::cells::kRecordFirstStatus)),
+                          cell(guest.refresh.before, cartridge::cells::kStatus12 + static_cast<std::uint32_t>(slot.index()) * 2));
             }
-            EXPECT_EQ(cell(guest.refresh.after, trace::cells::kLastAttackLevel), row.level(before));
-            EXPECT_EQ(cell(guest.refresh.after, trace::cells::kLastAttackStat), row.stat(before));
+            EXPECT_EQ(cell(guest.refresh.after, cartridge::cells::kLastAttackLevel), row.level(before));
+            EXPECT_EQ(cell(guest.refresh.after, cartridge::cells::kLastAttackStat), row.stat(before));
             EXPECT_EQ(port.refreshed.lastAttackLevel, row.level(before));
             EXPECT_EQ(port.refreshed.lastAttackStat, row.stat(before));
-            EXPECT_EQ(cell(guest.command.cells.after, trace::cells::kLastAttackStat), row.stat(before));
+            EXPECT_EQ(cell(guest.command.cells.after, cartridge::cells::kLastAttackStat), row.stat(before));
             EXPECT_EQ(port.command.state.lastAttackStat, row.stat(before));
             EXPECT_EQ(oracle.checkEquipmentChange(c), "");
         }
@@ -524,12 +524,12 @@ TEST_F(EquipmentChangeOracleTest, EachCommandRowAndSpellIsGrayedAsTheListingSays
             SCOPED_TRACE(row.name);
             trace::CommandListsCase c{.step = base};
             row.setUp(c.step.state);
-            const auto cell = [](const trace::BattleCells& cells, std::uint32_t at) { return cells[at - trace::cells::kWorkRam]; };
+            const auto cell = [](const trace::BattleCells& cells, std::uint32_t at) { return cells[at - cartridge::cells::kWorkRam]; };
             if (row.commandRow) {
                 const trace::RoutineOnAStep guest = oracle.commandList(c, first);
                 const battle::BattleState port = trace::portCommandList(c, first);
-                const std::uint32_t at = trace::cells::kCommandMenus + static_cast<std::uint32_t>(*row.commandRow) * trace::cells::kCommandRowSize;
-                EXPECT_EQ((cell(guest.after, at + 1) & trace::cells::kGrayBit) != 0, row.grayed);
+                const std::uint32_t at = cartridge::cells::kCommandMenus + static_cast<std::uint32_t>(*row.commandRow) * cartridge::cells::kCommandRowSize;
+                EXPECT_EQ((cell(guest.after, at + 1) & cartridge::cells::kGrayBit) != 0, row.grayed);
                 EXPECT_EQ(port.at(first).commands[*row.commandRow].usable, !row.grayed);
                 if (row.targeting) {
                     EXPECT_EQ(cell(guest.after, at + 2), *row.targeting);
@@ -539,8 +539,8 @@ TEST_F(EquipmentChangeOracleTest, EachCommandRowAndSpellIsGrayedAsTheListingSays
                 const trace::RoutineOnAStep guest = oracle.enabledMagic(c, first);
                 const battle::BattleState port = trace::portEnabledMagic(c, first);
                 const std::size_t entry = row.spellEntry(c.step.state);
-                const std::uint32_t at = trace::cells::kSpellLists + static_cast<std::uint32_t>(entry) * trace::cells::kSpellEntrySize;
-                EXPECT_EQ((cell(guest.after, at + 1) & trace::cells::kNotCastableBit) != 0, row.grayed);
+                const std::uint32_t at = cartridge::cells::kSpellLists + static_cast<std::uint32_t>(entry) * cartridge::cells::kSpellEntrySize;
+                EXPECT_EQ((cell(guest.after, at + 1) & cartridge::cells::kNotCastableBit) != 0, row.grayed);
                 const battle::SpellList& list = port.at(first).spells;
                 const bool castable = entry == 0 ? list.summon.castable : list.magic[entry - 1]->castable;
                 EXPECT_EQ(castable, !row.grayed);
@@ -564,7 +564,7 @@ TEST_F(EquipmentChangeOracleTest, EveryCellTheRefreshAndTheListsWriteIsCovered) 
             rng, content().text, content().monsterSprites, *content().noDanceBackground, oracle.cartridge());
         const DamageOracle::EquipmentChangeRun refresh = oracle.equipmentChange(change);
         const auto actor = static_cast<std::uint32_t>(change.actor.position());
-        EXPECT_TRUE(refresh.refresh.writes.contains(trace::cells::kWorkRam + 0x2F30 + actor));
+        EXPECT_TRUE(refresh.refresh.writes.contains(cartridge::cells::kWorkRam + 0x2F30 + actor));
         const trace::PortEquipmentChange portRefresh = trace::portEquipmentChange(change);
         EXPECT_EQ(oracle.uncoveredWrites(portRefresh.refreshed, refresh.refresh.writes,
                                          &refresh.refresh.after),
@@ -577,7 +577,7 @@ TEST_F(EquipmentChangeOracleTest, EveryCellTheRefreshAndTheListsWriteIsCovered) 
             rng, content().text, content().monsterSprites, *content().noDanceBackground, oracle.cartridge());
         const BattlerSlot member = trace::listedMembers(c).front();
         const trace::RoutineOnAStep rows = oracle.commandList(c, member);
-        EXPECT_TRUE(rows.writes.contains(trace::cells::kMenusToRefresh));
+        EXPECT_TRUE(rows.writes.contains(cartridge::cells::kMenusToRefresh));
         const battle::BattleState portRows = trace::portCommandList(c, member);
         EXPECT_EQ(oracle.uncoveredWrites(portRows, rows.writes, &rows.after), "");
         EXPECT_EQ(oracle.carriedReads(c.step.state, rows.reads, &rows.before,

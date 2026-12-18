@@ -27,6 +27,7 @@
 namespace ostinato::trace {
 
 using namespace cells;
+using namespace cartridge::cells;
 using namespace detail;
 
 std::vector<TracedCall> parseTrace(std::istream& log) {

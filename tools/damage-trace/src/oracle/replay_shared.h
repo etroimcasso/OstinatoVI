@@ -4,13 +4,14 @@
 
 #include "battle/battler_set.h"
 
-#include "cells/damage/per_target.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/lay/bytes.h"
 #include "trace/cells.h"
 
 namespace ostinato::trace::detail {
 
 using namespace cells;
+using namespace cartridge::cells;
 
 // Who a bounce's call is made for. A spell bounced off Reflect: the lowest slot whose byte in the
 // bounce's block is set is the battler it bounced off this time. A Launcher's or Super Ball's hits:

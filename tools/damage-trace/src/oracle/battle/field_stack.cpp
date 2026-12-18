@@ -17,13 +17,13 @@
 
 #include "retropp/memory_region.h"
 
-#include "cells/battle/state.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/routines.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 
 namespace {
 

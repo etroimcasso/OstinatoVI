@@ -20,7 +20,7 @@
 #include "retropp/memory_region.h"
 #include "retropp/vm.h"
 
-#include "cells/damage/per_target.h"
+#include "cartridge/cells/damage/per_target.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 #include "trace/cells.h"
@@ -28,6 +28,7 @@
 namespace ostinato::trace {
 
 using namespace cells;
+using namespace cartridge::cells;
 using namespace detail;
 
 namespace {

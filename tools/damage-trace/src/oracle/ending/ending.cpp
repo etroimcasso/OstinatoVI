@@ -35,105 +35,27 @@
 #include "ostinato/status_set.h"
 #include "ostinato/targeting.h"
 
-#include "cells/battle/state.h"
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
-#include "cells/ending/ending.h"
-#include "cells/ending/party.h"
-#include "cells/ending/records.h"
-#include "cells/status/effects.h"
-#include "cells/status/status.h"
-#include "oracle/routines.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/ending/ending.h"
+#include "cartridge/cells/ending/party.h"
+#include "cartridge/cells/ending/records.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/cells/status/status.h"
+#include "cartridge/routines.h"
+#include "cartridge/lay/bytes.h"
+#include "cartridge/lay/item_records.h"
 #include "scenarios/ending/records_shared.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
-
-// The cells a battle's end reads and writes besides the morphed party member and Morph's meter
-// (cells/battle/state.h): per party slot at twice the slot, the Morph meter shown and the party member's
-// own bit, the word an item's equippable bits are tested against; the battle's flags (bit 7: no battle
-// menu may open); the inventory, 256 records; and the graphics program's list of items obtained, sixteen
-// records, with its two counts.
-constexpr std::uint32_t kMorphMeterShown = kWorkRam + 0x3B04;
-constexpr std::uint32_t kPartyMemberBit = kWorkRam + 0x3A20;
-constexpr std::uint32_t kEndingFlags = kWorkRam + 0x00B1;
-// The party slots' bits of the byte marking who holds an item.
-constexpr std::uint8_t kHoldingItemBits = 0x0F;
-// Per party slot at twice the slot: the party member's actor and record (a byte each, none
-// negative) and its record's offset from $7E:1600 (a word). Per monster slot at twice the slot, the
-// monster's experience and gold (words). Per battler at twice its index, the battlers alive (a word,
-// the party's byte first) and each actor's battler, one byte per actor (none negative).
-constexpr std::uint32_t kPartyActor = kWorkRam + 0x3ED8;
-constexpr std::uint32_t kPartyRecord = kWorkRam + 0x3ED9;
-constexpr std::uint32_t kMonsterExperience = kWorkRam + 0x3D8C;
-constexpr std::uint32_t kMonsterGold = kWorkRam + 0x3DA0;
-constexpr std::uint32_t kBattlersAlive = kWorkRam + 0x3A74;
-constexpr std::uint32_t kEnemiesAlive = kWorkRam + 0x3A77;
-constexpr std::uint32_t kActorsBattler = kWorkRam + 0x3000;
-constexpr std::size_t kActorsWithABattler = 16;
-constexpr std::uint32_t kColosseumCell = kWorkRam + 0x3A97;
-constexpr std::uint8_t kInTheColosseum = 0xFF;
-constexpr std::uint32_t kBattleNumber = kWorkRam + 0x3ED4;
-constexpr std::uint32_t kBackgroundCell = kWorkRam + 0x11E2;
-constexpr std::uint32_t kDoomGazeBattler = kWorkRam + 0x33FA;
-constexpr std::uint32_t kVeldtBattles = kWorkRam + 0x1DDD;
-constexpr std::uint32_t kVeldtBattleBytes = 64;
-constexpr std::uint32_t kEndingMessageVariables = kWorkRam + 0x2F35;
-constexpr std::uint32_t kMessageVariableBytes = 12;
-// What the game keeps: the party's inventory, the items' numbers then their quantities, and the battle
-// variables.
-constexpr std::uint32_t kSavedItems = kWorkRam + 0x1869;
-constexpr std::uint32_t kSavedQuantities = kWorkRam + 0x1969;
-constexpr std::uint32_t kSavedVariables = kWorkRam + 0x1DC9;
-// The list's last three places, where the title program leaves them.
-constexpr std::uint32_t kItemsObtainedTailRecords =
-    kItemsObtainedRecords + static_cast<std::uint32_t>(battle::kItemsObtainedEmptiedPlaces) * kRecordBytes;
-
-template <std::size_t N>
-std::vector<std::uint8_t> recordsOf(const std::array<battle::BattleItem, N>& items) {
-    std::vector<std::uint8_t> bytes;
-    bytes.reserve(N * kRecordBytes);
-    for (const battle::BattleItem& item : items) {
-        const battle::ItemRecord record = battle::recordOf(item);
-        bytes.insert(bytes.end(), record.begin(), record.end());
-    }
-    return bytes;
-}
-
-template <std::size_t N>
-std::array<battle::BattleItem, N> itemsOf(std::span<const std::uint8_t> bytes) {
-    std::array<battle::BattleItem, N> items{};
-    for (std::size_t i = 0; i < N; ++i) {
-        items[i] = battle::battleItemFromRecord(bytes.subspan(i * kRecordBytes).first<battle::kItemRecordBytes>());
-    }
-    return items;
-}
-
-// The places of the items obtained, as the cartridge holds them: every byte of each record.
-template <std::size_t N>
-std::vector<std::uint8_t> recordsOf(const std::array<battle::ItemRecord, N>& places) {
-    std::vector<std::uint8_t> bytes;
-    bytes.reserve(N * kRecordBytes);
-    for (const battle::ItemRecord& place : places) {
-        bytes.insert(bytes.end(), place.begin(), place.end());
-    }
-    return bytes;
-}
-
-template <std::size_t N>
-std::array<battle::ItemRecord, N> placesOf(std::span<const std::uint8_t> bytes) {
-    std::array<battle::ItemRecord, N> places{};
-    for (std::size_t i = 0; i < N; ++i) {
-        std::copy_n(bytes.begin() + static_cast<std::ptrdiff_t>(i * kRecordBytes), kRecordBytes, places[i].begin());
-    }
-    return places;
-}
 
 // The battle script command a step back is.
 constexpr std::uint8_t kStepBackScriptCommand = 0x0D;
@@ -149,7 +71,7 @@ std::vector<EndingCall> guestCalls(std::span<const GraphicsCall> calls, std::uin
     bool puttingAway = false;
     for (const GraphicsCall& call : calls) {
         switch (call.command) {
-            case graphics::kOneFrame:
+            case cartridge::graphics::kOneFrame:
                 if (!out.empty() && out.back().kind == EndingCall::Kind::Wait) {
                     ++out.back().frames;
                 } else {
@@ -157,7 +79,7 @@ std::vector<EndingCall> guestCalls(std::span<const GraphicsCall> calls, std::uin
                 }
                 puttingAway = true;
                 break;
-            case graphics::kCloseMenu:
+            case cartridge::graphics::kCloseMenu:
                 out.push_back(EndingCall{.kind = EndingCall::Kind::CloseMenu, .slot = call.slot});
                 break;
             case kAddItemObtained:
@@ -169,7 +91,7 @@ std::vector<EndingCall> guestCalls(std::span<const GraphicsCall> calls, std::uin
             case kMergeItemsObtained:
                 puttingAway = false;
                 break;
-            case graphics::kVictory: {
+            case cartridge::graphics::kVictory: {
                 const bool on = (formationFlags & kFanfareOffBit) == 0;
                 out.push_back(EndingCall{.kind = EndingCall::Kind::Celebration,
                                          .fanfare = on && (fieldFlags & kFieldMusicPlaysOnBit) == 0,
@@ -194,34 +116,12 @@ std::vector<EndingCall> guestCalls(std::span<const GraphicsCall> calls, std::uin
 }
 }  // namespace
 
-std::array<std::uint8_t, 4> formationBytesAsTheBattleKeepsThem(const battle::BattleState& state) {
-    const FormationAux& aux = getFormationAux(state.formation);
-    const auto flags = static_cast<std::uint8_t>((aux.flags & ~kScriptedSetupOnBit) |
-                                                 (state.noVictoryFanfare ? kFanfareOffBit : 0) |
-                                                 (state.scriptedSetup ? kScriptedSetupOnBit : 0));
-    const std::uint8_t setup = state.scriptedSetup ? static_cast<std::uint8_t>(*state.scriptedSetup) : aux.characterAi;
-    return {aux.entranceAndTypes, flags, setup, aux.audioFlags};
-}
-
-void DamageOracle::writeItemsObtained(const battle::ItemsObtained& list) {
-    const std::vector<std::uint8_t> bytes = recordsOf(list.entries);
-    writeBytes(retropp::MemoryRegion{.at = kItemsObtainedRecords, .size = static_cast<std::uint32_t>(bytes.size())},
-               bytes);
-    writeByte(kItemsAdded, list.added);
-    writeByte(kItemsMerged, list.merged);
-}
-
 battle::ItemsObtained DamageOracle::readItemsObtained() {
     const std::vector<std::uint8_t> bytes = machine_.read(retropp::MemoryRegion{
         .at = kItemsObtainedRecords, .size = static_cast<std::uint32_t>(battle::kItemsObtainedPlaces * kRecordBytes)});
     return battle::ItemsObtained{.entries = placesOf<battle::kItemsObtainedPlaces>(bytes),
                                  .added = readByte(kItemsAdded),
                                  .merged = readByte(kItemsMerged)};
-}
-
-void DamageOracle::writeInventory(const std::array<battle::BattleItem, game::kInventorySlots>& inventory) {
-    const std::vector<std::uint8_t> bytes = recordsOf(inventory);
-    writeBytes(retropp::MemoryRegion{.at = kInventoryRecords, .size = static_cast<std::uint32_t>(bytes.size())}, bytes);
 }
 
 std::array<battle::BattleItem, game::kInventorySlots> DamageOracle::readInventory() {
@@ -253,114 +153,11 @@ battle::ItemsObtainedTail DamageOracle::itemsObtainedTailAtPowerOn() {
     return readItemsObtainedTail();
 }
 
-void DamageOracle::writeItemsObtainedTail(const battle::ItemsObtainedTail& tail) {
-    const std::vector<std::uint8_t> bytes = recordsOf(tail);
-    writeBytes(retropp::MemoryRegion{.at = kItemsObtainedTailRecords, .size = static_cast<std::uint32_t>(bytes.size())},
-               bytes);
-}
-
 battle::ItemsObtainedTail DamageOracle::readItemsObtainedTail() {
     const std::vector<std::uint8_t> bytes = machine_.read(retropp::MemoryRegion{
         .at = kItemsObtainedTailRecords,
         .size = static_cast<std::uint32_t>(battle::kItemsObtainedTailPlaces * kRecordBytes)});
     return placesOf<battle::kItemsObtainedTailPlaces>(bytes);
-}
-
-void DamageOracle::writeEndingScenario(const EndingScenario& scenario) {
-    const battle::BattleState& state = scenario.state;
-    writeParty(scenario.cells);
-    // What lies past the party's records is the machine's, never a compared cell of the battle's.
-    if (capture_ == nullptr) {
-        writePastTheRecords(state.pastTheRecords);
-    }
-    for (int position = 0; position < battle::kPartySlots; ++position) {
-        const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
-        const battle::Battler& member = state.at(slot);
-        const std::uint32_t at = slotIndex(slot);
-        writeWord(kBattlerBit + at, maskOf(battle::BattlerSet::of(slot)));
-        writeWord(kPartyMemberBit + at, member.equipsAs.bits());
-        writeByte(kItemInHand + at, member.itemInHand ? static_cast<std::uint8_t>(*member.itemInHand) : kNoOne);
-        writeByte(kMorphMeterShown + at, member.morphGauge);
-        // Whether the member's equipment is to be worked out again (the Item menu, Imp on or off, a Rage
-        // come off, an Ogre Nix broken), and above the fourth slot's flag the windows' wallpaper.
-        writeByte(kEquipmentChanged + static_cast<std::uint32_t>(position),
-                  state.equipmentChangeFlags[static_cast<std::size_t>(position)]);
-    }
-    writeByte(kHoldingItem, state.holdingItem.characters.bits);
-    writeByte(kMorphedPartyMember, state.morphedBattler ? static_cast<std::uint8_t>(slotIndex(*state.morphedBattler)) : kNoOne);
-    writeWord(kMorphMeter, state.morphCounter);
-    writeByte(kEndingFlags, state.menusDisabled ? kMenusClosedBit : 0);
-    writeInventory(state.inventory.items);
-    writeItemsObtained(state.itemsObtained);
-    writeByte(kLastRecordTargeting,
-              state.inventory.lastRecordTargeting ? state.inventory.lastRecordTargeting->bits : kNoRecordMadeYet);
-
-    // The rest of the battle as the win, the loss and the write-back read it.
-    std::array<std::uint8_t, kActorsWithABattler> actorsBattler{};
-    actorsBattler.fill(kNoOne);
-    for (std::size_t i = 0; i < state.battlers.size(); ++i) {
-        const battle::Battler& battler = state.battlers[i];
-        const battle::BattlerSlot slot = battle::BattlerSlot::fromIndex(static_cast<int>(i));
-        const std::uint32_t at = slotIndex(slot);
-        writeWord(kBattlerBit + at, maskOf(battle::BattlerSet::of(slot)));
-        writeByte(kStatus12 + at, battler.status.bytes[0]);
-        writeByte(kStatus12 + at + 1, battler.status.bytes[1]);
-        writeByte(kStatus34 + at, battler.status.bytes[2]);
-        writeByte(kStatus34 + at + 1, battler.status.bytes[3]);
-        writeByte(kRelicEffects4And5 + at, battler.relicEffects4.bits);
-        writeByte(kRelicEffects4And5 + at + 1, battler.relicEffects5.bits);
-        writeWord(kHp + at, battler.hp);
-        writeWord(kMp + at, battler.mp);
-        writeWord(kMaxMp + at, battler.maxMp);
-        if (slot.isCharacter()) {
-            writeByte(kPartyActor + at, battler.actor ? static_cast<std::uint8_t>(*battler.actor) : kNoOne);
-            writeByte(kPartyRecord + at, battler.recordIndex.byte());
-            writeWord(kRecordOffset + at, battler.record ? static_cast<std::uint16_t>(recordAt(*battler.record) - kCharacterRecords)
-                                                         : kNoRecordOffset);
-            if (battler.actor && static_cast<std::size_t>(*battler.actor) < kActorsWithABattler) {
-                actorsBattler[static_cast<std::size_t>(*battler.actor)] = static_cast<std::uint8_t>(at);
-            }
-        } else {
-            const auto monster = static_cast<std::uint32_t>(slot.position() * 2);
-            writeWord(kMonsterIndex + at, battle::monsterIndexWord(battler.monster));
-            writeWord(kMonsterExperience + monster, battler.experience);
-            writeWord(kMonsterGold + monster, battler.gold);
-        }
-    }
-    writeBytes(retropp::MemoryRegion{.at = kActorsBattler, .size = kActorsWithABattler}, actorsBattler);
-    writeWord(kBattlersAlive, maskOf(state.alive));
-    writeByte(kAllyCount, static_cast<std::uint8_t>(state.allyCount));
-    writeByte(kEnemiesAlive, static_cast<std::uint8_t>(state.enemyCount));
-    std::array<std::uint8_t, 3> lores{};
-    for (std::size_t lore = 0; lore < state.loresLearned.size(); ++lore) {
-        if (state.loresLearned.test(lore)) {
-            lores[lore / 8] = static_cast<std::uint8_t>(lores[lore / 8] | (1u << (lore % 8)));
-        }
-    }
-    writeBytes(retropp::MemoryRegion{.at = kLoresLearned, .size = 3}, lores);
-    writeByte(kColosseumCell, state.colosseum ? kInTheColosseum : 0);
-    writeByte(kWagerCell, static_cast<std::uint8_t>(state.colosseumWager.value_or(ItemId::EMPTY)));
-    writeByte(kPrizeCell, static_cast<std::uint8_t>(state.colosseumPrize.value_or(ItemId::EMPTY)));
-    writeWord(kBattleNumber, static_cast<std::uint16_t>(state.startingFormation));
-    writeWord(kFormationCell, static_cast<std::uint16_t>(state.formation));
-    writeByte(kFieldFlags, state.fieldFlags.bits);
-    writeBytes(retropp::MemoryRegion{.at = kBytesAfterTheFieldFlagsCell, .size = battle::kBytesAfterTheFieldFlags},
-               state.bytesAfterTheFieldFlags);
-    writeByte(kBackgroundCell, static_cast<std::uint8_t>(state.background));
-    writeByte(kByteAfterTheBackgroundCell, state.byteAfterTheBackground);
-    writeByte(kFieldEquipmentEffectsCell, state.fieldEquipmentEffects.bits);
-    const std::array<std::uint8_t, 4> formation = formationBytesAsTheBattleKeepsThem(state);
-    writeBytes(retropp::MemoryRegion{.at = kFormationBytes, .size = 4}, formation);
-    writeByte(kTakenFromTheParty, state.takenFromTheParty.characters.bits);
-    writeByte(kDoomGazeBattler, state.doomGaze ? static_cast<std::uint8_t>(slotIndex(*state.doomGaze)) : kNoOne);
-    writeBytes(retropp::MemoryRegion{.at = kSwitchVariables, .size = game::kBattleVariables}, state.switches.variables);
-    writeByte(kRngPosition, state.rng.position());
-    const std::array<std::uint8_t, kMessageVariableBytes> variables{};
-    writeInFlightBytes(retropp::MemoryRegion{.at = kEndingMessageVariables, .size = kMessageVariableBytes}, variables);
-    // The field's own record of the battles Gau can find, which no BattleState field holds: the
-    // ending's scenario starts it empty.
-    const std::array<std::uint8_t, kVeldtBattleBytes> veldt{};
-    writeInFlightBytes(retropp::MemoryRegion{.at = kVeldtBattles, .size = kVeldtBattleBytes}, veldt);
 }
 
 EndingResult DamageOracle::readEndingResult() {

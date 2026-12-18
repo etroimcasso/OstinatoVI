@@ -8,9 +8,11 @@
 #include "ostinato/monster_entrance_type.h"
 
 #include "oracle/battle/script_read_shared.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace::detail {
+
+using namespace cartridge::detail;
 
 namespace {
 

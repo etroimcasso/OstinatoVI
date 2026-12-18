@@ -32,9 +32,9 @@
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
 
-#include "cells/damage/per_target.h"
-#include "scenarios/common/bytes.h"
-#include "scenarios/common/graphics_commands.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/lay/bytes.h"
+#include "cartridge/graphics_commands.h"
 #include "scenarios/common/report_text.h"
 
 namespace ostinato::trace {
@@ -70,7 +70,7 @@ bool closesMenu(const battle::BattleRequest& request, int position) {
 }  // namespace
 
 bool scriptStopsTime(const std::vector<std::uint8_t>& queue) {
-    for (std::size_t at = 0; at + 1 < queue.size() && queue[at] != kEndOfScript; at += cells::kQueueCommandSize) {
+    for (std::size_t at = 0; at + 1 < queue.size() && queue[at] != kEndOfScript; at += cartridge::cells::kQueueCommandSize) {
         if (queue[at] == kBattleEventCommand && eventStopsTime(queue[at + 1])) {
             return true;
         }
@@ -170,7 +170,7 @@ std::vector<std::string> requestsShown(std::span<const battle::BattleRequest> re
 
 std::optional<std::string> callShown(const GraphicsCall& call, std::span<const ScriptCommandRead> script,
                                      const TextCorpus& text) {
-    using namespace graphics;
+    using namespace cartridge::graphics;
     switch (call.command) {
         case kOpenBattleScene: return "open the scene";
         case kOpenMenu:
@@ -397,7 +397,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
     // running; and the facings it hands over, kept for the cartridge's run.
     const auto beginFrame = [&](Frame played) {
         battle::BattleState& state = sim.state();
-        port.facings.push_back(detail::maskOf(state.facingRight));
+        port.facings.push_back(cartridge::detail::maskOf(state.facingRight));
         port.morphed.push_back(state.morphedBattler.has_value());
         if (scenario.model.timerRunsOutAt == port.frames) {
             state.eventTimerExpired = true;

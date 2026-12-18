@@ -40,7 +40,7 @@
 #include "battle/battle_layout.h"
 #include "battle/presentation.h"
 
-#include "cells/battle/shown_party.h"
+#include "cartridge/cells/battle/shown_party.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/ending/rewards_shared.h"
 
@@ -50,13 +50,13 @@ using namespace detail;
 
 ShownPartyCells shownPartyOf(const battle::BattleState& state) {
     ShownPartyCells shown;
-    shown.slotsShownInTheParty = cells::kSlotsShownInThePartyHighBits;
+    shown.slotsShownInTheParty = cartridge::cells::kSlotsShownInThePartyHighBits;
     for (int position = 0; position < battle::kPartySlots; ++position) {
         if (state.slotsShownInTheParty.has(battle::BattlerSlot::character(position))) {
             shown.slotsShownInTheParty = static_cast<std::uint8_t>(shown.slotsShownInTheParty | 1u << position);
         }
     }
-    shown.hudLineOrder.fill(cells::kNoHudLine);
+    shown.hudLineOrder.fill(cartridge::cells::kNoHudLine);
     const std::vector<int> lines = battle::hudLineOrder(state);
     for (std::size_t line = 0; line < lines.size() && line < shown.hudLineOrder.size(); ++line) {
         shown.hudLineOrder[line] = static_cast<std::uint8_t>(lines[line]);

@@ -24,19 +24,21 @@
 #include "ostinato/battle_command_id.h"
 #include "ostinato/status_set.h"
 
-#include "cells/ai/ai.h"
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/ai/ai.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/routines.h"
+#include "oracle/traced_routines.h"
 #include "scenarios/ai/ai_run_shared.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -68,13 +70,6 @@ void DamageOracle::writeCommandStart() {
     writeByte(kAttackFlags, kAttackFlagsAtStart);
     const std::vector<std::uint8_t> perCommand(kPerCommandCells, 0xFF);
     writeBytes(retropp::MemoryRegion{.at = kLastSpell, .size = kPerCommandCells}, perCommand);
-}
-
-void DamageOracle::writePartyMembership(const game::Party& party) {
-    writeByte(kPartyPlayed, party.currentParty);
-    for (std::size_t record = 0; record < game::kCharacterRecords; ++record) {
-        writeByte(kPartyBytes + static_cast<std::uint32_t>(record), party.membership[record].byte());
-    }
 }
 
 AiCommandResult DamageOracle::aiCommand(const AiScenario& scenario, const battle::Action& action) {

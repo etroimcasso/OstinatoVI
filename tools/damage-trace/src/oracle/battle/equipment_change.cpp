@@ -12,16 +12,17 @@
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 
-#include "cells/battle/state.h"
-#include "oracle/routines.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/routines.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/common/report_text.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 

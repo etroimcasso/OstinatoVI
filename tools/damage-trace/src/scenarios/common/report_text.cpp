@@ -20,14 +20,15 @@
 #include "ostinato/status_set.h"
 #include "ostinato/text_class.h"
 
-#include "cells/damage/per_target.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/ending/rewards.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
+using namespace cartridge::cells;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 

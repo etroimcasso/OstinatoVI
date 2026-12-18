@@ -14,19 +14,19 @@
 
 #include "battle/battle_state.h"
 
-#include "cells/ai/ai.h"
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
+#include "cartridge/cells/ai/ai.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
 #include "oracle/battle/script_read.h"
-#include "oracle/routines.h"
+#include "cartridge/routines.h"
 #include "scenarios/battle/script_shown.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
-using namespace detail;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -45,10 +45,10 @@ std::string named(const std::string& what, const std::string& lines) {
 }  // namespace
 
 DamageOracle::CommandRun DamageOracle::command(const CommandCase& c) {
-    byteAboveRngPosition_ = c.step.byteAboveRngPosition;
+    layer_.byteAboveRngPosition = c.step.byteAboveRngPosition;
     writeBattleState(c.step.state);
     CommandRun run = commandAsItStands(c.actor, c.command, c.step.state.partyZLevel);
-    byteAboveRngPosition_.reset();
+    layer_.byteAboveRngPosition.reset();
     return run;
 }
 

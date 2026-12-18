@@ -24,16 +24,16 @@
 #include "ostinato/character_prop_id.h"
 #include "ostinato/esper_id.h"
 
-#include "cells/ending/records.h"
+#include "cartridge/cells/ending/records.h"
 #include "oracle/ending/records_shared.h"
-#include "oracle/routines.h"
+#include "cartridge/routines.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/ending/records_shared.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
 
 namespace {

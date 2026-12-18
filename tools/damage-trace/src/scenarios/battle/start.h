@@ -29,17 +29,8 @@
 
 namespace ostinato::trace {
 
-// Everything a battle's start reads that the field sets before it calls the battle program: what
-// battle::startBattle() takes, with the party as the cartridge keeps it in its cells.
-struct StartScenario {
-    battle::BattleStart start;
-    PartyCells cells;
-    game::BattleSwitches switches;
-    // The byte above the random numbers' position, $00BF: the field's dialog leaves its text's x
-    // position there, and no battle writes it. start.chainSawRollEntries are the cartridge's bytes it
-    // picks (chainSawRollEntries()); setByteAboveRngPosition() sets the two together.
-    std::uint8_t byteAboveRngPosition = 0;
-};
+using cartridge::StartScenario;
+
 
 // The 256 entries the Chain Saw's roll reads with `byteAboveRngPosition` above the random numbers'
 // position: the RNG table's place on `cartridge` plus 256 × the byte.

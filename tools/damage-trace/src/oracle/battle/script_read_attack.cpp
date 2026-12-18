@@ -10,7 +10,7 @@
 #include "ostinato/battle_command_id.h"
 #include "ostinato/item_id.h"
 
-#include "cells/damage/per_target.h"
+#include "cartridge/cells/damage/per_target.h"
 #include "oracle/battle/script_read_shared.h"
 #include "oracle/status/attacker_effects_shared.h"
 #include "scenarios/battle/script_shown.h"
@@ -18,7 +18,7 @@
 
 namespace ostinato::trace::detail {
 
-using namespace cells;
+using namespace cartridge::cells;
 
 namespace {
 

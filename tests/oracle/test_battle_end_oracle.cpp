@@ -33,9 +33,9 @@
 #include "ostinato/esper_id.h"
 #include "battle_end_oracle_cases.h"
 #include "oracle/damage_oracle.h"
-#include "oracle/routines.h"
+#include "cartridge/routines.h"
 #include "scenarios/battle/start.h"
-#include "scenarios/common/graphics_commands.h"
+#include "cartridge/graphics_commands.h"
 #include "game/character_record.h"
 #include "ostinato/character_prop_id.h"
 #include "ostinato/status_id.h"
@@ -727,8 +727,8 @@ TEST_F(BattleEndOracleTest, EachEndingCheckWaitsWhereItsCallersPutTheWait) {
         const auto expectTheWaitsAt = [&](std::uint16_t wait, const char* what) {
             int waits = 0;
             for (const trace::GraphicsCall& call : oracle.graphicsCalls()) {
-                if (call.command == trace::graphics::kOneFrame) {
-                    EXPECT_EQ(call.stackPointer - trace::routines::kGraphicsProgramBytesToTheWait, wait) << what;
+                if (call.command == cartridge::graphics::kOneFrame) {
+                    EXPECT_EQ(call.stackPointer - cartridge::routines::kGraphicsProgramBytesToTheWait, wait) << what;
                     ++waits;
                 }
             }

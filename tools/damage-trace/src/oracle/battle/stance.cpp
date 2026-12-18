@@ -8,15 +8,15 @@
 #include <utility>
 #include <vector>
 
-#include "oracle/routines.h"
+#include "cartridge/routines.h"
 #include "scenarios/battle/script_shown.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
-using namespace detail;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -27,7 +27,7 @@ std::string named(const std::string& what, const std::string& lines) {
 }  // namespace
 
 DamageOracle::StanceRun DamageOracle::stance(const StanceCase& c) {
-    byteAboveRngPosition_ = c.step.byteAboveRngPosition;
+    layer_.byteAboveRngPosition = c.step.byteAboveRngPosition;
     writeBattleState(c.step.state);
     stanceScript_.clear();
     readingStanceScript_ = true;
@@ -43,7 +43,7 @@ DamageOracle::StanceRun DamageOracle::stance(const StanceCase& c) {
     run.cells = runAsItStands([] {}, [&] { callOnItsFrame(frame); });
     machine_.escapes()[kGraphicsKey].armed(false);
     readingStanceScript_ = false;
-    byteAboveRngPosition_.reset();
+    layer_.byteAboveRngPosition.reset();
     run.script = std::move(stanceScript_);
     stanceScript_.clear();
     return run;

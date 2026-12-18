@@ -49,15 +49,15 @@
 #include "battle/party_looks.h"
 #include "battle/party_setup.h"
 #include "battle/past_the_records.h"
-#include "cells/battle/looks.h"
-#include "cells/battle/state.h"
+#include "cartridge/cells/battle/looks.h"
+#include "cartridge/cells/battle/state.h"
 #include "data/battle_gfx_tables.h"
 #include "data/formations.h"
 #include "data/item_properties.h"
 #include "data/monster_items.h"
-#include "cells/damage/per_target.h"
-#include "cells/ending/ending.h"
-#include "cells/status/effects.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/ending/ending.h"
+#include "cartridge/cells/status/effects.h"
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_background_id.h"
@@ -786,10 +786,10 @@ battle::DerivedStats sumsBelowTheFirst(const battle::BattleState& state) {
 
 // A cell of the cartridge's step, at twice the slot from `at`.
 std::uint8_t slotCell(const trace::CartridgeStep& step, std::uint32_t at, int position) {
-    return step.cells[at + 2u * static_cast<std::uint32_t>(position) - trace::cells::kWorkRam];
+    return step.cells[at + 2u * static_cast<std::uint32_t>(position) - cartridge::cells::kWorkRam];
 }
 
-std::uint8_t cellOf(const trace::CartridgeStep& step, std::uint32_t at) { return step.cells[at - trace::cells::kWorkRam]; }
+std::uint8_t cellOf(const trace::CartridgeStep& step, std::uint32_t at) { return step.cells[at - cartridge::cells::kWorkRam]; }
 
 // The slot's stats are the record below the first's sums: the vigor doubled up to 255, the speed, the stamina,
 // the magic power, the defense and the magic defense (UpdateEquipBattle :6752-6764, :6810).
@@ -1024,7 +1024,7 @@ TEST_F(BattleWholeOracleTest, AColosseumWinForNoPrizeCarriesTheEmptySlotsHandsTa
         EXPECT_EQ(check.differences, "") << trace::describe(won->scenario);
         EXPECT_TRUE(check.cartridge.ended);
         ASSERT_FALSE(check.cartridge.steps.empty());
-        EXPECT_EQ(check.cartridge.steps.front().cells[kLastRecordTargeting - trace::cells::kWorkRam], knife);
+        EXPECT_EQ(check.cartridge.steps.front().cells[kLastRecordTargeting - cartridge::cells::kWorkRam], knife);
     });
 }
 
@@ -1072,8 +1072,8 @@ TEST_F(BattleWholeOracleTest, AnEmptySlotsHandRecordsAreTheRecordPastTheRecordsI
         ASSERT_FALSE(check.cartridge.steps.empty());
         const auto place = static_cast<std::uint32_t>(*empty) * kHandRecordBytes;
         const trace::BattleCells& first = check.cartridge.steps.front().cells;
-        EXPECT_EQ(first[kPartyWeaponHands + place - trace::cells::kWorkRam], static_cast<std::uint8_t>(ItemId::MITHRILKNIFE));
-        EXPECT_EQ(first[kPartyShieldHands + place - trace::cells::kWorkRam], static_cast<std::uint8_t>(ItemId::BUCKLER));
+        EXPECT_EQ(first[kPartyWeaponHands + place - cartridge::cells::kWorkRam], static_cast<std::uint8_t>(ItemId::MITHRILKNIFE));
+        EXPECT_EQ(first[kPartyShieldHands + place - cartridge::cells::kWorkRam], static_cast<std::uint8_t>(ItemId::BUCKLER));
     });
 }
 
@@ -1083,7 +1083,7 @@ TEST_F(BattleWholeOracleTest, AnEmptySlotsHandRecordsAreTheRecordPastTheRecordsI
 // on both sides to its end, and reads what the listing says it holds at the step it happens: on the
 // cartridge's cells and in the port's state.
 
-namespace cells = trace::cells;
+namespace cells = cartridge::cells;
 
 // The sweep's draw `draw`, counted from 0.
 trace::BattleScenario theDraw(int draw, const assets::IngestedContent& content, const assets::HiRomImage& cartridge) {
@@ -1110,7 +1110,7 @@ trace::BattleScenario theAimedDraw(trace::BattleAim aim, int aimed, const assets
     return drawn.scenario;
 }
 
-std::uint8_t cellAt(const trace::CartridgeStep& step, std::uint32_t cell) { return step.cells[cell - cells::kWorkRam]; }
+std::uint8_t cellAt(const trace::CartridgeStep& step, std::uint32_t cell) { return step.cells[cell - cartridge::cells::kWorkRam]; }
 
 std::uint16_t wordAt(const trace::CartridgeStep& step, std::uint32_t cell) {
     return static_cast<std::uint16_t>(cellAt(step, cell) | cellAt(step, cell + 1) << 8);
@@ -1130,10 +1130,10 @@ std::uint16_t battlerBit(battle::BattlerSlot slot) {
 constexpr std::uint8_t kNoActionSlot = 0xFF;
 // The command and attack an action slot holds, a word a slot (CreateAction :12944-12964).
 std::uint8_t commandIn(const trace::CartridgeStep& step, std::uint8_t slot) {
-    return cellAt(step, cells::kActionCommand + 2u * slot);
+    return cellAt(step, cartridge::cells::kActionCommand + 2u * slot);
 }
 std::uint8_t attackIn(const trace::CartridgeStep& step, std::uint8_t slot) {
-    return cellAt(step, cells::kActionCommand + 2u * slot + 1);
+    return cellAt(step, cartridge::cells::kActionCommand + 2u * slot + 1);
 }
 // $3AA0,x bit 5: the battler's action is queued (SetFlag0 :2744-2748).
 constexpr std::uint8_t kActionQueuedBit = 0x20;
@@ -1200,8 +1200,8 @@ TEST_F(BattleWholeOracleTest, AMonstersTurnIsQueuedAsItsAisTurn) {
         ASSERT_LT(*step, check.cartridge.steps.size());
         const trace::CartridgeStep& theirs = check.cartridge.steps[*step];
         const battle::Battler& ours = check.port.steps[*step].at(*monster);
-        EXPECT_NE(cellAt(theirs, battlerCell(cells::kOnTheField, *monster)) & kActionQueuedBit, 0);
-        const std::uint8_t first = cellAt(theirs, battlerCell(cells::kFirstAction, *monster));
+        EXPECT_NE(cellAt(theirs, battlerCell(cartridge::cells::kOnTheField, *monster)) & kActionQueuedBit, 0);
+        const std::uint8_t first = cellAt(theirs, battlerCell(cartridge::cells::kFirstAction, *monster));
         ASSERT_NE(first, kNoActionSlot);
         EXPECT_EQ(commandIn(theirs, first), kAiTurnCommand);
         ASSERT_FALSE(ours.actions.empty());
@@ -1222,9 +1222,9 @@ TEST_F(BattleWholeOracleTest, ACounterattackRunsWithItsFlagSet) {
             firstStepWhere(check.port, [](const battle::BattleState& state) { return state.counterattackRunning; });
         ASSERT_TRUE(step.has_value()) << "no counterattack runs in draw " << kCounterattackDraw;
         ASSERT_LT(*step, check.cartridge.steps.size());
-        EXPECT_NE(cellAt(check.cartridge.steps[*step], cells::kRunningCell) & cells::kCounterattackBit, 0);
+        EXPECT_NE(cellAt(check.cartridge.steps[*step], cartridge::cells::kRunningCell) & cartridge::cells::kCounterattackBit, 0);
         ASSERT_GT(*step, 0u);
-        EXPECT_EQ(cellAt(check.cartridge.steps[*step - 1], cells::kRunningCell) & cells::kCounterattackBit, 0);
+        EXPECT_EQ(cellAt(check.cartridge.steps[*step - 1], cartridge::cells::kRunningCell) & cartridge::cells::kCounterattackBit, 0);
         EXPECT_FALSE(check.port.steps[*step - 1].counterattackRunning);
     });
 }
@@ -1260,7 +1260,7 @@ TEST_F(BattleWholeOracleTest, ABerserkMembersActionsAreBerserkCommands) {
         int chosen = 0;
         for (std::size_t step = 0; step < std::min(check.port.steps.size(), check.cartridge.steps.size()); ++step) {
             const battle::Battler& ours = check.port.steps[step].at(*berserk);
-            const std::uint8_t first = cellAt(check.cartridge.steps[step], battlerCell(cells::kFirstAction, *berserk));
+            const std::uint8_t first = cellAt(check.cartridge.steps[step], battlerCell(cartridge::cells::kFirstAction, *berserk));
             if (ours.actions.empty() || first == kNoActionSlot) {
                 continue;
             }
@@ -1309,7 +1309,7 @@ TEST_F(BattleWholeOracleTest, ACondemnedCountRunningOutCastsDoom) {
         ASSERT_LT(*step, check.cartridge.steps.size());
         RecordProperty("step", static_cast<int>(*step));
         RecordProperty("battler", condemned->index());
-        const std::uint32_t count = battlerCell(cells::kCondemnedNumber, *condemned);
+        const std::uint32_t count = battlerCell(cartridge::cells::kCondemnedNumber, *condemned);
         EXPECT_EQ(cellAt(check.cartridge.steps[*step - 1], count), 2);
         EXPECT_LT(cellAt(check.cartridge.steps[*step], count), 2);
         EXPECT_EQ(cellAt(check.cartridge.steps[*step], count), check.port.steps[*step].at(*condemned).condemnedNumber);
@@ -1341,7 +1341,7 @@ TEST_F(BattleWholeOracleTest, AFledBattleMarksTheMemberWhoEscaped) {
                 escaped = static_cast<std::uint8_t>(escaped | battlerBit(battle::BattlerSlot::character(position)));
             }
         }
-        EXPECT_EQ(cellAt(check.cartridge.steps[*step], cells::kPartyJustEscaped), escaped);
+        EXPECT_EQ(cellAt(check.cartridge.steps[*step], cartridge::cells::kPartyJustEscaped), escaped);
         ASSERT_TRUE(check.port.result.has_value());
         const auto* ended = std::get_if<battle::BattleEnded>(&check.port.result->outcome);
         ASSERT_NE(ended, nullptr);
@@ -1374,7 +1374,7 @@ TEST_F(BattleWholeOracleTest, AMorphTimersRevertCarriesTheAttackLastMade) {
                                       << kMorphTimerRevertAimedDraw;
         RecordProperty("step", static_cast<int>(*step));
         EXPECT_EQ(check.port.steps[*step].attackBeingMade, 6);
-        EXPECT_EQ(cellAt(check.cartridge.steps[*step], cells::kAttackBeingMade), 6);
+        EXPECT_EQ(cellAt(check.cartridge.steps[*step], cartridge::cells::kAttackBeingMade), 6);
         // The Revert the step after's run shows.
         const auto from = check.port.requests.begin() + static_cast<std::ptrdiff_t>(check.port.stepRequests[*step]);
         const auto to = *step + 1 < check.port.stepRequests.size()
@@ -1409,7 +1409,7 @@ TEST_F(BattleWholeOracleTest, AnEscapeTheJobMakesStoresTheJobsOffset) {
         std::optional<std::size_t> step;
         std::uint8_t slot = 0;
         for (std::size_t at = 1; at < check.cartridge.steps.size() && !step; ++at) {
-            for (std::uint32_t s = 0; s < cells::kActionSlots && !step; ++s) {
+            for (std::uint32_t s = 0; s < cartridge::cells::kActionSlots && !step; ++s) {
                 const auto here = static_cast<std::uint8_t>(s);
                 if (commandIn(check.cartridge.steps[at], here) == static_cast<std::uint8_t>(battle::kPartyEscapeCommand) &&
                     (commandIn(check.cartridge.steps[at - 1], here) != commandIn(check.cartridge.steps[at], here) ||
@@ -1425,7 +1425,7 @@ TEST_F(BattleWholeOracleTest, AnEscapeTheJobMakesStoresTheJobsOffset) {
         EXPECT_EQ(*step, 2u);
         EXPECT_EQ(attackIn(check.cartridge.steps[*step], slot), battle::kEscapeJobOffset);
         ASSERT_LT(*step, check.port.steps.size());
-        EXPECT_EQ(check.port.steps[*step].attackBeingMade, cellAt(check.cartridge.steps[*step], cells::kAttackBeingMade));
+        EXPECT_EQ(check.port.steps[*step].attackBeingMade, cellAt(check.cartridge.steps[*step], cartridge::cells::kAttackBeingMade));
     });
 }
 
@@ -1438,7 +1438,7 @@ TEST_F(BattleWholeOracleTest, ATimedOutEventBattleEndsOnTheCountdown) {
         DamageOracle oracle{image()};
         ready(oracle);
         const trace::BattleCheck check = checkedWhole(oracle, theDraw(kCountdownDraw, content(), oracle.cartridge()));
-        EXPECT_NE(check.cartridge.endCells[kBattleEndSwitches - cells::kWorkRam] & kTimerExpiredBit, 0);
+        EXPECT_NE(check.cartridge.endCells[kBattleEndSwitches - cartridge::cells::kWorkRam] & kTimerExpiredBit, 0);
         ASSERT_TRUE(check.port.result.has_value());
         const auto* ended = std::get_if<battle::BattleEnded>(&check.port.result->outcome);
         ASSERT_NE(ended, nullptr);
@@ -1468,10 +1468,10 @@ TEST_F(BattleWholeOracleTest, GauTurningUpQueuesHisEvent) {
             }
         }
         ASSERT_NE(gau, 0) << "the port joins no party slot";
-        EXPECT_EQ(wordAt(theirs, cells::kJoining) & gau, gau);
-        EXPECT_EQ(wordAt(theirs, cells::kEnemyCharacters) & gau, gau);
-        EXPECT_NE(cellAt(theirs, cells::kAimFlags) & cells::kGauJoiningBit, 0);
-        const std::uint8_t first = cellAt(theirs, cells::kFirstImmediateAction);
+        EXPECT_EQ(wordAt(theirs, cartridge::cells::kJoining) & gau, gau);
+        EXPECT_EQ(wordAt(theirs, cartridge::cells::kEnemyCharacters) & gau, gau);
+        EXPECT_NE(cellAt(theirs, cartridge::cells::kAimFlags) & cartridge::cells::kGauJoiningBit, 0);
+        const std::uint8_t first = cellAt(theirs, cartridge::cells::kFirstImmediateAction);
         ASSERT_NE(first, kNoActionSlot);
         EXPECT_EQ(commandIn(theirs, first), kBattleEventCommand);
         EXPECT_EQ(attackIn(theirs, first), battle::kGauJoinsEvent);
@@ -1498,9 +1498,9 @@ TEST_F(BattleWholeOracleTest, AFinalStageScrollsOnToTheNext) {
         ASSERT_LT(*step, check.cartridge.steps.size());
         const trace::CartridgeStep& theirs = check.cartridge.steps[*step];
         const battle::BattleState& ours = check.port.steps[*step];
-        EXPECT_EQ(wordAt(theirs, cells::kFormationCell), static_cast<std::uint16_t>(ours.formation));
+        EXPECT_EQ(wordAt(theirs, cartridge::cells::kFormationCell), static_cast<std::uint16_t>(ours.formation));
         ASSERT_TRUE(ours.finalBattleScroll.has_value());
-        EXPECT_EQ(cellAt(theirs, cells::kFinalBattleScroll), *ours.finalBattleScroll);
+        EXPECT_EQ(cellAt(theirs, cartridge::cells::kFinalBattleScroll), *ours.finalBattleScroll);
         const bool scrolled = std::any_of(check.port.requests.begin(), check.port.requests.end(), [](const battle::BattleRequest& r) {
             return std::holds_alternative<battle::ScrollFinalBattleBackground>(r);
         });
@@ -1512,8 +1512,8 @@ TEST_F(BattleWholeOracleTest, AFinalStageScrollsOnToTheNext) {
 // (AddToQueue :12815-12826).
 std::vector<std::uint8_t> slotsInUse(const trace::BattleCells& cells) {
     std::vector<std::uint8_t> used;
-    for (std::uint32_t slot = cells::kActionSlots; slot-- > 0;) {
-        if (cells[cells::kActionNext - cells::kWorkRam + slot] != cells::kFreeSlot) {
+    for (std::uint32_t slot = cartridge::cells::kActionSlots; slot-- > 0;) {
+        if (cells[cartridge::cells::kActionNext - cartridge::cells::kWorkRam + slot] != cartridge::cells::kFreeSlot) {
             used.push_back(static_cast<std::uint8_t>(slot));
         }
     }
@@ -1523,7 +1523,7 @@ std::vector<std::uint8_t> slotsInUse(const trace::BattleCells& cells) {
 // Whether `used`, highest first, is the block a machine written from an empty list takes: 127 and down.
 bool fromTheTopDown(const std::vector<std::uint8_t>& used) {
     for (std::size_t k = 0; k < used.size(); ++k) {
-        if (used[k] != cells::kActionSlots - 1 - k) {
+        if (used[k] != cartridge::cells::kActionSlots - 1 - k) {
             return false;
         }
     }
@@ -1533,7 +1533,7 @@ bool fromTheTopDown(const std::vector<std::uint8_t>& used) {
 // Whether `used`, highest first, is what the writer lays into a machine: slot 127 for the action holding the
 // top place when `topHeld`, and the rest a block from 126 down.
 bool writtenFromTheTop(const std::vector<std::uint8_t>& used, bool topHeld) {
-    std::uint32_t expected = cells::kActionSlots - (topHeld ? 1 : 2);
+    std::uint32_t expected = cartridge::cells::kActionSlots - (topHeld ? 1 : 2);
     for (std::size_t k = 0; k < used.size(); ++k, --expected) {
         if (used[k] != expected) {
             return false;
@@ -1577,7 +1577,7 @@ TEST_F(BattleWholeOracleTest, AStateWithItsListOutOfOrderWrittenIntoAMachineRead
         ready(written);
         written.writeBattleState(*taken);
         const std::vector<std::uint8_t> read =
-            written.machine().read(retropp::MemoryRegion{.at = cells::kWorkRam, .size = sizeof(trace::BattleCells)});
+            written.machine().read(retropp::MemoryRegion{.at = cartridge::cells::kWorkRam, .size = sizeof(trace::BattleCells)});
         trace::BattleCells cells{};
         std::copy(read.begin(), read.end(), cells.begin());
         const std::vector<std::uint8_t> used = slotsInUse(cells);
@@ -1586,7 +1586,7 @@ TEST_F(BattleWholeOracleTest, AStateWithItsListOutOfOrderWrittenIntoAMachineRead
         EXPECT_GE(used.size(), 2u);
         EXPECT_TRUE(writtenFromTheTop(used, topHeld));
         if (!topHeld) {
-            const std::uint32_t top = cells::kActionTargets - cells::kWorkRam + 2u * (cells::kActionSlots - 1);
+            const std::uint32_t top = cartridge::cells::kActionTargets - cartridge::cells::kWorkRam + 2u * (cartridge::cells::kActionSlots - 1);
             EXPECT_EQ(cells[top], taken->topActionSlot.targets.characters.bits);
             EXPECT_EQ(cells[top + 1], taken->topActionSlot.targets.monsters.bits);
         }
@@ -1646,10 +1646,10 @@ TEST_F(BattleWholeOracleTest, AChainSawsRollWithTheByteAboveThePositionAtOneRead
 }
 
 // The action pool's top slot, the first AddToQueue hands out (:12815-12826).
-constexpr std::uint8_t kTopActionSlot = cells::kActionSlots - 1;
+constexpr std::uint8_t kTopActionSlot = cartridge::cells::kActionSlots - 1;
 
 // Where an action slot keeps its targets: the party's byte, then the monsters'.
-constexpr std::uint32_t actionTargets(std::uint8_t slot) { return cells::kActionTargets + 2u * slot; }
+constexpr std::uint32_t actionTargets(std::uint8_t slot) { return cartridge::cells::kActionTargets + 2u * slot; }
 
 // The sweep's draw whose Jump ready stance aims at another action's targets.
 constexpr int kJumpStanceDraw = 28;
@@ -1706,12 +1706,12 @@ TEST_F(BattleWholeOracleTest, AJumpsReadyStanceAimsAtTheTopSlotsTargets) {
         const trace::CartridgeStep& before = check.cartridge.steps[stance.stepBefore];
         const trace::CartridgeStep& after = check.cartridge.steps[stance.stepBefore + 1];
         RecordProperty("the draw's step before the stance", static_cast<int>(stance.stepBefore));
-        RecordProperty("the draw's top slot's link", int{cellAt(before, cells::kActionNext + kTopActionSlot)});
+        RecordProperty("the draw's top slot's link", int{cellAt(before, cartridge::cells::kActionNext + kTopActionSlot)});
         RecordProperty("the draw's top slot's command", int{commandIn(before, kTopActionSlot)});
         RecordProperty("the draw's top slot's attack", int{attackIn(before, kTopActionSlot)});
         RecordProperty("the draw's top slot's targets", int{wordAt(before, actionTargets(kTopActionSlot))});
 
-        const std::uint8_t jump = cellAt(after, battlerCell(cells::kFirstAction, stance.actor));
+        const std::uint8_t jump = cellAt(after, battlerCell(cartridge::cells::kFirstAction, stance.actor));
         ASSERT_EQ(commandIn(after, jump), static_cast<std::uint8_t>(BattleCommandId::JUMP))
             << "the jumper's first action, slot " << int{jump} << ", is not its Jump";
         RecordProperty("the draw's Jump's slot", int{jump});
@@ -2168,8 +2168,8 @@ TEST_F(BattleWholeOracleTest, AFormationChangeKeepsTheScenesPlaces) {
         EXPECT_EQ(port.steps[*changed].castPlaces, port.steps.front().castPlaces);
         EXPECT_TRUE(anyPlaced(port.steps[*changed]));
         for (std::size_t slot = 0; slot < battle::kPartySlots; ++slot) {
-            const std::uint32_t placedFlag = trace::cells::kPartyBlock + static_cast<std::uint32_t>(slot) * trace::cells::kPartyBlockBytes +
-                                             trace::cells::kPartyBlockPlaced - trace::cells::kWorkRam;
+            const std::uint32_t placedFlag = cartridge::cells::kPartyBlock + static_cast<std::uint32_t>(slot) * cartridge::cells::kPartyBlockBytes +
+                                             cartridge::cells::kPartyBlockPlaced - cartridge::cells::kWorkRam;
             EXPECT_EQ(check.cartridge.steps[*changed].cells[placedFlag], port.steps.front().castPlaces[slot] ? 1 : 0)
                 << "slot " << slot;
         }
@@ -2354,13 +2354,13 @@ TEST_F(BattleWholeOracleTest, ARPolarityWalksTheAimedPartyMembersToTheOtherRow) 
                                params.blocks[at] != battle::BlockShown::Shield;
             const bool hit = params.targetsHit.has(member);
             walked += aimed ? 1 : 0;
-            const std::size_t row = trace::cells::kPartyBlock + static_cast<std::uint32_t>(position) * trace::cells::kPartyBlockBytes +
-                                    trace::cells::kPartyBlockRow - trace::cells::kWorkRam;
-            const std::size_t stance = trace::cells::kStance + static_cast<std::uint32_t>(position) * 2 - trace::cells::kWorkRam;
+            const std::size_t row = cartridge::cells::kPartyBlock + static_cast<std::uint32_t>(position) * cartridge::cells::kPartyBlockBytes +
+                                    cartridge::cells::kPartyBlockRow - cartridge::cells::kWorkRam;
+            const std::size_t stance = cartridge::cells::kStance + static_cast<std::uint32_t>(position) * 2 - cartridge::cells::kWorkRam;
             EXPECT_EQ(after[row] != before[row], aimed) << "slot " << position;
             EXPECT_EQ(port.steps[*landed].at(member).backRowShown != port.steps[*landed - 1].at(member).backRowShown, aimed)
                 << "slot " << position;
-            EXPECT_EQ(((after[stance] ^ before[stance]) & trace::cells::kBackRowBit) != 0, hit) << "slot " << position;
+            EXPECT_EQ(((after[stance] ^ before[stance]) & cartridge::cells::kBackRowBit) != 0, hit) << "slot " << position;
             EXPECT_EQ(port.steps[*landed].at(member).backRow != port.steps[*landed - 1].at(member).backRow, hit)
                 << "slot " << position;
         }

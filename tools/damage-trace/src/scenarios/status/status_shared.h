@@ -9,14 +9,14 @@
 #include "battle/battler_set.h"
 #include "battle/items_obtained.h"
 
-#include "cells/status/status.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/status/status.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/status/status.h"
 #include "trace/trace_parse.h"
 
 namespace ostinato::trace::detail {
 
-using namespace cells;
+using namespace cartridge::cells;
 
 // What the state holds of the statuses taking effect, read as a StatusChangesResult.
 StatusChangesResult statusChangesOf(const battle::BattleState& state);

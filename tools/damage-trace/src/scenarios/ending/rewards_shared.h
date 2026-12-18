@@ -10,28 +10,21 @@
 
 #include "ostinato/item_id.h"
 
-#include "cells/damage/frame.h"
-#include "cells/ending/party.h"
-#include "cells/ending/records.h"
-#include "cells/status/effects.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/ending/party.h"
+#include "cartridge/cells/ending/records.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/lay/party.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/ending/records_shared.h"
 #include "scenarios/ending/rewards.h"
 
 namespace ostinato::trace::detail {
 
-using namespace cells;
+using namespace cartridge::cells;
 
-// One cell of the party's image: where it is and what it holds.
-struct PartyCell {
-    std::uint32_t at = 0;
-    std::uint8_t value = 0;
-};
-
-// Every cell the party's image fills, in address order: the sixteen records, their party bytes, the
-// gil, the spells the first twelve characters know, the Morph supply, the SwdTechs, the Blitzes, the
-// lores, the rages and the dances known.
-std::vector<PartyCell> partyImage(const PartyCells& cells);
+using cartridge::detail::PartyCell;
+using cartridge::detail::partyImage;
 
 // The name of the party's cell `at`, for a report.
 std::string partyCellName(std::uint32_t at);

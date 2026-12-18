@@ -25,7 +25,7 @@
 #include "ostinato/monster_id.h"
 #include "ostinato/status_set.h"
 
-#include "cells/ai/ai.h"
+#include "cartridge/cells/ai/ai.h"
 #include "scenarios/ai/ai_targets_shared.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
@@ -33,7 +33,7 @@
 
 namespace ostinato::trace {
 
-using namespace cells;
+using namespace cartridge::cells;
 using namespace detail;
 
 AiTargetsResult portAiTargets(AiScenario scenario, AiTarget target, bool reachableOnly) {

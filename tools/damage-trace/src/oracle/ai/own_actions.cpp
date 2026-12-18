@@ -13,18 +13,19 @@
 #include "battle/battler_set.h"
 #include "battle/items_obtained.h"
 
-#include "cells/ai/ai.h"
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/ai/ai.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/routines.h"
 #include "scenarios/ai/own_actions_shared.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 

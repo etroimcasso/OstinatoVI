@@ -29,26 +29,26 @@
 #include "ostinato/item_id.h"
 #include "ostinato/monster_id.h"
 
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
-#include "cells/ending/party.h"
-#include "cells/ending/records.h"
-#include "cells/battle/state.h"
-#include "cells/status/effects.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/ending/party.h"
+#include "cartridge/cells/ending/records.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/status/effects.h"
 #include "oracle/ending/records_shared.h"
-#include "oracle/routines.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/routines.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/ending/records_shared.h"
 #include "scenarios/ending/rewards_shared.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
-
 
 // The win's other direct-page cells: the message "gained a level" is told with, 0 once it has been.
 constexpr std::uint32_t kLevelMessage = kWorkRam + 0x00F2;
@@ -57,12 +57,6 @@ constexpr std::uint32_t kMessageVariables = kWorkRam + 0x2F35;
 // The value "gained a level" is armed with, and a monster slot's index with no monster in it.
 constexpr std::uint8_t kLevelMessageArmed = battle::kMessageGainedALevel;
 }  // namespace
-
-void DamageOracle::writeParty(const PartyCells& cells) {
-    for (const PartyCell& cell : partyImage(cells)) {
-        writeByte(cell.at, cell.value);
-    }
-}
 
 PartyCells DamageOracle::readParty() {
     PartyCells cells;

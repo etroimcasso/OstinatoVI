@@ -48,7 +48,7 @@
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
 
-#include "cells/status/effects.h"
+#include "cartridge/cells/status/effects.h"
 #include "scenarios/battle/start.h"
 #include "scenarios/battle/start_draw.h"
 #include "scenarios/common/draws.h"
@@ -1449,8 +1449,8 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     bool byAMember = false;
     const std::vector<CartridgeStep>& steps = check.cartridge.steps;
     for (std::size_t step = 1; step < steps.size(); ++step) {
-        for (std::uint32_t slot = 0; slot < cells::kActionSlots; ++slot) {
-            const std::size_t at = cells::kActionCommand + slot * 2 - cells::kWorkRam;
+        for (std::uint32_t slot = 0; slot < cartridge::cells::kActionSlots; ++slot) {
+            const std::size_t at = cartridge::cells::kActionCommand + slot * 2 - cartridge::cells::kWorkRam;
             const bool same = steps[step].cells[at] == steps[step - 1].cells[at] &&
                               steps[step].cells[at + 1] == steps[step - 1].cells[at + 1];
             if (same || steps[step].cells[at] != kPartyEscapeCommand) {

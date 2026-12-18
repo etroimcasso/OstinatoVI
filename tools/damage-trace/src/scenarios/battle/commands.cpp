@@ -46,7 +46,7 @@
 #include "ostinato/monster_id.h"
 #include "ostinato/status_id.h"
 
-#include "cells/battle/state.h"
+#include "cartridge/cells/battle/state.h"
 #include "scenarios/battle/records.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
@@ -437,7 +437,7 @@ std::optional<AttackId> memberAttack(std::mt19937& rng, battle::BattleState& sta
             std::vector<ItemId> items;
             for (const battle::BattleItem& item : state.inventory.items) {
                 const auto id = static_cast<std::uint8_t>(item.item);
-                const bool tool = id >= cells::kFirstToolItem && id - cells::kFirstToolItem < cells::kToolCount;
+                const bool tool = id >= cartridge::cells::kFirstToolItem && id - cartridge::cells::kFirstToolItem < cartridge::cells::kToolCount;
                 if (item.item != ItemId::EMPTY && (command == Id::TOOLS) == tool) {
                     items.push_back(item.item);
                 }

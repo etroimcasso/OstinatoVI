@@ -17,14 +17,15 @@
 #include "ostinato/monster_animation.h"
 #include "ostinato/text_token.h"
 
-#include "cells/damage/frame.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/damage/attack_shared.h"
 
 namespace ostinato::trace {
 
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -180,7 +181,7 @@ void addLines(std::vector<std::string>& lines, const battle::BattleScriptCommand
                 lines.push_back(nameText(NameKind::Command, commandByte(c.command)));
             } else if constexpr (std::is_same_v<T, battle::MonsterSpecialAttackNameShown>) {
                 lines.push_back("monster name " +
-                                std::to_string(c.monster ? static_cast<std::uint16_t>(*c.monster) : cells::kNoMonsterNamed));
+                                std::to_string(c.monster ? static_cast<std::uint16_t>(*c.monster) : cartridge::cells::kNoMonsterNamed));
             } else if constexpr (std::is_same_v<T, battle::BattleMessage>) {
                 lines.push_back(messageText(c, text));
             } else if constexpr (std::is_same_v<T, battle::PoseReset>) {

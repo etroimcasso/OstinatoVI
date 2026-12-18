@@ -21,18 +21,18 @@
 #include "battle/battle_state.h"
 #include "ostinato/battle_command_id.h"
 
-#include "cells/battle/state.h"
-#include "cells/damage/per_target.h"
-#include "oracle/battle/interrupt_frame.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/frame/interrupt_frame.h"
+#include "cartridge/routines.h"
 #include "scenarios/battle/battle_cells.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
-using namespace detail;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -63,10 +63,10 @@ std::string listingDifference(const char* what, const char* side, std::uint8_t f
 
 RoutineOnAStep DamageOracle::runOnALaidStep(const LoopStep& step, const std::function<void()>& inFlight,
                                             const std::function<void()>& routine) {
-    byteAboveRngPosition_ = step.byteAboveRngPosition;
+    layer_.byteAboveRngPosition = step.byteAboveRngPosition;
     writeBattleState(step.state);
     RoutineOnAStep run = runAsItStands(inFlight, routine);
-    byteAboveRngPosition_.reset();
+    layer_.byteAboveRngPosition.reset();
     return run;
 }
 
@@ -91,7 +91,7 @@ RoutineOnAStep DamageOracle::runAsItStands(const std::function<void()>& inFlight
 
 std::string DamageOracle::stepRoutineDifferences(const LoopStep& step, const battle::BattleState& after,
                                                  const RoutineOnAStep& run) {
-    byteAboveRngPosition_ = step.byteAboveRngPosition;
+    layer_.byteAboveRngPosition = step.byteAboveRngPosition;
     // The graphics program's cells, which no routine of the battle program writes, are held to what the routine
     // found; the rest is held to the port's state after its side of the routine.
     std::string lines = named("the state", compareBattleState(after, run.after, &run.before));
@@ -99,7 +99,7 @@ std::string DamageOracle::stepRoutineDifferences(const LoopStep& step, const bat
     lines += named("carried-read gate",
                    carriedReads(step.state, run.reads, &run.before, CarriedFrom::AStep));
     lines += named("below-the-frame gate", readsBelowTheFrame(run));
-    byteAboveRngPosition_.reset();
+    layer_.byteAboveRngPosition.reset();
     return lines;
 }
 
@@ -173,7 +173,7 @@ std::string DamageOracle::checkIntake(const IntakeCase& c) {
     // The byte below the records the intake left (actorTheIntakeLeaves()): the port's own once it took a command in,
     // the frame interrupt's at the loop's wait when it took none.
     const std::uint8_t portsActor = port.actorLeftBelowTheRecords.value_or(
-        byteTheInterruptLeaves(kBelowTheRecordsActor, kLoopsFrameWaitStackPointer));
+        cartridge::byteTheInterruptLeaves(kBelowTheRecordsActor, kLoopsFrameWaitStackPointer));
     const std::uint8_t cartridgesActor = cartridge.after[kBelowTheRecordsActor - kWorkRam];
     std::string lines = byteDifference("below the party's records", portsActor, cartridgesActor);
     if (c.leftBelowTheRecords) {

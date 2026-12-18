@@ -3,6 +3,7 @@
 #include "oracle/damage_oracle.h"
 
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -16,18 +17,20 @@
 #include "data/ai_scripts.h"
 #include "data/char_ai.h"
 
-#include "cells/ai/ai.h"
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/ai/ai.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/routines.h"
+#include "oracle/traced_routines.h"
 #include "scenarios/ai/ai_run_shared.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -44,18 +47,12 @@ constexpr std::uint32_t kQuickTurnsLeft = kWorkRam + 0x3402;
 constexpr std::uint32_t kAiRestrictedOnEntry = kWorkRam + 0x3A98;
 }  // namespace
 
-void DamageOracle::writeAiScriptCells(const battle::BattleState& state) {
-    for (int index = 0; index < battle::kBattlerSlots; ++index) {
-        const battle::BattlerSlot slot = battle::BattlerSlot::fromIndex(index);
-        const auto at = static_cast<std::uint32_t>(index * 2);
-        const AiScriptPlaces places = portScriptPlaces(state, slot);
-        writeWord(kTurnPlace + at, places.turn);
-        writeWord(kCounterPlace + at, places.counter);
-        writeByte(kTurnSkipped + at, places.turnSkipped);
-        writeByte(kCounterSkipped + at, places.counterSkipped);
-        writeWord(kTurnWaitPlace + at, places.turnWaitPlace);
-        writeWord(kCounterWaitPlace + at, places.counterWaitPlace);
+std::uint16_t DamageOracle::placeOfScriptStep(const AiStep& step) {
+    const auto found = stepPlaces().find(&step);
+    if (found == stepPlaces().end()) {
+        throw std::logic_error("a script place that is no step of the cartridge's scripts");
     }
+    return found->second;
 }
 
 void DamageOracle::emptyActionLists(battle::BattlerSlot actor) {

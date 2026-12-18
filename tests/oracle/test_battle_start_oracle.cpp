@@ -44,13 +44,13 @@
 #include "ostinato/monster_id.h"
 #include "ostinato/song_id.h"
 #include "oracle/damage_oracle.h"
-#include "cells/battle/looks.h"
-#include "cells/battle/shown_party.h"
-#include "cells/battle/state.h"
-#include "cells/damage/per_target.h"
-#include "cells/ending/ending.h"
-#include "cells/ending/records.h"
-#include "cells/status/effects.h"
+#include "cartridge/cells/battle/looks.h"
+#include "cartridge/cells/battle/shown_party.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/ending/ending.h"
+#include "cartridge/cells/ending/records.h"
+#include "cartridge/cells/status/effects.h"
 #include "ostinato/game_version.h"
 #include "scenarios/battle/start_draw.h"
 #include "retropp/guest_escape.h"
@@ -64,7 +64,7 @@ namespace ostinato::test {
 namespace {
 
 namespace fs = std::filesystem;
-namespace cells = trace::cells;
+namespace cells = cartridge::cells;
 using trace::DamageOracle;
 using trace::StartResult;
 
@@ -573,7 +573,7 @@ TEST_F(BattleStartOracleTest, ASeatedCharacterWithNoRecordIsComparedWhole) {
         }
         ASSERT_TRUE(seat) << "the setup seats no character without a record";
         const auto at = static_cast<std::uint32_t>(2 * *seat);
-        const std::uint32_t offset = cells::kRecordOffset - kWorkRam + at;
+        const std::uint32_t offset = cartridge::cells::kRecordOffset - kWorkRam + at;
         EXPECT_EQ(static_cast<std::uint16_t>(result.cells[offset] | result.cells[offset + 1] << 8), kNoRecordOffset);
         EXPECT_EQ(port.at(battle::BattlerSlot::character(*seat)).level,
                   scenario.start.pastTheRecords.recordForNoRecord.level);
@@ -582,10 +582,10 @@ TEST_F(BattleStartOracleTest, ASeatedCharacterWithNoRecordIsComparedWhole) {
         // the seat: shown in the party and not as an enemy, given no place, with no graphics and no line
         // (scene_init :41294-41330, _c2be6e :41384-41386, InitCharMenuOrder :2090-2112).
         const auto cell = [&](std::uint32_t at) { return result.cells[at - kWorkRam]; };
-        const std::uint32_t block = cells::kPartyBlock + static_cast<std::uint32_t>(*seat) * cells::kPartyBlockBytes;
-        EXPECT_EQ(cell(cells::kSlotShownAsAnEnemy), 0);
-        EXPECT_EQ(cell(block + cells::kPartyBlockPlaced), 0);
-        EXPECT_EQ(cell(cells::kSlotsWithGraphics) & 1u << *seat, 0u);
+        const std::uint32_t block = cartridge::cells::kPartyBlock + static_cast<std::uint32_t>(*seat) * cartridge::cells::kPartyBlockBytes;
+        EXPECT_EQ(cell(cartridge::cells::kSlotShownAsAnEnemy), 0);
+        EXPECT_EQ(cell(block + cartridge::cells::kPartyBlockPlaced), 0);
+        EXPECT_EQ(cell(cartridge::cells::kSlotsWithGraphics) & 1u << *seat, 0u);
         EXPECT_EQ(result.shownParty.slotsShownInTheParty & 1u << *seat, 1u << *seat);
         EXPECT_EQ(result.shownParty.castPositions[static_cast<std::size_t>(*seat)], trace::CastPosition{});
         EXPECT_EQ(std::count(result.shownParty.hudLineOrder.begin(), result.shownParty.hudLineOrder.end(),
@@ -653,9 +653,9 @@ TEST_F(BattleStartOracleTest, GauComingBackOrsHisRelicsIntoTheFieldsEquipmentEff
     ASSERT_TRUE(gau) << "Gau did not come back";
     EXPECT_FALSE(check.port.at(battle::BattlerSlot::character(*gau)).present);
     const auto moogleCharm = static_cast<std::uint8_t>(FieldEffect::MOOGLE_CHARM);
-    EXPECT_NE(check.cartridge.cells[cells::kFieldEquipmentEffectsCell - kWorkRam] & moogleCharm, 0);
+    EXPECT_NE(check.cartridge.cells[cartridge::cells::kFieldEquipmentEffectsCell - kWorkRam] & moogleCharm, 0);
     EXPECT_TRUE(check.port.fieldEquipmentEffects.has(FieldEffect::MOOGLE_CHARM));
-    EXPECT_EQ(check.port.fieldEquipmentEffects.bits, check.cartridge.cells[cells::kFieldEquipmentEffectsCell - kWorkRam]);
+    EXPECT_EQ(check.port.fieldEquipmentEffects.bits, check.cartridge.cells[cartridge::cells::kFieldEquipmentEffectsCell - kWorkRam]);
 }
 
 // --- a seat no record holds, refreshed through its place --------------------------------------------
@@ -682,7 +682,7 @@ constexpr std::uint32_t kInventoryItemIds = kWorkRam + 0x1869;
 // The rewrite keeps a byte's low six bits and puts the boost in the top two: the maximum's word shift, within
 // its high byte.
 constexpr std::uint8_t kBelowTheBoost = 0x3F;
-constexpr int kBoostShiftInTheHighByte = cells::kBoostShift - 8;
+constexpr int kBoostShiftInTheHighByte = cartridge::cells::kBoostShift - 8;
 // What the first fight's state holds in an empty inventory slot's item id, and what the rewrite leaves there:
 // the Magical Brush.
 constexpr std::uint8_t kEmptyItemId = 0xFF;
@@ -797,7 +797,7 @@ TEST_F(BattleStartOracleTest, CyanWithNoRecordIsRefreshedThroughRecord2) {
     EXPECT_FALSE(cyan.record);
     EXPECT_EQ(cyan.recordIndex, battle::RecordIndex::ofRecord(kCyansRecord));
     const std::uint32_t maxHpHighByte =
-        cells::kCharacterRecords + static_cast<std::uint32_t>(kCyansRecord * cells::kRecordSize + cells::kRecordMaxHp + 1);
+        cartridge::cells::kCharacterRecords + static_cast<std::uint32_t>(kCyansRecord * cartridge::cells::kRecordSize + cartridge::cells::kRecordMaxHp + 1);
     const auto boostBits = static_cast<std::uint8_t>(check.cartridge.cells[maxHpHighByte - kWorkRam] & ~kBelowTheBoost);
     EXPECT_NE(boostBits, 0);
     EXPECT_EQ(game::topBitsOfARecordsMaximum(check.port.party.characters[kCyansRecord].maxHpBoost),
@@ -880,15 +880,15 @@ TEST_F(BattleStartOracleTest, TheRecordBelowTheFirstsBoostsAreWrittenPastTheBank
 // ($2EC7 + 32k) and the HUD's lines ($7E:64D6).
 void expectThePartyShown(const trace::StartCheck& check, std::uint8_t enemyBit, std::uint8_t shownInTheParty,
                          const std::array<std::uint8_t, battle::kPartySlots>& placed,
-                         const std::array<std::uint8_t, cells::kHudLines>& lines) {
+                         const std::array<std::uint8_t, cartridge::cells::kHudLines>& lines) {
     EXPECT_EQ(check.differences, "");
     const auto cell = [&](std::uint32_t at) { return check.cartridge.cells[at - kWorkRam]; };
-    EXPECT_EQ(cell(cells::kSlotShownAsAnEnemy), enemyBit);
+    EXPECT_EQ(cell(cartridge::cells::kSlotShownAsAnEnemy), enemyBit);
     EXPECT_EQ(check.cartridge.shownParty.slotsShownInTheParty, shownInTheParty);
     EXPECT_EQ(check.cartridge.shownParty.hudLineOrder, lines);
     for (std::size_t slot = 0; slot < placed.size(); ++slot) {
-        EXPECT_EQ(cell(cells::kPartyBlock + static_cast<std::uint32_t>(slot) * cells::kPartyBlockBytes +
-                       cells::kPartyBlockPlaced),
+        EXPECT_EQ(cell(cartridge::cells::kPartyBlock + static_cast<std::uint32_t>(slot) * cartridge::cells::kPartyBlockBytes +
+                       cartridge::cells::kPartyBlockPlaced),
                   placed[slot])
             << "slot " << slot;
     }
@@ -900,7 +900,7 @@ void expectThePartyShown(const trace::StartCheck& check, std::uint8_t enemyBit, 
 }
 
 constexpr auto kKefkaAtTheImperialCamp = static_cast<FormationId>(504);
-constexpr std::uint8_t kNoLine = cells::kNoHudLine;
+constexpr std::uint8_t kNoLine = cartridge::cells::kNoHudLine;
 constexpr std::uint8_t kEveryoneShownInTheParty = 0xFF;
 
 // Formation 504's setup (4) seats Kefka (actor $29) as an enemy at (32, 48) in the first free slot, 3. From the
@@ -1021,11 +1021,11 @@ FormationId formationWhere(bool (*keep)(const FormationAux&)) {
 
 // The opening message the cartridge's start left at the head of the interrupting actions, if any.
 std::optional<std::uint8_t> openingMessage(const trace::StartResult& result) {
-    const std::uint8_t slot = at(result, cells::kFirstImmediateAction);
-    if (slot == kNoSlot || at(result, cells::kActionCommand + 2u * slot) != kBattleMessageCommand) {
+    const std::uint8_t slot = at(result, cartridge::cells::kFirstImmediateAction);
+    if (slot == kNoSlot || at(result, cartridge::cells::kActionCommand + 2u * slot) != kBattleMessageCommand) {
         return std::nullopt;
     }
-    return at(result, cells::kActionCommand + 2u * slot + 1);
+    return at(result, cartridge::cells::kActionCommand + 2u * slot + 1);
 }
 
 // The first fight in Narshe: a formation that allows a front attack only, so ChooseBattleType
@@ -1036,9 +1036,9 @@ TEST_F(BattleStartOracleTest, AnOrdinaryBattleOpensAsAFrontAttackWithNoMessage) 
     ASSERT_EQ(getFormationAux(FormationId::GUARD_X2).possibleBattleTypes(), kOnlyAFrontAttack);
     const trace::StartCheck check = checked(firstFightScenario());
     EXPECT_EQ(check.differences, "");
-    EXPECT_EQ(at(check.cartridge, cells::kBattleType), kFrontAttack);
+    EXPECT_EQ(at(check.cartridge, cartridge::cells::kBattleType), kFrontAttack);
     EXPECT_EQ(check.port.battleType, battle::BattleType::Front);
-    EXPECT_EQ(at(check.cartridge, cells::kBattleFlags0) & cells::kPreemptiveBit, 0);
+    EXPECT_EQ(at(check.cartridge, cartridge::cells::kBattleFlags0) & cartridge::cells::kPreemptiveBit, 0);
     EXPECT_FALSE(check.port.preemptive);
     EXPECT_FALSE(openingMessage(check.cartridge));
     EXPECT_TRUE(check.port.immediateActions.empty());
@@ -1055,7 +1055,7 @@ TEST_F(BattleStartOracleTest, APreemptiveStrikeOpensWithItsMessage) {
     scenario.start.playTimeFrames = *frames;
     const trace::StartCheck check = checked(scenario);
     EXPECT_EQ(check.differences, "");
-    EXPECT_NE(at(check.cartridge, cells::kBattleFlags0) & cells::kPreemptiveBit, 0);
+    EXPECT_NE(at(check.cartridge, cartridge::cells::kBattleFlags0) & cartridge::cells::kPreemptiveBit, 0);
     EXPECT_EQ(openingMessage(check.cartridge), kPreemptiveMessage);
     ASSERT_FALSE(check.port.immediateActions.empty());
     const auto* message = std::get_if<battle::BattleMessageAction>(&check.port.immediateActions.front());
@@ -1076,8 +1076,8 @@ TEST_F(BattleStartOracleTest, ABackAttackSwapsThePartysRows) {
     scenario.start.playTimeFrames = *frames;
     const trace::StartCheck check = checked(scenario);
     EXPECT_EQ(check.differences, "");
-    EXPECT_EQ(at(check.cartridge, cells::kBattleType), kBackAttack);
-    EXPECT_NE(at(check.cartridge, cells::kRunningCell) & kBackAttackBit, 0);
+    EXPECT_EQ(at(check.cartridge, cartridge::cells::kBattleType), kBackAttack);
+    EXPECT_NE(at(check.cartridge, cartridge::cells::kRunningCell) & kBackAttackBit, 0);
     EXPECT_EQ(openingMessage(check.cartridge), kBackAttackMessage);
     for (int position = 0; position < battle::kPartySlots; ++position) {
         const battle::Battler& member = check.port.at(battle::BattlerSlot::character(position));
@@ -1085,7 +1085,7 @@ TEST_F(BattleStartOracleTest, ABackAttackSwapsThePartysRows) {
             continue;
         }
         const bool backRow = scenario.cells.party.membership[*member.record].backRow;
-        EXPECT_EQ((at(check.cartridge, cells::kStance + 2u * position) & cells::kBackRowBit) != 0, !backRow) << position;
+        EXPECT_EQ((at(check.cartridge, cartridge::cells::kStance + 2u * position) & cartridge::cells::kBackRowBit) != 0, !backRow) << position;
         EXPECT_EQ(member.backRow, !backRow) << position;
     }
 }
@@ -1103,16 +1103,16 @@ TEST_F(BattleStartOracleTest, APincerPutsThePartyInTheFrontRow) {
     scenario.start.playTimeFrames = *frames;
     const trace::StartCheck check = checked(scenario);
     EXPECT_EQ(check.differences, "");
-    EXPECT_EQ(at(check.cartridge, cells::kBattleType), kPincerAttack);
-    EXPECT_NE(at(check.cartridge, cells::kRunningCell) & kBackAttackBit, 0);
+    EXPECT_EQ(at(check.cartridge, cartridge::cells::kBattleType), kPincerAttack);
+    EXPECT_NE(at(check.cartridge, cartridge::cells::kRunningCell) & kBackAttackBit, 0);
     EXPECT_EQ(openingMessage(check.cartridge), kPincerMessage);
     for (int position = 0; position < battle::kPartySlots; ++position) {
         if (check.port.at(battle::BattlerSlot::character(position)).record) {
-            EXPECT_EQ(at(check.cartridge, cells::kStance + 2u * position) & cells::kBackRowBit, 0) << position;
+            EXPECT_EQ(at(check.cartridge, cartridge::cells::kStance + 2u * position) & cartridge::cells::kBackRowBit, 0) << position;
         }
     }
-    EXPECT_NE(at(check.cartridge, cells::kPincerFirstSide), 0);
-    EXPECT_NE(at(check.cartridge, cells::kPincerSecondSide), 0);
+    EXPECT_NE(at(check.cartridge, cartridge::cells::kPincerFirstSide), 0);
+    EXPECT_NE(at(check.cartridge, cartridge::cells::kPincerSecondSide), 0);
 }
 
 // A colosseum match (InitParty :7748-7756): the fighter stands alone in the first slot, and every
@@ -1136,15 +1136,15 @@ TEST_F(BattleStartOracleTest, AColosseumMatchSeatsTheFighterAloneAgainstTheOppon
     EXPECT_EQ(check.differences, "");
     EXPECT_TRUE(check.port.colosseum);
     EXPECT_EQ(check.port.at(battle::BattlerSlot::character(0)).actor, *fighter);
-    EXPECT_NE(wordAt(check.cartridge, cells::kRecordOffset), kNoRecordOffset);
+    EXPECT_NE(wordAt(check.cartridge, cartridge::cells::kRecordOffset), kNoRecordOffset);
     for (int position = 1; position < battle::kPartySlots; ++position) {
-        EXPECT_EQ(wordAt(check.cartridge, cells::kRecordOffset + 2u * position), kNoRecordOffset) << position;
+        EXPECT_EQ(wordAt(check.cartridge, cartridge::cells::kRecordOffset + 2u * position), kNoRecordOffset) << position;
         EXPECT_FALSE(check.port.at(battle::BattlerSlot::character(position)).actor) << position;
     }
     const Formation& formation = getFormation(kColosseumFormation);
     for (int position = 0; position < battle::kMonsterSlots; ++position) {
         if ((formation.monsterIdHigh & (1u << position)) == 0) {
-            const std::uint32_t index = cells::kMonsterIndex + 2u * static_cast<std::uint32_t>(battle::kPartySlots + position);
+            const std::uint32_t index = cartridge::cells::kMonsterIndex + 2u * static_cast<std::uint32_t>(battle::kPartySlots + position);
             EXPECT_EQ(wordAt(check.cartridge, index), static_cast<std::uint16_t>(opponent)) << position;
             EXPECT_EQ(check.port.at(battle::BattlerSlot::monster(position)).monster, opponent) << position;
         }
@@ -1169,10 +1169,10 @@ TEST_F(BattleStartOracleTest, TheFinalBattlesFirstStageSeatsTheFirstInLine) {
     EXPECT_TRUE(check.port.finalBattleChain);
     for (std::size_t k = 0; k < scenario.start.finalBattleOrder.size(); ++k) {
         const std::size_t record = scenario.start.finalBattleOrder[k];
-        EXPECT_EQ(wordAt(check.cartridge, cells::kRecordOffset + 2u * static_cast<std::uint32_t>(k)), record * kRecordBytes)
+        EXPECT_EQ(wordAt(check.cartridge, cartridge::cells::kRecordOffset + 2u * static_cast<std::uint32_t>(k)), record * kRecordBytes)
             << k;
         EXPECT_EQ(check.port.at(battle::BattlerSlot::character(static_cast<int>(k))).record, record) << k;
-        EXPECT_EQ(at(check.cartridge, cells::kFinalBattleLine + static_cast<std::uint32_t>(k)), cells::kEndOfLine) << k;
+        EXPECT_EQ(at(check.cartridge, cartridge::cells::kFinalBattleLine + static_cast<std::uint32_t>(k)), cartridge::cells::kEndOfLine) << k;
     }
     EXPECT_TRUE(check.port.finalBattleReserve.empty());
 }
@@ -1194,7 +1194,7 @@ TEST_F(BattleStartOracleTest, ARandomizedFormationIsOneOfFour) {
     EXPECT_EQ(check.differences, "");
     const auto chosen = static_cast<FormationId>(static_cast<int>(asked) + added);
     EXPECT_EQ(check.port.formation, chosen);
-    EXPECT_EQ(wordAt(check.cartridge, cells::kFormationCell), static_cast<std::uint16_t>(chosen));
+    EXPECT_EQ(wordAt(check.cartridge, cartridge::cells::kFormationCell), static_cast<std::uint16_t>(chosen));
 }
 
 // A party with a slot left empty (InitParty :7848-7850 skips it): the slot's record offset keeps the
@@ -1214,8 +1214,8 @@ TEST_F(BattleStartOracleTest, AnEmptyPartySlotIsLeftOffTheField) {
     ASSERT_TRUE(emptied);
     const trace::StartCheck check = checked(scenario);
     EXPECT_EQ(check.differences, "");
-    EXPECT_EQ(wordAt(check.cartridge, cells::kRecordOffset + 2u * *emptied), kNoRecordOffset);
-    EXPECT_EQ(at(check.cartridge, cells::kOnTheField + 2u * *emptied) & 1, 0);
+    EXPECT_EQ(wordAt(check.cartridge, cartridge::cells::kRecordOffset + 2u * *emptied), kNoRecordOffset);
+    EXPECT_EQ(at(check.cartridge, cartridge::cells::kOnTheField + 2u * *emptied) & 1, 0);
     EXPECT_FALSE(check.port.at(battle::BattlerSlot::character(*emptied)).present);
 }
 

@@ -7,7 +7,7 @@
 
 #include "battle/battle_script.h"
 
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace::detail {
 

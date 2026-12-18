@@ -15,13 +15,13 @@
 #include "data/text_corpus.h"
 #include "ostinato/status_set.h"
 
-#include "cells/damage/per_target.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/ending/rewards.h"
 
 namespace ostinato::trace::detail {
 
-using namespace cells;
+using namespace cartridge::cells;
 
 std::string slotText(battle::BattlerSlot slot);
 

@@ -12,19 +12,20 @@
 #include "battle/attack.h"
 #include "battle/battle_script.h"
 
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/routines.h"
 #include "oracle/status/attacker_effects_shared.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/status/attacker_effects_shared.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 

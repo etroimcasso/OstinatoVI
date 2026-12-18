@@ -8,11 +8,11 @@
 
 #include "battle/battle_state.h"
 
-#include "cells/status/effects.h"
+#include "cartridge/cells/status/effects.h"
 
 namespace ostinato::trace::detail {
 
-using namespace cells;
+using namespace cartridge::cells;
 
 std::string actionText(std::uint8_t command, std::uint8_t attack, std::uint16_t targets, std::uint8_t mp);
 

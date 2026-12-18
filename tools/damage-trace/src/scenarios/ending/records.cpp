@@ -15,27 +15,15 @@
 #include "ostinato/esper_id.h"
 #include "ostinato/game_version.h"
 
-#include "cells/ending/records.h"
+#include "cartridge/cells/ending/records.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/ending/records_shared.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
+using namespace cartridge::cells;
 using namespace detail;
-
-namespace detail {
-
-std::uint32_t recordAt(std::size_t index) {
-    return kCharacterRecords + kRecordSize * static_cast<std::uint32_t>(index);
-}
-
-std::uint32_t spellListAt(CharacterPropId actor) {
-    return kSpellsKnown + static_cast<std::uint32_t>(game::kLearnableSpells) * static_cast<std::uint8_t>(actor);
-}
-
-}  // namespace detail
 
 LevelUpResult portLevelUp(const RecordScenario& scenario) {
     game::CharacterRecord record = scenario.record;

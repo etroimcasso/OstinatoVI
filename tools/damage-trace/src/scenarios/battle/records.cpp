@@ -19,7 +19,7 @@
 #include "ostinato/esper_id.h"
 #include "ostinato/item_id.h"
 
-#include "cells/battle/state.h"
+#include "cartridge/cells/battle/state.h"
 #include "scenarios/common/draws.h"
 
 namespace ostinato::trace {
@@ -104,14 +104,14 @@ std::optional<AttackId> drawAttack(std::mt19937& rng, const battle::BattleState&
             std::vector<ItemId> items;
             for (const battle::BattleItem& item : state.inventory.items) {
                 const auto id = static_cast<std::uint8_t>(item.item);
-                const bool tool = id >= cells::kFirstToolItem && id - cells::kFirstToolItem < cells::kToolCount;
+                const bool tool = id >= cartridge::cells::kFirstToolItem && id - cartridge::cells::kFirstToolItem < cartridge::cells::kToolCount;
                 if (item.item != ItemId::EMPTY && (command != BattleCommandId::TOOLS || tool)) {
                     items.push_back(item.item);
                 }
             }
             if (items.empty()) {
                 return command == BattleCommandId::TOOLS
-                           ? static_cast<AttackId>(cells::kFirstToolItem + upTo(rng, cells::kToolCount - 1))
+                           ? static_cast<AttackId>(cartridge::cells::kFirstToolItem + upTo(rng, cartridge::cells::kToolCount - 1))
                            : static_cast<AttackId>(ItemId::EMPTY);
             }
             return static_cast<AttackId>(pick(rng, items));

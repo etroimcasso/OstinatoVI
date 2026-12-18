@@ -11,7 +11,7 @@
 #include "ostinato/item_id.h"
 #include "ostinato/monster_id.h"
 
-#include "cells/damage/frame.h"
+#include "cartridge/cells/damage/frame.h"
 #include "oracle/battle/script_read_shared.h"
 
 namespace ostinato::trace::detail {
@@ -39,7 +39,7 @@ std::optional<battle::BattleScriptCommand> nameRead(const QueueCommand& command)
     if (command[0] == kMonsterNameScriptCommand) {
         // GfxCmd_11 btlgfx_main.asm:22722-22724 reads the monster as a word.
         const auto monster = static_cast<std::uint16_t>(command[1] | command[2] << 8);
-        if (monster == cells::kNoMonsterNamed) {
+        if (monster == cartridge::cells::kNoMonsterNamed) {
             return battle::MonsterSpecialAttackNameShown{};
         }
         return battle::MonsterSpecialAttackNameShown{.monster = static_cast<MonsterId>(monster)};

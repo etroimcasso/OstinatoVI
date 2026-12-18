@@ -31,7 +31,7 @@
 #include "scenarios/ai/ai_targets.h"
 #include "scenarios/ai/ai_targets_shared.h"
 #include "scenarios/ai/own_actions_shared.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/damage/attack.h"
@@ -41,6 +41,7 @@
 namespace ostinato::trace {
 
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 

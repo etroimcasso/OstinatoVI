@@ -79,7 +79,10 @@
 #include "ostinato/battle_background_id.h"
 #include "ostinato/character_prop_id.h"
 
-#include "cells/damage/per_target.h"
+#include "cartridge/cell_writer.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/lay/state_layer.h"
 #include "scenarios/ai/ai_commands.h"
 #include "scenarios/ai/ai_run.h"
 #include "scenarios/ai/ai_targets.h"
@@ -106,10 +109,7 @@
 
 namespace ostinato::trace {
 
-// The formation's four bytes as the battle keeps them at $2F48 (LoadBattleProp :7973-7977): the formation's own,
-// the second with the fanfare bit Shadow's leaving sets (:12000-12001), and the setup in force over the second's bit
-// 7 and the third, as Gau's coming back writes them (InitParty :7786-7792).
-[[nodiscard]] std::array<std::uint8_t, 4> formationBytesAsTheBattleKeepsThem(const battle::BattleState& state);
+using cartridge::formationBytesAsTheBattleKeepsThem;
 
 // A clock that moves one tick per reading, so a loop run with it steps as fast as the host allows
 // instead of waiting for the wall clock.
@@ -126,7 +126,7 @@ private:
     mutable std::chrono::nanoseconds now_{};
 };
 
-class DamageOracle {
+class DamageOracle : private cartridge::CellWriter {
 public:
     // Host `image` (a cartridge image without a copier header), declare the escape and the watches,
     // and bind the routines. Throws std::runtime_error when a routine is not where the US cartridges
@@ -434,7 +434,7 @@ public:
     // the command and attack ($B5-$B6, $3A7C-$3A7D), the targets ($B8-$B9) and the cost's low byte ($3A4C) —
     // the body called from the cartridge's table on ExecCmd's frame (ExecAction's return under the loop's,
     // ExecCmd's saved index and status, its call of the body) with the actor in X and Y, both register widths
-    // narrow, ending at ExecCmd's first store after the body's return (routines::kExecCmdAfterTheBody). The
+    // narrow, ending at ExecCmd's first store after the body's return (cartridge::routines::kExecCmdAfterTheBody). The
     // script is the queue as the body left it, read as the graphics program reads it (readScript()).
     struct CommandRun {
         RoutineOnAStep cells;
@@ -624,17 +624,17 @@ public:
     [[nodiscard]] retropp::Vm& machine() { return machine_; }
 
     // The cells, for callers that read them back.
-    static constexpr std::uint32_t kWorkRam = cells::kWorkRam;
-    static constexpr std::uint32_t kRecord = kWorkRam + 0x11A0;  // the attack's 14-byte record
-    static constexpr std::uint32_t kPower = kWorkRam + 0x11A6;   // the record's power
-    static constexpr std::uint32_t kAttackerStat = kWorkRam + 0x11AE;
-    static constexpr std::uint32_t kAttackerLevel = kWorkRam + 0x11AF;
-    static constexpr std::uint32_t kDamage = kWorkRam + 0x11B0;
-    static constexpr std::uint32_t kAttackFlags = kWorkRam + 0x00B3;  // the second attack-flags byte
-    static constexpr std::uint32_t kMultiplier = kWorkRam + 0x00BC;
+    static constexpr std::uint32_t kWorkRam = cartridge::cells::kWorkRam;
+    static constexpr std::uint32_t kRecord = cartridge::cells::kRecord;  // the attack's 14-byte record
+    static constexpr std::uint32_t kPower = cartridge::cells::kPower;    // the record's power
+    static constexpr std::uint32_t kAttackerStat = cartridge::cells::kAttackerStat;
+    static constexpr std::uint32_t kAttackerLevel = cartridge::cells::kAttackerLevel;
+    static constexpr std::uint32_t kDamage = cartridge::cells::kDamage;
+    static constexpr std::uint32_t kAttackFlags = cartridge::cells::kAttackFlags;  // the second attack-flags byte
+    static constexpr std::uint32_t kMultiplier = cartridge::cells::kMultiplier;
     // Per battler, a word at twice the battler's index.
-    static constexpr std::uint32_t kRelicEffects1And3 = cells::kRelicEffects1And3;
-    static constexpr std::uint32_t kRelicEffects4And5 = cells::kRelicEffects4And5;
+    static constexpr std::uint32_t kRelicEffects1And3 = cartridge::cells::kRelicEffects1And3;
+    static constexpr std::uint32_t kRelicEffects4And5 = cartridge::cells::kRelicEffects4And5;
 
 private:
     using Call = void(std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
@@ -872,36 +872,22 @@ private:
     void writeInFlightBytes(const retropp::MemoryRegion& place, std::span<const std::uint8_t> bytes);
     void writeInFlightByte(std::uint32_t at, std::uint8_t value);
     void writeInFlightWord(std::uint32_t at, std::uint16_t value);
-    // What a write lays: the state, something in flight, or the state as the cartridge holds it where
-    // an existing writer's encoding differs (which overrules every other writer of the cell).
-    enum class CellWrite : std::uint8_t { State, InFlight, AsTheCartridgeHoldsIt };
+    using CellWrite = cartridge::CellWrite;
     void writeCells(const retropp::MemoryRegion& place, std::span<const std::uint8_t> bytes, CellWrite kind);
-    // writeBattleState()'s last pass: the cells where the cartridge's encoding of the state is not the
-    // existing writers', laid as the cartridge holds them, and the cells no field determines left out.
-    void writeStateAsTheCartridgeHoldsIt(const battle::BattleState& state);
-    // The cells of that pass no routine's scenario writes: the party's command menus, spell lists and
-    // skills; each battler's clocks and counters; the battle's flags, lines, records and memory.
-    void layMenusAsTheCartridgeHoldsIt(const battle::BattleState& state);
-    void layBattlersAsTheCartridgeHoldsIt(const battle::BattleState& state);
-    void layBattleAsTheCartridgeHoldsIt(const battle::BattleState& state);
-    // The battle's one list of actions: the interrupting actions, and each battler's turn actions and
-    // counterattacks (oracle/battle/state_actions.cpp states where each list's slots go).
-    void layActionsAsTheCartridgeHoldsIt(const battle::BattleState& state);
-    // One line, laid from the start the machine holds at `startCell`: its slots in `ring` from there,
-    // and its end in the byte after the start.
-    void layLine(std::uint32_t startCell, std::uint32_t ring, const battle::BattlerQueue& line);
-    // A ring's position as the machine holds it: the cartridge's cells a comparison is made against,
-    // or the machine the state is written into.
-    [[nodiscard]] std::uint8_t positionByte(std::uint32_t at);
-    void layAsTheCartridgeHoldsIt(std::uint32_t at, std::span<const std::uint8_t> bytes);
-    void layByteAsTheCartridgeHoldsIt(std::uint32_t at, std::uint8_t value);
-    // A byte of the graphics program's the oracle lays from the port's state (the slot shown as an enemy, the slots
-    // with graphics, each party block's row and place flag): laid as layByteAsTheCartridgeHoldsIt() lays it, and
-    // held in LaidState::graphicsProgramsCells.
-    void layByteTheGraphicsProgramKeeps(std::uint32_t at, std::uint8_t value);
-    void layWordAsTheCartridgeHoldsIt(std::uint32_t at, std::uint16_t value);
+    // The laying's writer (cartridge::CellWriter): the machine's cells, or, while layState() lays a state out, the
+    // cells laid kept in LaidState with nothing written. Cells laid past the battle's are held by the gate on reads
+    // past the battle's cells.
+    void write(std::uint32_t at, std::span<const std::uint8_t> bytes, CellWrite kind) override;
+    [[nodiscard]] std::uint8_t read(std::uint32_t at) override;
+    void layPastTheBattlesCells(std::uint32_t at, std::span<const std::uint8_t> bytes) override;
+    void holdPastTheBattlesCells(std::uint32_t at, std::uint32_t count) override;
+    void forgetWhatWasLaidPastTheBattlesCells() override;
+    void keptByTheGraphicsProgram(std::uint32_t at) override;
+    [[nodiscard]] std::uint16_t placeOfScriptStep(const AiStep& step) override;
+    [[nodiscard]] bool laysNothing() const override;
+    [[nodiscard]] const cartridge::BattleCells* positionsFrom() const override;
     // Leave `count` cells from `at` out of what writeBattleState() lays: no field determines them.
-    void leaveOut(std::uint32_t at, std::uint32_t count);
+    void leaveOut(std::uint32_t at, std::uint32_t count) override;
     // The cells writeBattleState() would lay `state` into, with the cells two writers lay differently,
     // with nothing written to the machine.
     struct LaidState {
@@ -925,12 +911,12 @@ private:
     // the state leaves out.
     [[nodiscard]] static std::uint8_t comparedBits(const LaidState& laid, std::uint32_t cell);
     // Leave `bits` of the cell at `at` out of the comparison for the state being laid (LaidState::bitsLeftOut).
-    void leaveOutBits(std::uint32_t at, std::uint8_t bits);
+    void leaveOutBits(std::uint32_t at, std::uint8_t bits) override;
     // Hold `count` cells from `at` as a ring's position (LaidState::positions).
-    void holdPosition(std::uint32_t at, std::uint32_t count);
+    void holdPosition(std::uint32_t at, std::uint32_t count) override;
     // Leave `count` cells from `at` out, as cells a later read carries to nothing
     // (LaidState::carriedToNothing).
-    void leaveOutAsCarriedToNothing(std::uint32_t at, std::uint32_t count);
+    void leaveOutAsCarriedToNothing(std::uint32_t at, std::uint32_t count) override;
     // `cartridge`, where given, holds the ring positions the lines and records are laid from.
     [[nodiscard]] LaidState layState(const battle::BattleState& state,
                                      const BattleCells* cartridge = nullptr);
@@ -1151,12 +1137,6 @@ private:
         std::vector<StepCellWrite> cartridgeWrites;  // BattleScenario::cartridgeWrites
     };
     std::optional<WholeBattleRun> whole_;
-    // While checkBattle() compares: the cartridge's frames were handed the port's facings, so the state
-    // laid compares them ($2F50-$2F51).
-    bool facingsHandedOver_ = false;
-    // While checkStart() or checkBattle() compares: the scenario's byte above the random numbers'
-    // position ($00BF), which no step writes, laid at every step.
-    std::optional<std::uint8_t> byteAboveRngPosition_;
     // A whole battle's last accesses by the battle program, a ring, for naming the reader of a carried read.
     struct RecentAccess {
         std::uint32_t cell = 0;
@@ -1211,6 +1191,10 @@ private:
     std::map<std::uint32_t, std::uint8_t> unwrittenReads_;
     bool gateCalling_ = false;
     bool gateFresh_ = true;
+    // The battle's state laid into the cells, through this oracle's cells (write()). While checkStart() or
+    // checkBattle() compares, its byte above the random numbers' position is the scenario's, laid at every step,
+    // and while checkBattle() compares its facings were handed the port's ($2F50-$2F51).
+    cartridge::StateLayer layer_{static_cast<cartridge::CellWriter&>(*this)};
 };
 
 // Run `work` from the one tick of a run loop on the console's cadence, with no window, stepped as

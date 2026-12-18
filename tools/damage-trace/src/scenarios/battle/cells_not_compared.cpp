@@ -10,13 +10,13 @@
 #include <cstdint>
 #include <span>
 
-#include "cells/battle/state.h"
-#include "cells/damage/per_target.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
 #include "scenarios/battle/battle_cells.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
+using namespace cartridge::cells;
 
 namespace {
 

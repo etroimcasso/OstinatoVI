@@ -32,9 +32,9 @@
 #include "ostinato/item_id.h"
 #include "ostinato/monster_id.h"
 
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/damage/damage.h"
@@ -44,8 +44,9 @@
 
 namespace ostinato::trace {
 
-using namespace cells;
+using namespace cartridge::cells;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace detail {
 

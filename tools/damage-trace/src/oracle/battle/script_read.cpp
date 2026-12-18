@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <optional>
 
-#include "cells/damage/per_target.h"
+#include "cartridge/cells/damage/per_target.h"
 #include "oracle/battle/script_read_shared.h"
 
 namespace ostinato::trace {
@@ -17,23 +17,23 @@ std::vector<ScriptCommandRead> readScript(const ScriptBytes& bytes) {
     std::size_t nextBlock = 0;
     std::size_t nextBuffer = 0;
     const auto block = [&](std::size_t index) -> std::optional<std::span<const std::uint8_t>> {
-        const std::size_t at = index * cells::kParamsBlockSize;
-        if (at + cells::kParamsBlockSize > bytes.paramsBlocks.size()) {
+        const std::size_t at = index * cartridge::cells::kParamsBlockSize;
+        if (at + cartridge::cells::kParamsBlockSize > bytes.paramsBlocks.size()) {
             return std::nullopt;
         }
-        return bytes.paramsBlocks.subspan(at, cells::kParamsBlockSize);
+        return bytes.paramsBlocks.subspan(at, cartridge::cells::kParamsBlockSize);
     };
     const auto buffer = [&](std::size_t index) -> std::optional<std::span<const std::uint8_t>> {
-        const std::size_t at = index * cells::kNumeralBufferSize;
-        if (at + cells::kNumeralBufferSize > bytes.numeralBuffers.size()) {
+        const std::size_t at = index * cartridge::cells::kNumeralBufferSize;
+        if (at + cartridge::cells::kNumeralBufferSize > bytes.numeralBuffers.size()) {
             return std::nullopt;
         }
-        return bytes.numeralBuffers.subspan(at, cells::kNumeralBufferSize);
+        return bytes.numeralBuffers.subspan(at, cartridge::cells::kNumeralBufferSize);
     };
     const std::span<const std::uint8_t, 6> variables{bytes.messageVariables};
-    for (std::size_t at = 0; at + cells::kQueueCommandSize <= bytes.queue.size(); at += cells::kQueueCommandSize) {
+    for (std::size_t at = 0; at + cartridge::cells::kQueueCommandSize <= bytes.queue.size(); at += cartridge::cells::kQueueCommandSize) {
         ScriptCommandRead read;
-        for (std::size_t i = 0; i < cells::kQueueCommandSize; ++i) {
+        for (std::size_t i = 0; i < cartridge::cells::kQueueCommandSize; ++i) {
             read.bytes[i] = bytes.queue[at + i];
         }
         const QueueCommand& command = read.bytes;

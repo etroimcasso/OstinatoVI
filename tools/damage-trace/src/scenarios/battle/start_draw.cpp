@@ -38,9 +38,9 @@
 #include "ostinato/monster_id.h"
 #include "ostinato/status_id.h"
 
-#include "cells/battle/state.h"
-#include "cells/damage/per_target.h"
-#include "cells/ending/party.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/ending/party.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/ending/records_shared.h"
 #include "scenarios/ending/rewards_shared.h"
@@ -48,7 +48,7 @@
 namespace ostinato::trace {
 
 using namespace detail;
-using namespace cells;
+using namespace cartridge::cells;
 
 namespace {
 

@@ -24,7 +24,7 @@
 #include "battle/battle_end.h"
 #include "battle/battle_state.h"
 #include "battle/rewards.h"
-#include "cells/status/effects.h"
+#include "cartridge/cells/status/effects.h"
 #include "game/character_record.h"
 #include "ostinato/battle_command_id.h"
 #include "ostinato/equipped_esper.h"
@@ -40,7 +40,7 @@ namespace ostinato::test {
 namespace {
 
 using trace::DamageOracle;
-namespace cells = trace::cells;
+namespace cells = cartridge::cells;
 
 // The sweep's drawn battles each case looks through for one that suits it.
 constexpr int kDrawsLooked = 100;
@@ -186,14 +186,14 @@ TEST_F(PastATableOracleTest, ACommandPastItsTableStopsAtItsJump) {
                         continue;
                     }
                     const std::uint8_t slot =
-                        plain.cartridge.steps[step].cells[cells::kFirstAction + 2u * static_cast<std::uint32_t>(index) -
-                                                          cells::kWorkRam];
+                        plain.cartridge.steps[step].cells[cartridge::cells::kFirstAction + 2u * static_cast<std::uint32_t>(index) -
+                                                          cartridge::cells::kWorkRam];
                     if (slot == kNoActionSlot) {
                         continue;
                     }
                     trace::BattleScenario tried = scenario;
                     tried.cartridgeWrites.push_back(trace::StepCellWrite{
-                        .step = step, .at = cells::kActionCommand + 2u * slot, .bytes = {kCommandPastTheTable}});
+                        .step = step, .at = cartridge::cells::kActionCommand + 2u * slot, .bytes = {kCommandPastTheTable}});
                     written = tried;
                     writtenAt = step;
                     break;

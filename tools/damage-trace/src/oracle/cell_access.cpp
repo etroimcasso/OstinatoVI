@@ -11,14 +11,14 @@
 
 #include "retropp/memory_region.h"
 
-#include "cells/battle/state.h"
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/routines.h"
 
 namespace ostinato::trace {
 
-using namespace routines;
+using namespace cartridge::routines;
 
 namespace {
 
@@ -89,6 +89,37 @@ void DamageOracle::writeCells(const retropp::MemoryRegion& place, std::span<cons
     for (std::uint32_t cell = place.at; cell < place.at + place.size; ++cell) {
         gateWritten_.insert(cell);
     }
+}
+
+void DamageOracle::write(std::uint32_t at, std::span<const std::uint8_t> bytes, CellWrite kind) {
+    writeCells(retropp::MemoryRegion{.at = at, .size = static_cast<std::uint32_t>(bytes.size())}, bytes, kind);
+}
+
+std::uint8_t DamageOracle::read(std::uint32_t at) {
+    return readByte(at);
+}
+
+void DamageOracle::layPastTheBattlesCells(std::uint32_t at, std::span<const std::uint8_t> bytes) {
+    machine_.write(retropp::MemoryRegion{.at = at, .size = static_cast<std::uint32_t>(bytes.size())}, bytes);
+    holdPastTheBattlesCells(at, static_cast<std::uint32_t>(bytes.size()));
+}
+
+void DamageOracle::holdPastTheBattlesCells(std::uint32_t at, std::uint32_t count) {
+    for (std::uint32_t cell = at; cell < at + count; ++cell) {
+        laidBeyond_.insert(cell);
+    }
+}
+
+void DamageOracle::forgetWhatWasLaidPastTheBattlesCells() {
+    laidBeyond_.clear();
+}
+
+bool DamageOracle::laysNothing() const {
+    return capture_ != nullptr;
+}
+
+const cartridge::BattleCells* DamageOracle::positionsFrom() const {
+    return capture_ != nullptr ? positionsFrom_ : nullptr;
 }
 
 void DamageOracle::noteAccessBeyond(std::uint32_t cell, std::uint8_t value, bool write) {
@@ -162,7 +193,7 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
         const bool copiedCarried = !answering_ && noteTargetsCopy(cell, value, write);
         // Magic's tsb into $11A4 after its battle event: its read, carried or not, reaches nothing.
         const bool magicEventUndodgeable =
-            !answering_ && !write && magicEventUndodgeablePending_ && cell == cells::kAttackRecordFlags3;
+            !answering_ && !write && magicEventUndodgeablePending_ && cell == cartridge::cells::kAttackRecordFlags3;
         if (magicEventUndodgeable) {
             magicEventUndodgeablePending_ = false;
         }
@@ -201,7 +232,7 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
     }
     // The command after a refresh (equipmentChange()): Magic's read of $11A4 after its battle event reaches
     // nothing, as the whole battle's branch above holds it.
-    if (commandAfterARefresh_ && !write && magicEventUndodgeablePending_ && cell == cells::kAttackRecordFlags3) {
+    if (commandAfterARefresh_ && !write && magicEventUndodgeablePending_ && cell == cartridge::cells::kAttackRecordFlags3) {
         magicEventUndodgeablePending_ = false;
         return;
     }
@@ -216,19 +247,19 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
 
 bool DamageOracle::noteTargetsCopy(std::uint32_t cell, std::uint8_t value, bool write) {
     CartridgeStep& pending = whole_->pending;
-    const bool inTargets = cell >= cells::kActionTargets && cell < cells::kActionTargets + cells::kActionSlots * 2;
+    const bool inTargets = cell >= cartridge::cells::kActionTargets && cell < cartridge::cells::kActionTargets + cartridge::cells::kActionSlots * 2;
     // Each byte of the copy goes on its own: $B8 into a slot's low byte, $B9 into its high.
-    const auto byteOfTargets = static_cast<std::size_t>((cell - cells::kActionTargets) % 2);
+    const auto byteOfTargets = static_cast<std::size_t>((cell - cartridge::cells::kActionTargets) % 2);
     switch (targetsCopy_.stage) {
     case TargetsCopy::Stage::Reading:
-        if (!write && (cell == cells::kTargets || cell == cells::kTargets + 1)) {
+        if (!write && (cell == cartridge::cells::kTargets || cell == cartridge::cells::kTargets + 1)) {
             const bool carried = !whole_->result.steps.empty() && !writtenSincePoint_.contains(cell);
             if (++targetsCopy_.accesses == 2) {
                 targetsCopy_.stage = TargetsCopy::Stage::Storing;
                 targetsCopy_.accesses = 0;
             }
             if (carried) {
-                targetsCopy_.carried[cell - cells::kTargets] = true;
+                targetsCopy_.carried[cell - cartridge::cells::kTargets] = true;
                 pending.carriedTargetCopies.push_back(UnwrittenRead{.at = cell, .value = value});
                 return true;
             }

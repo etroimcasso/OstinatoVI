@@ -8,9 +8,11 @@
 #include "ostinato/battle_command_id.h"
 
 #include "oracle/battle/script_read_shared.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace::detail {
+
+using namespace cartridge::detail;
 
 battle::BattleScriptCommand partyRead(const QueueCommand& command, std::span<const std::uint8_t> block) {
     if (command[0] == kReadyStanceScriptCommand) {

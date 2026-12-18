@@ -52,12 +52,12 @@
 #include "ostinato/monster_id.h"
 #include "ostinato/status_id.h"
 
-#include "cells/battle/looks.h"
-#include "cells/battle/state.h"
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "cells/status/status.h"
+#include "cartridge/cells/battle/looks.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/cells/status/status.h"
 #include "oracle/damage_oracle.h"
 #include "scenarios/battle/battle_draw.h"
 #include "scenarios/battle/commands.h"
@@ -319,7 +319,7 @@ std::vector<CommandRow> commandRows() {
                         return std::vector{name(0, spell), animation(Id::MAGIC, spell)};
                     },
                     .cells = [](const trace::CommandCase&) {
-                        return std::vector<CellBits>{{at(trace::cells::kMp, kMember), 0xFF, 92}};
+                        return std::vector<CellBits>{{at(cartridge::cells::kMp, kMember), 0xFF, 92}};
                     },
                     .port = [](const battle::BattleState& s, const trace::CommandCase&) { EXPECT_EQ(s.at(kMember).mp, 92); }});
     // The same with too little MP (:8163-8178): the animation, then battle message $28, and no MP taken.
@@ -334,7 +334,7 @@ std::vector<CommandRow> commandRows() {
                         return std::vector<std::string>{animation(Id::MAGIC, raw(c.command.attack)), "message 40"};
                     },
                     .cells = [](const trace::CommandCase&) {
-                        return std::vector<CellBits>{{at(trace::cells::kMp, kMember), 0xFF, 3}};
+                        return std::vector<CellBits>{{at(cartridge::cells::kMp, kMember), 0xFF, 3}};
                     },
                     .port = [](const battle::BattleState& s, const trace::CommandCase&) { EXPECT_EQ(s.at(kMember).mp, 3); }});
     // X-Magic runs Magic's body (Cmd_17 :3659) and is shown as X-Magic.
@@ -466,7 +466,7 @@ std::vector<CommandRow> commandRows() {
                     },
                     .lines = [](const trace::CommandCase&) { return std::vector{name(1, raw(ItemId::POTION))}; },
                     .cells = [](const trace::CommandCase&) {
-                        return std::vector<CellBits>{{at(trace::cells::kItemInHand, kMember), 0xFF, 0xFF}};
+                        return std::vector<CellBits>{{at(cartridge::cells::kItemInHand, kMember), 0xFF, 0xFF}};
                     },
                     .port = [](const battle::BattleState& s, const trace::CommandCase&) {
                         EXPECT_FALSE(s.at(kMember).itemInHand.has_value());
@@ -525,8 +525,8 @@ std::vector<CommandRow> commandRows() {
                         },
                         .cells = [](const trace::CommandCase&) {
                             return std::vector<CellBits>{
-                                {at(trace::cells::kDanceDanced, kMember), 0xFF, static_cast<std::uint8_t>(DanceId::WIND_SONG)},
-                                {at(trace::cells::kStatus34, kMember), kDanceBit, kDanceBit}};
+                                {at(cartridge::cells::kDanceDanced, kMember), 0xFF, static_cast<std::uint8_t>(DanceId::WIND_SONG)},
+                                {at(cartridge::cells::kStatus34, kMember), kDanceBit, kDanceBit}};
                         },
                         .port = [](const battle::BattleState& s, const trace::CommandCase&) {
                             EXPECT_EQ(s.at(kMember).dance, DanceId::WIND_SONG);
@@ -561,8 +561,8 @@ std::vector<CommandRow> commandRows() {
                             const BattleBackgroundId field = heads ? BattleBackgroundId::FIELD_WOB : BattleBackgroundId::SNOWFIELDS;
                             return std::vector<CellBits>{
                                 {kBattlefield, 0xFF, static_cast<std::uint8_t>(field)},
-                                {at(trace::cells::kDanceDanced, kMember), 0xFF, 0xFF},
-                                {at(trace::cells::kStatus34, kMember), kDanceBit, heads ? kDanceBit : std::uint8_t{0}}};
+                                {at(cartridge::cells::kDanceDanced, kMember), 0xFF, 0xFF},
+                                {at(cartridge::cells::kStatus34, kMember), kDanceBit, heads ? kDanceBit : std::uint8_t{0}}};
                         },
                         .port = [heads](const battle::BattleState& s, const trace::CommandCase&) {
                             EXPECT_EQ(s.background, heads ? BattleBackgroundId::FIELD_WOB : BattleBackgroundId::SNOWFIELDS);
@@ -612,8 +612,8 @@ std::vector<CommandRow> commandRows() {
                                       : std::vector{animation(Id::BUSHIDO, trace::kBushidoStanceOnlyBit)};
                         },
                         .cells = [up](const trace::CommandCase&) {
-                            return std::vector<CellBits>{{at(trace::cells::kTriggers, kMember), trace::cells::kRetortBit,
-                                                          static_cast<std::uint8_t>(up ? 0 : trace::cells::kRetortBit)}};
+                            return std::vector<CellBits>{{at(cartridge::cells::kTriggers, kMember), cartridge::cells::kRetortBit,
+                                                          static_cast<std::uint8_t>(up ? 0 : cartridge::cells::kRetortBit)}};
                         },
                         .port = [up](const battle::BattleState& s, const trace::CommandCase&) {
                             EXPECT_EQ(s.at(kMember).triggers.retort, !up);
@@ -636,7 +636,7 @@ std::vector<CommandRow> commandRows() {
                         },
                         .lines = [](const trace::CommandCase&) { return std::vector<std::string>{}; },
                         .cells = [kind](const trace::CommandCase&) {
-                            std::vector<CellBits> cells{{at(trace::cells::kStatus34 + 1, kMember), kHideBit, 0},
+                            std::vector<CellBits> cells{{at(cartridge::cells::kStatus34 + 1, kMember), kHideBit, 0},
                                                         {kExtraMultiplier, 0xFF, static_cast<std::uint8_t>(kind == 1 ? 2 : 1)}};
                             if (kind == 2) {
                                 cells.push_back({kDragonHorn, 0xFF, 0xFF});
@@ -663,16 +663,16 @@ std::vector<CommandRow> commandRows() {
                     .lines = [](const trace::CommandCase&) { return std::vector<std::string>{}; },
                     .cells = [](const trace::CommandCase&) {
                         const auto graphic = static_cast<std::uint8_t>(getMonsterProperties(MonsterId::PUGS).attackGraphic);
-                        const std::uint32_t named = at(trace::cells::kNamedMonster, kMember);
-                        const std::uint32_t hands = at(trace::cells::kHandItems, kMember);
+                        const std::uint32_t named = at(cartridge::cells::kNamedMonster, kMember);
+                        const std::uint32_t hands = at(cartridge::cells::kHandItems, kMember);
                         return std::vector<CellBits>{
                             {named, 0xFF, battle::kNoRage},
                             {named + 1, 0xFF, 0},
                             {hands, 0xFF, graphic},
                             {hands + 1, 0xFF, graphic},
-                            {at(trace::cells::kSpecialAttackAnimation, kMember), 0xFF,
+                            {at(cartridge::cells::kSpecialAttackAnimation, kMember), 0xFF,
                              static_cast<std::uint8_t>(monsterSpecialAnim(MonsterId::PUGS))},
-                            {at(trace::cells::kStatus34 + 1, kMember), kRageBit, kRageBit}};
+                            {at(cartridge::cells::kStatus34 + 1, kMember), kRageBit, kRageBit}};
                     },
                     .port = [](const battle::BattleState& s, const trace::CommandCase&) {
                         const ItemId graphic = getMonsterProperties(MonsterId::PUGS).attackGraphic;
@@ -699,8 +699,8 @@ std::vector<CommandRow> commandRows() {
                         },
                         .lines = [](const trace::CommandCase&) { return std::vector<std::string>{}; },
                         .cells = [](const trace::CommandCase&) {
-                            return std::vector<CellBits>{{at(trace::cells::kNamedMonster, kMember), 0xFF, 0},
-                                                         {at(trace::cells::kStatus34 + 1, kMember), kRageBit, kRageBit}};
+                            return std::vector<CellBits>{{at(cartridge::cells::kNamedMonster, kMember), 0xFF, 0},
+                                                         {at(cartridge::cells::kStatus34 + 1, kMember), kRageBit, kRageBit}};
                         },
                         .port = [](const battle::BattleState& s, const trace::CommandCase&) {
                             EXPECT_EQ(s.at(kMember).fightsAs, MonsterId{});
@@ -842,7 +842,7 @@ std::vector<CommandRow> plainHitAndSelfRows() {
                         return std::vector{name(0, raw(AttackId::RIOT_BLADE)), animation(Id::MAGIC, raw(AttackId::RIOT_BLADE))};
                     },
                     .cells = [](const trace::CommandCase&) {
-                        return std::vector<CellBits>{{trace::cells::kDesperationUsed, 0x01, 0x01}};
+                        return std::vector<CellBits>{{cartridge::cells::kDesperationUsed, 0x01, 0x01}};
                     },
                     .port = [](const battle::BattleState& s, const trace::CommandCase&) {
                         EXPECT_TRUE(s.desperationUsed.has(kMember));
@@ -852,7 +852,7 @@ std::vector<CommandRow> plainHitAndSelfRows() {
                     .setUp = [](trace::CommandCase& c, BattlerSlot m) { desperateFight(c, m, false, false); },
                     .lines = shownAs(0x00),
                     .cells = [](const trace::CommandCase&) {
-                        return std::vector<CellBits>{{trace::cells::kDesperationUsed, 0x01, 0x00}};
+                        return std::vector<CellBits>{{cartridge::cells::kDesperationUsed, 0x01, 0x00}};
                     },
                     .port = [](const battle::BattleState& s, const trace::CommandCase&) {
                         EXPECT_FALSE(s.desperationUsed.has(kMember));
@@ -862,7 +862,7 @@ std::vector<CommandRow> plainHitAndSelfRows() {
                     .setUp = [](trace::CommandCase& c, BattlerSlot m) { desperateFight(c, m, true, true); },
                     .lines = shownAs(0x00),
                     .cells = [](const trace::CommandCase&) {
-                        return std::vector<CellBits>{{trace::cells::kDesperationUsed, 0x01, 0x01}};
+                        return std::vector<CellBits>{{cartridge::cells::kDesperationUsed, 0x01, 0x01}};
                     },
                     .port = noPort});
     // Umaro's four attacks (UmaroAttackTbl :3493-3497): the plain hit; the tackle, shown as $23 by him; Storm,
@@ -896,7 +896,7 @@ std::vector<CommandRow> plainHitAndSelfRows() {
                     },
                     .lines = [](const trace::CommandCase&) { return std::vector<std::string>{"animation 36 0 | attacker 1"}; },
                     .cells = [](const trace::CommandCase&) {
-                        return std::vector<CellBits>{{at(trace::cells::kStatus12 + 1, kAlly), 0x80, 0x00}};
+                        return std::vector<CellBits>{{at(cartridge::cells::kStatus12 + 1, kAlly), 0x80, 0x00}};
                     },
                     .port = [](const battle::BattleState& s, const trace::CommandCase&) {
                         EXPECT_FALSE(s.at(kAlly).status.has(StatusId::SLEEP));
@@ -918,7 +918,7 @@ std::vector<CommandRow> plainHitAndSelfRows() {
                     },
                     .lines = shownAs(0x03),
                     .cells = [](const trace::CommandCase&) {
-                        return std::vector<CellBits>{{at(trace::cells::kStatus34 + 1, kMember), 0x08, 0x08}};
+                        return std::vector<CellBits>{{at(cartridge::cells::kStatus34 + 1, kMember), 0x08, 0x08}};
                     },
                     .port = [](const battle::BattleState& s, const trace::CommandCase&) {
                         EXPECT_TRUE(s.at(kMember).status.has(StatusId::MORPH));
@@ -933,7 +933,7 @@ std::vector<CommandRow> plainHitAndSelfRows() {
                     },
                     .lines = shownAs(0x04),
                     .cells = [](const trace::CommandCase&) {
-                        return std::vector<CellBits>{{at(trace::cells::kStatus34 + 1, kMember), 0x08, 0x00}};
+                        return std::vector<CellBits>{{at(cartridge::cells::kStatus34 + 1, kMember), 0x08, 0x00}};
                     },
                     .port = [](const battle::BattleState& s, const trace::CommandCase&) {
                         EXPECT_FALSE(s.at(kMember).status.has(StatusId::MORPH));
@@ -955,7 +955,7 @@ std::vector<CommandRow> plainHitAndSelfRows() {
                     },
                     .lines = shownAs(0x14),
                     .cells = [](const trace::CommandCase&) {
-                        return std::vector<CellBits>{{at(trace::cells::kStance, kMember), 0x20, 0x20}};
+                        return std::vector<CellBits>{{at(cartridge::cells::kStance, kMember), 0x20, 0x20}};
                     },
                     .port = [](const battle::BattleState& s, const trace::CommandCase&) { EXPECT_TRUE(s.at(kMember).backRow); }});
     // Runic (Cmd_0b :4076-4082): $3E4C bit 2 set; shown as Runic.
@@ -966,8 +966,8 @@ std::vector<CommandRow> plainHitAndSelfRows() {
                     },
                     .lines = shownAs(0x0B),
                     .cells = [](const trace::CommandCase&) {
-                        return std::vector<CellBits>{{at(trace::cells::kTriggers, kMember), trace::cells::kRunicBit,
-                                                      trace::cells::kRunicBit}};
+                        return std::vector<CellBits>{{at(cartridge::cells::kTriggers, kMember), cartridge::cells::kRunicBit,
+                                                      cartridge::cells::kRunicBit}};
                     },
                     .port = [](const battle::BattleState& s, const trace::CommandCase&) {
                         EXPECT_TRUE(s.at(kMember).triggers.runic);
@@ -980,7 +980,7 @@ std::vector<CommandRow> plainHitAndSelfRows() {
                     },
                     .lines = shownAs(0x15),
                     .cells = [](const trace::CommandCase&) {
-                        return std::vector<CellBits>{{at(trace::cells::kStance, kMember), 0x02, 0x02}};
+                        return std::vector<CellBits>{{at(cartridge::cells::kStance, kMember), 0x02, 0x02}};
                     },
                     .port = [](const battle::BattleState& s, const trace::CommandCase&) { EXPECT_TRUE(s.at(kMember).defending); }});
     // Mimic's body (CmdNoEffect :3292-3293) does nothing.
@@ -1031,7 +1031,7 @@ void runRows(DamageOracle& oracle, const trace::LoopStep& step, const std::vecto
         expectLines(trace::scriptShown(guest.script, text), wanted, "the cartridge");
         expectLines(trace::scriptShown(port.script, text), wanted, "the port");
         for (const CellBits& cell : row.cells(c)) {
-            EXPECT_EQ(guest.cells.after[cell.at - trace::cells::kWorkRam] & cell.mask, cell.value)
+            EXPECT_EQ(guest.cells.after[cell.at - cartridge::cells::kWorkRam] & cell.mask, cell.value)
                 << "cartridge's " << std::hex << cell.at;
         }
         row.port(port.state, c);
@@ -1072,8 +1072,8 @@ TEST_F(CommandsOracleTest, TheRowsBodyLeavesTheGraphicsProgramsRowByte) {
         command(c, Id::ROW, static_cast<AttackId>(0), BattlerSet{});
         const DamageOracle::CommandRun guest = oracle.command(c);
         const trace::PortCommand port = trace::portCommand(c);
-        const std::uint32_t rowByte = trace::cells::kPartyBlock + trace::cells::kPartyBlockRow - trace::cells::kWorkRam;
-        const std::uint32_t stance = at(trace::cells::kStance, kMember) - trace::cells::kWorkRam;
+        const std::uint32_t rowByte = cartridge::cells::kPartyBlock + cartridge::cells::kPartyBlockRow - cartridge::cells::kWorkRam;
+        const std::uint32_t stance = at(cartridge::cells::kStance, kMember) - cartridge::cells::kWorkRam;
         EXPECT_EQ(guest.cells.before[rowByte], 0);
         EXPECT_EQ(guest.cells.after[rowByte], guest.cells.before[rowByte]);
         EXPECT_EQ(guest.cells.before[stance] & kRowBit, 0);
@@ -1097,7 +1097,7 @@ TEST_F(CommandsOracleTest, EveryCellABodyWritesIsCovered) {
         c.step.state.at(kMember).mp = 99;
         command(c, Id::MAGIC, spell.spell, BattlerSet::of(*firstMonster(c.step.state)));
         const DamageOracle::CommandRun guest = oracle.command(c);
-        EXPECT_TRUE(guest.cells.writes.contains(at(trace::cells::kMp, kMember)));
+        EXPECT_TRUE(guest.cells.writes.contains(at(cartridge::cells::kMp, kMember)));
         const trace::PortCommand port = trace::portCommand(c);
         EXPECT_EQ(oracle.uncoveredWrites(port.state, guest.cells.writes, &guest.cells.after), "");
         EXPECT_EQ(oracle.carriedReads(c.step.state, guest.cells.reads, &guest.cells.before,

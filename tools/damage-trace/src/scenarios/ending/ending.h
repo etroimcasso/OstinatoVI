@@ -29,16 +29,8 @@
 
 namespace ostinato::trace {
 
-// A battle at its end as an ending reads it: the party (its game::Party is the battle's party) and
-// the battle. With a party slot's equipment-change flag pending (BattleState::equipmentChangeFlags), the
-// wrap-up refreshes that slot, and a slot whose record index is none is refreshed from the record below the
-// first, whose actor is the byte the frame's work left there when `actorLeftByTheFrame` holds one and the frame
-// interrupt's otherwise (battle::BattleInput::actorLeftBelowTheRecords).
-struct EndingScenario {
-    PartyCells cells;
-    battle::BattleState state;
-    std::optional<std::uint8_t> actorLeftByTheFrame;
-};
+using cartridge::EndingScenario;
+
 
 // Something an ending shows, as both sides are compared: a party member's battle menu closing, a
 // wait of so many frames, an item a party member put away, a battle message, the acting battler

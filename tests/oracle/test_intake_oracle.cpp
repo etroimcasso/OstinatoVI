@@ -31,10 +31,10 @@
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 #include "battle/player_intake.h"
-#include "cells/battle/state.h"
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
 #include "data/battle_commands.h"
 #include "oracle/damage_oracle.h"
 #include "ostinato/attack_id.h"
@@ -45,7 +45,7 @@
 #include "ostinato/status_id.h"
 #include "scenarios/battle/battle_draw.h"
 #include "scenarios/battle/intake.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/damage/damage.h"
 #include "vanilla_rom.h"
 #include "with_cartridge.h"
@@ -66,7 +66,7 @@ constexpr std::uint8_t kMenuOpenBit = 0x04;
 constexpr std::uint32_t kBattleFlags = 0x7E00B1;
 constexpr std::uint8_t kMimicBit = 0x40;
 // An action slot's command and attack, a word at twice the slot; its targets and its cost likewise.
-constexpr std::uint32_t kActionAttack = trace::cells::kActionCommand + 1;
+constexpr std::uint32_t kActionAttack = cartridge::cells::kActionCommand + 1;
 constexpr std::uint8_t kNoAction = 0xFF;
 
 class IntakeOracleTest : public ::testing::Test {
@@ -166,19 +166,19 @@ struct QueuedAction {
 // The actions a member's chain holds on the cartridge's side, first to last (CreateAction :12944-12964:
 // $32CC,x the first, $3184 each one's next, the last its own).
 std::vector<QueuedAction> guestActions(const trace::BattleCells& cells, int member) {
-    const auto cell = [&](std::uint32_t at) { return cells[at - trace::cells::kWorkRam]; };
+    const auto cell = [&](std::uint32_t at) { return cells[at - cartridge::cells::kWorkRam]; };
     std::vector<QueuedAction> actions;
-    std::uint8_t place = cell(trace::cells::kFirstAction + static_cast<std::uint32_t>(member) * 2);
+    std::uint8_t place = cell(cartridge::cells::kFirstAction + static_cast<std::uint32_t>(member) * 2);
     while (place != kNoAction) {
         const std::uint32_t word = static_cast<std::uint32_t>(place) * 2;
         actions.push_back(QueuedAction{
             .member = member,
-            .command = cell(trace::cells::kActionCommand + word),
+            .command = cell(cartridge::cells::kActionCommand + word),
             .attack = cell(kActionAttack + word),
-            .targets = static_cast<std::uint16_t>(cell(trace::cells::kActionTargets + word) |
-                                                  cell(trace::cells::kActionTargets + word + 1) << 8),
-            .cost = cell(trace::cells::kActionMp + word)});
-        const std::uint8_t next = cell(trace::cells::kActionNext + place);
+            .targets = static_cast<std::uint16_t>(cell(cartridge::cells::kActionTargets + word) |
+                                                  cell(cartridge::cells::kActionTargets + word + 1) << 8),
+            .cost = cell(cartridge::cells::kActionMp + word)});
+        const std::uint8_t next = cell(cartridge::cells::kActionNext + place);
         if (next == place) {
             break;
         }
@@ -194,7 +194,7 @@ std::vector<QueuedAction> portActions(const battle::BattleState& state, int memb
             actions.push_back(QueuedAction{.member = member,
                                            .command = static_cast<std::uint8_t>(command->command),
                                            .attack = static_cast<std::uint8_t>(command->attack),
-                                           .targets = trace::detail::maskOf(command->targets),
+                                           .targets = cartridge::detail::maskOf(command->targets),
                                            .cost = command->mpCost});
         }
     }
@@ -226,7 +226,7 @@ void expectActions(const std::vector<QueuedAction>& expected, const std::functio
 }
 
 std::uint8_t command(BattleCommandId id) { return static_cast<std::uint8_t>(id); }
-std::uint16_t mask(BattlerSet set) { return trace::detail::maskOf(set); }
+std::uint16_t mask(BattlerSet set) { return cartridge::detail::maskOf(set); }
 
 // One intake read against the listing: the records, where the ring is read from, what the step is given
 // first, the actions queued and the cells left.
@@ -277,7 +277,7 @@ std::vector<IntakeRow> intakeRows() {
                     .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::FIGHT, 0, BattlerSet::of(m))}; },
                     .next = 0,
                     .actions = [](const auto&, BattlerSlot m) { return std::vector{queued(0, Id::FIGHT, 0, BattlerSet::of(m))}; },
-                    .cells = {{trace::cells::kRecordsNext, 8}, {trace::cells::kPlayerRecords, 0xFF}},
+                    .cells = {{cartridge::cells::kRecordsNext, 8}, {cartridge::cells::kPlayerRecords, 0xFF}},
                     .leftBelowTheRecords = 0x00});
     // A Row record: FixPlayerAttack passes its attack and targets through (:12686-12785; Row is no command with an
     // attack number and none that retargets), FixPlayerCmd sets the command (:12671-12680) and the action is queued
@@ -291,7 +291,7 @@ std::vector<IntakeRow> intakeRows() {
                     .actions = [](const auto&, BattlerSlot) {
                         return std::vector{queued(0, Id::ROW, 0, BattlerSet::of(BattlerSlot::character(0)))};
                     },
-                    .cells = {{trace::cells::kRecordsNext, 8}, {trace::cells::kPlayerRecords, 0xFF}},
+                    .cells = {{cartridge::cells::kRecordsNext, 8}, {cartridge::cells::kPlayerRecords, 0xFF}},
                     .leftBelowTheRecords = 0x14});
     // Four records from place 8: each taken in turn, the ring wrapping at 32 back to 8 (:12631-12634).
     rows.push_back({.name = "four records",
@@ -311,7 +311,7 @@ std::vector<IntakeRow> intakeRows() {
                         }
                         return actions;
                     },
-                    .cells = {{trace::cells::kRecordsNext, 8}}});
+                    .cells = {{cartridge::cells::kRecordsNext, 8}}});
     // Two records from place 24: the second read from place 0 (:12632-12633).
     rows.push_back({.name = "the ring wrapping from its last place",
                     .setUp = noSetUp,
@@ -322,9 +322,9 @@ std::vector<IntakeRow> intakeRows() {
                     .actions = [](const auto&, BattlerSlot m) {
                         return std::vector{queued(0, Id::FIGHT, 0, BattlerSet::of(m)), queued(1, Id::FIGHT, 0, BattlerSet::of(m))};
                     },
-                    .cells = {{trace::cells::kRecordsNext, 8},
-                              {trace::cells::kPlayerRecords + 24, 0xFF},
-                              {trace::cells::kPlayerRecords, 0xFF}}});
+                    .cells = {{cartridge::cells::kRecordsNext, 8},
+                              {cartridge::cells::kPlayerRecords + 24, 0xFF},
+                              {cartridge::cells::kPlayerRecords, 0xFF}}});
     // X-Magic (:12639-12651): the first spell queued as Magic, the second as X-Magic with its own targets.
     rows.push_back({.name = "X-Magic",
                     .setUp = noSetUp,
@@ -348,7 +348,7 @@ std::vector<IntakeRow> intakeRows() {
                     },
                     .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::SUMMON, 0xFF, BattlerSet::of(m))}; },
                     .actions = [](const auto&, BattlerSlot m) { return std::vector{queued(0, Id::SUMMON, 0x36, BattlerSet::of(m))}; },
-                    .cells = {{trace::cells::kEspersSummoned, 0x01}}});
+                    .cells = {{cartridge::cells::kEspersSummoned, 0x01}}});
     rows.push_back({.name = "Summon of an esper named",
                     .setUp = [](battle::BattleState& state, BattlerSlot) { state.espersSummoned = {}; },
                     .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::SUMMON, 2, BattlerSet::of(m))}; },
@@ -362,12 +362,12 @@ std::vector<IntakeRow> intakeRows() {
                     .actions = [](const auto&, BattlerSlot) {
                         return std::vector{queued(0, Id::ITEM, 0xE8, BattlerSet::of(BattlerSlot::character(0)))};
                     },
-                    .cells = {{trace::cells::kItemInHand, 0xE8}}});
+                    .cells = {{cartridge::cells::kItemInHand, 0xE8}}});
     rows.push_back({.name = "Throw",
                     .setUp = noSetUp,
                     .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::THROW, 0x10, BattlerSet::of(m))}; },
                     .actions = [](const auto&, BattlerSlot m) { return std::vector{queued(0, Id::THROW, 0x10, BattlerSet::of(m))}; },
-                    .cells = {{trace::cells::kItemInHand, 0x10}}});
+                    .cells = {{cartridge::cells::kItemInHand, 0x10}}});
     // Each slot reel (:12712-12731, SlotAttackTbl :12803): Joker Doom on the party (0) takes every party
     // member and on the monsters (1) every monster, the party's own flipped by those fighting against it
     // ($3A40); the third ($FF) a random esper; the rest a spell each.
@@ -395,18 +395,18 @@ std::vector<IntakeRow> intakeRows() {
                     .setUp = noSetUp,
                     .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::DANCE, 0xFF, BattlerSet::of(m))}; },
                     .actions = [](const auto&, BattlerSlot) { return std::vector{queued(0, Id::DANCE, std::nullopt, {})}; },
-                    .cells = {{trace::cells::kLastDance, 0xFF}}});
+                    .cells = {{cartridge::cells::kLastDance, 0xFF}}});
     rows.push_back({.name = "a dance named",
                     .setUp = noSetUp,
                     .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::DANCE, 3, BattlerSet::of(m))}; },
                     .actions = [](const auto&, BattlerSlot) { return std::vector{queued(0, Id::DANCE, std::nullopt, {})}; },
-                    .cells = {{trace::cells::kLastDance, 3}, {trace::cells::kDanceDanced, 3}}});
+                    .cells = {{cartridge::cells::kLastDance, 3}, {cartridge::cells::kDanceDanced, 3}}});
     // A rage named (:12741-12748): the monster kept ($33A8,y); its targets go.
     rows.push_back({.name = "a rage named",
                     .setUp = noSetUp,
                     .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::RAGE, 0x40, BattlerSet::of(m))}; },
                     .actions = [](const auto&, BattlerSlot) { return std::vector{queued(0, Id::RAGE, std::nullopt, {})}; },
-                    .cells = {{trace::cells::kNamedMonster, 0x40}}});
+                    .cells = {{cartridge::cells::kNamedMonster, 0x40}}});
     rows.push_back({.name = "a rage at random",
                     .setUp = noSetUp,
                     .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::RAGE, 0xFF, BattlerSet::of(m))}; },
@@ -512,7 +512,7 @@ std::vector<IntakeRow> intakeRows() {
                     },
                     .records = [](const auto&, BattlerSlot m) { return std::vector{record(0, Id::FIGHT, 0, BattlerSet::of(m))}; },
                     .actions = [](const auto&, BattlerSlot m) { return std::vector{queued(0, Id::FIGHT, 0, BattlerSet::of(m))}; },
-                    .cells = {{trace::cells::kRecordsNext, 8}}});
+                    .cells = {{cartridge::cells::kRecordsNext, 8}}});
     return rows;
 }
 
@@ -539,16 +539,16 @@ TEST_F(IntakeOracleTest, EachRecordIsTakenInAsTheListingSays) {
             expectActions(expected, [&](int member) { return guestActions(guest.after, member); }, "cartridge");
             expectActions(expected, [&](int member) { return portActions(port, member); }, "port");
             for (const auto& [at, value] : row.cells) {
-                EXPECT_EQ(guest.after[at - trace::cells::kWorkRam], value) << "cartridge's " << std::hex << at;
+                EXPECT_EQ(guest.after[at - cartridge::cells::kWorkRam], value) << "cartridge's " << std::hex << at;
             }
             for (const battle::PlayerAction& r : c.step.state.chosenActions) {
                 const auto x = static_cast<std::uint32_t>(r.character.index()) * 2;
-                EXPECT_EQ(guest.after[trace::cells::kOnTheField + x - trace::cells::kWorkRam] & kMenuOpenBit, 0);
+                EXPECT_EQ(guest.after[cartridge::cells::kOnTheField + x - cartridge::cells::kWorkRam] & kMenuOpenBit, 0);
                 EXPECT_FALSE(port.at(r.character).inBattleMenu);
                 EXPECT_TRUE(port.advanceWaitQueue.contains(r.character));
             }
             if (row.name == std::string_view{"Mimic's action costs nothing"}) {
-                EXPECT_EQ(guest.after[kBattleFlags - trace::cells::kWorkRam] & kMimicBit, 0);
+                EXPECT_EQ(guest.after[kBattleFlags - cartridge::cells::kWorkRam] & kMimicBit, 0);
                 EXPECT_FALSE(port.mimicking);
             }
             EXPECT_EQ(oracle.checkIntake(c), "");
@@ -665,9 +665,9 @@ TEST_F(IntakeOracleTest, EachCommandIsGivenItsWaitAndAimedAsTheListingSays) {
             row.setUp(c.step.state, c);
             const trace::RoutineOnAStep guest = oracle.aim(c);
             const trace::PortAim port = trace::portAim(c);
-            const auto cell = [&](std::uint32_t at) { return guest.after[at - trace::cells::kWorkRam]; };
-            const auto guestTargets = static_cast<std::uint16_t>(cell(trace::cells::kTargets) |
-                                                                 cell(trace::cells::kTargets + 1) << 8);
+            const auto cell = [&](std::uint32_t at) { return guest.after[at - cartridge::cells::kWorkRam]; };
+            const auto guestTargets = static_cast<std::uint16_t>(cell(cartridge::cells::kTargets) |
+                                                                 cell(cartridge::cells::kTargets + 1) << 8);
             const std::uint16_t expected = row.targets(c.step.state);
             if (row.oneOf) {
                 EXPECT_NE(guestTargets, 0);
@@ -678,9 +678,9 @@ TEST_F(IntakeOracleTest, EachCommandIsGivenItsWaitAndAimedAsTheListingSays) {
             }
             EXPECT_EQ(mask(port.command.targets), guestTargets);
             const auto x = static_cast<std::uint32_t>(c.actor.index()) * 2;
-            EXPECT_EQ(cell(trace::cells::kAdvanceWaitDuration + x), row.wait);
+            EXPECT_EQ(cell(cartridge::cells::kAdvanceWaitDuration + x), row.wait);
             EXPECT_EQ(port.state.at(c.actor).advanceWait.value_or(0xFF), row.wait);
-            EXPECT_EQ(cell(trace::cells::kWorkRam + 0x3A7A), static_cast<std::uint8_t>(c.command.command));
+            EXPECT_EQ(cell(cartridge::cells::kWorkRam + 0x3A7A), static_cast<std::uint8_t>(c.command.command));
             EXPECT_EQ(oracle.checkAim(c), "");
         }
     });
@@ -698,8 +698,8 @@ TEST_F(IntakeOracleTest, EveryCellTheIntakeWritesIsCovered) {
             trace::drawIntakeCase(rng, content().text, content().monsterSprites, *content().noDanceBackground,
                                   oracle.cartridge());
         const trace::RoutineOnAStep guest = oracle.intake(c);
-        EXPECT_TRUE(guest.writes.contains(trace::cells::kRecordsNext));
-        EXPECT_TRUE(guest.writes.contains(trace::cells::kPlayerRecords + c.recordsNext));
+        EXPECT_TRUE(guest.writes.contains(cartridge::cells::kRecordsNext));
+        EXPECT_TRUE(guest.writes.contains(cartridge::cells::kPlayerRecords + c.recordsNext));
         const battle::BattleState port = trace::portIntake(c);
         EXPECT_EQ(oracle.uncoveredWrites(port, guest.writes, &guest.after), "");
         EXPECT_EQ(oracle.carriedReads(c.step.state, guest.reads, &guest.before,
@@ -718,7 +718,7 @@ TEST_F(IntakeOracleTest, EveryCellTheAimWritesIsCovered) {
                                               *content().noDanceBackground, oracle.cartridge());
         c.command.command = BattleCommandId::FIGHT;
         const trace::RoutineOnAStep guest = oracle.aim(c);
-        EXPECT_TRUE(guest.writes.contains(trace::cells::kAdvanceWaitDuration + static_cast<std::uint32_t>(c.actor.index()) * 2));
+        EXPECT_TRUE(guest.writes.contains(cartridge::cells::kAdvanceWaitDuration + static_cast<std::uint32_t>(c.actor.index()) * 2));
         const trace::PortAim port = trace::portAim(c);
         EXPECT_EQ(oracle.uncoveredWrites(port.state, guest.writes, &guest.after), "");
         EXPECT_EQ(oracle.carriedReads(c.step.state, guest.reads, &guest.before,

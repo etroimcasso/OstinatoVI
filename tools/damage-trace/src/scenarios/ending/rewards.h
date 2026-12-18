@@ -19,9 +19,12 @@
 #include "ostinato/character_prop_id.h"
 #include "ostinato/monster_id.h"
 
-#include "scenarios/common/graphics_commands.h"
+#include "cartridge/graphics_commands.h"
+#include "cartridge/lay/laid.h"
 
 namespace ostinato::trace {
+
+using cartridge::PartyCells;
 
 // One call the battle program made to the graphics program (ExecBtlGfx, $C2:6411), as the call
 // found the cells the graphics program reads: the command, the party slot it is for ($7E:0010), the
@@ -40,7 +43,7 @@ struct GraphicsCall {
 };
 
 // The graphics command that plays the battle script, and the script command that shows a message.
-using graphics::kPlayBattleScript;
+using cartridge::graphics::kPlayBattleScript;
 inline constexpr std::uint8_t kShowMessageScriptCommand = 0x02;
 
 // A battle message as the player reads it: the message, and the numbers its text shows — its first
@@ -57,10 +60,6 @@ struct MessageShown {
 // message. Throws std::logic_error for a message whose variables this table does not name.
 [[nodiscard]] std::optional<MessageShown> messageShown(const GraphicsCall& call);
 
-// The party as the cartridge keeps it in its cells.
-struct PartyCells {
-    game::Party party;
-};
 
 // The win's flags, as the cells the win keeps them in: the curse dispelled, magic points earned, a
 // Cat Hood counted, a technique and a blitz told of, and whether the party has magicite (battle

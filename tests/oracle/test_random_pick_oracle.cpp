@@ -29,8 +29,8 @@
 #include "battle/battle_requests.h"
 #include "battle/battle_script.h"
 #include "battle/battle_state.h"
-#include "cells/ai/ai.h"
-#include "cells/battle/looks.h"
+#include "cartridge/cells/ai/ai.h"
+#include "cartridge/cells/battle/looks.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_command_id.h"
 #include "ostinato/formation_id.h"
@@ -48,7 +48,7 @@ namespace {
 using trace::DamageOracle;
 using trace::everyRow;
 using trace::rowsOf;
-namespace cells = trace::cells;
+namespace cells = cartridge::cells;
 
 // The sweep's drawn battles each case looks through for one that suits it.
 constexpr int kDrawsLooked = 400;
@@ -59,10 +59,10 @@ constexpr auto kDroppedByTheConfusedTest = static_cast<BattleCommandId>(0x22);
 constexpr auto kRemovedRow = static_cast<BattleCommandId>(0x85);
 constexpr auto kRemovedRowThePastBytesWouldLetThrough = static_cast<BattleCommandId>(0x84);
 // Cmd_20 sets bit 7 of $3A47 when the targets word's bit 15 is clear: the monsters are not restored (:13210-13214).
-constexpr std::uint32_t kSceneChange = cells::kWorkRam + 0x3A47;
+constexpr std::uint32_t kSceneChange = cartridge::cells::kWorkRam + 0x3A47;
 constexpr std::uint8_t kNotRestoredBit = 0x80;
 
-std::size_t cellIndex(std::uint32_t at) { return at - cells::kWorkRam; }
+std::size_t cellIndex(std::uint32_t at) { return at - cartridge::cells::kWorkRam; }
 
 std::uint16_t wordAt(const trace::BattleCells& cells, std::uint32_t at) {
     return static_cast<std::uint16_t>(cells[cellIndex(at)] | cells[cellIndex(at) + 1] << 8);
@@ -219,7 +219,7 @@ TEST_F(RandomPickOracleTest, AMuddledMembersPickOfTheFormationChangeChangesToFor
         EXPECT_EQ(ran->check.differences, "") << trace::describe(ran->battle.scenario);
         ASSERT_LT(ran->after, ran->check.cartridge.steps.size());
         const trace::BattleCells& cells = ran->check.cartridge.steps[ran->after].cells;
-        EXPECT_EQ(wordAt(cells, cells::kFormation), 0);
+        EXPECT_EQ(wordAt(cells, cartridge::cells::kFormation), 0);
         EXPECT_NE(cells[cellIndex(kSceneChange)] & kNotRestoredBit, 0);
         EXPECT_EQ(ran->battle.port.steps[ran->after].formation, FormationId{});
         EXPECT_TRUE(reaches(ran->battle.scenario, ran->check, "the random pick letting the formation change through"));
@@ -269,7 +269,7 @@ void expectTheTimerReset(DamageOracle& oracle, std::optional<PickBattle> drawn) 
     ASSERT_TRUE(ran) << "no drawn battle's member picked the AI's effect with its timer running";
     EXPECT_EQ(ran->check.differences, "") << trace::describe(ran->battle.scenario);
     ASSERT_LT(ran->after, ran->check.cartridge.steps.size());
-    const std::uint32_t timer = cells::kOwnTimer + 2u * static_cast<std::uint32_t>(ran->battle.member.index());
+    const std::uint32_t timer = cartridge::cells::kOwnTimer + 2u * static_cast<std::uint32_t>(ran->battle.member.index());
     EXPECT_LT(wordAt(ran->check.cartridge.steps[ran->after].cells, timer),
               wordAt(ran->check.cartridge.steps[ran->after - 1].cells, timer));
     EXPECT_LT(ran->battle.port.steps[ran->after].at(ran->battle.member).turnTimer,
@@ -322,13 +322,13 @@ TEST_F(RandomPickOracleTest, AMuddledMembersRowTogglesTheRowTheGraphicsProgramKe
         EXPECT_EQ(ran->check.differences, "") << trace::describe(ran->battle.scenario);
         ASSERT_LT(ran->after, ran->check.cartridge.steps.size());
         const battle::BattlerSlot member = ran->battle.member;
-        const std::size_t row = cellIndex(cells::kPartyBlock +
-                                          static_cast<std::uint32_t>(member.position()) * cells::kPartyBlockBytes +
-                                          cells::kPartyBlockRow);
+        const std::size_t row = cellIndex(cartridge::cells::kPartyBlock +
+                                          static_cast<std::uint32_t>(member.position()) * cartridge::cells::kPartyBlockBytes +
+                                          cartridge::cells::kPartyBlockRow);
         const std::uint8_t before = ran->check.cartridge.steps[ran->after - 1].cells[row];
         const std::uint8_t after = ran->check.cartridge.steps[ran->after].cells[row];
-        EXPECT_EQ(after, before ^ cells::kPartyBlockBackRow);
-        EXPECT_EQ(after, ran->battle.port.steps[ran->after].at(member).backRow ? cells::kPartyBlockBackRow : 0);
+        EXPECT_EQ(after, before ^ cartridge::cells::kPartyBlockBackRow);
+        EXPECT_EQ(after, ran->battle.port.steps[ran->after].at(member).backRow ? cartridge::cells::kPartyBlockBackRow : 0);
         EXPECT_NE(ran->battle.port.steps[ran->after].at(member).backRow,
                   ran->battle.port.steps[ran->after - 1].at(member).backRow);
     });

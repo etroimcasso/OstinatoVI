@@ -27,10 +27,10 @@
 #include "ostinato/battle_command_id.h"
 #include "ostinato/status_set.h"
 
-#include "cells/damage/per_target.h"
+#include "cartridge/cells/damage/per_target.h"
 #include "oracle/replay_shared.h"
-#include "oracle/routines.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/routines.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 #include "trace/cells.h"
@@ -38,8 +38,10 @@
 namespace ostinato::trace {
 
 using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 

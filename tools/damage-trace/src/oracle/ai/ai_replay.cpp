@@ -36,19 +36,20 @@
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
 
-#include "cells/ai/ai.h"
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "cells/status/status.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/ai/ai.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/cells/status/status.h"
+#include "cartridge/routines.h"
 #include "scenarios/ai/ai_run_shared.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 

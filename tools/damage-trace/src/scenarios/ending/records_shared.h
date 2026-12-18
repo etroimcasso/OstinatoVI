@@ -10,15 +10,15 @@
 #include "game/character_record.h"
 #include "ostinato/character_prop_id.h"
 
-#include "cells/ending/records.h"
+#include "cartridge/cells/ending/records.h"
+#include "cartridge/lay/party.h"
 
 namespace ostinato::trace::detail {
 
-using namespace cells;
+using namespace cartridge::cells;
 
-std::uint32_t recordAt(std::size_t index);
-
-std::uint32_t spellListAt(CharacterPropId actor);
+using cartridge::detail::recordAt;
+using cartridge::detail::spellListAt;
 
 // A character record's 37 bytes, as the cartridge keeps them, and the record 37 bytes hold: the port's own
 // (game/character_record.h).

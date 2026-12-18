@@ -27,15 +27,16 @@
 #include "ostinato/battle_command_id.h"
 #include "ostinato/status_id.h"
 
-#include "cells/battle/state.h"
+#include "cartridge/cells/battle/state.h"
 #include "scenarios/battle/records.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 
 namespace ostinato::trace {
 
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -135,7 +136,7 @@ enum IntakeRow : std::size_t {
     kEndPlaysRow,
 };
 static_assert(kEndPlaysRow + 1 == kIntakeRows.size(), "one enumerator per intake row");
-static_assert(kWrappingRow - kOneRecordRow == cells::kPlayerRecordCount, "one row per count of records");
+static_assert(kWrappingRow - kOneRecordRow == cartridge::cells::kPlayerRecordCount, "one row per count of records");
 
 constexpr std::array<std::string_view, 9> kAimRows{{
     "a party member's command",
@@ -227,7 +228,7 @@ IntakeCase drawIntakeOnce(std::mt19937& rng, const TextCorpus& text, const Monst
             continue;
         }
         std::shuffle(members.begin(), members.end(), rng);
-        const int most = static_cast<int>(std::min<std::size_t>(members.size(), cells::kPlayerRecordCount));
+        const int most = static_cast<int>(std::min<std::size_t>(members.size(), cartridge::cells::kPlayerRecordCount));
         const int wanted = recordsAimed > 0 ? recordsAimed : fewest + upTo(rng, most - fewest);
         const std::optional<BattleCommandId> aimedCommand = commandForRow(rng, aimed);
         for (const battle::BattlerSlot member : members) {
@@ -258,9 +259,9 @@ IntakeCase drawIntakeOnce(std::mt19937& rng, const TextCorpus& text, const Monst
             state.ending = battle::BattleEnding{};
             state.menusDisabled = true;
         }
-        const int lastPlace = static_cast<int>(cells::kPlayerRecordCount) - 1;
+        const int lastPlace = static_cast<int>(cartridge::cells::kPlayerRecordCount) - 1;
         const auto place = static_cast<std::uint32_t>(wrapping ? lastPlace : upTo(rng, lastPlace));
-        const auto next = static_cast<std::uint8_t>(place * cells::kPlayerRecordSize);
+        const auto next = static_cast<std::uint8_t>(place * cartridge::cells::kPlayerRecordSize);
         return IntakeCase{.step = std::move(step), .recordsNext = next};
     }
 }
@@ -385,7 +386,7 @@ std::vector<std::string_view> intakeReached(const IntakeCase& c) {
     std::vector<std::string_view> reached;
     const std::size_t records = state.chosenActions.size();
     reached.push_back(kIntakeRows[records - 1]);
-    if (c.recordsNext / cells::kPlayerRecordSize + records > cells::kPlayerRecordCount) {
+    if (c.recordsNext / cartridge::cells::kPlayerRecordSize + records > cartridge::cells::kPlayerRecordCount) {
         reached.emplace_back("the ring wrapping past its end");
     }
     bool muddled = false;

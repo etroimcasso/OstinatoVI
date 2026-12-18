@@ -31,29 +31,27 @@
 #include "ostinato/monster_id.h"
 #include "ostinato/wallpaper_id.h"
 
-#include "cells/ai/ai.h"
-#include "cells/battle/menu_queue.h"
-#include "cells/battle/shown_party.h"
-#include "cells/battle/state.h"
-#include "cells/damage/per_target.h"
-#include "cells/ending/ending.h"
-#include "cells/ending/party.h"
-#include "cells/status/effects.h"
-#include "cells/status/status.h"
-#include "oracle/routines.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/ai/ai.h"
+#include "cartridge/cells/battle/menu_queue.h"
+#include "cartridge/cells/battle/shown_party.h"
+#include "cartridge/cells/battle/field.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/ending/ending.h"
+#include "cartridge/cells/ending/party.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/cells/status/status.h"
+#include "cartridge/routines.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
-using namespace detail;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
+using namespace cartridge::detail;
 
 namespace {
 
-// The field's background word, which the graphics program's opening copies into the background shown
-// (kBackgroundShown, InitBattleGfx :2247-2248).
-constexpr std::uint32_t kFieldBackground = kWorkRam + 0x11E2;
 // The graphics program's copy of the monsters shown, laid with $2F2F (_c10fe0 :2203-2206, GfxCmd_12
 // :22155-22158).
 constexpr std::uint32_t kMonstersShownCopy = kWorkRam + 0x61AB;
@@ -198,23 +196,6 @@ StartResult DamageOracle::battleStartAsItStands() {
 }
 namespace {
 
-// The field's cells a battle's start reads (battle/battle_main.asm InitBattle :6053-6195 and the
-// routines it calls): the formation asked for, the background and the field's flags (:6078,
-// LoadBattleProp :7940-7992); the play clock's frames (:6088); the frame count the clock's first
-// update waits on (UpdateBattleTime :2675-2681); the byte above the random numbers' position, which
-// the Chain Saw's roll reads (Rand :12378-12384 from ToolsEffect_03 :7127); the battle settings — wait mode and
-// speed, the gauge, the spell order (:6108-6123, :14101); the battle switches (:6083-6087); the story's
-// flags for Shadow and Gau (:7775, :11958); the party played (:7761); the inventory (InitInventory
-// :13911-13956); the play time at the last save (:14189-14191); and a colosseum match or the final
-// battle's line of fighters (InitParty :7724-7756, InitMonsters :7697).
-constexpr std::uint32_t kFieldFormation = kWorkRam + 0x11E0;
-constexpr std::uint32_t kFieldSwitches = kWorkRam + 0x1DC9;
-constexpr std::uint32_t kFieldItems = kWorkRam + 0x1869;
-constexpr std::uint32_t kFieldQuantities = kWorkRam + 0x1969;
-constexpr std::uint32_t kColosseumWager = kWagerCell;
-constexpr std::uint32_t kColosseumOpponent = kWorkRam + 0x0206;
-constexpr std::uint32_t kColosseumPrize = kPrizeCell;
-constexpr std::uint32_t kColosseumFighter = kWorkRam + 0x0208;
 // The colosseum's two formations, the last two (InitParty :7748-7750).
 constexpr std::uint16_t kFirstColosseumFormation = 0x023E;
 
@@ -222,62 +203,6 @@ bool colosseumFormation(FormationRef formation) {
     return static_cast<std::uint16_t>(formation.formationId()) >= kFirstColosseumFormation;
 }
 }  // namespace
-
-void DamageOracle::writeStartScenario(const StartScenario& scenario) {
-    const battle::BattleStart& start = scenario.start;
-    const game::Party& party = scenario.cells.party;
-    laidBeyond_.clear();
-    writeParty(scenario.cells);
-    // What the field leaves the battle besides the party: the z-level ExecBattle loads, the byte below the first
-    // record, and what lies past the party's records.
-    writeByte(kPartyZLevel, start.partyZLevel);
-    writeByte(kBelowTheRecordsActor, start.actorBelowTheRecords);
-    writePastTheRecords(start.pastTheRecords);
-    writeByte(kPartyPlayed, party.currentParty);
-    for (std::size_t slot = 0; slot < game::kInventorySlots; ++slot) {
-        writeByte(kFieldItems + static_cast<std::uint32_t>(slot), static_cast<std::uint8_t>(party.inventory[slot].item));
-        writeByte(kFieldQuantities + static_cast<std::uint32_t>(slot), party.inventory[slot].quantity);
-    }
-    std::array<std::uint8_t, 3> steps{};
-    writeThreeBytes(steps, party.steps);
-    writeBytes(retropp::MemoryRegion{.at = kSteps, .size = 3}, steps);
-    writeByte(kSaveHours, party.playTimeAtLastSave.hours);
-    writeByte(kSaveMinutes, party.playTimeAtLastSave.minutes);
-    writeByte(kSaveSeconds, party.playTimeAtLastSave.seconds);
-    writeBytes(retropp::MemoryRegion{.at = kFieldSwitches, .size = game::kBattleVariables}, scenario.switches.variables);
-
-    writeWord(kFieldFormation, start.formation.raw);
-    writeByte(kFieldBackground, static_cast<std::uint8_t>(start.background));
-    writeByte(kByteAfterTheBackgroundCell, start.byteAfterTheBackground);
-    writeByte(kFieldFlags, start.fieldFlags.bits);
-    writeBytes(retropp::MemoryRegion{.at = kBytesAfterTheFieldFlagsCell, .size = battle::kBytesAfterTheFieldFlags},
-               start.bytesAfterTheFieldFlags);
-    writeByte(kFieldEquipmentEffectsCell, start.fieldEquipmentEffects.bits);
-    const std::uint8_t story = readByte(kStoryFlags);
-    writeByte(kStoryFlags, static_cast<std::uint8_t>(start.gauRecruited ? story | kGauRecruitedBit
-                                                                        : story & ~kGauRecruitedBit));
-    const std::uint8_t available = readByte(kAvailableCharacters);
-    writeByte(kAvailableCharacters, static_cast<std::uint8_t>(start.shadowAvailable ? available | kShadowAvailableBit
-                                                                                    : available & ~kShadowAvailableBit));
-    writeByte(kPlayClockFrames, start.playTimeFrames);
-    writeByte(kFrameCounter, start.frameCount);
-    writeByte(kAboveRngPosition, scenario.byteAboveRngPosition);
-    writeItemsObtainedTail(start.itemsObtainedTail);
-
-    if (start.colosseum) {
-        writeByte(kColosseumWager, static_cast<std::uint8_t>(start.colosseum->wager));
-        writeByte(kColosseumOpponent, static_cast<std::uint8_t>(start.colosseum->opponent));
-        writeByte(kColosseumPrize, static_cast<std::uint8_t>(start.colosseum->prize));
-        writeByte(kColosseumFighter, static_cast<std::uint8_t>(start.colosseum->fighter));
-    } else {
-        std::array<std::uint8_t, kFinalBattleLineSize> line{};
-        line.fill(kEndOfLine);
-        for (std::size_t i = 0; i < start.finalBattleOrder.size() && i < line.size(); ++i) {
-            line[i] = static_cast<std::uint8_t>(start.finalBattleOrder[i]);
-        }
-        writeBytes(retropp::MemoryRegion{.at = kFinalBattleLine, .size = kFinalBattleLineSize}, line);
-    }
-}
 
 StartScenario DamageOracle::readStartScenario() {
     StartScenario s;
