@@ -219,10 +219,11 @@ enum class RomAsset : std::uint8_t {
     LEVEL_UP_EXP_RUN,
     MONSTER_ITEMS_RUN,
     DANCE_NO_CHANGE_BG_RUN,
+    AI_SCRIPT_PTRS,
 };
 
 // How many families there are. The region table's asset column
 // never exceeds this.
-inline constexpr std::size_t kRomAssetCount = 185;
+inline constexpr std::size_t kRomAssetCount = 186;
 
 }  // namespace ostinato

@@ -60,7 +60,7 @@ AiTargetsResult DamageOracle::aiTargets(const AiScenario& scenario, AiTarget tar
     std::uint8_t status = 0;
     const std::uint8_t entry = reachableOnly ? kByteWideStatus : static_cast<std::uint8_t>(kByteWideStatus | kCarryBit);
     call([&] {
-        status = checkAiTarget_(ai_bytes::target(target), slotIndex(scenario.actor), entry, kBattleDataBank,
+        status = routines_.checkAiTarget(ai_bytes::target(target), slotIndex(scenario.actor), entry, kBattleDataBank,
                                 kBattleDirectPage);
     });
     return AiTargetsResult{.targets = setOf(readWord(kTargets)),
@@ -76,7 +76,7 @@ AiConditionResult DamageOracle::aiCondition(const AiScenario& scenario, const Ai
     writeBytes(retropp::MemoryRegion{.at = kAiStep, .size = static_cast<std::uint32_t>(step.size())}, step);
     std::uint8_t status = 0;
     call([&] {
-        status = aiConditions_.at(bytes.number)(slotIndex(scenario.actor), kByteWideStatus, kBattleDataBank,
+        status = routines_.aiConditions.at(bytes.number)(slotIndex(scenario.actor), kByteWideStatus, kBattleDataBank,
                                                 kBattleDirectPage);
     });
     return AiConditionResult{.holds = (status & kCarryBit) != 0,

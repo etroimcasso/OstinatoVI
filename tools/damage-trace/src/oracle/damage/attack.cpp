@@ -63,13 +63,13 @@ constexpr std::uint8_t kPoseResetCommand = 0x0E;
 
 AttackResult DamageOracle::attack(const DamageScenario& scenario) {
     writeAttackCells(scenario);
-    call([&] { execAttack_(slotIndex(scenario.attacker), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.execAttack(slotIndex(scenario.attacker), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     return readAttackResult(true);
 }
 
 AttackResult DamageOracle::selfAttack(const DamageScenario& scenario) {
     writeAttackCells(scenario);
-    call([&] { execSelfAttack_(slotIndex(scenario.attacker), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.execSelfAttack(slotIndex(scenario.attacker), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     return readAttackResult(true);
 }
 

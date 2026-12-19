@@ -39,6 +39,7 @@
 
 #include "battle/battle_layout.h"
 #include "battle/presentation.h"
+#include "data/ai_scripts.h"
 
 #include "cartridge/cells/battle/shown_party.h"
 #include "scenarios/common/report_text.h"
@@ -239,6 +240,7 @@ void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImag
     start.levelUpExpRun = levelUpExpRunOf(cartridge);
     start.monsterItemsRun = monsterItemsRunOf(cartridge);
     start.danceKeptRun = danceKeptRunOf(cartridge);
+    start.aiScriptPointers = aiScriptPointersOf(cartridge);
 }
 
 void takeTheCartridgesTables(battle::BattleState& state, const assets::HiRomImage& cartridge) {
@@ -268,6 +270,10 @@ DanceKeptRun danceKeptRunOf(const assets::HiRomImage& cartridge) {
     return DanceKeptRun{
         cartridge.read(usRegion(RomAsset::DANCE_NO_CHANGE_BG_RUN, "backgrounds a dance keeps")).data(),
         kDanceKeptRunBytes};
+}
+
+std::span<const std::uint8_t> aiScriptPointersOf(const assets::HiRomImage& cartridge) {
+    return cartridge.read(usRegion(RomAsset::AI_SCRIPT_PTRS, "monster script pointers")).first(kAiScriptPointerBytes);
 }
 
 std::array<game::WindowPalette, kWallpaperCount> newGameWindowPalettesOf(const assets::HiRomImage& cartridge) {

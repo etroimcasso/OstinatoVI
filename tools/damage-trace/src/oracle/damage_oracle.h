@@ -82,6 +82,9 @@
 #include "cartridge/cell_writer.h"
 #include "cartridge/cells/damage/frame.h"
 #include "cartridge/cells/damage/per_target.h"
+#include "cartridge/frame/field_stack.h"
+#include "cartridge/machine.h"
+#include "cartridge/lay/script_places.h"
 #include "cartridge/lay/state_layer.h"
 #include "scenarios/ai/ai_commands.h"
 #include "scenarios/ai/ai_run.h"
@@ -126,7 +129,7 @@ private:
     mutable std::chrono::nanoseconds now_{};
 };
 
-class DamageOracle : private cartridge::CellWriter {
+class DamageOracle : private cartridge::CellWriter, private cartridge::MachineHooks {
 public:
     // Host `image` (a cartridge image without a copier header), declare the escape and the watches,
     // and bind the routines. Throws std::runtime_error when a routine is not where the US cartridges
@@ -359,6 +362,9 @@ public:
     // The image the oracle hosts, read as the cartridge addresses it: where a drawn scenario takes the
     // Chain Saw's entries from (setByteAboveRngPosition()). The image must outlive the oracle.
     [[nodiscard]] const assets::HiRomImage& cartridge() const { return cartridge_; }
+    // Where the cartridge keeps every monster script step, worked out of its pointer table: what the laying and the
+    // port's side of every script check read.
+    [[nodiscard]] const cartridge::ScriptPlaces& scriptPlaces() const { return scriptPlaces_; }
 
     // The cartridge's start over `scenario` (battleStart()) against the port's (portStart()): the
     // cells compared (compareBattleState()), then the three gates — every cell the start wrote is
@@ -618,7 +624,7 @@ public:
     [[nodiscard]] std::vector<std::string> takeTrace() { return std::exchange(traced_, {}); }
 
     // Where the machine is parked: the first instructions of the game's reset code, in native mode.
-    [[nodiscard]] bool atReset() const { return reset_; }
+    [[nodiscard]] bool atReset() const { return cartridgeMachine_.atReset(); }
 
     // The machine, parked.
     [[nodiscard]] retropp::Vm& machine() { return machine_; }
@@ -637,11 +643,6 @@ public:
     static constexpr std::uint32_t kRelicEffects4And5 = cartridge::cells::kRelicEffects4And5;
 
 private:
-    using Call = void(std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    using Multiply = std::uint16_t(std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    using TargetCall = void(std::uint16_t, std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    using PassCall = void(std::uint8_t, std::uint8_t, std::uint16_t);
-
     // Run `routine` with the watches recording.
     void call(const std::function<void()>& routine);
 
@@ -682,6 +683,14 @@ private:
     [[nodiscard]] RewardScenario readRewardScenario();
     [[nodiscard]] std::string replayRewardCall(const TracedCall& call, const TracedRoutine& routine);
     void answerGraphics(const GraphicsCall& call);
+    // The machine's finds (cartridge::MachineHooks): BattleMain begun, a step resumed at the loop's head, a step's
+    // end, a graphics call recorded and answered, a sound call recorded and its command cell zeroed as the sound
+    // program's return zeroes it (Exit sound/sound_main.asm:290).
+    void battleProgramBegan() override;
+    void loopResumed() override;
+    std::uint16_t endTheStep(std::uint16_t stackPointer, bool closed) override;
+    void graphicsCalled(const GraphicsCall& call) override;
+    void soundCalled(const SoundCall& call) override;
     // What the game keeps from a battle as the party's cells now hold it (after UpdateSRAM).
     [[nodiscard]] WriteBackResult readWriteBack();
     // What the graphics program does for the battle program at a battle's start, beyond answering.
@@ -756,7 +765,7 @@ private:
     // in the party, the HUD's four lines and the cast's four places.
     [[nodiscard]] ShownPartyCells shownPartyAsItStands();
     // The loop's frame wait is next: its graphics call reads the step's cells.
-    void reachedTheFrameWait();
+    void reachedTheFrameWait() override;
     // CreateAction's copy of the targets is next (kCreateActionTargetsCopy): its reads of $B8-$B9 and its
     // store into the new action's slot follow.
     void targetsCopyNext();
@@ -883,7 +892,6 @@ private:
     void holdPastTheBattlesCells(std::uint32_t at, std::uint32_t count) override;
     void forgetWhatWasLaidPastTheBattlesCells() override;
     void keptByTheGraphicsProgram(std::uint32_t at) override;
-    [[nodiscard]] std::uint16_t placeOfScriptStep(const AiStep& step) override;
     [[nodiscard]] bool laysNothing() const override;
     [[nodiscard]] const cartridge::BattleCells* positionsFrom() const override;
     // Leave `count` cells from `at` out of what writeBattleState() lays: no field determines them.
@@ -923,153 +931,50 @@ private:
     [[nodiscard]] std::uint8_t readByte(std::uint32_t at);
     [[nodiscard]] std::uint16_t readWord(std::uint32_t at);
 
-    retropp::Vm::SNES machine_;
-    bool reset_ = false;
+    // The cartridge on its machine (cartridge/machine.h), handing its escapes' finds to this oracle; the machine
+    // itself and its routines by the names the oracle's code uses.
+    cartridge::Machine cartridgeMachine_;
+    retropp::Vm::SNES& machine_ = cartridgeMachine_.vm();
+    cartridge::Machine::Routines& routines_ = cartridgeMachine_.routines();
+    // The battle run on the field's stack and the routines run on their callers' frames, writing through this oracle's
+    // cells and laying what the interrupt and the check's frame work leave below the records at the loop's wait.
+    cartridge::FieldStack frames_{cartridgeMachine_, static_cast<cartridge::CellWriter&>(*this),
+                                  [this](std::uint16_t waitStackPointer) {
+                                      layTheActorBelowTheRecordsAtAWait(waitStackPointer);
+                                  }};
     bool recording_ = false;
     std::vector<WatchedWrite> writes_;
     bool tracing_ = false;
     std::vector<std::string> traced_;
     std::unique_ptr<DamageTrace> trace_;
-    retropp::Routine<Call> calcMagicDmg_;
-    retropp::Routine<Call> calcDmg_;
-    retropp::Routine<Call> relicDmgEffect_;
-    retropp::Routine<Multiply> applyDmgMult_;
-    retropp::Routine<TargetCall> calcTargetDmg_;
-    retropp::Routine<Call> applyAndShowDmg_;
-    retropp::Routine<TargetCall> calcReflectDmg_;
-    retropp::Routine<PassCall> updateStatus_;
-    retropp::Routine<TargetCall> magicStatusEffect_;
-    retropp::Routine<Call> doAttackerEffect_;
-    retropp::Routine<TargetCall> doTargetEffect_;
-    retropp::Routine<Call> initGfxParams_;
-    retropp::Routine<Call> coverEffect_;
-    retropp::Routine<TargetCall> learnGenjuMagic_;
-    retropp::Routine<Call> doLevelUp_;
-    using TargetsCall = std::uint8_t(std::uint8_t, std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    using ConditionCall = std::uint8_t(std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    retropp::Routine<TargetsCall> checkAiTarget_;
-    // The condition routines by the game's numbering, each where the cartridge's table points.
-    std::vector<retropp::Routine<ConditionCall>> aiConditions_;
-    using SetupCall = void(std::uint16_t, std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    retropp::Routine<SetupCall> initAi_;
-    retropp::Routine<Call> execMonsterAction_;
-    retropp::Routine<Call> execAiRetal_;
-    // The three commands, by the command number less 0x2E.
-    std::array<retropp::Routine<Call>, 3> aiCommands_;
-    // Damage over time, a spell with no caster, status timers running out and Seize's drain.
-    std::array<retropp::Routine<Call>, 4> ownActions_;
-    retropp::Routine<Call> execSelfAttack_;
-    retropp::Routine<Call> execAttack_;
-    // A win's rewards, and the two graphics commands that keep the items obtained.
-    retropp::Routine<Call> addExp_;
-    retropp::Routine<Call> learnItemMagic_;
-    retropp::Routine<Call> checkLevelUp_;
-    using AbilitiesCall = void(std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    retropp::Routine<AbilitiesCall> learnAbilities_;
-    retropp::Routine<Call> learnRage_;
-    retropp::Routine<AbilitiesCall> execBtlGfx_;
-    retropp::Routine<Call> addItemObtained_;
-    retropp::Routine<Call> mergeItemsObtained_;
-    // What the game keeps, and the title program's laying out.
-    retropp::Routine<Call> updateSram_;
-    retropp::Routine<Call> decompCutsceneProg_;
-    // A battle run whole, on the field's stack as the shipped game runs it: one call made at Battle_ext
-    // per step, which the field-call escape there turns into the field's own instructions from ExecBattle's
-    // :71 on the field's frame (the first step) or the loop's head on the stack it ended at (every step
-    // after). Each step ends at the loop's head or at BattleMain's last instruction, whose escapes return
-    // into this call's own return. A routine run on the loop's frame is entered the same way, with the
-    // accumulator, X and Y it is called with (runOnTheLoopsFrame()).
-    using RegistersCall = void(std::uint16_t, std::uint16_t, std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    retropp::Routine<RegistersCall> fieldCall_;
-    // The same call made long, for the loop's frame wait's own work (runTheFrameWork()): its routines return into the
-    // graphics program's bank, and a call returns where its return is taken, so the call's return is a bank and an
-    // address, popped by RTL at the routine's exit.
-    retropp::Routine<RegistersCall> frameWorkCall_;
-    // The clock the graphics program calls.
-    retropp::Routine<Call> updateBattleTime_;
-    // The graphics program's routines for the party's sheets, looks and place in the scene, each entered with the
-    // accumulator narrow and clear and the index registers wide.
-    retropp::Routine<AbilitiesCall> initCharGfxMain_;
-    retropp::Routine<AbilitiesCall> updateCharPal_;
-    retropp::Routine<AbilitiesCall> refreshALook_;
-    retropp::Routine<AbilitiesCall> copyStatusesForGraphics_;
-    retropp::Routine<AbilitiesCall> sceneInit_;
-    retropp::Routine<AbilitiesCall> initCharMenuOrder_;
-    // The registers a routine run on the loop's frame is entered with: the accumulator wide, X and Y.
-    struct RoutineRegisters {
-        std::uint16_t a = 0;
-        std::uint16_t x = 0;
-        std::uint16_t y = 0;
-    };
-    // A routine run on the frame its callers give it, below the loop's own (runOnTheLoopsFrame()): the routine;
-    // the bytes its callers leave on the stack under the ten of the field's frame and the battle's status, top
-    // first (returnBytes(), longReturnBytes()); the registers it is entered with; the party's z-level the field
-    // called the battle with; and the key of the escape that ends the call where its return lands
-    // (kReturnLandings).
-    struct RoutineOnTheLoopsFrame {
-        std::uint32_t to = 0;
-        std::vector<std::uint8_t> belowTheLoop;
-        RoutineRegisters in;
-        std::uint8_t partyZLevel = 0;
-        const char* exitKey = nullptr;
-    };
-    // The bytes a call leaves on the stack, top first: its return, the address of its last byte — the high byte,
-    // then the low — for a `jsr` at `call`; with the bank above them for a `jsl`.
-    static std::vector<std::uint8_t> returnBytes(std::uint32_t call);
-    static std::vector<std::uint8_t> longReturnBytes(std::uint32_t call);
-    // The refresh as the loop calls it (BattleLoop :74), its return landing on the loop's next instruction.
-    static RoutineOnTheLoopsFrame theRefreshOnTheLoopsFrame(std::uint8_t partyZLevel);
-    // The bytes below the loop's down to ExecCmd's own pushes, top first, for an action of the battler at
-    // `actorOffset`: ExecAction's `pea BattleLoop-1` (:197), the return of its `jsr ExecCmd` (:267), and ExecCmd's
-    // `phx` and `php` (:3091-3092), the status the battle's narrow one.
-    static std::vector<std::uint8_t> execCmdsFrame(std::uint8_t actorOffset);
-    // A frame's bytes below the loop's, top first, from its parts in order.
-    static std::vector<std::uint8_t> frameOf(std::initializer_list<std::vector<std::uint8_t>> parts);
+    // A routine run on the frame its callers give it, and a battle run on the field's stack (cartridge/frame/
+    // field_stack.h), the runner's helpers by the names the oracle's code uses.
+    using RoutineRegisters = cartridge::RoutineRegisters;
+    using RoutineOnTheLoopsFrame = cartridge::RoutineOnTheLoopsFrame;
+    using FieldStackRun = cartridge::FieldStackRun;
+    static std::vector<std::uint8_t> returnBytes(std::uint32_t call) { return cartridge::returnBytes(call); }
+    static std::vector<std::uint8_t> longReturnBytes(std::uint32_t call) { return cartridge::longReturnBytes(call); }
+    static RoutineOnTheLoopsFrame theRefreshOnTheLoopsFrame(std::uint8_t partyZLevel) {
+        return cartridge::theRefreshOnTheLoopsFrame(partyZLevel);
+    }
+    static std::vector<std::uint8_t> execCmdsFrame(std::uint8_t actorOffset) {
+        return cartridge::execCmdsFrame(actorOffset);
+    }
+    static std::vector<std::uint8_t> frameOf(std::initializer_list<std::vector<std::uint8_t>> parts) {
+        return cartridge::frameOf(parts);
+    }
     // An ending's routine run over the scenario on the frame its callers give it (callEnding()), ended at the
     // write-back's entry.
     [[nodiscard]] EndingResult endingOnItsFrame(const EndingScenario& scenario, const RoutineOnTheLoopsFrame& routine);
-    // A battle being run on the field's stack (runOnTheFieldsStack()), or one routine of its loop
-    // (runOnTheLoopsFrame()).
-    struct FieldStackRun {
-        // The routine being run on the loop's frame, in place of a step of the battle.
-        std::optional<RoutineOnTheLoopsFrame> routine;
-        // A routine of the loop's frame wait's own work being run on the loop's frame inside a step
-        // (runTheFrameWork()): the loop's ten bytes and the graphics call's stand as the machine holds them. Its
-        // call's long return, laid back for the exit's RTL to pop.
-        std::optional<RoutineOnTheLoopsFrame> frameWork;
-        std::array<std::uint8_t, 3> frameWorkCallReturnBytes{};
-        // The stack pointer the call's own return is popped from: the step's end returns there.
-        std::uint16_t callReturn = 0;
-        // The loop's head's stack pointer, once a step has ended there: the next step resumes on it.
-        std::optional<std::uint16_t> loopStack;
-        // The field's instructions before BattleMain are running: their reads are the field's, and their
-        // writes are the frame the battle runs below.
-        bool inTheField = false;
-        // The stack reads still to come of the return that stands in at Battle_ext, which enters the field's
-        // code or the loop's head, or of the one that stands in at a step's end, which leaves by the call's
-        // return: the oracle's, not the guest's.
-        int oracleReadsLeft = 0;
-        // The call's return as the call laid it, and the two bytes the battle had there when a step ended: a
-        // machine parked inside the field has its stack pointer on the field's page, where the battle's frame
-        // and frames lie, so a step's end puts the call's return back for its own return to pop, and the next
-        // step's entry puts the battle's two bytes back.
-        std::array<std::uint8_t, 2> callReturnBytes{};
-        std::optional<std::array<std::uint8_t, 2>> underTheCallReturn;
-        // The three bytes under a resumed step's entry, put back once the loop's head has run its first
-        // instruction.
-        std::array<std::uint8_t, 3> underTheResume{};
-    };
-    std::optional<FieldStackRun> fieldStack_;
+    // The run under way on the field's stack, the runner's (cartridge::FieldStack::run()).
+    std::optional<FieldStackRun>& fieldStack_ = frames_.run();
     // The field-call escape's answer, with `stackPointer` the call's, below its return: the field's frame laid
     // and its code entered for a battle's first step, the loop's head entered for every step after. Returns
     // the stack pointer the return standing in at Battle_ext pops from.
-    std::uint16_t enterTheBattle(std::uint16_t stackPointer);
-    // The field-call escape's answer for the loop's frame wait's own work (runTheFrameWork()), with `stackPointer` the
-    // long call's, below its return: the bytes below the graphics call laid and the routine entered below them.
-    std::uint16_t enterTheFrameWork(std::uint16_t stackPointer);
+    std::uint16_t enterTheBattle(std::uint16_t stackPointer) override;
     // The stack pointer a step's end returns from: the call's own return while a battle runs on the field's
     // stack, `stackPointer` itself (the routine's own caller) otherwise.
-    std::uint16_t leaveTheStep(std::uint16_t stackPointer);
+    std::uint16_t leaveTheStep(std::uint16_t stackPointer) override;
     // One step of the battle being run on the field's stack: its first, from the field's call, or the next
     // from the loop's head.
     void stepOnTheFieldsStack();
@@ -1088,7 +993,7 @@ private:
     // of the run kept after.
     void runOnTheFieldsStack(const std::function<void()>& work);
     // `work` with `routine` entered on the frame its callers give it, as the shipped game runs it. `work` makes
-    // the call at Battle_ext (fieldCall_) with the routine's registers; the field-call escape lays the field's
+    // the call at Battle_ext (routines_.fieldCall) with the routine's registers; the field-call escape lays the field's
     // frame, the field's call into the battle program, BattleMain's status, the bytes the routine's callers leave
     // below them and the byte the frame interrupt leaves at $15DB, and enters the routine below them; the
     // routine's return lands where the routine's exit escape stands, which ends the call. Nothing of the run is
@@ -1110,8 +1015,8 @@ private:
     // the routine's return lands on its exit, which ends the nested call. The step's run is left as it stood.
     void runTheFrameWork(RoutineOnTheLoopsFrame routine, std::uint8_t status);
     // The lowest cell of the stack page the last frame laid holds (RoutineOnAStep::frameBottom), until a routine
-    // run takes it.
-    std::optional<std::uint16_t> lastFrameBottom_;
+    // run takes it: the runner's (cartridge::FieldStack::lastFrameBottom()).
+    std::optional<std::uint16_t>& lastFrameBottom_ = frames_.lastFrameBottom();
     // A whole battle being run (wholeBattle()): its model, what it has made so far, and the step under way.
     struct WholeBattleRun {
         PresentationModel model;
@@ -1182,6 +1087,7 @@ private:
     const TextCorpus* text_ = nullptr;
     std::optional<BattleBackgroundId> noDanceBackground_;
     assets::HiRomImage cartridge_;
+    cartridge::ScriptPlaces scriptPlaces_;
     // While layState() lays a state out: the cells laid, instead of writing the machine.
     LaidState* capture_ = nullptr;
     const BattleCells* positionsFrom_ = nullptr;  // while layState() captures against a cartridge
@@ -1194,7 +1100,7 @@ private:
     // The battle's state laid into the cells, through this oracle's cells (write()). While checkStart() or
     // checkBattle() compares, its byte above the random numbers' position is the scenario's, laid at every step,
     // and while checkBattle() compares its facings were handed the port's ($2F50-$2F51).
-    cartridge::StateLayer layer_{static_cast<cartridge::CellWriter&>(*this)};
+    cartridge::StateLayer layer_{static_cast<cartridge::CellWriter&>(*this), scriptPlaces_};
 };
 
 // Run `work` from the one tick of a run loop on the console's cadence, with no window, stepped as

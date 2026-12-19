@@ -6,7 +6,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <random>
 #include <span>
@@ -30,7 +29,6 @@
 #include "data/ai_scripts.h"
 #include "data/char_ai.h"
 #include "data/monster_sprites.h"
-#include "fixtures/ai_scripts_expected.h"
 #include "ostinato/monster_animation.h"
 #include "ostinato/monster_id.h"
 #include "ostinato/status_id.h"
@@ -61,46 +59,6 @@ constexpr std::uint8_t kMonsterAnimationCommand = 0x2B;
 constexpr std::uint8_t kVariableCommand = 0x2E;
 constexpr std::uint8_t kSwitchCommand = 0x2F;
 constexpr std::uint8_t kEffectCommand = 0x30;
-}  // namespace
-
-namespace detail {
-
-const std::map<const AiStep*, std::uint16_t>& stepPlaces() {
-    static const std::map<const AiStep*, std::uint16_t> places = [] {
-        std::map<const AiStep*, std::uint16_t> map;
-        for (const test::ExpectedAiScript& row : test::kExpectedAiScripts) {
-            const AiScript& script = aiScript(row.id);
-            const auto add = [&](std::span<const AiStep> part, std::uint16_t start) {
-                std::uint16_t at = start;
-                for (const AiStep& step : part) {
-                    map.emplace(&step, at);
-                    at = static_cast<std::uint16_t>(at + aiStepBytes(step).size());
-                }
-            };
-            add(script.turn, row.turnOffset);
-            if (row.counterOffset) {
-                add(script.counter, *row.counterOffset);
-            }
-        }
-        return map;
-    }();
-    return places;
-}
-}  // namespace detail
-
-namespace {
-
-std::uint16_t placeOf(const AiStep* step) {
-    if (step == nullptr) {
-        return 0;
-    }
-    const auto found = stepPlaces().find(step);
-    if (found == stepPlaces().end()) {
-        throw std::logic_error("a script place that is no step of the cartridge's scripts");
-    }
-    return found->second;
-}
-
 }  // namespace
 
 namespace detail {
@@ -154,7 +112,8 @@ ActionCells stepCells(std::uint8_t command, const std::vector<std::uint8_t>& byt
                      static_cast<std::uint16_t>(stored.characters.value_or(0) | stored.monsters.value_or(0) << 8), 0);
 }
 
-AiRunResult portRunResult(const battle::BattleState& state, battle::BattlerSlot actor) {
+AiRunResult portRunResult(const battle::BattleState& state, battle::BattlerSlot actor,
+                          const cartridge::ScriptPlaces& places) {
     const battle::Battler& battler = state.at(actor);
     AiRunResult result;
     for (const battle::Action& action : battler.actions) {
@@ -164,7 +123,7 @@ AiRunResult portRunResult(const battle::BattleState& state, battle::BattlerSlot 
         result.counterActions.push_back(listedActionText(action));
     }
     result.advanceWait = battler.advanceWait;
-    result.script = portScriptPlaces(state, actor);
+    result.script = portScriptPlaces(state, actor, places);
     result.targetingTarget = battler.targetingTarget;
     result.counterAiRanThisStep = state.counterAiRanThisStep;
     result.diedAwaitingCounter = state.diedAwaitingCounter;
@@ -226,8 +185,9 @@ std::string listedActionText(const battle::Action& action) {
     return cells ? cellsText(*cells) : std::string{"an action no script queues"};
 }
 
-AiScriptPlaces portScriptPlaces(const battle::BattleState& state, battle::BattlerSlot slot) {
-    return cartridge::scriptPlacesOf(state, slot, [](const AiStep& step) { return placeOf(&step); });
+AiScriptPlaces portScriptPlaces(const battle::BattleState& state, battle::BattlerSlot slot,
+                                const cartridge::ScriptPlaces& places) {
+    return cartridge::scriptPlacesOf(state, slot, places);
 }
 
 std::string differences(const AiScriptPlaces& port, const AiScriptPlaces& guest) {
@@ -246,24 +206,24 @@ std::string differences(const AiScriptPlaces& port, const AiScriptPlaces& guest)
     return cellDifferences(ours.cells, theirs.cells);
 }
 
-AiRunResult portAiTurn(battle::BattleState& state, battle::BattlerSlot actor) {
+AiRunResult portAiTurn(battle::BattleState& state, battle::BattlerSlot actor, const cartridge::ScriptPlaces& places) {
     battle::BattleHooks hooks;
     battle::CommandExecutor executor{hooks, noText(), MonsterSprites{}};
     state.counterattackRunning = false;
     battle::runAiTurn(state, executor, actor);
-    return portRunResult(state, actor);
+    return portRunResult(state, actor, places);
 }
 
-AiRunResult portAiTurn(AiScenario scenario) {
-    return portAiTurn(scenario.state, scenario.actor);
+AiRunResult portAiTurn(AiScenario scenario, const cartridge::ScriptPlaces& places) {
+    return portAiTurn(scenario.state, scenario.actor, places);
 }
 
-AiRunResult portAiCounter(AiScenario scenario) {
+AiRunResult portAiCounter(AiScenario scenario, const cartridge::ScriptPlaces& places) {
     battle::BattleHooks hooks;
     battle::CommandExecutor executor{hooks, noText(), MonsterSprites{}};
     scenario.state.counterattackRunning = true;
     battle::runAiCounter(scenario.state, executor, scenario.actor, scenario.answering);
-    return portRunResult(scenario.state, scenario.actor);
+    return portRunResult(scenario.state, scenario.actor, places);
 }
 
 std::string differences(const AiRunResult& port, const AiRunResult& guest) {

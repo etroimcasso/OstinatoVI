@@ -297,6 +297,10 @@ IngestedContent ingestCartridge(std::span<const std::uint8_t> rawImage) {
     if (const auto run = romRegion(RomAsset::DANCE_NO_CHANGE_BG_RUN, spoken)) {
         danceKeptRun = art.read(*run);
     }
+    std::span<const std::uint8_t> aiScriptPointers;
+    if (const auto table = romRegion(RomAsset::AI_SCRIPT_PTRS, spoken)) {
+        aiScriptPointers = art.read(*table);
+    }
 
     IngestedContent content{
         .version = *version,
@@ -337,6 +341,7 @@ IngestedContent ingestCartridge(std::span<const std::uint8_t> rawImage) {
         .levelUpExpRun = levelUpExpRun,
         .monsterItemsRun = monsterItemsRun,
         .danceKeptRun = danceKeptRun,
+        .aiScriptPointers = aiScriptPointers,
         .routines = std::move(routines),
     };
     return content;

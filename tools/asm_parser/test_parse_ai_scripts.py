@@ -1116,5 +1116,33 @@ class EndToEndTest(unittest.TestCase):
                 self.assertEqual(fh.read(), text, relative)
 
 
+@unittest.skipIf(_source_root() is None, "disassembly not present")
+class PointerTablePlacementTest(unittest.TestCase):
+    """place_ai_script_ptrs(): the table the source assembles, compared with
+    the cartridge whole and placed at AIScriptPtrs."""
+
+    def test_the_table_is_placed_whole_and_proved(self):
+        rom = common.load_vanilla_rom(_source_root())
+        placed = pas.place_ai_script_ptrs(_source_root(), rom, REPO_ROOT)
+        self.assertEqual([(p.language, p.begin, p.size, p.proved) for p in placed],
+                         [("en", 0xCF8400, 768, 768)])
+
+    def test_not_placed_without_a_cartridge(self):
+        with self.assertRaises(ParseError) as caught:
+            pas.place_ai_script_ptrs(_source_root(), None, REPO_ROOT)
+        self.assertIn("FF6_VANILLA_ROM", str(caught.exception))
+
+    def test_a_pointer_differing_from_the_cartridge_is_refused(self):
+        rom = bytearray(common.load_vanilla_rom(_source_root()))
+        rom[common.hirom_file_offset(pas.POINTERS_SNES) + 2 * 119] ^= 0x01
+        with self.assertRaises(ParseError) as caught:
+            pas.place_ai_script_ptrs(_source_root(), rom, REPO_ROOT)
+        self.assertIn("AIScriptPtrs at $CF8400+238", str(caught.exception))
+
+    def test_the_repository_is_found_from_the_parsers_place(self):
+        rom = common.load_vanilla_rom(_source_root())
+        self.assertEqual(pas.place_ai_script_ptrs(_source_root(), rom)[0].size, 768)
+
+
 if __name__ == "__main__":
     unittest.main()

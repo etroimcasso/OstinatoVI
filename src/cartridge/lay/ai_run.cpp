@@ -4,6 +4,7 @@
 #include "cartridge/lay/state_layer.h"
 
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -29,12 +30,25 @@ using namespace cells;
 using namespace routines;
 using namespace detail;
 
+AiScriptPlaces scriptPlacesOf(const battle::BattleState& state, battle::BattlerSlot slot, const ScriptPlaces& places) {
+    const battle::Battler& battler = state.at(slot);
+    const auto at = [&](const AiStep* step) -> std::uint16_t { return step == nullptr ? 0 : places.of(*step); };
+    const auto part = [&](std::span<const AiStep> steps) -> std::uint16_t {
+        return steps.empty() ? kNoPlace : places.of(steps.front());
+    };
+    return AiScriptPlaces{.turn = part(battler.turnScript),
+                          .counter = part(battler.counterScript),
+                          .turnSkipped = battler.turnResume.blocksSkipped,
+                          .turnWaitPlace = at(battler.turnResume.at),
+                          .counterSkipped = battler.counterResume.blocksSkipped,
+                          .counterWaitPlace = at(battler.counterResume.at)};
+}
+
 void StateLayer::writeAiScriptCells(const battle::BattleState& state) {
     for (int index = 0; index < battle::kBattlerSlots; ++index) {
         const battle::BattlerSlot slot = battle::BattlerSlot::fromIndex(index);
         const auto at = static_cast<std::uint32_t>(index * 2);
-        const AiScriptPlaces places =
-            scriptPlacesOf(state, slot, [&](const AiStep& step) { return cells_.placeOfScriptStep(step); });
+        const AiScriptPlaces places = scriptPlacesOf(state, slot, places_);
         writeWord(kTurnPlace + at, places.turn);
         writeWord(kCounterPlace + at, places.counter);
         writeByte(kTurnSkipped + at, places.turnSkipped);

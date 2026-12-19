@@ -19,6 +19,7 @@
 #include "data/ai_scripts.h"
 #include "ostinato/monster_id.h"
 #include "ostinato/status_id.h"
+#include "script_places_fixture.h"
 #include "with_cartridge.h"
 
 namespace ostinato::test {
@@ -48,7 +49,7 @@ std::optional<AiScriptPlaces> cartridgeReadyAi(const Cartridge& cartridge, const
     if (!guest) {
         return ::testing::AssertionSuccess();
     }
-    const std::string apart = trace::differences(trace::portScriptPlaces(state, slot), *guest);
+    const std::string apart = trace::differences(trace::portScriptPlaces(state, slot, fixtureScriptPlaces()), *guest);
     return apart.empty() ? ::testing::AssertionSuccess() : ::testing::AssertionFailure() << apart;
 }
 
@@ -98,9 +99,9 @@ TEST(AiRunOracleTest, TheMagRoadersCounterattackPartIsWildCatsTurnPart) {
     std::optional<AiScriptPlaces> guest;
     withCartridge(aiCartridge(), [&](const Cartridge& cartridge) { guest = cartridgeReadyAi(cartridge, s, kSelf); });
     expectTheCartridgesCounterPartAt(guest, 3410);
-    EXPECT_EQ(trace::portScriptPlaces(s.state, kSelf).counter, 3410);
+    EXPECT_EQ(trace::portScriptPlaces(s.state, kSelf, fixtureScriptPlaces()).counter, 3410);
     EXPECT_EQ(trace::portScriptPlaces(withScript(aiBattle(), kSelf, static_cast<std::uint16_t>(MonsterId::WILD_CAT)).state,
-                                      kSelf)
+                                      kSelf, fixtureScriptPlaces())
                   .turn,
               3410);
 }
@@ -217,7 +218,7 @@ TEST(AiRunOracleTest, RecruitingGauOnBothSides) {
 
 TEST(AiRunOracleTest, LobosTurnOnTheFixedBattle) {
     const AiScenario s = withScript(aiBattle(), kSelf, static_cast<std::uint16_t>(MonsterId::LOBO));
-    const AiRunResult port = trace::portAiTurn(s);
+    const AiRunResult port = trace::portAiTurn(s, fixtureScriptPlaces());
     withCartridge(aiCartridge(), [&](const Cartridge& cartridge) { expectTheCartridgesTurn(cartridge, s, port); });
     EXPECT_FALSE(port.actions.empty());
 }

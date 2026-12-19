@@ -18,6 +18,7 @@
 
 #include "assets/cartridge.h"
 #include "assets/rom_reader.h"
+#include "data/ai_scripts.h"
 #include "data/battle_commands.h"
 #include "data/battle_gfx_tables.h"
 #include "data/battle_tables.h"
@@ -31,6 +32,7 @@
 #include "ostinato/rom_asset.h"
 #include "ostinato/rom_identity.h"
 
+#include "fixtures/ai_scripts_expected.h"
 #include "fixtures/battle_formula_tables_expected.h"
 #include "vanilla_rom.h"
 
@@ -339,6 +341,19 @@ TEST(Cartridge, TheDanceKeptRunIsTheTableAndTheBytesAfterThem) {
     }
     EXPECT_EQ(zeros, (std::vector<std::size_t>{85, 97, 99, 101, 103, 105, 107, 109, 111, 112, 121, 123, 125, 127, 209,
                                                215, 222, 228, 234, 240, 246, 252}));
+}
+
+// InitAI :7447-7450 reads a script's turn part's place from AIScriptPtrs: the table read in place is 384 words, each
+// the place the parser's assembly of the script block gives that script's turn part.
+TEST(Cartridge, TheAiScriptPointersAreTheTurnPartsPlaces) {
+    const std::vector<std::uint8_t> rom = test::vanillaRom();
+    const assets::IngestedContent content = assets::ingestCartridge(rom);
+    ASSERT_EQ(content.aiScriptPointers.size(), kAiScriptPointerBytes);
+    for (const test::ExpectedAiScript& expected : test::kExpectedAiScripts) {
+        const std::size_t at = 2 * static_cast<std::size_t>(expected.id);
+        EXPECT_EQ(content.aiScriptPointers[at] | content.aiScriptPointers[at + 1] << 8, expected.turnOffset)
+            << "script " << expected.id;
+    }
 }
 
 // InitSpellList :14101-14121 over the cartridge's run: the places the eight settings give the fifty-four spells

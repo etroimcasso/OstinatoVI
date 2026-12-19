@@ -24,6 +24,8 @@
 #include "game/configuration.h"
 #include "ostinato/wallpaper_id.h"
 
+#include "cartridge/calls.h"
+#include "cartridge/read/shown_party.h"
 #include "scenarios/battle/battle_cells.h"
 #include "scenarios/ending/rewards.h"
 
@@ -50,7 +52,7 @@ void setByteAboveRngPosition(StartScenario& scenario, const assets::HiRomImage& 
 // The tables `cartridge` holds that a battle reads past their own rows — the character, esper and command
 // properties, the spell-order run, the random pick's run, the experience run, the item table's run and the run a
 // dance reads — read from the cartridge once and kept for the program's life, set on `start` as a start from the
-// cartridge takes the ingested ones.
+// cartridge takes the ingested ones, with the monster scripts' pointer table beside them.
 void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImage& cartridge);
 // The same tables set on `state`, as a battle started from the cartridge holds them.
 void takeTheCartridgesTables(battle::BattleState& state, const assets::HiRomImage& cartridge);
@@ -67,6 +69,10 @@ void takeTheCartridgesTables(battle::BattleState& state, const assets::HiRomImag
 // start of the table of the backgrounds a dance keeps, as a battle started from the cartridge takes it.
 [[nodiscard]] DanceKeptRun danceKeptRunOf(const assets::HiRomImage& cartridge);
 
+// The monster scripts' pointer table on `cartridge` (data/ai_scripts.h): its kAiScriptPointerBytes, as a battle
+// started from the cartridge takes it as battle::BattleStart::aiScriptPointers.
+[[nodiscard]] std::span<const std::uint8_t> aiScriptPointersOf(const assets::HiRomImage& cartridge);
+
 // The window palettes a new game writes into the saved game on `cartridge`: colors 1 to 7 of each wallpaper's
 // palette (text::defaultWindowPalettes()).
 [[nodiscard]] std::array<game::WindowPalette, kWallpaperCount> newGameWindowPalettesOf(
@@ -75,34 +81,12 @@ void takeTheCartridgesTables(battle::BattleState& state, const assets::HiRomImag
 // The battle's cells, $7E:0000-3FFF, one byte per cell.
 using BattleCells = std::array<std::uint8_t, 0x4000>;
 
-// A call of the sound program's entry (ExecSound_ext, sound/sound_main.asm:81-82) as the graphics program makes
-// it: the command, the song and the volume from $1300-$1302. The oracle answers it in the sound program's place
-// and compares no sound.
-struct SoundCall {
-    std::uint8_t command = 0;
-    std::uint8_t song = 0;
-    std::uint8_t volume = 0;
-    friend bool operator==(const SoundCall&, const SoundCall&) = default;
-};
+// The oracle answers a call of the sound program in the sound program's place and compares no sound.
+using cartridge::SoundCall;
 
-// A place the setup's cast stands a party slot on, as the graphics program keeps it: the entry's x and y doubled,
-// or $FFFF each where it gives none.
-struct CastPosition {
-    std::uint16_t x = 0xFFFF;
-    std::uint16_t y = 0xFFFF;
-    friend bool operator==(const CastPosition&, const CastPosition&) = default;
-};
-
-// The graphics program's cells past $7E:3FFF that show the party as the scene sets it up (cells/battle/
-// shown_party.h): the slots shown in the party, the HUD's four lines, the cast's four places and the background
-// shown, its low byte.
-struct ShownPartyCells {
-    std::uint8_t slotsShownInTheParty = 0;
-    std::array<std::uint8_t, 4> hudLineOrder{};
-    std::array<CastPosition, 4> castPositions{};
-    std::uint8_t backgroundShown = 0;
-    friend bool operator==(const ShownPartyCells&, const ShownPartyCells&) = default;
-};
+// The graphics program's cells past $7E:3FFF that show the party (cartridge/read/shown_party.h).
+using cartridge::CastPosition;
+using cartridge::ShownPartyCells;
 
 // The same cells as the port's state shows the party: its slots shown in the party, its HUD's lines
 // (battle::hudLineOrder()), the places the scene stands its cast on (BattleState::castPlaces) and the background

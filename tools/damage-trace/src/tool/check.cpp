@@ -212,14 +212,14 @@ constexpr std::array<Sweep, 41> kSweeps{{
          s.state.at(slot).aiScript = static_cast<std::uint16_t>(rng() % kAiScriptCount);
          const trace::AiScriptPlaces guest = oracle.readyAi(s, slot);
          battle::readyAi(s.state, slot);
-         return DrawResult{trace::describe(s), "", trace::differences(trace::portScriptPlaces(s.state, slot), guest)};
+         return DrawResult{trace::describe(s), "", trace::differences(trace::portScriptPlaces(s.state, slot, oracle.scriptPlaces()), guest)};
      }},
     {.name = "ai-turns",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const auto actor = battle::BattlerSlot::fromIndex(static_cast<int>(rng() % battle::kBattlerSlots));
          const trace::AiScenario s =
              trace::drawAiRunScenario(rng, static_cast<std::uint16_t>(rng() % kAiScriptCount), actor);
-         return DrawResult{trace::describe(s), "", trace::differences(trace::portAiTurn(s), oracle.aiTurn(s))};
+         return DrawResult{trace::describe(s), "", trace::differences(trace::portAiTurn(s, oracle.scriptPlaces()), oracle.aiTurn(s))};
      }},
     {.name = "ai-counters",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
@@ -230,7 +230,7 @@ constexpr std::array<Sweep, 41> kSweeps{{
          const auto guard = static_cast<trace::CounterGuard>(rng() % trace::kCounterGuards);
          const trace::AiScenario s = trace::drawAiRunScenario(
              rng, script, battle::BattlerSlot::monster(static_cast<int>(rng() % battle::kMonsterSlots)), guard);
-         return DrawResult{trace::describe(s), "", trace::differences(trace::portAiCounter(s), oracle.aiCounter(s))};
+         return DrawResult{trace::describe(s), "", trace::differences(trace::portAiCounter(s, oracle.scriptPlaces()), oracle.aiCounter(s))};
      }},
     {.name = "ai-commands",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {

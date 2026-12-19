@@ -130,7 +130,7 @@ AiCommandResult DamageOracle::aiCommand(const AiScenario& scenario, const battle
     writeByte(kQueuedCommand, static_cast<std::uint8_t>(kCommands[command]));
     writeByte(kQueuedAttack, at(1));
     call([&] {
-        aiCommands_[command](slotIndex(scenario.actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        routines_.aiCommands[command](slotIndex(scenario.actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
     });
     trace_->returnToFrame(kTracedAiCommands[command]);
     AiCommandResult result = readAiCommandResult();

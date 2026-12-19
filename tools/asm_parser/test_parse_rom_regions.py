@@ -606,6 +606,9 @@ class EndToEndTests(unittest.TestCase):
             # backgrounds a dance keeps, found by the table's bytes and
             # CmdAnim_13's long load of it; only English.
             ("DANCE_NO_CHANGE_BG_RUN", "en"): (0xC2E462, 256),
+            # The monster scripts' pointer table, the table the source
+            # assembles compared with the cartridge whole; only English.
+            ("AI_SCRIPT_PTRS", "en"): (0xCF8400, 768),
         })
         # Every English byte of the first three is compared with the
         # cartridge, and every English monster record's stencil number; every
@@ -614,14 +617,14 @@ class EndToEndTests(unittest.TestCase):
         # the 27 esper records', the 32
         # command rows' and the three spell-order tables' bytes, and the random
         # pick's two tables and the ten bytes after them, the 98 experience
-        # steps, the 384 monster item records and the 56 backgrounds a dance
-        # keeps or changes; the Japanese rows are placed by their neighbors
-        # alone.
+        # steps, the 384 monster item records, the 56 backgrounds a dance
+        # keeps or changes and the 384 script pointers; the Japanese rows are
+        # placed by their neighbors alone.
         self.assertEqual(checked,
                          5294 + 256 + 12 + 416 + 504 + 224 + 32 + 147 + 10 + 1408 +
                          5 + 24 + 13 + 13 + 8 + 15 + 7 + 8 + 8 + 17 + 7 + 7 + 27 * 11 + 32 * 2 + 18 + 18 +
                          98 * 2 +
-                         384 * 4 + 56)
+                         384 * 4 + 56 + 384 * 2)
 
     def test_run_check_only_ok(self):
         self.assertEqual(prr.run(self.root, self.repo, check_only=True), 0)

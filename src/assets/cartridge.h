@@ -159,6 +159,12 @@ struct IngestedContent {
     // table has no known place (the Japanese one). A battle takes it as BattleStart::danceKeptRun.
     std::span<const std::uint8_t> danceKeptRun;
 
+    // The monster scripts' pointer table, kAiScriptPointerBytes (data/ai_scripts.h): each script's place in the
+    // cartridge's script block, from which every step's place is worked out (cartridge/lay/script_places.h).
+    // RomAsset::AI_SCRIPT_PTRS; empty on a cartridge where the table has no known place (the Japanese one). A
+    // battle takes it as BattleStart::aiScriptPointers.
+    std::span<const std::uint8_t> aiScriptPointers;
+
     // The cartridge's decompressor on a machine of its own, which the backgrounds decode through.
     // Empty on a cartridge whose decompressor has no known place (the Japanese one).
     std::unique_ptr<CartridgeRoutines> routines;

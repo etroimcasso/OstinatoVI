@@ -92,7 +92,7 @@ AttackerEffectResult DamageOracle::attackerEffect(const DamageScenario& scenario
                                     ? layout == battle::BattleType::Side
                                     : layout == battle::BattleType::Pincer || layout == battle::BattleType::Side);
     const auto status = static_cast<std::uint8_t>(kByteWideStatus | (carry ? kCarryBit : 0));
-    call([&] { doAttackerEffect_(slotIndex(scenario.attacker), status, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.doAttackerEffect(slotIndex(scenario.attacker), status, kBattleDataBank, kBattleDirectPage); });
     trace_->returnToFrame(kTracedRoutines[5]);
     return readAttackerEffectResult();
 }

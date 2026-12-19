@@ -21,6 +21,10 @@ their whole extent. The typed steps are then read back out of those bytes by
 the rules the game's own script reader follows, so a step names what the game
 does with it rather than what the source's macro is called.
 
+The game reads the pointer table itself off the player's cartridge, for the
+place each script part starts at; place_ai_script_ptrs() places it for the ROM
+region table (parse_rom_regions.py).
+
 Structural guarantees, hard-errored at parse/emit time:
   * the set of macros this file replays is exactly the set ai_script.inc
     defines, and every script line is one of them;
@@ -801,12 +805,43 @@ def assemble_scripts(asm_path, symbols):
 
 
 def assert_rom(rom, assembled, path):
+    _compare(rom, POINTERS_SNES, pointer_table_bytes(assembled), "AIScriptPtrs",
+             path)
+    _compare(rom, SCRIPTS_SNES, assembled.block, "AIScript", path)
+
+
+def pointer_table_bytes(assembled):
+    """The pointer table as the assembler lays it: each script's offset in the
+    block, low byte first, in script order."""
     pointers = []
     for number in range(assembled.count):
         offset = assembled.offsets[number]
         pointers += [offset & 0xFF, offset >> 8]
-    _compare(rom, POINTERS_SNES, pointers, "AIScriptPtrs", path)
-    _compare(rom, SCRIPTS_SNES, assembled.block, "AIScript", path)
+    return pointers
+
+
+def place_ai_script_ptrs(source_root, rom, repo_root=None):
+    """The pointer table the battle reads a script's place from: English only,
+    read off the cartridge.
+
+    The table the source assembles is compared with the cartridge over its
+    whole extent at AIScriptPtrs. Returns one Placement of its 768 bytes, all
+    of them proved. `repo_root` defaults to the repository this file lives in,
+    whose headers name the operands the scripts are assembled from.
+    """
+    import parse_font_metrics
+
+    if repo_root is None:
+        repo_root = os.path.dirname(os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__))))
+    paths, _symbols, assembled = read_all(source_root, repo_root)
+    if rom is None:
+        raise ParseError(paths["ai_asm"], 0, "the pointer table's bytes are "
+                         "compared with the cartridge — set FF6_VANILLA_ROM")
+    table = pointer_table_bytes(assembled)
+    _compare(rom, POINTERS_SNES, table, "AIScriptPtrs", paths["ai_asm"])
+    return [parse_font_metrics.Placement(language="en", begin=POINTERS_SNES,
+                                         size=len(table), proved=len(table))]
 
 
 def _compare(rom, snes, want, label, path):

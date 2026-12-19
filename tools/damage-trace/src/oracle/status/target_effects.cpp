@@ -60,7 +60,7 @@ TargetEffectResult DamageOracle::targetEffect(const DamageScenario& scenario, ba
     writeEffectCells(scenario);
     writeTargetEffectCells(scenario);
     call([&] {
-        doTargetEffect_(slotIndex(scenario.attacker), slotIndex(target), kByteWideStatus, kBattleDataBank,
+        routines_.doTargetEffect(slotIndex(scenario.attacker), slotIndex(target), kByteWideStatus, kBattleDataBank,
                         kBattleDirectPage);
     });
     trace_->returnToFrame(kTracedRoutines[6]);

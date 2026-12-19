@@ -1,7 +1,8 @@
 // A battle laid into the cartridge's cells: every cell a field of battle::BattleState determines, written as the
 // cartridge's battle program holds it, through a CellWriter.
 //
-//     cartridge::StateLayer layer{cells};
+//     const cartridge::ScriptPlaces places{start.aiScriptPointers};
+//     cartridge::StateLayer layer{cells, places};
 //     layer.writeBattleState(state);
 //
 // The cells are written by the same writers each routine's own reading of the battle takes — the attack frame's,
@@ -26,6 +27,7 @@
 #include "cartridge/cell_writer.h"
 #include "cartridge/cells/ai/ai.h"
 #include "cartridge/lay/laid.h"
+#include "cartridge/lay/script_places.h"
 
 namespace ostinato::cartridge {
 
@@ -35,25 +37,16 @@ namespace ostinato::cartridge {
 [[nodiscard]] std::array<std::uint8_t, 4> formationBytesAsTheBattleKeepsThem(const battle::BattleState& state);
 
 // `slot`'s script as the cartridge keeps its places: each part's first step and each resume's step, at the place
-// `placeOf` gives a step; an empty part at kNoPlace and no resume at 0.
-template <typename PlaceOf>
-[[nodiscard]] AiScriptPlaces scriptPlacesOf(const battle::BattleState& state, battle::BattlerSlot slot, PlaceOf&& placeOf) {
-    const battle::Battler& battler = state.at(slot);
-    const auto at = [&](const AiStep* step) -> std::uint16_t { return step == nullptr ? 0 : placeOf(*step); };
-    const auto part = [&](std::span<const AiStep> steps) -> std::uint16_t {
-        return steps.empty() ? cells::kNoPlace : placeOf(steps.front());
-    };
-    return AiScriptPlaces{.turn = part(battler.turnScript),
-                          .counter = part(battler.counterScript),
-                          .turnSkipped = battler.turnResume.blocksSkipped,
-                          .turnWaitPlace = at(battler.turnResume.at),
-                          .counterSkipped = battler.counterResume.blocksSkipped,
-                          .counterWaitPlace = at(battler.counterResume.at)};
-}
+// `places` gives a step; an empty part at kNoPlace and no resume at 0. Throws std::logic_error when `places` knows
+// nothing and the slot holds a script.
+[[nodiscard]] AiScriptPlaces scriptPlacesOf(const battle::BattleState& state, battle::BattlerSlot slot,
+                                            const ScriptPlaces& places);
 
 class StateLayer {
 public:
-    explicit StateLayer(CellWriter& cells) noexcept : cells_(cells) {}
+    // A layer writing through `cells`, laying each script's places from `places`. Both are kept by reference and
+    // must outlive the layer.
+    StateLayer(CellWriter& cells, const ScriptPlaces& places) noexcept : cells_(cells), places_(places) {}
 
     // The byte above the random numbers' position ($00BF), which no step of a battle writes: laid at every step
     // when given.
@@ -132,6 +125,7 @@ private:
     void holdPosition(std::uint32_t at, std::uint32_t count) { cells_.holdPosition(at, count); }
 
     CellWriter& cells_;
+    const ScriptPlaces& places_;
 };
 
 }  // namespace ostinato::cartridge

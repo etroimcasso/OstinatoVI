@@ -281,7 +281,7 @@ void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
         const auto layTheNextStage = [&] {
             writeByte(kBackgroundShown, static_cast<std::uint8_t>(readByte(kBackgroundShown) + 1));
             layTheMonsters();
-            initCharMenuOrder_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+            routines_.initCharMenuOrder(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
             loadThePartysSheets();
         };
         // The script that follows the final battle's scroll plays the scroll with time stopped, sets the next
@@ -428,7 +428,7 @@ void DamageOracle::runFrame(Frame frame, FrameWait wait) {
     // wait the refresh and the clock run on the loop's frame, so that what their pushes leave at $15DB is the real
     // machine's (runTheFrameWork()).
     if (wait == FrameWait::TheLoops) {
-        copyStatusesForGraphics_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+        routines_.copyStatusesForGraphics(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
         runTheFrameWork(frameWorkOnTheLoopsFrame(returnBytes(kRefreshALookCall), kRefreshALook, kBtlGfx01AfterTheLooksKey),
                         kWideIndexStatus);
     } else if (wait == FrameWait::TheBattles || frame.refreshesALook) {
@@ -444,7 +444,7 @@ void DamageOracle::runFrame(Frame frame, FrameWait wait) {
                 kByteWideStatus);
             run.clockOnTheLoopsFrame = false;
         } else {
-            updateBattleTime_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+            routines_.updateBattleTime(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
         }
         answering_ = wasAnswering;
     }

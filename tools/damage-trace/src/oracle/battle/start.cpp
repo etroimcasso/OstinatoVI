@@ -103,7 +103,7 @@ void DamageOracle::layTheOpening() {
     writeWord(kBackgroundShown, readWord(kFieldBackground));
     layTheMonsters();
     layThePincerSides();
-    initCharMenuOrder_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+    routines_.initCharMenuOrder(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
     const std::array<std::uint8_t, kEquipmentChangedFlagCount> unchanged{};
     writeBytes(retropp::MemoryRegion{.at = kEquipmentChangedFlagCells, .size = kEquipmentChangedFlagCount}, unchanged);
     // The items obtained: the graphics program's start zeroes the two counts (btlgfx_main.asm:43456-43460)
@@ -122,7 +122,7 @@ void DamageOracle::layTheOpening() {
 void DamageOracle::layTheMonsters() {
     writeByte(kMenuWindowDesign, static_cast<std::uint8_t>(readByte(kMenuAndWallpaper) & kBattleWallpaperBits));
     writeByte(kReachMonsters, kEveryMonster);
-    sceneInit_(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+    routines_.sceneInit(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
     const auto formation = static_cast<FormationId>(readWord(kFormationCell));
     const auto present = static_cast<std::uint8_t>(getFormation(formation).presentAndBg1 & kPresentMonsters);
     writeByte(kMonstersStanding, present);

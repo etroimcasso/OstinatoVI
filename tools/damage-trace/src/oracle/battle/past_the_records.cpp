@@ -14,6 +14,7 @@
 
 #include "cartridge/cells/battle/state.h"
 #include "cartridge/cells/ending/records.h"
+#include "cartridge/read/past_the_records.h"
 #include "scenarios/ending/records_shared.h"
 
 namespace ostinato::trace {
@@ -35,18 +36,6 @@ battle::PastTheRecords DamageOracle::readPastTheRecords() {
     return pastTheRecordsAsTheyStand();
 }
 
-battle::PastTheRecords DamageOracle::pastTheRecordsAsTheyStand() {
-    battle::PastTheRecords past;
-    const std::vector<std::uint8_t> record =
-        machine_.read(retropp::MemoryRegion{.at = kRecordForNoRecord, .size = kRecordSize});
-    past.recordForNoRecord = recordFromBytes(std::span<const std::uint8_t>(record));
-    past.weaponBelowTheFirst = static_cast<ItemId>(readByte(kWeaponBelowTheFirst));
-    past.maxHpHighByteBelowTheFirst = readByte(kMaxHpHighByteBelowTheFirst);
-    past.maxMpHighByteBelowTheFirst = readByte(kMaxMpHighByteBelowTheFirst);
-    for (std::uint32_t byte = 0; byte < past.upperPlanesOfTheEquipmentRows.size(); ++byte) {
-        past.upperPlanesOfTheEquipmentRows[byte] = readByte(kUpperPlanesOfTheEquipmentRows + byte);
-    }
-    return past;
-}
+battle::PastTheRecords DamageOracle::pastTheRecordsAsTheyStand() { return cartridge::pastTheRecordsOn(machine_); }
 
 }  // namespace ostinato::trace

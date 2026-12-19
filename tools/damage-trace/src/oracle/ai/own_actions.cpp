@@ -62,7 +62,7 @@ AttackResult DamageOracle::ownAction(const DamageScenario& scenario, const battl
     writeByte(kQueuedCommand, bytes.command);
     writeByte(kQueuedAttack, bytes.attack);
     call([&] {
-        ownActions_[bytes.routine](slotIndex(scenario.attacker), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        routines_.ownActions[bytes.routine](slotIndex(scenario.attacker), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
     });
     AttackResult result = readAttackResult(false);
     std::array<bool, battle::kBattlerSlots> waiting{};

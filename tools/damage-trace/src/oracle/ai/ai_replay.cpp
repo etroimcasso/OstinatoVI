@@ -24,7 +24,6 @@
 #include "battle/items_obtained.h"
 #include "data/ai_scripts.h"
 #include "data/char_ai.h"
-#include "fixtures/ai_scripts_expected.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
@@ -53,42 +52,18 @@ using namespace cartridge::detail;
 
 namespace {
 
-// The step at `place` in the cartridge's script block; none for 0, the place of a part that has
-// never stopped at a wait (no step after a wait is the block's first).
-const AiStep* stepAt(std::uint16_t place) {
-    if (place == 0) {
-        return nullptr;
-    }
-    for (const auto& [step, at] : stepPlaces()) {
-        if (at == place) {
-            return step;
-        }
-    }
-    throw std::runtime_error("a script place, " + std::to_string(place) + ", that is no step of the cartridge's scripts");
-}
-
-// The script whose turn part starts at `place`, if one does.
-std::optional<std::uint16_t> scriptWithTurnAt(std::uint16_t place) {
-    for (const test::ExpectedAiScript& row : test::kExpectedAiScripts) {
-        if (row.turnOffset == place) {
-            return row.id;
-        }
-    }
-    return std::nullopt;
-}
-
-// The script part that starts at `place`: a script's turn part, or its counterattack part; none for
-// $FFFF. Mag Roader's counterattack part starts where Wild Cat's turn part does, and is the same steps.
-std::span<const AiStep> partAt(std::uint16_t place) {
+// The script part that starts at `place` in the cartridge's script block, as `places` has them: a script's turn
+// part, or its counterattack part; none for $FFFF. Mag Roader's counterattack part starts where Wild Cat's turn part
+// does, and is the same steps.
+std::span<const AiStep> partAt(const cartridge::ScriptPlaces& places, std::uint16_t place) {
     if (place == kNoPlace) {
         return {};
     }
-    for (const test::ExpectedAiScript& row : test::kExpectedAiScripts) {
-        const AiScript& script = aiScript(row.id);
-        if (row.turnOffset == place) {
-            return script.turn;
-        }
-        if (row.counterOffset && *row.counterOffset == place) {
+    if (const std::optional<std::uint16_t> script = places.scriptWithTurnAt(place)) {
+        return aiScript(*script).turn;
+    }
+    for (const AiScript& script : aiScripts()) {
+        if (!script.counter.empty() && places.of(script.counter.front()) == place) {
             return script.counter;
         }
     }
@@ -172,13 +147,13 @@ AiScenario DamageOracle::readAiScenario(battle::BattlerSlot actor) {
         battler.triggers.retort = (readByte(kRetort + at) & 1) != 0;
         const std::uint8_t wait = readByte(kAdvanceWait + at);
         battler.advanceWait = wait == kUnsetWait ? std::nullopt : std::optional<std::uint8_t>(wait);
-        battler.turnScript = partAt(readWord(kTurnPlace + at));
-        battler.counterScript = partAt(readWord(kCounterPlace + at));
+        battler.turnScript = partAt(scriptPlaces_, readWord(kTurnPlace + at));
+        battler.counterScript = partAt(scriptPlaces_, readWord(kCounterPlace + at));
         battler.hasCounterScript = !battler.counterScript.empty();
         battler.turnResume = battle::AiResume{.blocksSkipped = readByte(kTurnSkipped + at),
-                                              .at = stepAt(readWord(kTurnWaitPlace + at))};
+                                              .at = scriptPlaces_.stepAt(readWord(kTurnWaitPlace + at))};
         battler.counterResume = battle::AiResume{.blocksSkipped = readByte(kCounterSkipped + at),
-                                                 .at = stepAt(readWord(kCounterWaitPlace + at))};
+                                                 .at = scriptPlaces_.stepAt(readWord(kCounterWaitPlace + at))};
     }
 
     // The reach check's cells as the game keeps them: on the field or about to be, the second cell
@@ -393,7 +368,7 @@ std::string DamageOracle::replayAiCall(const TracedCall& call, const TracedRouti
             return found->second;
         };
         const auto place = static_cast<std::uint16_t>(byteOf(kTurnPlace + at) | byteOf(kTurnPlace + at + 1) << 8);
-        const std::optional<std::uint16_t> script = scriptWithTurnAt(place);
+        const std::optional<std::uint16_t> script = scriptPlaces_.scriptWithTurnAt(place);
         if (!script) {
             throw std::runtime_error("InitAI wrote a turn place, " + std::to_string(place) + ", where no script starts");
         }
@@ -403,7 +378,7 @@ std::string DamageOracle::replayAiCall(const TracedCall& call, const TracedRouti
         AiScenario s = readAiScenario(*slot);
         s.state.at(*slot).aiScript = *script;
         battle::readyAi(s.state, *slot);
-        const AiScriptPlaces port = portScriptPlaces(s.state, *slot);
+        const AiScriptPlaces port = portScriptPlaces(s.state, *slot, scriptPlaces_);
         overlay(call.writes);
         return differences(port, readScriptPlaces(*slot));
     }
@@ -426,7 +401,7 @@ std::string DamageOracle::replayAiCall(const TracedCall& call, const TracedRouti
         overlayReads();
         const AiRunResult before = readAiRunResult(*actor);
         AiScenario s = readAiScenario(*actor);
-        const AiRunResult port = counter ? portAiCounter(s) : portAiTurn(s);
+        const AiRunResult port = counter ? portAiCounter(s, scriptPlaces_) : portAiTurn(s, scriptPlaces_);
         overlay(call.writes);
         AiRunResult guest = readAiRunResult(*actor);
         guest.actions = added(guest.actions, before.actions);
@@ -506,7 +481,7 @@ std::string DamageOracle::replayAiCall(const TracedCall& call, const TracedRouti
         const battle::BattlerSlot actor = battle::BattlerSlot::fromIndex(index);
         rebuild();
         DamageOracle::call(
-            [&] { aiCommands_[command](slotIndex(actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+            [&] { routines_.aiCommands[command](slotIndex(actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
         if (!differences(readAiCommandResult(), recorded).empty()) {
             continue;
         }

@@ -90,7 +90,7 @@ SpellLearningResult DamageOracle::learnFromEsper(const RecordScenario& scenario)
     writeByte(kPartyHasMagicite, kMagiciteBit);
     writeByte(kWinFlags, 0);
     call([&] {
-        learnGenjuMagic_(scenario.record.esper.byte(),
+        routines_.learnGenjuMagic(scenario.record.esper.byte(),
                          static_cast<std::uint16_t>(recordAt(scenario.recordIndex) - kCharacterRecords),
                          kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
     });
@@ -104,7 +104,7 @@ LevelUpResult DamageOracle::levelUp(const RecordScenario& scenario) {
     }
     writeRecordScenario(scenario);
     call([&] {
-        doLevelUp_(static_cast<std::uint16_t>(recordAt(scenario.recordIndex) - kCharacterRecords), kWideIndexStatus,
+        routines_.doLevelUp(static_cast<std::uint16_t>(recordAt(scenario.recordIndex) - kCharacterRecords), kWideIndexStatus,
                    kBattleDataBank, kBattleDirectPage);
     });
     trace_->returnToFrame(kDoLevelUpRoutine);

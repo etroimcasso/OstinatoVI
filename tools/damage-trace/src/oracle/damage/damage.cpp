@@ -45,14 +45,14 @@ std::uint16_t DamageOracle::magicDamage(std::uint8_t power, std::uint8_t magicSt
     writeByte(kAttackerStat, magicStat);
     writeByte(kAttackerLevel, level);
     writeWord(kDamage, 0);
-    call([&] { calcMagicDmg_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.calcMagicDmg(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     return readWord(kDamage);
 }
 
 std::uint16_t DamageOracle::calcDamage(const DamageScenario& scenario) {
     writeScenario(scenario);
     writeContext(scenario);
-    call([&] { calcDmg_(slotIndex(scenario.attacker), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.calcDmg(slotIndex(scenario.attacker), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     trace_->returnToFrame(kTracedRoutines[0]);
     return readWord(kDamage);
 }
@@ -61,7 +61,7 @@ std::uint16_t DamageOracle::relicBonus(const DamageScenario& scenario, std::uint
     writeScenario(scenario);
     writeWord(kDamage, damage);
     call([&] {
-        relicDmgEffect_(slotIndex(scenario.attacker), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        routines_.relicDmgEffect(slotIndex(scenario.attacker), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
     });
     return readWord(kDamage);
 }
@@ -70,7 +70,7 @@ MultiplierResult DamageOracle::applyMultiplier(const DamageScenario& scenario) {
     writeScenario(scenario);
     std::uint16_t damage = 0;
     call([&] {
-        damage = applyDmgMult_(static_cast<std::uint16_t>(scenario.attack.damage), kWideAccumulatorStatus,
+        damage = routines_.applyDmgMult(static_cast<std::uint16_t>(scenario.attack.damage), kWideAccumulatorStatus,
                                kBattleDataBank, kBattleDirectPage);
     });
     return MultiplierResult{.damage = damage, .stepsLeft = readByte(kMultiplier)};
@@ -81,7 +81,7 @@ TargetDamageResult DamageOracle::targetDamage(const DamageScenario& scenario, ba
     writeTargetCells(scenario);
     writeContext(scenario);
     call([&] {
-        calcTargetDmg_(slotIndex(scenario.attacker), slotIndex(target), kWideAccumulatorStatus, kBattleDataBank,
+        routines_.calcTargetDmg(slotIndex(scenario.attacker), slotIndex(target), kWideAccumulatorStatus, kBattleDataBank,
                        kBattleDirectPage);
     });
     trace_->returnToFrame(kTracedRoutines[1]);
@@ -94,7 +94,7 @@ ApplyDamageResult DamageOracle::applyDamage(const DamageScenario& scenario) {
     writeApplyCells(scenario);
     writeContext(scenario);
     call([&] {
-        applyAndShowDmg_(slotIndex(scenario.attacker), kWideAccumulatorStatus, kBattleDataBank, kBattleDirectPage);
+        routines_.applyAndShowDmg(slotIndex(scenario.attacker), kWideAccumulatorStatus, kBattleDataBank, kBattleDirectPage);
     });
     trace_->returnToFrame(kTracedRoutines[2]);
     return readApplyResult();
@@ -192,7 +192,7 @@ ReflectedAttackResult DamageOracle::reflectedAttack(const DamageScenario& scenar
     writeApplyCells(scenario);
     writeAimCells(scenario);
     call([&] {
-        calcReflectDmg_(maskOf(scenario.attack.params.reflectedOff), slotIndex(scenario.attacker),
+        routines_.calcReflectDmg(maskOf(scenario.attack.params.reflectedOff), slotIndex(scenario.attacker),
                         kWideAccumulatorStatus, kBattleDataBank, kBattleDirectPage);
     });
     return readReflectResult();

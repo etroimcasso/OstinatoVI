@@ -162,6 +162,12 @@ struct BattleStart {
     LevelUpExpRun levelUpExpRun = compiledLevelUpExpRun();
     MonsterItemsRun monsterItemsRun = compiledMonsterItemsRun();
     DanceKeptRun danceKeptRun = compiledDanceKeptRun();
+
+    // The cartridge's monster script pointer table, kAiScriptPointerBytes (data/ai_scripts.h), from which the
+    // cartridge's battle program finds where each script step lies (cartridge/lay/script_places.h). The battle
+    // itself never reads it: it is the cartridge's layout, which only a machine running the cartridge needs.
+    // Empty by default; a battle started from the cartridge takes assets::IngestedContent::aiScriptPointers.
+    std::span<const std::uint8_t> aiScriptPointers;
 };
 
 // What the game keeps from a battle.

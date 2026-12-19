@@ -16,6 +16,8 @@
 
 #include "retropp/memory_region.h"
 
+#include "cartridge/read/write_back.h"
+
 #include "battle/battle_inventory.h"
 #include "battle/battle_script.h"
 #include "battle/battle_start.h"
@@ -149,7 +151,7 @@ ItemsObtainedResult DamageOracle::mergeItemsObtained(const ItemsObtainedScenario
 }
 
 battle::ItemsObtainedTail DamageOracle::itemsObtainedTailAtPowerOn() {
-    call([&] { decompCutsceneProg_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.decompCutsceneProg(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     return readItemsObtainedTail();
 }
 
@@ -252,7 +254,7 @@ EndingRefresh DamageOracle::readEndingRefresh(const std::vector<int>& refreshed)
 EndingResult DamageOracle::endingOnItsFrame(const EndingScenario& scenario, const RoutineOnTheLoopsFrame& routine) {
     return callEnding(scenario, [&] {
         runOnTheLoopsFrame(routine, [&] {
-            fieldCall_(routine.in.a, routine.in.x, routine.in.y, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+            routines_.fieldCall(routine.in.a, routine.in.x, routine.in.y, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
         });
     });
 }
@@ -445,35 +447,14 @@ std::string DamageOracle::replayEnding(const TracedEnding& ending) {
 
 WriteBackResult DamageOracle::writeBack(const EndingScenario& scenario) {
     writeEndingScenario(scenario);
-    call([&] { updateSram_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.updateSram(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     return readWriteBack();
 }
 
 WriteBackResult DamageOracle::readWriteBack() {
-    WriteBackResult result;
-    result.cells = readParty();
-    for (std::size_t slot = 0; slot < game::kInventorySlots; ++slot) {
-        const auto at = static_cast<std::uint32_t>(slot);
-        result.inventory[slot] = game::InventorySlot{.item = static_cast<ItemId>(readByte(kSavedItems + at)),
-                                                     .quantity = readByte(kSavedQuantities + at)};
-    }
+    WriteBackResult result = cartridge::writeBackOn(machine_);
+    // Read into a result, the bytes past the records are held by the gate as a scenario's are.
     result.pastTheRecords = readPastTheRecords();
-    result.byteAfterTheBackground = readByte(kByteAfterTheBackgroundCell);
-    result.fieldFlags = battle::FieldBattleFlags{.bits = readByte(kFieldFlags)};
-    const std::vector<std::uint8_t> afterTheFlags = machine_.read(
-        retropp::MemoryRegion{.at = kBytesAfterTheFieldFlagsCell, .size = battle::kBytesAfterTheFieldFlags});
-    std::copy(afterTheFlags.begin(), afterTheFlags.end(), result.bytesAfterTheFieldFlags.begin());
-    result.fieldEquipmentEffects = readByte(kFieldEquipmentEffectsCell);
-    const std::vector<std::uint8_t> page =
-        machine_.read(retropp::MemoryRegion{.at = kFieldDirectPageCopy, .size = battle::kFieldDirectPageCells});
-    result.fieldDirectPage.emplace();
-    std::copy(page.begin(), page.end(), result.fieldDirectPage->begin());
-    const std::vector<std::uint8_t> variables =
-        machine_.read(retropp::MemoryRegion{.at = kSavedVariables, .size = game::kBattleVariables});
-    std::copy(variables.begin(), variables.end(), result.switches.variables.begin());
-    for (std::size_t battle = 0; battle < result.veldtBattles.size(); ++battle) {
-        result.veldtBattles.set(battle, (readByte(kVeldtBattles + static_cast<std::uint32_t>(battle / 8)) >> (battle % 8) & 1) != 0);
-    }
     return result;
 }
 

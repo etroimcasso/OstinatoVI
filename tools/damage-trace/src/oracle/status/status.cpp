@@ -36,7 +36,7 @@ StatusChangesResult DamageOracle::statusChanges(const DamageScenario& scenario) 
     writeScenario(scenario);
     writeTargetCells(scenario);
     writeStatusCells(scenario);
-    call([&] { updateStatus_(kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.updateStatus(kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     trace_->returnToFrame(kTracedRoutines[3]);
     return readStatusChangesResult();
 }
@@ -78,7 +78,7 @@ StatusEffectResult DamageOracle::statusEffect(const DamageScenario& scenario, ba
     writeTargetCells(scenario);
     writeStatusCells(scenario);
     call([&] {
-        magicStatusEffect_(slotIndex(scenario.attacker), slotIndex(target), kWideAccumulatorStatus, kBattleDataBank,
+        routines_.magicStatusEffect(slotIndex(scenario.attacker), slotIndex(target), kWideAccumulatorStatus, kBattleDataBank,
                            kBattleDirectPage);
     });
     trace_->returnToFrame(kTracedRoutines[4]);

@@ -13,9 +13,6 @@
 #include <array>
 #include <cstdint>
 #include <span>
-#include <stdexcept>
-
-#include "data/ai_scripts.h"
 
 namespace ostinato::cartridge {
 
@@ -56,13 +53,6 @@ public:
     virtual void holdPosition(std::uint32_t at, std::uint32_t count) { static_cast<void>(at), static_cast<void>(count); }
     // A cell of the graphics program's, laid from the state.
     virtual void keptByTheGraphicsProgram(std::uint32_t at) { static_cast<void>(at); }
-
-    // Where `step` lies in the cartridge's bank of monster scripts, as the script places hold it. A writer that knows
-    // no places throws std::logic_error.
-    [[nodiscard]] virtual std::uint16_t placeOfScriptStep(const AiStep& step) {
-        static_cast<void>(step);
-        throw std::logic_error("the places of the cartridge's monster scripts are not known to this writer");
-    }
 
     // True for a writer that writes nothing to a machine: the cells a routine has in flight are not laid, and what
     // lies past the party's records is left alone.

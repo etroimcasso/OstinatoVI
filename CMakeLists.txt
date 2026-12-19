@@ -199,10 +199,18 @@ target_compile_options(ostinato-vi-lib PRIVATE ${_ostinato_warn})
 target_link_libraries(ostinato-vi-lib PUBLIC retropp::engine ostinato-cartridge)
 
 # The cartridge's battle program as the game knows it: the cells it reads and writes, the addresses of its
-# routines, the frame its interrupt pushes, and a battle's state laid into its cells. It reads the port's
+# routines, the machine hosting the cartridge with its routines bound and its escapes, a battle run on the
+# field's stack, the frame its interrupt pushes, where its monster scripts' steps lie, a battle's state laid
+# into its cells, and what a battle leaves there read back. It reads the port's
 # battle state, and the port's library links it, so each links the other; both are static.
 add_library(ostinato-cartridge STATIC
+    src/cartridge/frame/field_stack.cpp
     src/cartridge/frame/interrupt_frame.cpp
+    src/cartridge/machine.cpp
+    src/cartridge/read/looks.cpp
+    src/cartridge/read/past_the_records.cpp
+    src/cartridge/read/shown_party.cpp
+    src/cartridge/read/write_back.cpp
     src/cartridge/lay/attack.cpp
     src/cartridge/lay/ai_commands.cpp
     src/cartridge/lay/ai_run.cpp
@@ -215,6 +223,7 @@ add_library(ostinato-cartridge STATIC
     src/cartridge/lay/party.cpp
     src/cartridge/lay/past_the_records.cpp
     src/cartridge/lay/rewards.cpp
+    src/cartridge/lay/script_places.cpp
     src/cartridge/lay/start.cpp
     src/cartridge/lay/state_actions.cpp
     src/cartridge/lay/state_battle.cpp
@@ -674,9 +683,11 @@ gtest_discover_tests(ostinato-vi-misc-tests)
 
 # The monster AI scripts as data: every script's steps turned back into bytes and compared with the
 # cartridge over the whole script block, the table against its fixture, scripts traced by hand from
-# the script source, and what no script holds. Own binary so the other baselines stay frozen.
+# the script source, and what no script holds; and where the cartridge keeps each step, worked out of
+# its pointer table. Own binary so the other baselines stay frozen.
 add_executable(ostinato-vi-ai-scripts-tests
-    tests/test_ai_scripts.cpp)
+    tests/test_ai_scripts.cpp
+    tests/test_script_places.cpp)
 target_compile_features(ostinato-vi-ai-scripts-tests PRIVATE cxx_std_20)
 target_compile_options(ostinato-vi-ai-scripts-tests PRIVATE ${_ostinato_warn})
 target_include_directories(ostinato-vi-ai-scripts-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)

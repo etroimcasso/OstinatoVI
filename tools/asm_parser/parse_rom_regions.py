@@ -21,8 +21,12 @@ Sources:
     dialog font's width table, the choice-cursor arrow, the monster graphics
     properties, the battle backgrounds' two pointer tables, the dying
     monster's palette, the decompressor routine, the dance table and the
-    character properties are nine more; six calls whose returns lie on the stack
-    the battle runs on are placed the same way (parse_call_sites.py).
+    character properties are nine more; the esper properties, the battle
+    command properties, the spell-order tables, the random pick's command
+    tables, the run the level check reads, the run the win's drop reads, the
+    run the dance's animation reads and the monster scripts' pointer table are
+    eight more; six calls whose returns lie on the stack the battle runs on are
+    placed the same way (parse_call_sites.py).
   * tools/extract_assets.py — the three CRC32 branches that name a ROM, the
     language each maps to, and the copier-header size its diagnostic names.
   * cfg/ff6-en.cfg — the linker's bank map, whose ROM-region extent gives the
@@ -79,6 +83,7 @@ import re
 import sys
 
 import common
+import parse_ai_scripts
 import parse_battle_cmd_prop
 import parse_battle_gfx_tables
 import parse_battle_main_tables
@@ -258,6 +263,13 @@ def _resolve_dance_no_change_bg_run(source_root, _rip_rows):
         source_root, _load_rom_if_present(source_root))
 
 
+def _resolve_ai_script_ptrs(source_root, _rip_rows):
+    """The monster scripts' pointer table: English only, the table the source
+    assembles compared with the cartridge whole."""
+    return parse_ai_scripts.place_ai_script_ptrs(source_root,
+                                                 _load_rom_if_present(source_root))
+
+
 # The families sourced from the assembly: the world animation frames, whose
 # artwork upstream rips but whose arrangements it leaves in the assembly; the
 # dialog font's width table, between two ripped fonts; the choice-cursor
@@ -276,9 +288,10 @@ def _resolve_dance_no_change_bg_run(source_root, _rip_rows):
 # which its tests read past for a command byte of 32 and up; the experience
 # steps with the two bytes before them, which the level check reads on into
 # the next bank for a level of 0; the monster item table, which the win's drop
-# reads on into the next bank for a slot holding no monster; and the table of
+# reads on into the next bank for a slot holding no monster; the table of
 # the backgrounds a dance keeps, which the dance's animation reads past for a
-# background shown of 56 and up.
+# background shown of 56 and up; and the monster scripts' pointer table, from
+# which the battle works out where each script part starts.
 _ASM_REGIONS = (
     AsmRegion(asset="WORLD_ANIM_FRAMES",
               path="src/world/world_anim.asm",
@@ -334,6 +347,9 @@ _ASM_REGIONS = (
     AsmRegion(asset="DANCE_NO_CHANGE_BG_RUN",
               path="src/btlgfx/btlgfx_main.asm",
               resolve=_resolve_dance_no_change_bg_run),
+    AsmRegion(asset="AI_SCRIPT_PTRS",
+              path="src/battle/ai_script.asm",
+              resolve=_resolve_ai_script_ptrs),
 )
 
 # Upstream ROM names -> the GameVersion enumerator each is. Every name the CRC
