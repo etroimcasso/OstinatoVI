@@ -99,6 +99,7 @@ add_library(ostinato-vi-lib STATIC
     src/battle/morph.cpp
     src/battle/party_looks.cpp
     src/battle/party_setup.cpp
+    src/battle/past_a_table.cpp
     src/battle/past_the_records.cpp
     src/battle/player_intake.cpp
     src/battle/presentation.cpp
@@ -784,6 +785,7 @@ add_executable(ostinato-vi-battle-core-tests
     tests/test_field_equipment_effects.cpp
     tests/test_item_record_bits.cpp
     tests/test_party_setup.cpp
+    tests/test_past_a_table.cpp
     tests/test_player_intake.cpp
     tests/test_record_index.cpp
     tests/test_refresh_places.cpp

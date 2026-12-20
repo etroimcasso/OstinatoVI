@@ -168,6 +168,13 @@ struct BattleStart {
     // itself never reads it: it is the cartridge's layout, which only a machine running the cartridge needs.
     // Empty by default; a battle started from the cartridge takes assets::IngestedContent::aiScriptPointers.
     std::span<const std::uint8_t> aiScriptPointers;
+
+    // The whole cartridge image, which a battle that can jump past a table (jumpsArePossible() in
+    // battle/past_a_table.h) hosts on a machine of its own to run the cartridge's battle program beside its own
+    // (battle/battle_sim.h). The battle itself never reads it. Empty by default; a battle started from the
+    // cartridge takes assets::IngestedContent::image. Such a battle with no image runs on its own, and its jump
+    // throws std::logic_error naming the cartridge.
+    std::span<const std::uint8_t> cartridgeImage;
 };
 
 // What the game keeps from a battle.

@@ -14,6 +14,7 @@
 #include "retropp/snes.h"
 
 #include "cartridge/cells/damage/per_target.h"
+#include "cartridge/frame/interrupt_frame.h"
 #include "cartridge/routines.h"
 
 namespace ostinato::cartridge {
@@ -247,7 +248,9 @@ void Machine::declareTheEscapes() {
     vm_.registerEscapes(landings);
 
     // The graphics program's entry answers here: the command in the accumulator, the cells the graphics program
-    // reads at their places, and the stack pointer it is entered with.
+    // reads at their places, the stack pointer it is entered with, the index registers and the status. The status
+    // ExecBtlGfx saved lies four bytes above the stack pointer, under its long call's return.
+    constexpr std::uint16_t kSavedStatusAbove = 4;
     const auto cell = [](std::uint32_t at) { return retropp::Location::memory(kWorkRam | at); };
     vm_.registerEscapes(retropp::escapes(retropp::GuestEscape{
         .key = kGraphicsKey,
@@ -255,11 +258,16 @@ void Machine::declareTheEscapes() {
         .replaces = retropp::routine(
             retropp::RoutineBinding{.inputs = {retropp::snes::A, cell(0x0010), cell(0x2D6E), cell(0x2D72),
                                                cell(0x2E72), cell(0x2E76), cell(0x2F35), cell(0x2F39), cell(0x2F3D),
-                                               retropp::snes::S}},
+                                               retropp::snes::S, retropp::snes::X, retropp::snes::Y,
+                                               retropp::snes::P}},
             [this](std::uint8_t command, std::uint8_t slot, std::uint32_t script, std::uint8_t scriptEnd,
                    std::uint32_t item, std::uint8_t itemLast, std::uint32_t first4, std::uint32_t middle4,
-                   std::uint32_t last4, std::uint16_t stackPointer) {
-                GraphicsCall call{.command = command, .slot = slot, .stackPointer = stackPointer};
+                   std::uint32_t last4, std::uint16_t stackPointer, std::uint16_t x, std::uint16_t y,
+                   std::uint8_t status) {
+                GraphicsCall call{.command = command, .slot = slot, .stackPointer = stackPointer, .x = x, .y = y};
+                call.status = vm_.read(retropp::MemoryRegion{
+                    .at = kWorkRam + static_cast<std::uint16_t>(stackPointer + kSavedStatusAbove), .size = 1})[0];
+                checkTheStatusAtTheCall(call, status);
                 const auto unpack = [](auto& bytes, std::size_t from, std::uint32_t word) {
                     for (std::size_t i = 0; i < 4; ++i) {
                         bytes[from + i] = static_cast<std::uint8_t>(word >> (8 * i) & 0xFF);

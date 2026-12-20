@@ -5,6 +5,8 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
+#include <string>
 
 #include "data/esper_properties.h"
 #include "data/level_up.h"
@@ -62,7 +64,7 @@ struct EsperBonusRule {
 };
 
 // One rule per bonus, in the bonus's order.
-constexpr std::array<EsperBonusRule, 17> kEsperBonusRules{{
+constexpr std::array<EsperBonusRule, kLevelUpBonuses> kEsperBonusRules{{
     {EsperBonus::HP_10, raiseHpGain<kTenPercentOf256>},
     {EsperBonus::HP_30, raiseHpGain<kThirtyPercentOf256>},
     {EsperBonus::HP_50, raiseHpGain<kFiftyPercentOf256>},
@@ -106,6 +108,10 @@ StatBonusTargets statBonusTargetsPastTheRecords(game::CharacterRecord& pastTheRe
 }
 
 void applyEsperBonus(EsperBonus bonus, LevelUpGains& gains, const StatBonusTargets& stats) {
+    if (jumpsPastTheBonusTable(bonus)) {
+        throw std::logic_error("esper bonus " + std::to_string(static_cast<int>(bonus)) +
+                               " jumps past the bonus table, which the cartridge's own battle program runs");
+    }
     const auto index = static_cast<std::size_t>(bonus);
     if (index >= kEsperBonusRules.size()) {
         return;

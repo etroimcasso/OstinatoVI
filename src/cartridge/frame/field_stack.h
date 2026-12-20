@@ -20,10 +20,19 @@
 #include <optional>
 #include <vector>
 
+#include "cartridge/calls.h"
 #include "cartridge/cell_writer.h"
 #include "cartridge/machine.h"
+#include "cartridge/routines.h"
 
 namespace ostinato::cartridge {
+
+// The ten bytes every routine of the loop runs below: the field's frame and the battle's status.
+inline constexpr std::size_t kLoopsFrameBytes = 10;
+// From the stack pointer a graphics call is made with to the lowest of the loop's ten bytes, when the loop makes the
+// call: ExecBtlGfx's long call's return (3), its `php`, `phy` and `phx` (3, both register widths narrow) and the
+// loop's `jsr ExecBtlGfx` return (2), and one more to the byte above them (battle_main.asm:73, :16370-16383).
+inline constexpr std::uint16_t kGraphicsCallBytesToTheLoopsBottom = 9;
 
 // The registers a routine run on the loop's frame is entered with: the accumulator wide, X and Y.
 struct RoutineRegisters {
@@ -42,6 +51,17 @@ struct RoutineOnTheLoopsFrame {
     RoutineRegisters in;
     std::uint8_t partyZLevel = 0;
     const char* exitKey = nullptr;
+    // The lowest of the loop's ten bytes, under which `belowTheLoop` is laid: the field's own loop, at the top of its
+    // stack, unless the loop runs deeper (frameWorkOnTheLoopsFrame()).
+    std::uint16_t loopsBottom = routines::kFieldStackTop + 1 - kLoopsFrameBytes;
+};
+
+// The registers and status the battle program held at its last graphics call (GraphicsCall::x, y and status): the
+// loop's head is entered with them on the step after, as the loop reaches it from that call.
+struct RegistersAtTheLastCall {
+    std::uint16_t x = 0;
+    std::uint16_t y = 0;
+    std::uint8_t status = routines::kByteWideStatus;
 };
 
 // A battle being run on the field's stack, or one routine of its loop.
@@ -72,10 +92,9 @@ struct FieldStackRun {
     std::optional<std::array<std::uint8_t, 2>> underTheCallReturn;
     // The three bytes under a resumed step's entry, put back once the loop's head has run its first instruction.
     std::array<std::uint8_t, 3> underTheResume{};
+    // The registers the last graphics call was made with, which the next step's entry at the loop's head takes.
+    std::optional<RegistersAtTheLastCall> registersAtTheLastCall;
 };
-
-// The ten bytes every routine of the loop runs below.
-inline constexpr std::size_t kLoopsFrameBytes = 10;
 
 // The bytes a call leaves on the stack, top first: its return, the address of its last byte — the high byte, then
 // the low — for a `jsr` at `call`; with the bank above them for a `jsl`.
@@ -92,8 +111,8 @@ inline constexpr std::size_t kLoopsFrameBytes = 10;
 
 class FieldStack {
 public:
-    // A runner on `machine`, writing the frames through `cells`; `layAtTheLoopsWait` lays what lies below the party's
-    // records at the loop's frame wait, given the wait's stack pointer, when a routine is entered on the loop's frame.
+    // A runner on `machine`, writing the frames through `cells`; `layAtTheLoopsWait` lays the frame interrupt's frame
+    // at the loop's frame wait, given the wait's stack pointer, when a routine is entered on the loop's frame.
     // All three must outlive the runner.
     FieldStack(Machine& machine, CellWriter& cells, std::function<void(std::uint16_t)> layAtTheLoopsWait);
 
@@ -120,12 +139,18 @@ public:
     // `routine` called at Battle_ext on its frame with its registers, both register widths narrow, in the battle's
     // data bank and direct page.
     void callOnItsFrame(const RoutineOnTheLoopsFrame& routine);
-    // A routine of the loop's frame wait's own work, `to`, entered where BtlGfx_01 enters it: below the loop's ten
-    // bytes, the loop's `jsr ExecBtlGfx`, ExecBtlGfx's narrow X, Y and status as the stack holds them, its long call
-    // of the graphics program, BtlGfx_01's two wide index registers and the routine's own call, `routineCall`, top
-    // first; its return lands on the escape `exitKey` names.
-    [[nodiscard]] RoutineOnTheLoopsFrame frameWorkOnTheLoopsFrame(const std::vector<std::uint8_t>& routineCall,
+    // A routine of the loop's frame wait's own work, `to`, entered where BtlGfx_01 enters it from the loop's frame
+    // wait `call`: below the loop's ten bytes, the loop's `jsr ExecBtlGfx`, ExecBtlGfx's narrow X, Y and status as
+    // the stack holds them, its long call of the graphics program, BtlGfx_01's two wide index registers — X the frame
+    // wait's place in the command table (routines::kIndexAtTheFrameWait), Y the loop's own (GraphicsCall::y) — and
+    // the routine's own call, `routineCall`, top first, the loop's bottom where `call`'s stack pointer puts it; its
+    // return lands on the escape `exitKey` names.
+    [[nodiscard]] RoutineOnTheLoopsFrame frameWorkOnTheLoopsFrame(const GraphicsCall& call,
+                                                                  const std::vector<std::uint8_t>& routineCall,
                                                                   std::uint32_t to, const char* exitKey);
+    // A graphics call made by a battle run on the field's stack: its registers are the ones the next step's entry
+    // at the loop's head takes.
+    void graphicsCalled(const GraphicsCall& call);
     // `routine`, part of the loop's frame wait's own work, run on the loop's frame from inside the wait's answer, in
     // `status`, so that its pushes land where the real machine's do: the call at Battle_ext is made again, the
     // field-call escape lays the bytes below the graphics call and enters the routine below them, laying nothing

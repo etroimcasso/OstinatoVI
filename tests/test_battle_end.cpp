@@ -22,10 +22,12 @@
 #include "battle/battle_start.h"
 #include "battle/items_obtained.h"
 #include "battle/party_setup.h"
+#include "battle/past_a_table.h"
 #include "battle/past_the_records.h"
 #include "battle/record_index.h"
 #include "battle/spell_lists.h"
 #include "data/battle_magic_points.h"
+#include "data/esper_properties.h"
 #include "data/formations.h"
 #include "data/level_up.h"
 #include "data/monster_items.h"
@@ -34,6 +36,8 @@
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/character_gfx_id.h"
+#include "ostinato/equipped_esper.h"
+#include "ostinato/esper_bonus.h"
 #include "ostinato/game_version.h"
 #include "ostinato/item_effects.h"
 #include "ostinato/item_id.h"
@@ -708,6 +712,31 @@ TEST(Win, TheRecordPastTheRecordsAtLevelZeroNeedsEveryWordOfTheRun) {
     EXPECT_FALSE(battle::reachEarnedLevels(win.state, past, 1, true, shown));
     EXPECT_EQ(past.level, kMaxLevel);
     EXPECT_EQ(levelMessagesTold(win.state), 1);
+}
+
+// A level reached through an esper whose bonus byte is past the seventeen jumps through the bonus table past its end
+// (DoLevelUp :15784-15786): the jump is recorded and nothing is leveled.
+TEST(Win, ReachingALevelThroughABonusPastTheTableRecordsTheJumpAndLevelsNothing) {
+    Win win({CharacterPropId::LOCKE});
+    constexpr std::uint8_t kEsperPastTheEspers = 40;
+    constexpr std::uint8_t kBonusPastTheTable = 0x11;
+    EsperPropertiesByNumber espers{};
+    std::copy(win.state.esperProperties.begin(), win.state.esperProperties.end(), espers.begin());
+    espers[kEsperPastTheEspers].bonus = static_cast<EsperBonus>(kBonusPastTheTable);
+    win.state.esperProperties = espers;
+    game::CharacterRecord& past = win.state.pastTheRecords.recordForNoRecord;
+    past.level = 10;
+    past.experience = 9'000'000;
+    past.esper = EquippedEsper::fromByte(kEsperPastTheEspers);
+    const game::CharacterRecord before = past;
+    battle::AbilityMessagesShown shown;
+    battle::reachEarnedLevels(win.state, past, 1, true, shown);
+    ASSERT_TRUE(win.state.handedToTheCartridge);
+    EXPECT_EQ(*win.state.handedToTheCartridge,
+              (battle::JumpPastATable{.where = battle::PastATable::LevelUpBonus, .index = kBonusPastTheTable}));
+    EXPECT_EQ(past.level, before.level);
+    EXPECT_EQ(past.maxHp, before.maxHp);
+    EXPECT_EQ(past.maxMp, before.maxMp);
 }
 
 TEST(WriteBack, AMemberNoRecordHoldsHandsItsStatusHpAndMpBackToTheRecordPastTheRecords) {

@@ -165,6 +165,11 @@ struct IngestedContent {
     // battle takes it as BattleStart::aiScriptPointers.
     std::span<const std::uint8_t> aiScriptPointers;
 
+    // The whole image, as the data library holds it. A battle that can jump past a table hosts it on a machine of
+    // its own and runs the cartridge's battle program beside its own; a battle takes it as
+    // BattleStart::cartridgeImage.
+    std::span<const std::uint8_t> image;
+
     // The cartridge's decompressor on a machine of its own, which the backgrounds decode through.
     // Empty on a cartridge whose decompressor has no known place (the Japanese one).
     std::unique_ptr<CartridgeRoutines> routines;

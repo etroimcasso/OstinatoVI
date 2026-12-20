@@ -221,7 +221,8 @@ IngestedContent ingestCartridge(std::span<const std::uint8_t> rawImage) {
 
     // The battle's artwork is the largest part of what a launch reads, so the whole image is
     // cataloged once and every art family is a view into that copy.
-    const HiRomImage art{library.data(library.uploadData(image))};
+    const std::span<const std::uint8_t> heldImage = library.data(library.uploadData(image));
+    const HiRomImage art{heldImage};
     const auto artRegion = [&](RomAsset asset, const char* what) {
         const std::optional<retropp::MemoryRegion> place = romRegion(asset, spoken);
         if (!place) {
@@ -342,6 +343,7 @@ IngestedContent ingestCartridge(std::span<const std::uint8_t> rawImage) {
         .monsterItemsRun = monsterItemsRun,
         .danceKeptRun = danceKeptRun,
         .aiScriptPointers = aiScriptPointers,
+        .image = heldImage,
         .routines = std::move(routines),
     };
     return content;

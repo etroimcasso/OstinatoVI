@@ -134,6 +134,9 @@ void levelEachMember(BattleState& state, WinSoFar& flags) {
         }
         const auto partySlot = static_cast<std::uint32_t>(position);
         reachEarnedLevels(state, state.recordOf(slot), partySlot, true, flags.abilityMessages);
+        if (state.handedToTheCartridge) {
+            return;
+        }
         if (!learnsSpells(*member.actor)) {
             continue;
         }
@@ -386,6 +389,16 @@ bool reachEarnedLevels(BattleState& state, game::CharacterRecord& record, std::u
         const StatBonusTargets stats = &record == &state.pastTheRecords.recordForNoRecord
                                            ? statBonusTargetsPastTheRecords(record, state.party.characters.front())
                                            : ownStatBonusTargets(record);
+        // A bonus past the esper bonuses jumps into the middle of other code (battle/past_a_table.h): the jump is
+        // recorded and nothing is leveled.
+        if (record.esper.isEquipped()) {
+            const EsperBonus bonus = state.esperProperties[record.esper.number()].bonus;
+            if (jumpsPastTheBonusTable(bonus)) {
+                state.handedToTheCartridge =
+                    JumpPastATable{.where = PastATable::LevelUpBonus, .index = static_cast<std::uint8_t>(bonus)};
+                return tellLevel;
+            }
+        }
         levelUp(record, state.version, state.esperProperties, stats);
         learnLevelAbilities(state, record.actor, record.level, shown);
     }

@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <functional>
 
+#include "battle/past_a_table.h"
+
 #include "cartridge/cells/damage/per_target.h"
 #include "cartridge/graphics_commands.h"
 
@@ -146,9 +148,6 @@ inline constexpr const char* kAfterTheEnabledMagicKey = "AfterAction2 after the 
 inline constexpr std::uint32_t kLoopFrameWaitCall = 0xC20025;
 inline constexpr std::uint32_t kExecBtlGfxExtCall = 0xC26425;
 inline constexpr std::uint32_t kBtlGfx01ClockCall = 0xC1021F;
-// The index registers the loop's routines save below the loop's frame where the loop holds them: nothing of the
-// battle reads these bytes, and the stack page is out of the comparison, so they are laid as 0.
-inline constexpr std::uint8_t kLoopsIndexRegister = 0;
 // The frame's work at the loop's frame wait, run on the loop's frame: BtlGfx_01's
 // `jsr _c12f79` (btlgfx_main.asm:398), whose return lands on its `jsr _c102ca` (:399), and its call of the clock
 // (kBtlGfx01ClockCall, :406), whose return lands on its `ply` (:407). Each exit stands before the graphics program
@@ -245,8 +244,8 @@ inline constexpr std::uint32_t kLevelUpBonusJump = kLevelUpBonusIndex + 1;
 inline constexpr std::uint32_t kCommandIndex = kCommandCall - 1;
 inline constexpr std::uint32_t kAttacksCommandIndex = 0xC2155C;
 inline constexpr std::uint32_t kAttacksCommandJump = kAttacksCommandIndex + 1;
-inline constexpr std::uint8_t kLevelUpBonuses = 17;
-inline constexpr std::uint8_t kCommandTableRows = 52;
+using battle::kCommandTableRows;
+using battle::kLevelUpBonuses;
 // The esper table (GenjuProp): eleven bytes a row, the level-up bonus the last.
 inline constexpr std::uint32_t kEsperTable = 0xD86E00;
 inline constexpr std::uint32_t kEsperRowBytes = 11;

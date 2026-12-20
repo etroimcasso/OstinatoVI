@@ -145,23 +145,34 @@ void FieldStack::callOnItsFrame(const RoutineOnTheLoopsFrame& routine) {
     });
 }
 
-RoutineOnTheLoopsFrame FieldStack::frameWorkOnTheLoopsFrame(const std::vector<std::uint8_t>& routineCall,
-                                                                            std::uint32_t to, const char* exitKey) {
+RoutineOnTheLoopsFrame FieldStack::frameWorkOnTheLoopsFrame(const GraphicsCall& call,
+                                                             const std::vector<std::uint8_t>& routineCall,
+                                                             std::uint32_t to, const char* exitKey) {
     // ExecBtlGfx's `phx`, `phy` and `php` (battle_main.asm:16370-16372), just below the loop's `jsr ExecBtlGfx` return:
     // the bytes the loop left there, read top first.
     constexpr std::uint32_t kExecBtlGfxPushes = 3;
-    const auto loopBottom = static_cast<std::uint16_t>(kFieldStackTop + 1 - kLoopsFrameBytes);
+    const auto loopBottom = static_cast<std::uint16_t>(call.stackPointer + kGraphicsCallBytesToTheLoopsBottom);
     const std::uint32_t pushesBottom = kWorkRam + loopBottom - kCallReturnBytes - kExecBtlGfxPushes;
     std::vector<std::uint8_t> pushes = vm_.read(retropp::MemoryRegion{.at = pushesBottom, .size = kExecBtlGfxPushes});
     std::reverse(pushes.begin(), pushes.end());
+    // BtlGfx_01's `phx` and `phy` with both widths wide (btlgfx_main.asm:393-394), each word's high byte above.
+    const std::vector<std::uint8_t> btlGfx01Pushes{
+        static_cast<std::uint8_t>(kIndexAtTheFrameWait >> 8), static_cast<std::uint8_t>(kIndexAtTheFrameWait & 0xFF),
+        static_cast<std::uint8_t>(call.y >> 8), static_cast<std::uint8_t>(call.y & 0xFF)};
     return RoutineOnTheLoopsFrame{
         .to = to,
         .belowTheLoop = frameOf({returnBytes(kLoopFrameWaitCall), pushes, longReturnBytes(kExecBtlGfxExtCall),
-                                 {kLoopsIndexRegister, kLoopsIndexRegister, kLoopsIndexRegister, kLoopsIndexRegister},
-                                 routineCall}),
+                                 btlGfx01Pushes, routineCall}),
         .in = {},
         .partyZLevel = 0,
-        .exitKey = exitKey};
+        .exitKey = exitKey,
+        .loopsBottom = loopBottom};
+}
+
+void FieldStack::graphicsCalled(const GraphicsCall& call) {
+    if (run_) {
+        run_->registersAtTheLastCall = RegistersAtTheLastCall{.x = call.x, .y = call.y, .status = call.status};
+    }
 }
 
 void FieldStack::runTheFrameWork(RoutineOnTheLoopsFrame routine, std::uint8_t status) {
@@ -224,8 +235,10 @@ void FieldStack::stepOnTheFieldsStack() {
         vm_.escapes()[kBattleProgramBeginsKey].armed(true);
         routines_.fieldCall(0, 0, 0, kFieldCallStatus, kFieldDataBank, kFieldDirectPage);
     } else {
-        // The loop's head as the loop leaves it: both register widths narrow, data bank $7E.
-        routines_.fieldCall(0, 0, 0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        // The loop's head as the loop reaches it from the step's last graphics call: its index registers and status,
+        // data bank $7E.
+        const RegistersAtTheLastCall registers = run.registersAtTheLastCall.value_or(RegistersAtTheLastCall{});
+        routines_.fieldCall(0, registers.x, registers.y, registers.status, kBattleDataBank, kBattleDirectPage);
     }
     vm_.escapes()[kFieldCallKey].armed(false);
     vm_.escapes()[kFieldCodeEnteredKey].armed(false);
@@ -255,10 +268,12 @@ std::uint16_t FieldStack::enterTheBattle(std::uint16_t stackPointer) {
     std::uint16_t top = 0;
     std::uint32_t to = 0;
     if (run.routine) {
-        // A routine of the battle: the loop's ten bytes laid as the real machine holds them, the bytes the
-        // routine's callers leave below them, top first, the byte the frame interrupt saved at the loop's frame
-        // wait below everything (or the check's own byte the frame's work left over it), and the routine entered
-        // just below its callers' bytes, so that its own pushes land where the real machine's do.
+        // A routine of the battle: the frame interrupt's frame at the loop's frame wait (with the check's own byte
+        // the frame's work left over $15DB), then the loop's ten bytes laid as the real machine holds them and the
+        // bytes the routine's callers leave below them, top first, which the console pushed over the interrupt's
+        // after it; and the routine entered just below its callers' bytes, so that its own pushes land where the
+        // real machine's do.
+        layAtTheLoopsWait_(kLoopsFrameWaitStackPointer);
         const std::array<std::uint8_t, kLoopsFrameBytes> frame = loopsFrame(run.routine->partyZLevel);
         const auto loopBottom = static_cast<std::uint16_t>(kFieldStackTop + 1 - kLoopsFrameBytes);
         writeBytes(kWorkRam + loopBottom, frame);
@@ -267,7 +282,6 @@ std::uint16_t FieldStack::enterTheBattle(std::uint16_t stackPointer) {
             --below;
             writeByte(kWorkRam + below, byte);
         }
-        layAtTheLoopsWait_(kLoopsFrameWaitStackPointer);
         top = static_cast<std::uint16_t>(below - 1);
         to = run.routine->to;
     } else if (!run.loopStack) {
@@ -305,8 +319,7 @@ std::uint16_t FieldStack::enterTheFrameWork(std::uint16_t stackPointer) {
     // The loop's ten bytes and the bytes above the graphics call stand as the machine holds them, the frame's lay of
     // them writing what is there; the routine is entered below BtlGfx_01's pushes and its own call. No byte of the
     // interrupt's is laid: the wait's answer laid it.
-    const auto loopBottom = static_cast<std::uint16_t>(kFieldStackTop + 1 - kLoopsFrameBytes);
-    std::uint16_t below = loopBottom;
+    std::uint16_t below = run.frameWork->loopsBottom;
     for (const std::uint8_t byte : run.frameWork->belowTheLoop) {
         --below;
         writeByte(kWorkRam + below, byte);

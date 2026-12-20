@@ -14,9 +14,10 @@ void DamageOracle::runOnTheFieldsStack(const std::function<void()>& work) { fram
 
 void DamageOracle::callOnItsFrame(const RoutineOnTheLoopsFrame& routine) { frames_.callOnItsFrame(routine); }
 
-DamageOracle::RoutineOnTheLoopsFrame DamageOracle::frameWorkOnTheLoopsFrame(const std::vector<std::uint8_t>& routineCall,
+DamageOracle::RoutineOnTheLoopsFrame DamageOracle::frameWorkOnTheLoopsFrame(const GraphicsCall& call,
+                                                                            const std::vector<std::uint8_t>& routineCall,
                                                                             std::uint32_t to, const char* exitKey) {
-    return frames_.frameWorkOnTheLoopsFrame(routineCall, to, exitKey);
+    return frames_.frameWorkOnTheLoopsFrame(call, routineCall, to, exitKey);
 }
 
 void DamageOracle::runTheFrameWork(RoutineOnTheLoopsFrame routine, std::uint8_t status) {

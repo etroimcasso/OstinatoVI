@@ -122,14 +122,15 @@ RoutineOnAStep DamageOracle::intake(const IntakeCase& c) {
     // The ring is laid from the place the machine holds (layBattleAsTheCartridgeHoldsIt()).
     writeByte(kRecordsNext, c.recordsNext);
     // The clock takes the records in from the loop's frame wait: the loop's call of the graphics program, its
-    // narrow index registers and status, BtlGfx_01's wide ones, the clock's call and status, and the clock's call
-    // of the intake.
+    // narrow index registers and status, BtlGfx_01's wide ones (X the frame wait's place in the command table, Y the
+    // loop's), the clock's call and status, and the clock's call of the intake.
     const RoutineOnTheLoopsFrame frame{
         .to = kGetPlayerAction,
         .belowTheLoop = frameOf({returnBytes(kLoopFrameWaitCall),
-                                 {kLoopsIndexRegister, kLoopsIndexRegister, kByteWideStatus},
+                                 {c.loopsX, c.loopsY, kByteWideStatus},
                                  longReturnBytes(kExecBtlGfxExtCall),
-                                 {kLoopsIndexRegister, kLoopsIndexRegister, kLoopsIndexRegister, kLoopsIndexRegister},
+                                 {static_cast<std::uint8_t>(kIndexAtTheFrameWait >> 8),
+                                  static_cast<std::uint8_t>(kIndexAtTheFrameWait & 0xFF), 0, c.loopsY},
                                  longReturnBytes(kBtlGfx01ClockCall),
                                  {kByteWideStatus},
                                  returnBytes(kUpdateBattleTimeIntakeCall)}),

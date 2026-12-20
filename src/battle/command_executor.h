@@ -9,7 +9,9 @@
 // battle/commands.h) — or one of the actions the battle takes on its own
 // (battle/system_commands.h), and returns the battle script it wrote. A command action of one of
 // the battle's own commands, which a party member's random pick makes, runs after startAttack()
-// through the body of the action it stands for (ownActionOf()). aim() sets up a command's
+// through the body of the action it stands for (ownActionOf()). A command past the battle's command
+// bodies (jumpsPastTheCommandTable() in battle/past_a_table.h) runs nothing: the jump is recorded in
+// BattleState::handedToTheCartridge and no script is returned. aim() sets up a command's
 // attack, which loads its record and so sets the last record's physical flag, and chooses its
 // targets when it was chosen without any. chooseAutomaticAction() and the
 // three menu choosers are battle/automatic_actions.h. runAi() reads a battler's AI script on its

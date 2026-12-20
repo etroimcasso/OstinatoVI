@@ -11,6 +11,7 @@
 #include "battle/commands.h"
 #include "battle/links.h"
 #include "battle/morph.h"
+#include "battle/past_a_table.h"
 #include "battle/status.h"
 #include "battle/system_commands.h"
 #include "battle/targeting.h"
@@ -30,6 +31,13 @@ std::vector<BattleScriptCommand> CommandExecutor::execute(BattleState& state, st
     BattleScriptBuilder script;
     if (const auto* command = std::get_if<CommandAction>(&action)) {
         if (!actor) {
+            return {};
+        }
+        // A command past the battle's command bodies jumps into the middle of other code (battle/past_a_table.h):
+        // the jump is recorded and nothing runs.
+        if (jumpsPastTheCommandTable(command->command)) {
+            state.handedToTheCartridge = JumpPastATable{.where = PastATable::Command,
+                                                        .index = static_cast<std::uint8_t>(command->command)};
             return {};
         }
         attack = startAttack(*command);

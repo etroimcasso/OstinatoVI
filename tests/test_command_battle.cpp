@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "battle/battle_sim.h"
 #include "battle/battle_hooks.h"
 #include "battle/command_executor.h"
+#include "battle/past_a_table.h"
 #include "battle_test_support.h"
 #include "party_test_support.h"
 
@@ -137,6 +139,53 @@ TEST(CommandBattle, ThreeFightersBeatLoboWithFights) {
     EXPECT_EQ(std::count_if(log.begin(), log.end(),
                             [](const BattleRequest& r) { return std::holds_alternative<battle::AddItemObtained>(r); }),
               0);
+}
+
+// A command past the battle's fifty-two command bodies jumps through the command table past its end (ExecCmd
+// :3110-3113): the executor records the jump and runs nothing.
+TEST(CommandBattle, ACommandPastTheTableRecordsTheJumpAndRunsNothing) {
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor(hooks, blankMonsterNames(), noMonsterSprites());
+    battle::BattleStart start;
+    start.formation = FormationRef::of(FormationId::LOBO);
+    BattleSim battle(start, battleWithParty({CharacterPropId::TERRA}).party, {}, blankMonsterNames(),
+                     noMonsterSprites(), executor);
+    BattleState& state = battle.state();
+    const BattlerSlot terra = BattlerSlot::character(0);
+    const BattlerSlot lobo = BattlerSlot::monster(0);
+    for (const std::uint8_t past : {battle::kCommandTableRows, std::uint8_t{0x7F}}) {
+        state.handedToTheCartridge.reset();
+        const std::uint16_t loboHp = state.at(lobo).hp;
+        const std::uint8_t levelBefore = state.lastAttackLevel;
+        const std::vector<battle::BattleScriptCommand> script = executor.execute(
+            state, terra,
+            battle::CommandAction{.command = static_cast<BattleCommandId>(past), .targets = BattlerSet::of(lobo)});
+        EXPECT_TRUE(script.empty()) << static_cast<int>(past);
+        ASSERT_TRUE(state.handedToTheCartridge) << static_cast<int>(past);
+        EXPECT_EQ(*state.handedToTheCartridge,
+                  (battle::JumpPastATable{.where = battle::PastATable::Command, .index = past}));
+        EXPECT_EQ(state.at(lobo).hp, loboHp);
+        EXPECT_EQ(state.lastAttackLevel, levelBefore);
+    }
+}
+
+// A command no route queues as a command — one of the battle's own actions' commands, which run through their own
+// bodies, or a byte with bit 7 — has no body here.
+TEST(CommandBattle, ACommandWithNoRouteThrows) {
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor(hooks, blankMonsterNames(), noMonsterSprites());
+    battle::BattleStart start;
+    start.formation = FormationRef::of(FormationId::LOBO);
+    BattleSim battle(start, battleWithParty({CharacterPropId::TERRA}).party, {}, blankMonsterNames(),
+                     noMonsterSprites(), executor);
+    const BattlerSlot terra = BattlerSlot::character(0);
+    for (const BattleCommandId command : {battle::kDamageOverTimeCommand, static_cast<BattleCommandId>(0x33),
+                                          static_cast<BattleCommandId>(0x80)}) {
+        EXPECT_THROW(executor.execute(battle.state(), terra, battle::CommandAction{.command = command}),
+                     std::logic_error)
+            << static_cast<int>(command);
+        EXPECT_FALSE(battle.state().handedToTheCartridge);
+    }
 }
 
 }  // namespace

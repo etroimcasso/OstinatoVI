@@ -9,6 +9,7 @@
 #include <fstream>
 #include <random>
 #include <set>
+#include <algorithm>
 #include <span>
 #include <string>
 #include <utility>
@@ -354,6 +355,18 @@ TEST(Cartridge, TheAiScriptPointersAreTheTurnPartsPlaces) {
         EXPECT_EQ(content.aiScriptPointers[at] | content.aiScriptPointers[at + 1] << 8, expected.turnOffset)
             << "script " << expected.id;
     }
+}
+
+// The whole image is kept, as the data library holds it, for a battle to host on a machine of its own: the same
+// bytes as the image read, with no copier header.
+TEST(Cartridge, TheImageIsKeptForTheBattle) {
+    const std::vector<std::uint8_t> rom = test::vanillaRom();
+    const assets::IngestedContent content = assets::ingestCartridge(rom);
+    const std::span<const std::uint8_t> image = assets::stripCopierHeader(rom);
+    ASSERT_EQ(content.image.size(), image.size());
+    EXPECT_TRUE(std::equal(content.image.begin(), content.image.end(), image.begin()));
+    // The library's own copy, which outlives the bytes handed in.
+    EXPECT_NE(content.image.data(), image.data());
 }
 
 // InitSpellList :14101-14121 over the cartridge's run: the places the eight settings give the fifty-four spells

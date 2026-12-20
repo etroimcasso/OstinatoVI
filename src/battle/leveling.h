@@ -26,6 +26,7 @@
 
 #include <span>
 
+#include "battle/past_a_table.h"
 #include "data/esper_properties.h"
 #include "game/character_record.h"
 #include "ostinato/esper_bonus.h"
@@ -60,11 +61,17 @@ struct StatBonusTargets {
 [[nodiscard]] StatBonusTargets statBonusTargetsPastTheRecords(game::CharacterRecord& pastTheRecords,
                                                               game::CharacterRecord& firstRecord);
 
+// Whether a level-up with this bonus jumps past the seventeen bonuses (battle/past_a_table.h): a byte from 17 to
+// 127. A byte of 128 or more, NONE among them, is no bonus.
+[[nodiscard]] constexpr bool jumpsPastTheBonusTable(EsperBonus bonus) {
+    const auto byte = static_cast<std::uint8_t>(bonus);
+    return (byte & kPastATableNoneBit) == 0 && byte >= kLevelUpBonuses;
+}
+
 // One esper bonus applied to a level-up: a percentage bonus raises `gains`, a stat bonus raises
 // that stat of `stats` (or of `record`'s own). LV_30 and LV_50 change nothing, and neither does a
-// byte past the seventeen bonuses: a byte of 128 or more (NONE among them) is no bonus, and the
-// cartridge jumps through its bonus table past its end for a byte from 17 to 127, which this does not
-// follow.
+// byte of 128 or more. A bonus past the table throws std::logic_error: the battle hands the battle to
+// the cartridge before such a level-up (reachEarnedLevels() in battle/battle_end.h).
 void applyEsperBonus(EsperBonus bonus, LevelUpGains& gains, const StatBonusTargets& stats);
 void applyEsperBonus(EsperBonus bonus, LevelUpGains& gains, game::CharacterRecord& record);
 

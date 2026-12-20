@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <stdexcept>
 
 #include "battle/leveling.h"
 #include "data/character.h"
@@ -164,9 +165,31 @@ TEST(Leveling, AnEsperByteWithBitSevenSetGivesNoBonus) {
     EXPECT_EQ(record.maxHp, 1162);
 }
 
-// A bonus byte with bit 7 set is no bonus (:15783), and one past the seventeen is none the port runs.
-TEST(Leveling, ABonusBytePastTheSeventeenGivesNoBonus) {
-    for (const std::uint8_t bonus : {0x11, 0x7F, 0x80, 0xFE}) {
+// A bonus byte from 17 to 127 jumps past the seventeen bonuses (DoLevelUp :15784-15786); one with bit 7 set is no
+// bonus (:15783).
+TEST(Leveling, JumpsPastTheBonusTable) {
+    EXPECT_FALSE(battle::jumpsPastTheBonusTable(static_cast<EsperBonus>(16)));
+    EXPECT_TRUE(battle::jumpsPastTheBonusTable(static_cast<EsperBonus>(17)));
+    EXPECT_TRUE(battle::jumpsPastTheBonusTable(static_cast<EsperBonus>(127)));
+    EXPECT_FALSE(battle::jumpsPastTheBonusTable(static_cast<EsperBonus>(128)));
+    EXPECT_FALSE(battle::jumpsPastTheBonusTable(EsperBonus::NONE));
+}
+
+// No level-up reaches a bonus past the table: the battle hands the battle to the cartridge first.
+TEST(Leveling, ApplyingABonusPastTheTableThrows) {
+    for (const std::uint8_t bonus : {0x11, 0x7F}) {
+        LevelUpGains gains{.hp = 10, .mp = 5};
+        CharacterRecord record = recordAt(69);
+        EXPECT_THROW(applyEsperBonus(static_cast<EsperBonus>(bonus), gains, record), std::logic_error)
+            << static_cast<int>(bonus);
+        const EsperPropertiesByNumber espers = withBonusAt(3, static_cast<EsperBonus>(bonus));
+        record.esper = EquippedEsper::fromByte(3);
+        EXPECT_THROW(levelUp(record, GameVersion::US_1_1, espers), std::logic_error) << static_cast<int>(bonus);
+    }
+}
+
+TEST(Leveling, ABonusByteWithBit7GivesNoBonus) {
+    for (const std::uint8_t bonus : {0x80, 0xFE}) {
         const EsperPropertiesByNumber espers = withBonusAt(3, static_cast<EsperBonus>(bonus));
         CharacterRecord record = recordAt(69);
         record.esper = EquippedEsper::fromByte(3);

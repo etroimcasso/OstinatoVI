@@ -98,7 +98,9 @@ void learnLevelAbilities(BattleState& state, CharacterPropId actor, std::uint8_t
 // abilities learned with learnLevelAbilities(). While `tellLevel` is set, the first level gained is
 // told of as "gained a level" naming party slot `partySlot` — the win sets it for each member, so
 // one message covers every level that member gains. Returns whether the message is still to tell:
-// `tellLevel` when no level was earned, false otherwise.
+// `tellLevel` when no level was earned, false otherwise. A level reached through an equipped esper whose bonus is
+// past the esper bonuses (jumpsPastTheBonusTable() in battle/leveling.h) records the jump in
+// BattleState::handedToTheCartridge and returns without leveling.
 //
 //     battle::AbilityMessagesShown shown;
 //     battle::reachEarnedLevels(state, state.party.characters[record], slot, true, shown);

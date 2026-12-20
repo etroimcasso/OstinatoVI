@@ -99,10 +99,13 @@ public:
     // The byte handed for the frame's own work to leave below the records, laid over the interrupt's at every wait;
     // none when the frame's work leaves nothing there.
     [[nodiscard]] std::optional<std::uint8_t>& handedBelowTheRecords() { return handedBelowTheRecords_; }
-    // The byte the frame interrupt leaves at $15DB at `call`'s frame wait, and the handed byte over it.
-    void layWhatTheInterruptLeavesAtTheWait(const GraphicsCall& call);
-    // The same at a wait whose stack pointer is `waitStackPointer`.
-    void layTheActorBelowTheRecordsAtAWait(std::uint16_t waitStackPointer);
+    // The frame the frame interrupt leaves below `call`'s frame wait, every byte of it known (byteTheInterruptLeaves()
+    // in cartridge/frame/interrupt_frame.h) — its statuses and the loop's Y at the loop's own wait alone
+    // (`theLoopsWait`) — and the handed byte over $15DB.
+    void layWhatTheInterruptLeavesAtTheWait(const GraphicsCall& call, bool theLoopsWait = false);
+    // The same at a wait whose stack pointer is `waitStackPointer`, with `loopsY` the loop's Y at the loop's own wait.
+    void layTheInterruptsFrameAtAWait(std::uint16_t waitStackPointer,
+                                      std::optional<std::uint16_t> loopsY = std::nullopt);
 
     // The opening's answer ($00, BtlGfx_00 btlgfx_main.asm:379-384): what InitBattleGfx (:2217-2322) lays for the
     // battle program (layTheOpening()), then the party's sheets loaded and looks opened (openTheLooks(), InitCharGfx
@@ -198,6 +201,8 @@ private:
     // The clock is running on the loop's frame: a menu it opens leaves the menu queue update's returns where the real
     // machine's do.
     bool clockOnTheLoopsFrame_ = false;
+    // The loop's frame wait being answered, whose frame's work runs on the loop's frame below it.
+    std::optional<GraphicsCall> loopsWaitCall_;
 };
 
 }  // namespace ostinato::cartridge

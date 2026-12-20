@@ -262,7 +262,9 @@ IntakeCase drawIntakeOnce(std::mt19937& rng, const TextCorpus& text, const Monst
         const int lastPlace = static_cast<int>(cartridge::cells::kPlayerRecordCount) - 1;
         const auto place = static_cast<std::uint32_t>(wrapping ? lastPlace : upTo(rng, lastPlace));
         const auto next = static_cast<std::uint8_t>(place * cartridge::cells::kPlayerRecordSize);
-        return IntakeCase{.step = std::move(step), .recordsNext = next};
+        const auto loopsX = static_cast<std::uint8_t>(rng());
+        const auto loopsY = static_cast<std::uint8_t>(rng());
+        return IntakeCase{.step = std::move(step), .recordsNext = next, .loopsX = loopsX, .loopsY = loopsY};
     }
 }
 

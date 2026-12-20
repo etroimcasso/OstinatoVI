@@ -62,6 +62,8 @@ void Battle::begin(const FrameSource& frames) {
 void Battle::end() { frames_ = nullptr; }
 
 void Battle::answer(const GraphicsCall& call) {
+    // The loop's head is entered on the next step with the registers this call was made with.
+    stack_.graphicsCalled(call);
     if (call.command == kOpenBattleScene) {
         answerTheOpening();
         // The opening's frames, which a battle's start alone runs none of.
@@ -80,8 +82,10 @@ void Battle::answer(const GraphicsCall& call) {
             throw std::logic_error("the loop's frame wait called the graphics program with its stack pointer at $" +
                                    std::to_string(call.stackPointer) + ", where the loop's frame does not end");
         }
-        layWhatTheInterruptLeavesAtTheWait(call);
+        layWhatTheInterruptLeavesAtTheWait(call, true);
+        loopsWaitCall_ = call;
         runFrame(Frame{.clockCalled = true}, FrameWait::TheLoops);
+        loopsWaitCall_.reset();
         hooks_.afterTheLoopsFrame();
         return;
     }
@@ -210,13 +214,22 @@ bool Battle::runTheCommandsRoutine(const GraphicsCall& call) {
     }
 }
 
-void Battle::layWhatTheInterruptLeavesAtTheWait(const GraphicsCall& call) {
-    layTheActorBelowTheRecordsAtAWait(static_cast<std::uint16_t>(call.stackPointer - kGraphicsProgramBytesToTheWait));
+void Battle::layWhatTheInterruptLeavesAtTheWait(const GraphicsCall& call, bool theLoopsWait) {
+    layTheInterruptsFrameAtAWait(static_cast<std::uint16_t>(call.stackPointer - kGraphicsProgramBytesToTheWait),
+                                 theLoopsWait ? std::optional<std::uint16_t>{call.y} : std::nullopt);
 }
 
-void Battle::layTheActorBelowTheRecordsAtAWait(std::uint16_t waitStackPointer) {
-    writeByte(kBelowTheRecordsActor, byteTheInterruptLeaves(kBelowTheRecordsActor, waitStackPointer));
-    // The frame's own work, when it pushes as deep, writes the cell after the interrupt has.
+void Battle::layTheInterruptsFrameAtAWait(std::uint16_t waitStackPointer, std::optional<std::uint16_t> loopsY) {
+    // The frame lies from the wait's stack pointer down; the bytes it holds that are not known (the program counter
+    // always, the statuses and Y away from the loop's wait) are left as the machine holds them.
+    constexpr std::uint16_t kFrameBytes = 16;
+    for (std::uint16_t below = 0; below < kFrameBytes && below <= waitStackPointer; ++below) {
+        const std::uint32_t cell = kWorkRam + waitStackPointer - below;
+        if (theInterruptLeavesAByteThere(cell, waitStackPointer, loopsY)) {
+            writeByte(cell, byteTheInterruptLeaves(cell, waitStackPointer, loopsY));
+        }
+    }
+    // The frame's own work, when it pushes as deep, writes $15DB after the interrupt has.
     if (handedBelowTheRecords_) {
         writeByte(kBelowTheRecordsActor, *handedBelowTheRecords_);
     }
@@ -259,7 +272,7 @@ void Battle::runFrame(Frame frame, FrameWait wait) {
     // machine's (FieldStack::runTheFrameWork()).
     if (wait == FrameWait::TheLoops) {
         routines_.copyStatusesForGraphics(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
-        stack_.runTheFrameWork(stack_.frameWorkOnTheLoopsFrame(returnBytes(kRefreshALookCall), kRefreshALook,
+        stack_.runTheFrameWork(stack_.frameWorkOnTheLoopsFrame(*loopsWaitCall_, returnBytes(kRefreshALookCall), kRefreshALook,
                                                                 kBtlGfx01AfterTheLooksKey),
                                kWideIndexStatus);
     } else if (wait == FrameWait::TheBattles || frame.refreshesALook) {
@@ -270,7 +283,7 @@ void Battle::runFrame(Frame frame, FrameWait wait) {
         hooks_.clockRuns(true);
         if (wait == FrameWait::TheLoops) {
             clockOnTheLoopsFrame_ = true;
-            stack_.runTheFrameWork(stack_.frameWorkOnTheLoopsFrame(longReturnBytes(kBtlGfx01ClockCall),
+            stack_.runTheFrameWork(stack_.frameWorkOnTheLoopsFrame(*loopsWaitCall_, longReturnBytes(kBtlGfx01ClockCall),
                                                                     kUpdateBattleTimeExt, kBtlGfx01AfterTheClockKey),
                                    kByteWideStatus);
             clockOnTheLoopsFrame_ = false;

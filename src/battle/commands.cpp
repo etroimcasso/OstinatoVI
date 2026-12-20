@@ -4,6 +4,8 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <stdexcept>
+#include <string>
 #include <utility>
 
 #include "battle/actions.h"
@@ -800,8 +802,14 @@ void runCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& scr
     case kRouletteCommand:
         rouletteCommand(state, hooks, script, attack, actor);
         break;
-    default:
+    // The two commands whose body in the battle program's table does nothing (CmdNoEffect, battle_main.asm:4176,
+    // :4189).
+    case BattleCommandId::MIMIC:
+    case kAiTurnCommand:
         break;
+    default:
+        throw std::logic_error("command " + std::to_string(static_cast<int>(attack.command)) +
+                               " has no body here: no route queues it as a command");
     }
 }
 

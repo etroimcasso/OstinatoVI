@@ -27,6 +27,7 @@
 #include "battle/battler_set.h"
 #include "battle/field_battle_flags.h"
 #include "battle/field_direct_page.h"
+#include "battle/past_a_table.h"
 #include "battle/past_the_records.h"
 #include "battle/player_intake.h"
 #include "battle/record_index.h"
@@ -1043,6 +1044,11 @@ struct BattleState {
     // The commands the player has finished choosing, waiting for the battle to take them in
     // (battle/player_intake.h).
     std::deque<PlayerAction> chosenActions;
+
+    // The jump past a table the battle's step reached (battle/past_a_table.h): a level-up's esper bonus or a command
+    // past its table. Empty in a battle that jumps past nothing. The step that records one does nothing more, and
+    // the battle is run on from the step's start by the cartridge's own battle program (battle/battle_sim.h).
+    std::optional<JumpPastATable> handedToTheCartridge;
 
     // In the final battle, the record indices of the party members waiting to take a fallen
     // fighter's place, in the order the player chose them.

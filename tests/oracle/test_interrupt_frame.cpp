@@ -42,20 +42,53 @@ TEST(InterruptFrame, AtASpecialEndingsWrapUpWaitTheActorIsXsLowByte) {
     EXPECT_EQ(byteTheInterruptLeaves(kWorkRam + 0x15DC, kSpecialEndingsWrapUpWait), 0x00);
 }
 
-TEST(InterruptFrame, ACellYsPushCoversIsRefused) {
-    // Y (`phy`, :1634) at nine and ten below the wait: no register of the graphics program's names it.
+TEST(InterruptFrame, ACellYsPushCoversIsRefusedWithNoLoopsY) {
+    // Y (`phy`, :1634) at nine and ten below the wait: the loop's own Y, known at the loop's wait alone.
     EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(kBelowTheRecordsActor, 0x15E4)), std::logic_error);
     EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(kBelowTheRecordsActor, 0x15E5)), std::logic_error);
 }
 
+// The sixteen bytes at the loop's own wait, with the loop's Y $00FE: the program bank, the two statuses, the
+// accumulator, X, Y, the data bank, the direct page and the zero word, each where BattleNMI pushes it (:1630-1638).
+// The program counter's two bytes depend on where in its wait the interrupt lands.
+TEST(InterruptFrame, TheWholeFrameAtTheLoopsWait) {
+    constexpr std::uint16_t kLoopsY = 0x00FE;
+    const auto at = [](std::uint16_t below) { return kWorkRam + kLoopsWait - below; };
+    EXPECT_EQ(byteTheInterruptLeaves(at(0), kLoopsWait, kLoopsY), 0xC1);
+    EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(at(1), kLoopsWait, kLoopsY)), std::logic_error);
+    EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(at(2), kLoopsWait, kLoopsY)), std::logic_error);
+    EXPECT_EQ(byteTheInterruptLeaves(at(3), kLoopsWait, kLoopsY), kStatusTheInterruptPushes);
+    EXPECT_EQ(byteTheInterruptLeaves(at(4), kLoopsWait, kLoopsY), kStatusTheInterruptPushes);
+    EXPECT_EQ(byteTheInterruptLeaves(at(5), kLoopsWait, kLoopsY), 0x00);
+    EXPECT_EQ(byteTheInterruptLeaves(at(6), kLoopsWait, kLoopsY), 0x01);
+    EXPECT_EQ(byteTheInterruptLeaves(at(7), kLoopsWait, kLoopsY), 0x00);
+    EXPECT_EQ(byteTheInterruptLeaves(at(8), kLoopsWait, kLoopsY), 0x02);
+    EXPECT_EQ(byteTheInterruptLeaves(at(9), kLoopsWait, kLoopsY), 0x00);
+    EXPECT_EQ(byteTheInterruptLeaves(at(10), kLoopsWait, kLoopsY), 0xFE);
+    EXPECT_EQ(byteTheInterruptLeaves(at(11), kLoopsWait, kLoopsY), 0x7E);
+    EXPECT_EQ(byteTheInterruptLeaves(at(12), kLoopsWait, kLoopsY), 0x00);
+    EXPECT_EQ(byteTheInterruptLeaves(at(13), kLoopsWait, kLoopsY), 0x00);
+    EXPECT_EQ(byteTheInterruptLeaves(at(14), kLoopsWait, kLoopsY), 0x00);
+    EXPECT_EQ(byteTheInterruptLeaves(at(15), kLoopsWait, kLoopsY), 0x00);
+    EXPECT_EQ(kStatusTheInterruptPushes, 0x24);
+    for (std::uint16_t below = 0; below <= 15; ++below) {
+        EXPECT_EQ(theInterruptLeavesAByteThere(at(below), kLoopsWait, kLoopsY), below != 1 && below != 2) << below;
+    }
+}
+
 TEST(InterruptFrame, ACellAnotherPushOrNoneCoversIsRefused) {
-    // The CPU's four and the status copy (S down to S-4), the data bank (S-11), the zero word (S-14, S-15).
-    for (const std::uint16_t below : {0, 1, 2, 3, 4, 11, 14, 15}) {
+    // Away from the loop's wait: the program counter (S-1, S-2) and the two statuses (S-3, S-4).
+    for (const std::uint16_t below : {1, 2, 3, 4}) {
         EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(kBelowTheRecordsActor,
                                                               static_cast<std::uint16_t>(0x15DB + below))),
                      std::logic_error)
             << below;
     }
+    // The program bank (S), the data bank (S-11) and the zero word (S-14, S-15) at any wait.
+    EXPECT_EQ(byteTheInterruptLeaves(kBelowTheRecordsActor, 0x15DB), 0xC1);
+    EXPECT_EQ(byteTheInterruptLeaves(kBelowTheRecordsActor, 0x15DB + 11), 0x7E);
+    EXPECT_EQ(byteTheInterruptLeaves(kBelowTheRecordsActor, 0x15DB + 14), 0x00);
+    EXPECT_EQ(byteTheInterruptLeaves(kBelowTheRecordsActor, 0x15DB + 15), 0x00);
     // Above the wait's stack pointer, and past the frame's last byte.
     EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(kBelowTheRecordsActor, 0x15DA)), std::logic_error);
     EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(kBelowTheRecordsActor, 0x15EB)), std::logic_error);
@@ -73,6 +106,37 @@ TEST(InterruptFrame, ARefusalNamesTheWaitAndTheCellInHexadecimal) {
         EXPECT_NE(what.find("$15EB"), std::string::npos) << what;
         EXPECT_NE(what.find("$15DB"), std::string::npos) << what;
     }
+}
+
+// A graphics call is made with the accumulator narrow, the index registers wide, decimal and overflow clear and
+// interrupts disabled; the negative, zero and carry bits are the battle's last comparison's.
+TEST(InterruptFrame, AGraphicsCallsStatusIsCheckedOnItsWidthsDecimalOverflowAndInterrupts) {
+    const GraphicsCall call{.command = 0x04};
+    for (const std::uint8_t status : {0x24, 0x25, 0x26, 0xA4, 0xA7}) {
+        EXPECT_NO_THROW(checkTheStatusAtTheCall(call, status)) << static_cast<int>(status);
+    }
+    for (const std::uint8_t status : {0x64, 0x34, 0x2C, 0x20, 0x04}) {
+        EXPECT_THROW(checkTheStatusAtTheCall(call, status), std::logic_error) << static_cast<int>(status);
+    }
+}
+
+// A loop wait at or below the trampolines' top plus the handler's reach below where the interrupt lands plus the
+// interrupt's deepest landing below the loop's wait is the console's crash; one byte above it runs on.
+TEST(InterruptFrame, TheTrampolinesAreReachedFromALoopWaitAtTheRulesDepth) {
+    const auto threshold = static_cast<std::uint16_t>(kTrampolinesTop + kInterruptHandlerReachBelowItsLanding +
+                                                      kInterruptsDeepestLandingBelowTheLoopsWait);
+    EXPECT_TRUE(theInterruptCrashesAtTheLoopsWait(threshold));
+    EXPECT_FALSE(theInterruptCrashesAtTheLoopsWait(static_cast<std::uint16_t>(threshold + 1)));
+    EXPECT_FALSE(theInterruptCrashesAtTheLoopsWait(kLoopsWait));
+    EXPECT_EQ(threshold, 0x1556);
+}
+
+// A wait whose stack pointer lies past work RAM's stack, in the register space.
+TEST(InterruptFrame, AWaitPastWorkRamsStackIsOutsideIt) {
+    EXPECT_FALSE(aWaitsStackLiesOutsideWorkRam(kLoopsWait));
+    EXPECT_FALSE(aWaitsStackLiesOutsideWorkRam(0x1FFF));
+    EXPECT_TRUE(aWaitsStackLiesOutsideWorkRam(0x2000));
+    EXPECT_TRUE(aWaitsStackLiesOutsideWorkRam(0x8000));
 }
 
 }  // namespace

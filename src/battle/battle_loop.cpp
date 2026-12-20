@@ -458,6 +458,10 @@ void runCommand(BattleState& state, ActionExecutor& executor, std::optional<Batt
         state.scratch.finalTargets = asCommand->targets;
     }
     std::vector<BattleScriptCommand> script = executor.execute(state, actor, action);
+    // A jump past a table ends the step where it is: the cartridge runs the battle on from the step's start.
+    if (state.handedToTheCartridge) {
+        return;
+    }
     checkTheFallen(state, executor);
     checkCounterattacks(state);
     markFallenMonsters(state);

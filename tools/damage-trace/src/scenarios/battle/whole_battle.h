@@ -115,13 +115,8 @@ struct CartridgeStep {
 // $11-$7F, or a command of $34-$7F jumped to, which a party member's random pick can queue. The cartridge goes on
 // into the middle of other code; a whole battle stops there (DamageOracle::wholeBattle()), and the port's is
 // compared up to the same point.
-enum class PastATable : std::uint8_t { LevelUpBonus, Command };
-
-struct StoppedPastATable {
-    PastATable where = PastATable::Command;
-    // The bonus byte or the command.
-    std::uint8_t index = 0;
-};
+using battle::PastATable;
+using StoppedPastATable = battle::JumpPastATable;
 
 // The cartridge's whole battle: every graphics call in order, every loop step, and the cells at the end.
 struct WholeBattleResult {

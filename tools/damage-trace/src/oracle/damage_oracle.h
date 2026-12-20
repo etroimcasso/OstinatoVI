@@ -892,7 +892,7 @@ private:
     // cells and laying what the interrupt and the check's frame work leave below the records at the loop's wait.
     cartridge::FieldStack frames_{cartridgeMachine_, static_cast<cartridge::CellWriter&>(*this),
                                   [this](std::uint16_t waitStackPointer) {
-                                      battle_.layTheActorBelowTheRecordsAtAWait(waitStackPointer);
+                                      battle_.layTheInterruptsFrameAtAWait(waitStackPointer);
                                   }};
     bool recording_ = false;
     std::vector<WatchedWrite> writes_;
@@ -943,11 +943,10 @@ private:
     // `routine` called at Battle_ext on its frame (runOnTheLoopsFrame()) with its registers, both register widths
     // narrow, in the battle's data bank and direct page.
     void callOnItsFrame(const RoutineOnTheLoopsFrame& routine);
-    // A routine of the loop's frame wait's own work, `to`, entered where BtlGfx_01 enters it: below the loop's ten
-    // bytes, the loop's `jsr ExecBtlGfx`, ExecBtlGfx's narrow X, Y and status as the stack holds them, its long call of
-    // the graphics program, BtlGfx_01's two wide index registers (kLoopsIndexRegister) and the routine's own call,
-    // `routineCall`, top first; its return lands on the escape `exitKey` names.
-    [[nodiscard]] RoutineOnTheLoopsFrame frameWorkOnTheLoopsFrame(const std::vector<std::uint8_t>& routineCall,
+    // A routine of the loop's frame wait's own work, `to`, entered where BtlGfx_01 enters it from the loop's frame
+    // wait `call` (cartridge::FieldStack::frameWorkOnTheLoopsFrame()).
+    [[nodiscard]] RoutineOnTheLoopsFrame frameWorkOnTheLoopsFrame(const GraphicsCall& call,
+                                                                  const std::vector<std::uint8_t>& routineCall,
                                                                   std::uint32_t to, const char* exitKey);
     // `routine`, part of the loop's frame wait's own work, run on the loop's frame from inside the wait's answer, in
     // `status`, so that its pushes land where the real machine's do: the call at Battle_ext is made again, the

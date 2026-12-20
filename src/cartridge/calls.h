@@ -21,6 +21,13 @@ struct GraphicsCall {
     // The stack pointer the graphics program is entered with (ExecBtlGfx_ext), below what ExecBtlGfx pushes and
     // its long call (battle_main.asm:16369-16383): a frame wait's lies kGraphicsProgramBytesToTheWait below it.
     std::uint16_t stackPointer = 0;
+    // The index registers at the entry, wide, as the battle program reaches it: ExecBtlGfx writes neither, so they are
+    // what the battle program held at its call (battle_main.asm:16370-16383).
+    std::uint16_t x = 0;
+    std::uint16_t y = 0;
+    // The status ExecBtlGfx saved as it was called (`php`, :16372), four bytes above `stackPointer`: the battle
+    // program's own at its call.
+    std::uint8_t status = 0;
 };
 
 // A call of the sound program's entry (ExecSound_ext, sound/sound_main.asm:81-82) as the graphics program makes
