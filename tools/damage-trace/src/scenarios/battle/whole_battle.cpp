@@ -41,18 +41,6 @@ namespace ostinato::trace {
 
 namespace {
 
-// The battle events that leave battle time running (GfxCmd_0f btlgfx_main.asm:38204-38208): Gau's
-// arrival and Wrexsoul's.
-constexpr std::uint8_t kGauEvent = 0x1B;
-constexpr std::uint8_t kWrexsoulEvent = 0x1F;
-// The script command that plays a battle event (Cmd_23 :13023), and the queue's end.
-constexpr std::uint8_t kBattleEventCommand = 0x0F;
-constexpr std::uint8_t kEndOfScript = 0xFF;
-
-bool eventStopsTime(std::uint8_t event) {
-    return event != kGauEvent && event != kWrexsoulEvent;
-}
-
 bool isVictoryEvent(const battle::BattleRequest& request) {
     const auto* script = std::get_if<battle::RunBattleScript>(&request);
     if (script == nullptr || script->commands.size() != 1) {
@@ -69,18 +57,10 @@ bool closesMenu(const battle::BattleRequest& request, int position) {
 
 }  // namespace
 
-bool scriptStopsTime(const std::vector<std::uint8_t>& queue) {
-    for (std::size_t at = 0; at + 1 < queue.size() && queue[at] != kEndOfScript; at += cartridge::cells::kQueueCommandSize) {
-        if (queue[at] == kBattleEventCommand && eventStopsTime(queue[at + 1])) {
-            return true;
-        }
-    }
-    return false;
-}
-
 bool scriptStopsTime(const battle::RunBattleScript& script) {
     for (const battle::BattleScriptCommand& command : script.commands) {
-        if (const auto* event = std::get_if<battle::BattleEventPlays>(&command); event && eventStopsTime(event->event)) {
+        const auto* event = std::get_if<battle::BattleEventPlays>(&command);
+        if (event != nullptr && cartridge::battleEventStopsTime(event->event)) {
             return true;
         }
     }

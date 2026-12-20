@@ -12,9 +12,9 @@
 #include "ostinato/monster_id.h"
 
 #include "cartridge/cells/damage/frame.h"
-#include "oracle/battle/script_read_shared.h"
+#include "cartridge/read/script_families.h"
 
-namespace ostinato::trace::detail {
+namespace ostinato::cartridge::detail {
 
 namespace {
 
@@ -65,4 +65,4 @@ battle::BattleScriptCommand messageRead(const QueueCommand& command, std::span<c
                                  .secondNumber = variable(variables, kSecondVariable)};
 }
 
-}  // namespace ostinato::trace::detail
+}  // namespace ostinato::cartridge::detail

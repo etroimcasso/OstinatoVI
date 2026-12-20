@@ -69,7 +69,7 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
             "reads (btlgfx_main.asm GfxCmd_12 :22128-22129, GfxCmd_13 :22178-22179, GfxCmd_0b :24699-24700 and "
             ":24722-24724, CmdAnim_26 :27420-27424, CmdAnim_13 :27734-27735, anim_command_attack :28327-28328, "
             "DoMonsterAnim :45513-45514, get_mode_bit :45535, AnimType_2f :47873-47874) and the comparison decodes "
-            "at every one (script_read_attack.cpp, script_read_monsters.cpp); the first fight on the real machine "
+            "at every one (cartridge/read/script_attack.cpp, script_monsters.cpp); the first fight on the real machine "
             "reaches the $13, $0B and weapon-attack readers; $00B7 is on kCellsLeftAsTheMachineHasThem"},
     {.at = kWorkRam + 0x00B8, .count = 2,
      .why = "the targets of the action being made: an action that runs loads its own (InitPlayerAction :392-393), a "

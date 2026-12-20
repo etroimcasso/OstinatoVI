@@ -11,14 +11,13 @@
 #include "ostinato/item_id.h"
 
 #include "cartridge/cells/damage/per_target.h"
-#include "oracle/battle/script_read_shared.h"
-#include "oracle/status/attacker_effects_shared.h"
-#include "scenarios/battle/script_shown.h"
-#include "scenarios/common/report_text.h"
+#include "cartridge/read/params.h"
+#include "cartridge/read/script.h"
+#include "cartridge/read/script_families.h"
 
-namespace ostinato::trace::detail {
+namespace ostinato::cartridge::detail {
 
-using namespace cartridge::cells;
+using namespace cells;
 
 namespace {
 
@@ -105,4 +104,4 @@ battle::BattleScriptCommand numeralsTogetherRead(std::span<const std::uint8_t> b
     return shown;
 }
 
-}  // namespace ostinato::trace::detail
+}  // namespace ostinato::cartridge::detail

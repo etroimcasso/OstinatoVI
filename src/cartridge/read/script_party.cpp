@@ -7,12 +7,10 @@
 #include "battle/battle_script.h"
 #include "ostinato/battle_command_id.h"
 
-#include "oracle/battle/script_read_shared.h"
+#include "cartridge/read/script_families.h"
 #include "cartridge/lay/bytes.h"
 
-namespace ostinato::trace::detail {
-
-using namespace cartridge::detail;
+namespace ostinato::cartridge::detail {
 
 battle::BattleScriptCommand partyRead(const QueueCommand& command, std::span<const std::uint8_t> block) {
     if (command[0] == kReadyStanceScriptCommand) {
@@ -30,4 +28,4 @@ battle::BattleScriptCommand partyRead(const QueueCommand& command, std::span<con
     return battle::PoseReset{.battler = battle::BattlerSlot::fromIndex(command[1] % battle::kBattlerSlots)};
 }
 
-}  // namespace ostinato::trace::detail
+}  // namespace ostinato::cartridge::detail

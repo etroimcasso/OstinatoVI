@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -95,6 +96,13 @@ PresentationModel drawPresentationModel(std::uint64_t seed, std::uint64_t frames
         model.timerRunsOutAt = random() % framesAtMost;
     }
     return model;
+}
+
+std::optional<std::uint16_t> ModelFrames::facingsOn(std::uint64_t frame) const {
+    if (facings_.empty()) {
+        return std::nullopt;
+    }
+    return facings_[std::min<std::size_t>(frame, facings_.size() - 1)];
 }
 
 }  // namespace ostinato::trace

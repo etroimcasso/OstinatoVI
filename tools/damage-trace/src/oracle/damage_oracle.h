@@ -79,6 +79,7 @@
 #include "ostinato/battle_background_id.h"
 #include "ostinato/character_prop_id.h"
 
+#include "cartridge/battle.h"
 #include "cartridge/cell_writer.h"
 #include "cartridge/cells/damage/frame.h"
 #include "cartridge/cells/damage/per_target.h"
@@ -129,7 +130,9 @@ private:
     mutable std::chrono::nanoseconds now_{};
 };
 
-class DamageOracle : private cartridge::CellWriter, private cartridge::MachineHooks {
+class DamageOracle : private cartridge::CellWriter,
+                     private cartridge::MachineHooks,
+                     private cartridge::BattleHooks {
 public:
     // Host `image` (a cartridge image without a copier header), declare the escape and the watches,
     // and bind the routines. Throws std::runtime_error when a routine is not where the US cartridges
@@ -344,7 +347,10 @@ public:
 
     // The monsters' sprites a whole battle's opening lays the monsters out by, for the sides of a
     // pincer. Required before battleStart(); kept by reference.
-    void useMonsterSprites(const MonsterSprites& sprites) { monsterSprites_ = &sprites; }
+    void useMonsterSprites(const MonsterSprites& sprites) {
+        monsterSprites_ = &sprites;
+        battle_.useMonsterSprites(sprites);
+    }
 
     // The game's text the port's start reads in checkStart(). Kept by reference.
     void useText(const TextCorpus& text) { text_ = &text; }
@@ -695,66 +701,6 @@ private:
     [[nodiscard]] WriteBackResult readWriteBack();
     // What the graphics program does for the battle program at a battle's start, beyond answering.
     void answerInBattle(const GraphicsCall& call);
-    // The opening's answer ($00, BtlGfx_00 btlgfx_main.asm:379-384), the same for a battle's start and a whole
-    // battle: what InitBattleGfx (:2217-2322) lays for the battle program (layTheOpening()), then the party's sheets
-    // loaded and looks opened (openTheLooks(), InitCharGfx at :2322), all before the loop's first frame wait. A
-    // whole battle then runs the opening's frames.
-    void answerTheOpening();
-    // What the opening lays for the battle program: the field's background word copied (:2247-2248), the scene set
-    // up (layTheMonsters()), the pincer sides, the HUD's lines worked out (InitCharMenuOrder :2259), the
-    // equipment-changed flags cleared and the items obtained emptied.
-    void layTheOpening();
-    // The scene set up, at the opening and at the final battle's next stage (_c10fe0 :2180-2211, from _c10076
-    // :157 at a stage): the wallpaper (:2193-2195), every monster aimed at (:2197-2198), scene_init run (:2201),
-    // and the monsters standing from the formation's monsters present (_c10e86 :2011-2013, :2203-2206).
-    void layTheMonsters();
-    // A formation change's lay ($04 holding $12, GfxCmd_12 :22118-22167), at a plain change and after a stage's
-    // scene: the layout cell reset (:22143-22144), the pincer sides (InitMonsterPos :22149) and the monsters
-    // standing from the command's fourth byte (:22155-22158). The monsters aimed at are left as the AI keeps them.
-    void layTheFormationChange(std::uint8_t monstersShown);
-    // The monsters on each side of a pincer (InitMonsterPos :2854-2857), from the port's layout of the monsters
-    // the battle program loaded.
-    void layThePincerSides();
-    // A whole battle's answer: the frames its command takes, and at a loop step's frame wait the step's
-    // cells read.
-    void answerInWholeBattle(const GraphicsCall& call);
-    // The party block's row bytes `script`'s animations walk, toggled as the animations toggle them when they play: a
-    // party attacker's whose Row command it animates (CmdAnim_14 btlgfx_main.asm:27184-27197), and every party member an
-    // R. Polarity in it was aimed at, but one it bounced off or that showed a shield block (InitAnim :25747-25767,
-    // $80/$54 :30661-30673). The row the picture shows is the graphics program's own.
-    void toggleTheRowsTheScriptWalks(std::span<const ScriptCommandRead> script);
-    // The background shown changed by each dance `script` animates with a new background, as the Dance command's
-    // animation changes it when it plays (CmdAnim_13 btlgfx_main.asm:27728-27738, land_nor_chg :27699): the
-    // animation's background written unless the cartridge's run keeps the one shown (danceKeepsBackground(),
-    // danceKeptRunOf()).
-    void layTheBackgroundTheScriptChanges(std::span<const ScriptCommandRead> script);
-    // Whose frame a frame of a whole battle is: the graphics program's own (WaitFrame
-    // btlgfx_main.asm:425-439), or a one-frame command the battle program asks for (BtlGfx_01 :392-409),
-    // on which one party slot's look is refreshed — the loop's own frame wait (BattleLoop battle_main.asm:72-73),
-    // whose look refresh and clock run on the loop's frame (runTheFrameWork()), or another, the wrap-up's.
-    enum class FrameWait : std::uint8_t { TheGraphicsPrograms, TheBattles, TheLoops };
-    // One frame of a whole battle, as the interrupt's body and the frame wait run it: the vanish fade's
-    // turn and the counters, the look refresh of a frame that is the battle's, then the clock.
-    void runFrame(Frame frame, FrameWait wait = FrameWait::TheGraphicsPrograms);
-    // The party's looks as the opening leaves them, run by the cartridge's own routines, from answerTheOpening():
-    // the looks' cells cleared as the graphics program's start clears them (_c2d3d5 :43450-43460), the statuses
-    // copied (InitBattleGfx :2257), the four sheets loaded — which writes each party block's row byte — and a fade
-    // turn and a look refresh for each party slot (InitCharGfx :8489-8502), then the copy and one more refresh
-    // (BtlGfx_00 :382, BtlGfx_01 :396-398). The frame counter it steps is $0098; the opening's frames, which step
-    // $0E, are a whole battle's alone.
-    void openTheLooks();
-    // The four sheets loaded again, as the final battle's next stage loads them (_c10076 :165,
-    // InitCharGfxFinalBattle :8481-8483).
-    void loadThePartysSheets();
-    // The four slots' vanish counts zeroed, as the final battle's scroll zeroes them with the rest of
-    // $6178-$6235 (BtlGfx_0c :144-148); the fade under way ($7B6A) is left.
-    void cutTheVanishFades();
-    // One frame of the vanish fade, as the interrupt counts it (UpdateCharPal at :1738, the frame counter
-    // stepped at :1774).
-    void countTheVanishFade();
-    // The statuses copied for the graphics program and one party slot's look refreshed, as a one-frame
-    // command does both (BtlGfx_01 :396-398).
-    void refreshALook();
     // The party's looks as the graphics program's cells hold them: each slot's sheet loaded ($7B6C, none for
     // the graphics byte of no graphics), Clear look ($7B70) and vanish count ($61CD), the fade under way
     // ($7B6A), the slot the next look refresh is for ($7B78's low two bits) and the slot whose vanish fade
@@ -766,6 +712,17 @@ private:
     [[nodiscard]] ShownPartyCells shownPartyAsItStands();
     // The loop's frame wait is next: its graphics call reads the step's cells.
     void reachedTheFrameWait() override;
+    // A whole battle's answer (cartridge::Battle) at the loop's frame wait, before its frame runs: the step's cells,
+    // its pasts, looks and shown party read, the first step laid at the first, the scenario's cell writes for the
+    // step, the loop's head armed and the frame cap's end.
+    void atTheLoopsFrameWait(const GraphicsCall& call) override;
+    // After it: what stands at $15DB once the frame's work is done, which the step's refresh reads.
+    void afterTheLoopsFrame() override;
+    // A script a whole battle played, kept by its call's place.
+    void scriptRead(const std::vector<ScriptCommandRead>& script) override;
+    // The clock run inside an answer: its reads and writes are the battle program's.
+    void clockRuns(bool running) override;
+    bool answeringBeforeTheClock_ = false;
     // CreateAction's copy of the targets is next (kCreateActionTargetsCopy): its reads of $B8-$B9 and its
     // store into the new action's slot follow.
     void targetsCopyNext();
@@ -792,8 +749,6 @@ private:
     // leaves out. A line per byte that is compared, naming its slot and command.
     [[nodiscard]] std::string carriedTargetsCompared(const battle::BattleState& state,
                                                      const CartridgeStep& step);
-    // `laid` written into the battlers' status and HP cells, as layFirstStep() lays it onto the port's state.
-    void writeFirstStep(const FirstStepLaid& laid);
     // `routine` called on `step` laid into the cells, with `inFlight` writing what the routine's caller leaves
     // for it once the step is laid; the guest's writes kept while it runs.
     [[nodiscard]] RoutineOnAStep runOnALaidStep(const LoopStep& step, const std::function<void()>& inFlight,
@@ -834,9 +789,6 @@ private:
     std::uint16_t stopPastATable(std::uint16_t stackPointer);
     // The stop the last indexAboutToBeTaken() armed.
     std::optional<StoppedPastATable> stopArmed_;
-    // The script a graphics call of command $04 asks to play, read from the buffers as they stand at the
-    // call, as the graphics program reads it.
-    [[nodiscard]] std::vector<ScriptCommandRead> scriptAsItStands(const GraphicsCall& call);
     void writeItemsObtained(const battle::ItemsObtained& list);
     [[nodiscard]] battle::ItemsObtained readItemsObtained();
     // The items-obtained list's last three places, which a battle's start leaves as they are
@@ -940,7 +892,7 @@ private:
     // cells and laying what the interrupt and the check's frame work leave below the records at the loop's wait.
     cartridge::FieldStack frames_{cartridgeMachine_, static_cast<cartridge::CellWriter&>(*this),
                                   [this](std::uint16_t waitStackPointer) {
-                                      layTheActorBelowTheRecordsAtAWait(waitStackPointer);
+                                      battle_.layTheActorBelowTheRecordsAtAWait(waitStackPointer);
                                   }};
     bool recording_ = false;
     std::vector<WatchedWrite> writes_;
@@ -978,17 +930,6 @@ private:
     // One step of the battle being run on the field's stack: its first, from the field's call, or the next
     // from the loop's head.
     void stepOnTheFieldsStack();
-    // The byte the frame interrupt leaves at $15DB at the frame wait `call` makes, laid there
-    // (byteTheInterruptLeaves(), oracle/battle/interrupt_frame.h): the wait's stack pointer is the call's less
-    // kGraphicsProgramBytesToTheWait.
-    void layWhatTheInterruptLeavesAtTheWait(const GraphicsCall& call);
-    // The byte a check's frame work left at $15DB after the interrupt's (EndingScenario::actorLeftByTheFrame,
-    // EquipmentChangeCase::actorLeftByTheFrame), laid over the interrupt's at every wait of the check and at the
-    // loop's when a routine is entered on its frame; none outside such a check.
-    std::optional<std::uint8_t> actorLeftByTheFrame_;
-    // The byte the frame interrupt leaves at $15DB at a wait whose stack pointer is `waitStackPointer`, laid
-    // there, and the check's own byte laid over it when it has one.
-    void layTheActorBelowTheRecordsAtAWait(std::uint16_t waitStackPointer);
     // `work` with a battle run on the field's stack: the field's frame laid for its first step, and nothing
     // of the run kept after.
     void runOnTheFieldsStack(const std::function<void()>& work);
@@ -1019,26 +960,15 @@ private:
     std::optional<std::uint16_t>& lastFrameBottom_ = frames_.lastFrameBottom();
     // A whole battle being run (wholeBattle()): its model, what it has made so far, and the step under way.
     struct WholeBattleRun {
-        PresentationModel model;
+        // The model's frames and the facings written each frame (wholeBattle()), which the battle spends.
+        ModelFrames frames{PresentationModel{}, {}};
         FirstStepLaid firstStep;
         std::uint64_t frameCap = 0;
         WholeBattleResult result;
         CartridgeStep pending;        // the writes and reads since the last frame wait
         bool inOneCall = false;       // the battle is one call of Battle_ext, not a call per step
-        bool atFrameWait = false;     // the next graphics call is the loop's frame wait
         bool stepEnded = false;       // this step came back to the loop's head
         bool closed = false;          // TerminateBattle was reached
-        std::size_t scripts = 0;      // the scripts played so far
-        // The graphics program has stopped the party's running (w7e629a): from the celebration ($08) to
-        // the battle's close, and from the final battle's scroll ($0C) to the next stage's first frame wait.
-        bool runningStopped = false;
-        // The final battle's scroll ($0C) has been asked for since the loop's last frame wait: battle time
-        // stops for the script that follows it (BtlGfx_0c :135 to GfxCmd_12's :22104).
-        bool scrolling = false;
-        // The clock is running on the loop's frame (runTheFrameWork()): a menu it opens leaves the menu queue
-        // update's returns where the real machine's do.
-        bool clockOnTheLoopsFrame = false;
-        std::vector<std::uint16_t> facings;  // the facings written each frame (wholeBattle())
         std::vector<StepCellWrite> cartridgeWrites;  // BattleScenario::cartridgeWrites
     };
     std::optional<WholeBattleRun> whole_;
@@ -1101,6 +1031,15 @@ private:
     // checkBattle() compares, its byte above the random numbers' position is the scenario's, laid at every step,
     // and while checkBattle() compares its facings were handed the port's ($2F50-$2F51).
     cartridge::StateLayer layer_{static_cast<cartridge::CellWriter&>(*this), scriptPlaces_};
+    // The graphics program's side of a whole battle and a battle's start (cartridge/battle.h): its answers, its
+    // frames and its lays, writing through this oracle's cells and telling this oracle.
+    cartridge::Battle battle_{cartridgeMachine_, static_cast<cartridge::CellWriter&>(*this), frames_,
+                              static_cast<cartridge::BattleHooks&>(*this), danceKeptRunOf(cartridge_)};
+    // The byte a check's frame work left at $15DB after the interrupt's (EndingScenario::actorLeftByTheFrame,
+    // EquipmentChangeCase::actorLeftByTheFrame), laid over the interrupt's at every wait of the check and at the
+    // loop's when a routine is entered on its frame; none outside such a check: the battle's
+    // (cartridge::Battle::handedBelowTheRecords()).
+    std::optional<std::uint8_t>& actorLeftByTheFrame_ = battle_.handedBelowTheRecords();
 };
 
 // Run `work` from the one tick of a run loop on the console's cadence, with no window, stepped as

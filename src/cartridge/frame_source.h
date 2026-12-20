@@ -1,0 +1,62 @@
+// What the graphics program spends time on while the cartridge's battle program runs a battle: how many frames
+// the opening, each script and the celebration take, whether battle time runs on each, whether the party runs,
+// the frame a story countdown runs out on and the facings handed over on each frame. cartridge::Battle reads it
+// as it answers the battle's graphics calls; whoever runs the battle supplies it.
+//
+//     class Frames final : public cartridge::FrameSource {
+//     public:
+//         std::vector<cartridge::Frame> openingFrames() const override { ... }
+//         ...
+//     };
+//
+// A frame is one run of the graphics program's interrupt: the frame counter ($0E) and the play clock's frames
+// ($021E) step, and the battle program's clock (UpdateBattleTime) is called unless battle time is stopped.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+namespace ostinato::cartridge {
+
+// One run of the interrupt's body, whether the battle program's clock is called in it, and whether a party
+// member's look is refreshed in it.
+struct Frame {
+    bool clockCalled = true;
+    // A whole frame of the graphics program (BtlGfx_01 btlgfx_main.asm:392-409): one party member's look is
+    // refreshed before the clock. The loop's frame wait, the wrap-up's, and the four frames of a script's tail.
+    bool refreshesALook = false;
+    friend bool operator==(const Frame&, const Frame&) = default;
+};
+
+// Whether battle time runs on a script's own frames: on all of them, on none, or on none until the final
+// battle's scroll has played and on all after it.
+enum class ScriptTime : std::uint8_t { Running, Stopped, StoppedThenRunning };
+
+class FrameSource {
+public:
+    virtual ~FrameSource() = default;
+
+    // The opening's frames, in order.
+    [[nodiscard]] virtual std::vector<Frame> openingFrames() const = 0;
+    // The frames of the battle's `index`th script (from 0): its own, with the clock called as `time` says, then
+    // its tail, battle::kScriptTailFrames frames each with the clock and a look refresh.
+    [[nodiscard]] virtual std::vector<Frame> scriptFrames(std::size_t index, ScriptTime time) const = 0;
+    // The celebration's menus closing, the clock called on each frame (BtlGfx_08 btlgfx_main.asm:246).
+    [[nodiscard]] virtual std::vector<Frame> celebrationMenuFrames() const = 0;
+    // The frame waits as the fanfare starts, before battle event 1, the clock called on each (:257-258).
+    [[nodiscard]] virtual std::vector<Frame> celebrationFanfareFrames() const = 0;
+    // Whether the party runs on frame `frame` (counted from the battle's first), as the interrupt sets $2F45
+    // (btlgfx_main.asm:1603-1614): the formation's running disabled or not, the graphics program's having stopped
+    // the running or not, and the frame `played`.
+    [[nodiscard]] virtual bool partyRuns(std::uint64_t frame, bool runningDisabled, bool runningStopped,
+                                         Frame played) const = 0;
+    // The frame a story countdown runs out on ($1DD1 bit 5 set as the frame begins); none for a battle with none.
+    [[nodiscard]] virtual std::optional<std::uint64_t> countdownRunsOutAt() const = 0;
+    // The battlers facing right as frame `frame` begins, one mask ($2F50-$2F51's form), which the graphics program
+    // hands the battle program on every frame wait; none where no facings are handed.
+    [[nodiscard]] virtual std::optional<std::uint16_t> facingsOn(std::uint64_t frame) const = 0;
+};
+
+}  // namespace ostinato::cartridge

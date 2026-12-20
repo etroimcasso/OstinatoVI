@@ -200,15 +200,26 @@ target_link_libraries(ostinato-vi-lib PUBLIC retropp::engine ostinato-cartridge)
 
 # The cartridge's battle program as the game knows it: the cells it reads and writes, the addresses of its
 # routines, the machine hosting the cartridge with its routines bound and its escapes, a battle run on the
-# field's stack, the frame its interrupt pushes, where its monster scripts' steps lie, a battle's state laid
-# into its cells, and what a battle leaves there read back. It reads the port's
+# field's stack, the frame its interrupt pushes, the graphics program's answers and frames for a battle run on
+# it, where its monster scripts' steps lie, a battle's state laid into its cells, and what a battle leaves there
+# read back, its scripts among it. It reads the port's
 # battle state, and the port's library links it, so each links the other; both are static.
 add_library(ostinato-cartridge STATIC
+    src/cartridge/battle.cpp
+    src/cartridge/battle_first_step.cpp
+    src/cartridge/battle_opening.cpp
+    src/cartridge/battle_scripts.cpp
     src/cartridge/frame/field_stack.cpp
     src/cartridge/frame/interrupt_frame.cpp
     src/cartridge/machine.cpp
     src/cartridge/read/looks.cpp
+    src/cartridge/read/params.cpp
     src/cartridge/read/past_the_records.cpp
+    src/cartridge/read/script.cpp
+    src/cartridge/read/script_attack.cpp
+    src/cartridge/read/script_monsters.cpp
+    src/cartridge/read/script_party.cpp
+    src/cartridge/read/script_text.cpp
     src/cartridge/read/shown_party.cpp
     src/cartridge/read/write_back.cpp
     src/cartridge/lay/attack.cpp
@@ -362,16 +373,10 @@ add_library(ostinato-damage-oracle STATIC
     tools/damage-trace/src/oracle/battle/stance.cpp
     tools/damage-trace/src/oracle/battle/equipment_change.cpp
     tools/damage-trace/src/oracle/battle/field_stack.cpp
-    tools/damage-trace/src/oracle/battle/interrupt_frame.cpp
     tools/damage-trace/src/oracle/battle/looks.cpp
     tools/damage-trace/src/oracle/battle/shown_party.cpp
     tools/damage-trace/src/oracle/battle/past_the_records.cpp
     tools/damage-trace/src/oracle/battle/intake.cpp
-    tools/damage-trace/src/oracle/battle/script_read.cpp
-    tools/damage-trace/src/oracle/battle/script_read_attack.cpp
-    tools/damage-trace/src/oracle/battle/script_read_monsters.cpp
-    tools/damage-trace/src/oracle/battle/script_read_party.cpp
-    tools/damage-trace/src/oracle/battle/script_read_text.cpp
     tools/damage-trace/src/oracle/battle/start.cpp
     tools/damage-trace/src/oracle/battle/start_check.cpp
     tools/damage-trace/src/oracle/battle/whole_battle.cpp

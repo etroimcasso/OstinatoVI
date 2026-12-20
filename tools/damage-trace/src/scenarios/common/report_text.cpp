@@ -30,12 +30,6 @@ using namespace cartridge::cells;
 using namespace detail;
 using namespace cartridge::detail;
 
-namespace {
-
-// The bounce's block: a battler per slot, then a block per party slot, then a battler set.
-constexpr std::size_t kBlockBlocks = 10;
-}  // namespace
-
 namespace detail {
 
 std::string slotText(battle::BattlerSlot slot) {
@@ -63,36 +57,6 @@ std::string shownText(const battle::ScatteredHitsShown& shown) {
         text += " " + slotText(target);
     }
     return text;
-}
-
-battle::ReflectedAttackShown reflectedShown(std::span<const std::uint8_t> command, std::span<const std::uint8_t> block) {
-    battle::ReflectedAttackShown shown{.attack = static_cast<AttackId>(command[2])};
-    for (std::size_t i = 0; i < battle::kBattlerSlots; ++i) {
-        if (block[i] != kNoOne) {
-            shown.bouncedTo[i] = battle::BattlerSlot::fromIndex(block[i]);
-        }
-    }
-    shown.bouncesThatHit = setOf(static_cast<std::uint16_t>(block[kBlockSet] | block[kBlockSet + 1] << 8));
-    for (std::size_t i = 0; i < battle::kPartySlots; ++i) {
-        shown.blocks[i] = static_cast<battle::BlockShown>(block[kBlockBlocks + i]);
-    }
-    return shown;
-}
-
-battle::ScatteredHitsShown scatteredShown(std::span<const std::uint8_t> command, std::span<const std::uint8_t> block) {
-    battle::ScatteredHitsShown shown{.attack = static_cast<AttackId>(command[2])};
-    for (int i = battle::kBattlerSlots - 1; i >= 0; --i) {
-        if (block[static_cast<std::size_t>(i)] != kNoOne) {
-            shown.targets.push_back(battle::BattlerSlot::fromIndex(block[static_cast<std::size_t>(i)]));
-        }
-    }
-    const battle::BattlerSet set = setOf(static_cast<std::uint16_t>(block[kBlockSet] | block[kBlockSet + 1] << 8));
-    for (int index = 0; index < battle::kBattlerSlots; ++index) {
-        if (set.has(battle::BattlerSlot::fromIndex(index))) {
-            shown.attacker = battle::BattlerSlot::fromIndex(index);
-        }
-    }
-    return shown;
 }
 
 std::string bounceText(std::span<const std::uint8_t> command, std::span<const std::uint8_t> block) {

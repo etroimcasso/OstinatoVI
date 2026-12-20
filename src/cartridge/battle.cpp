@@ -1,0 +1,310 @@
+// A running battle's graphics calls answered and its frames run, as the graphics program answers and runs them.
+
+#include "cartridge/battle.h"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "retropp/memory_region.h"
+
+#include "battle/battle_script.h"
+
+#include "cartridge/cells/battle/looks.h"
+#include "cartridge/cells/battle/menu_queue.h"
+#include "cartridge/cells/battle/shown_party.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/frame/interrupt_frame.h"
+#include "cartridge/graphics_commands.h"
+#include "cartridge/routines.h"
+
+namespace ostinato::cartridge {
+
+using namespace cells;
+using namespace graphics;
+using namespace routines;
+
+namespace {
+
+// The play clock's frames run 1 to 60: a frame that finds 60 sets 0, then steps (IncGameTime
+// menu/menu_common.asm:3488-3519).
+constexpr std::uint8_t kPlayClockFramesPerSecond = 60;
+
+}  // namespace
+
+Battle::Battle(Machine& machine, CellWriter& cells, FieldStack& stack, BattleHooks& hooks, DanceKeptRun danceKeptRun)
+    : vm_(machine.vm()),
+      routines_(machine.routines()),
+      cells_(cells),
+      stack_(stack),
+      hooks_(hooks),
+      danceKeptRun_(danceKeptRun) {}
+
+void Battle::begin(const FrameSource& frames) {
+    frames_ = &frames;
+    framesRun_ = 0;
+    scripts_ = 0;
+    atTheLoopsFrameWait_ = false;
+    runningStopped_ = false;
+    scrolling_ = false;
+    clockOnTheLoopsFrame_ = false;
+}
+
+void Battle::end() { frames_ = nullptr; }
+
+void Battle::answer(const GraphicsCall& call) {
+    if (call.command == kOpenBattleScene) {
+        answerTheOpening();
+        // The opening's frames, which a battle's start alone runs none of.
+        for (const Frame frame : frames_->openingFrames()) {
+            runFrame(frame);
+        }
+        return;
+    }
+    // The loop's frame wait (:72-73): every path back to the loop's head passes it first.
+    if (atTheLoopsFrameWait_ && call.command == kOneFrame) {
+        atTheLoopsFrameWait_ = false;
+        hooks_.atTheLoopsFrameWait(call);
+        // The interrupt that ends this wait leaves one byte of its frame at $15DB, the actor of the record below
+        // the first, which the loop's next equipment refresh reads for a slot with no record index.
+        if (call.stackPointer != kLoopsFrameWaitStackPointer + kGraphicsProgramBytesToTheWait) {
+            throw std::logic_error("the loop's frame wait called the graphics program with its stack pointer at $" +
+                                   std::to_string(call.stackPointer) + ", where the loop's frame does not end");
+        }
+        layWhatTheInterruptLeavesAtTheWait(call);
+        runFrame(Frame{.clockCalled = true}, FrameWait::TheLoops);
+        hooks_.afterTheLoopsFrame();
+        return;
+    }
+    // The wrap-up's frame waits (:12076-12080): the same routine as the loop's, a frame with the clock
+    // whoever asks (BtlGfx_01 btlgfx_main.asm:392-409), whose interrupt leaves its byte at $15DB at the
+    // wrap-up's depth.
+    if (call.command == kOneFrame) {
+        layWhatTheInterruptLeavesAtTheWait(call);
+        runFrame(Frame{.clockCalled = true}, FrameWait::TheBattles);
+        return;
+    }
+    // A menu opening the clock makes on the loop's frame (BtlGfx_02 btlgfx_main.asm:463-486), unless the guard holds
+    // it back (:464-465): BtlGfx_02's call of the menu queue update and that update's last call of _c102b2 (:481,
+    // :513) leave their returns below the graphics call, the second's high byte at $15DB. A member queued already
+    // never reaches this route. Outside the loop's frame the next wait's interrupt covers what they leave.
+    if (call.command == kOpenMenu && clockOnTheLoopsFrame_ && readByte(kMenuQueueGuard) == 0) {
+        std::uint16_t at = call.stackPointer;
+        for (const std::uint8_t byte : frameOf({returnBytes(kBtlGfx02MenuQueueCall), returnBytes(kMenuQueueUpdateSlotCall)})) {
+            writeByte(kWorkRam + at--, byte);
+        }
+        return;
+    }
+    if (call.command == kPlayBattleScript) {
+        playTheScript(call);
+        return;
+    }
+    // The celebration (BtlGfx_08 :243-274): the party's running stops for the rest of the battle (:245),
+    // the menus close with the clock called (:246), and, unless the fanfare is off (:248-250), two frames
+    // pass with the clock called (:257-258), then battle event 1 plays — a script's own frames with time
+    // stopped, then its tail (:273, G:38208-38237, G:22413-22418).
+    if (call.command == kVictory) {
+        runningStopped_ = true;
+        for (const Frame frame : frames_->celebrationMenuFrames()) {
+            runFrame(frame);
+        }
+        if ((readByte(kFormationFlags) & kFanfareOffBit) == 0) {
+            for (const Frame frame : frames_->celebrationFanfareFrames()) {
+                runFrame(frame);
+            }
+            for (const Frame frame : frames_->scriptFrames(scripts_++, ScriptTime::Stopped)) {
+                runFrame(frame);
+            }
+        }
+        return;
+    }
+    // The final battle's scroll (BtlGfx_0c :120-149) stops battle time (:135) and the party's running (:137)
+    // until the scroll has played, partway through the script that follows it (_c19275 :22102-22104).
+    if (call.command == kScrollFinalBattle) {
+        runningStopped_ = true;
+        scrolling_ = true;
+        // Its last lines zero $6178-$6235, the four slots' vanish counts among them (:144-148).
+        cutTheVanishFades();
+    }
+}
+
+void Battle::playTheScript(const GraphicsCall& call) {
+    const std::vector<ScriptCommandRead> script = scriptAsItStands(call);
+    hooks_.scriptRead(script);
+    toggleTheRowsTheScriptWalks(script);
+    layTheBackgroundTheScriptChanges(script);
+    const std::vector<std::uint8_t> queue = readBytes(kQueue, kScriptQueueSpan);
+    const bool formationChange = queue.front() == kFinalBattleScrollCommand;
+    const bool nextStage = formationChange && (queue[1] & kNextStageBit) != 0;
+    const ScriptTime time = scrolling_               ? ScriptTime::StoppedThenRunning
+                            : scriptStopsTime(queue) ? ScriptTime::Stopped
+                                                     : ScriptTime::Running;
+    const std::vector<Frame> frames = frames_->scriptFrames(scripts_++, time);
+    const auto tail = frames.end() - battle::kScriptTailFrames;
+    auto frame = frames.begin();
+    // The command whose second byte has bit 7 is the final battle's next stage (:22121-22124): it steps the
+    // background shown to the next tier (_c19275 :22044), sets the scene up again, works the HUD's lines out
+    // again and loads the party's sheets again (:22093, _c10076 :157-165) before the change's own lay.
+    const auto layTheNextStage = [&] {
+        writeByte(kBackgroundShown, static_cast<std::uint8_t>(readByte(kBackgroundShown) + 1));
+        layTheMonsters();
+        routines_.initCharMenuOrder(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+        loadThePartysSheets();
+    };
+    // The script that follows the final battle's scroll plays the scroll with time stopped, sets the next
+    // stage up, and starts the party's running and battle time again (_c19275 :22102-22104) before the
+    // monsters' exit and entry.
+    const bool scrolled = scrolling_;
+    if (scrolled) {
+        for (; frame != tail && !frame->clockCalled; ++frame) {
+            runFrame(*frame);
+        }
+        if (nextStage) {
+            layTheNextStage();
+        }
+        runningStopped_ = false;
+        scrolling_ = false;
+    }
+    for (; frame != tail; ++frame) {
+        runFrame(*frame);
+    }
+    // A formation change, the final battle's next stage among them (GfxCmd_12 :22118-22167): its lay comes as
+    // the monsters' entry ends (:22166). A formation change inside a battle is the same command without the bit.
+    if (formationChange) {
+        if (nextStage && !scrolled) {
+            layTheNextStage();
+        }
+        layTheFormationChange(queue[kMonstersShownByte]);
+    }
+    // The script's tail (:22413-22418).
+    for (; frame != frames.end(); ++frame) {
+        runFrame(*frame);
+    }
+}
+
+bool Battle::runTheCommandsRoutine(const GraphicsCall& call) {
+    // The handlers are entered as the graphics program's entry leaves them: the command's place in its
+    // table in X, the accumulator narrow and the index registers wide.
+    const auto tableIndex = static_cast<std::uint16_t>(call.command * 2);
+    switch (call.command) {
+        case kAddItemObtained:
+            routines_.addItemObtained(tableIndex, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+            return true;
+        case kMergeItemsObtained:
+            routines_.mergeItemsObtained(tableIndex, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+            return true;
+        case kMenuQueuePosition:
+            return false;
+        default:
+            // Every other command waits on the screen or the sound, or does nothing on a parked machine.
+            return true;
+    }
+}
+
+void Battle::layWhatTheInterruptLeavesAtTheWait(const GraphicsCall& call) {
+    layTheActorBelowTheRecordsAtAWait(static_cast<std::uint16_t>(call.stackPointer - kGraphicsProgramBytesToTheWait));
+}
+
+void Battle::layTheActorBelowTheRecordsAtAWait(std::uint16_t waitStackPointer) {
+    writeByte(kBelowTheRecordsActor, byteTheInterruptLeaves(kBelowTheRecordsActor, waitStackPointer));
+    // The frame's own work, when it pushes as deep, writes the cell after the interrupt has.
+    if (handedBelowTheRecords_) {
+        writeByte(kBelowTheRecordsActor, *handedBelowTheRecords_);
+    }
+}
+
+std::vector<ScriptCommandRead> Battle::scriptAsItStands(const GraphicsCall& call) {
+    const std::vector<std::uint8_t> queue = readBytes(kQueue, kScriptQueueSpan);
+    const std::vector<std::uint8_t> blocks = readBytes(kParamsBlocks, kParamsBlocksSpan);
+    const std::vector<std::uint8_t> numerals = readBytes(kNumeralBuffer, kNumeralBuffersSpan);
+    ScriptBytes bytes{.queue = queue, .paramsBlocks = blocks, .numeralBuffers = numerals};
+    std::copy_n(call.messageVariables.begin(), bytes.messageVariables.size(), bytes.messageVariables.begin());
+    return readScript(bytes);
+}
+
+void Battle::runFrame(Frame frame, FrameWait wait) {
+    if (frames_->countdownRunsOutAt() == framesRun_) {
+        writeByte(kFieldTimerFlags, static_cast<std::uint8_t>(readByte(kFieldTimerFlags) | kCountdownRanOutBit));
+    }
+    countTheVanishFade();
+    // The interrupt's body (BattleNMI btlgfx_main.asm:1603-1617, :1751): the party running or not, the
+    // frame counter steps, and the play clock's frames. Of what it pushes (:1630-1638) the battle reads one byte,
+    // the direct page's high byte, which the loop's frame wait lays (answer()).
+    const bool runningDisabled = (readByte(kFormationAudioFlags) & kRunningDisabledBit) != 0;
+    writeByte(kPartyRunning,
+              frames_->partyRuns(framesRun_, runningDisabled, runningStopped_, frame) ? kPartyRunsByte : 0);
+    writeByte(kFrameCounter, static_cast<std::uint8_t>(readByte(kFrameCounter) + 1));
+    std::uint8_t played = readByte(kPlayClockFrames);
+    if (played == kPlayClockFramesPerSecond) {
+        played = 0;
+    }
+    writeByte(kPlayClockFrames, static_cast<std::uint8_t>(played + 1));
+    // The facings the graphics program hands over on every frame wait, just before it calls the clock.
+    if (const std::optional<std::uint16_t> facings = frames_->facingsOn(framesRun_)) {
+        writeWord(kFacingRight, *facings);
+    }
+    ++framesRun_;
+    // A whole frame of the graphics program — the battle's own frame wait, or one of a script's tail — refreshes
+    // a party slot's look once the frame has passed and before the clock (BtlGfx_01 :394-404). At the loop's frame
+    // wait the refresh and the clock run on the loop's frame, so that what their pushes leave at $15DB is the real
+    // machine's (FieldStack::runTheFrameWork()).
+    if (wait == FrameWait::TheLoops) {
+        routines_.copyStatusesForGraphics(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+        stack_.runTheFrameWork(stack_.frameWorkOnTheLoopsFrame(returnBytes(kRefreshALookCall), kRefreshALook,
+                                                                kBtlGfx01AfterTheLooksKey),
+                               kWideIndexStatus);
+    } else if (wait == FrameWait::TheBattles || frame.refreshesALook) {
+        refreshALook();
+    }
+    if (frame.clockCalled) {
+        // The clock is the battle program's: its reads and writes are the battle's, not the answer's.
+        hooks_.clockRuns(true);
+        if (wait == FrameWait::TheLoops) {
+            clockOnTheLoopsFrame_ = true;
+            stack_.runTheFrameWork(stack_.frameWorkOnTheLoopsFrame(longReturnBytes(kBtlGfx01ClockCall),
+                                                                    kUpdateBattleTimeExt, kBtlGfx01AfterTheClockKey),
+                                   kByteWideStatus);
+            clockOnTheLoopsFrame_ = false;
+        } else {
+            routines_.updateBattleTime(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        }
+        hooks_.clockRuns(false);
+    }
+}
+
+void Battle::writeByte(std::uint32_t at, std::uint8_t value) {
+    const std::array<std::uint8_t, 1> bytes{value};
+    writeBytes(at, bytes);
+}
+
+void Battle::writeWord(std::uint32_t at, std::uint16_t value) {
+    const std::array<std::uint8_t, 2> bytes{static_cast<std::uint8_t>(value & 0xFF),
+                                            static_cast<std::uint8_t>(value >> 8)};
+    writeBytes(at, bytes);
+}
+
+void Battle::writeBytes(std::uint32_t at, std::span<const std::uint8_t> bytes) {
+    cells_.write(at, bytes, CellWrite::State);
+}
+
+std::uint8_t Battle::readByte(std::uint32_t at) { return readBytes(at, 1)[0]; }
+
+std::uint16_t Battle::readWord(std::uint32_t at) {
+    const std::vector<std::uint8_t> bytes = readBytes(at, 2);
+    return static_cast<std::uint16_t>(bytes[0] | bytes[1] << 8);
+}
+
+std::vector<std::uint8_t> Battle::readBytes(std::uint32_t at, std::uint32_t count) {
+    return vm_.read(retropp::MemoryRegion{.at = at, .size = count});
+}
+
+}  // namespace ostinato::cartridge

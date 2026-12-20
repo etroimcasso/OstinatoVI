@@ -15,7 +15,6 @@
 #include "retropp/memory_region.h"
 
 #include "battle/battle_inventory.h"
-#include "battle/battle_layout.h"
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
@@ -32,7 +31,6 @@
 #include "ostinato/wallpaper_id.h"
 
 #include "cartridge/cells/ai/ai.h"
-#include "cartridge/cells/battle/menu_queue.h"
 #include "cartridge/cells/battle/shown_party.h"
 #include "cartridge/cells/battle/field.h"
 #include "cartridge/cells/battle/state.h"
@@ -50,27 +48,11 @@ using namespace cartridge::cells;
 using namespace cartridge::routines;
 using namespace cartridge::detail;
 
-namespace {
-
-// The graphics program's copy of the monsters shown, laid with $2F2F (_c10fe0 :2203-2206, GfxCmd_12
-// :22155-22158).
-constexpr std::uint32_t kMonstersShownCopy = kWorkRam + 0x61AB;
-// The cell a formation change sets $FF before it lays the new monsters out (GfxCmd_12 :22143-22144).
-constexpr std::uint32_t kMonsterLayoutCell = kWorkRam + 0x6191;
-constexpr std::uint8_t kMonsterLayoutReset = 0xFF;
-// The four equipment-changed flags, which the opening clears.
-constexpr std::uint32_t kEquipmentChangedFlagCells = kWorkRam + 0x2F30;
-constexpr std::uint32_t kEquipmentChangedFlagCount = 4;
-constexpr std::uint8_t kPresentMonsters = 0x3F;
-constexpr std::uint8_t kEveryMonster = 0xFF;
-
-}  // namespace
-
 void DamageOracle::answerInBattle(const GraphicsCall& call) {
     StartResult& start = *start_;
     if (call.command == kOpenBattleScene) {
         start.pastTheRecordsAtTheOpening = pastTheRecordsAsTheyStand();
-        answerTheOpening();
+        battle_.answerTheOpening();
         return;
     }
     if (call.command == kOneFrame && !start.reachedTheLoop) {
@@ -90,72 +72,8 @@ void DamageOracle::answerInBattle(const GraphicsCall& call) {
     }
     // Every frame wait's interrupt leaves its byte at $15DB, the loop's and the wrap-up's alike.
     if (call.command == kOneFrame) {
-        layWhatTheInterruptLeavesAtTheWait(call);
+        battle_.layWhatTheInterruptLeavesAtTheWait(call);
     }
-}
-
-void DamageOracle::answerTheOpening() {
-    layTheOpening();
-    openTheLooks();
-}
-
-void DamageOracle::layTheOpening() {
-    writeWord(kBackgroundShown, readWord(kFieldBackground));
-    layTheMonsters();
-    layThePincerSides();
-    routines_.initCharMenuOrder(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
-    const std::array<std::uint8_t, kEquipmentChangedFlagCount> unchanged{};
-    writeBytes(retropp::MemoryRegion{.at = kEquipmentChangedFlagCells, .size = kEquipmentChangedFlagCount}, unchanged);
-    // The items obtained: the graphics program's start zeroes the two counts (btlgfx_main.asm:43456-43460)
-    // and empties the first thirteen places, leaving the last three as they are (:2472-2480).
-    writeByte(kItemsAdded, 0);
-    writeByte(kItemsMerged, 0);
-    std::array<std::uint8_t, kItemsObtainedEmptiedBytes> emptied{};
-    emptied.fill(kNoItemObtained);
-    writeBytes(retropp::MemoryRegion{.at = kItemsObtainedRecords, .size = kItemsObtainedEmptiedBytes}, emptied);
-    // The menu queue guard: the graphics program's start clears its RAM from $6178 to $8D12 (_c2d3d5
-    // btlgfx_main.asm:43456-43460, from BtlGfx_00 :380), the guard among it, which the oracle's machine otherwise
-    // holds as the field left it. A later final-battle stage runs no such clear (_c10076 :155-174).
-    writeByte(kMenuQueueGuard, 0);
-}
-
-void DamageOracle::layTheMonsters() {
-    writeByte(kMenuWindowDesign, static_cast<std::uint8_t>(readByte(kMenuAndWallpaper) & kBattleWallpaperBits));
-    writeByte(kReachMonsters, kEveryMonster);
-    routines_.sceneInit(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
-    const auto formation = static_cast<FormationId>(readWord(kFormationCell));
-    const auto present = static_cast<std::uint8_t>(getFormation(formation).presentAndBg1 & kPresentMonsters);
-    writeByte(kMonstersStanding, present);
-    writeByte(kMonstersShownCopy, present);
-}
-
-void DamageOracle::layTheFormationChange(std::uint8_t monstersShown) {
-    writeByte(kMonsterLayoutCell, kMonsterLayoutReset);
-    layThePincerSides();
-    writeByte(kMonstersStanding, monstersShown);
-    writeByte(kMonstersShownCopy, monstersShown);
-}
-
-void DamageOracle::layThePincerSides() {
-    // The monsters on each side of a pincer, which InitMonsterPos lays out (btlgfx_main.asm:2854-2857): from the
-    // port's own layout of the monsters the battle program loaded.
-    if (monsterSprites_ == nullptr) {
-        throw std::logic_error("a whole battle needs the monsters' sprites (DamageOracle::useMonsterSprites)");
-    }
-    const auto formation = static_cast<FormationId>(readWord(kFormationCell));
-    battle::BattleState placed;
-    placed.formation = formation;
-    placed.battleType = static_cast<battle::BattleType>(readByte(kBattleType));
-    for (int position = 0; position < battle::kMonsterSlots; ++position) {
-        const battle::BattlerSlot slot = battle::BattlerSlot::monster(position);
-        const std::uint16_t monster = readWord(kMonsterIndex + slotIndex(slot));
-        if (monster != battle::kNoMonsterIndex) {
-            placed.at(slot).monster = static_cast<MonsterId>(monster);
-        }
-    }
-    battle::layOutMonsters(placed, *monsterSprites_);
-    writeByte(kPincerFirstSide, placed.pincerSides[0].bits);
-    writeByte(kPincerSecondSide, placed.pincerSides[1].bits);
 }
 
 StartResult DamageOracle::battleStart(const StartScenario& scenario) {

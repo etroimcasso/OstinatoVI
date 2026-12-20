@@ -30,25 +30,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "battle/battle_script.h"
 
+#include "cartridge/frame_source.h"
+
 namespace ostinato::trace {
 
-// One run of the interrupt's body, whether the battle program's clock is called in it, and whether a party
-// member's look is refreshed in it.
-struct Frame {
-    bool clockCalled = true;
-    // A whole frame of the graphics program (BtlGfx_01 btlgfx_main.asm:392-409): one party member's look is
-    // refreshed before the clock. The loop's frame wait, the wrap-up's, and the four frames of a script's tail.
-    bool refreshesALook = false;
-    friend bool operator==(const Frame&, const Frame&) = default;
-};
-
-// Whether battle time runs on a script's own frames: on all of them, on none, or on none until the final
-// battle's scroll has played and on all after it.
-enum class ScriptTime : std::uint8_t { Running, Stopped, StoppedThenRunning };
+// One run of the interrupt's body, and whether battle time runs on a script's own frames (cartridge/frame_source.h).
+using cartridge::Frame;
+using cartridge::ScriptTime;
 
 struct PresentationModel {
     // What every script's frames are drawn from: a script's frames depend on this and its place among
@@ -123,6 +116,35 @@ inline constexpr int kLongestScript = kScriptOwnFramesAtMost + battle::kScriptTa
 inline constexpr int kMeasuredFramesBeforeClock = 37;
 inline constexpr int kMeasuredClockCalls = 36;
 inline constexpr int kMeasuredWaitsMissed = 2;
+
+// A model's frames, with the facings handed on each frame, as the cartridge's side of a whole battle spends them:
+// the facings of frame n are facings[n], the last of them on every frame after; none when there are none.
+class ModelFrames final : public cartridge::FrameSource {
+public:
+    ModelFrames(PresentationModel model, std::vector<std::uint16_t> facings)
+        : model_(std::move(model)), facings_(std::move(facings)) {}
+
+    [[nodiscard]] const PresentationModel& model() const { return model_; }
+
+    [[nodiscard]] std::vector<Frame> openingFrames() const override { return model_.openingFrames(); }
+    [[nodiscard]] std::vector<Frame> scriptFrames(std::size_t index, ScriptTime time) const override {
+        return model_.scriptFrames(index, time);
+    }
+    [[nodiscard]] std::vector<Frame> celebrationMenuFrames() const override { return model_.celebrationMenuFrames(); }
+    [[nodiscard]] std::vector<Frame> celebrationFanfareFrames() const override {
+        return model_.celebrationFanfareFrames();
+    }
+    [[nodiscard]] bool partyRuns(std::uint64_t frame, bool runningDisabled, bool runningStopped,
+                                 Frame played) const override {
+        return model_.partyRuns(frame, runningDisabled, runningStopped, played);
+    }
+    [[nodiscard]] std::optional<std::uint64_t> countdownRunsOutAt() const override { return model_.timerRunsOutAt; }
+    [[nodiscard]] std::optional<std::uint16_t> facingsOn(std::uint64_t frame) const override;
+
+private:
+    PresentationModel model_;
+    std::vector<std::uint16_t> facings_;
+};
 
 // The opening as measured, scripts drawn from `seed`, the celebration's menus closed in one frame, and no
 // countdown.

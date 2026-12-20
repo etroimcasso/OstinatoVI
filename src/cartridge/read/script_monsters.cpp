@@ -7,12 +7,10 @@
 #include "ostinato/monster_animation.h"
 #include "ostinato/monster_entrance_type.h"
 
-#include "oracle/battle/script_read_shared.h"
+#include "cartridge/read/script_families.h"
 #include "cartridge/lay/bytes.h"
 
-namespace ostinato::trace::detail {
-
-using namespace cartridge::detail;
+namespace ostinato::cartridge::detail {
 
 namespace {
 
@@ -53,4 +51,4 @@ battle::BattleScriptCommand monstersRead(const QueueCommand& command) {
     }
 }
 
-}  // namespace ostinato::trace::detail
+}  // namespace ostinato::cartridge::detail

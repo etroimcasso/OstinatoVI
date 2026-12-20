@@ -17,7 +17,7 @@
 #include "cartridge/cells/ai/ai.h"
 #include "cartridge/cells/damage/frame.h"
 #include "cartridge/cells/damage/per_target.h"
-#include "oracle/battle/script_read.h"
+#include "cartridge/read/script.h"
 #include "cartridge/routines.h"
 #include "scenarios/battle/script_shown.h"
 #include "cartridge/lay/bytes.h"

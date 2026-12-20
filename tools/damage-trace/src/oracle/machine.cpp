@@ -122,32 +122,18 @@ void DamageOracle::answerGraphics(const GraphicsCall& call) {
         answerInBattle(call);
     }
     if (whole_) {
-        answerInWholeBattle(call);
+        battle_.answer(call);
     }
     // A routine run on its callers' frame waits where they do: the interrupt leaves its byte at $15DB at each
     // frame wait (an ending's wrap-up).
     if (fieldStack_ && fieldStack_->routine && call.command == kOneFrame) {
-        layWhatTheInterruptLeavesAtTheWait(call);
+        battle_.layWhatTheInterruptLeavesAtTheWait(call);
     }
     if (readingStanceScript_ && call.command == kPlayBattleScript) {
-        stanceScript_ = scriptAsItStands(call);
+        stanceScript_ = battle_.scriptAsItStands(call);
     }
-    // The handlers are entered as the graphics program's entry leaves them: the command's place in its
-    // table in X, the accumulator narrow and the index registers wide.
-    const auto tableIndex = static_cast<std::uint16_t>(call.command * 2);
-    switch (call.command) {
-        case kAddItemObtained:
-            routines_.addItemObtained(tableIndex, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
-            break;
-        case kMergeItemsObtained:
-            routines_.mergeItemsObtained(tableIndex, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
-            break;
-        case kMenuQueuePosition:
-            unansweredGraphics_ = call.command;
-            break;
-        default:
-            // Every other command waits on the screen or the sound, or does nothing on a parked machine.
-            break;
+    if (!battle_.runTheCommandsRoutine(call)) {
+        unansweredGraphics_ = call.command;
     }
     answering_ = false;
 }

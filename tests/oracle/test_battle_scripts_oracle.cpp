@@ -1,6 +1,6 @@
 // A whole battle's scripts compared command by command (tools/damage-trace/README.md § The battle
 // whole): the cartridge's queue, params blocks and numeral buffers read into the port's commands
-// (tools/damage-trace/src/oracle/battle/script_read.h), each command shown as the operands its handler in
+// (src/cartridge/read/script.h), each command shown as the operands its handler in
 // the graphics program reads (tools/damage-trace/src/scenarios/battle/script_shown.h), the fourth byte
 // of an animation shown only where the attack wrote it, a message's numbers only where its text shows
 // them, a Jump's ready stance shown without its targets, and drawn battles' scripts read whole.
@@ -32,7 +32,7 @@
 #include "ostinato/monster_animation.h"
 #include "ostinato/monster_entrance_type.h"
 #include "ostinato/monster_id.h"
-#include "oracle/battle/script_read.h"
+#include "cartridge/read/script.h"
 #include "oracle/damage_oracle.h"
 #include "scenarios/battle/battle_draw.h"
 #include "scenarios/battle/script_shown.h"
