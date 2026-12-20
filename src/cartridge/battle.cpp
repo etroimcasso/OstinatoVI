@@ -57,13 +57,24 @@ void Battle::begin(const FrameSource& frames) {
     runningStopped_ = false;
     scrolling_ = false;
     clockOnTheLoopsFrame_ = false;
+    answersUnderWay_ = 0;
 }
 
 void Battle::end() { frames_ = nullptr; }
 
 void Battle::answer(const GraphicsCall& call) {
-    // The loop's head is entered on the next step with the registers this call was made with.
-    stack_.graphicsCalled(call);
+    // The loop's head is entered on the next step with the registers this call was made with, when the battle program
+    // made it itself. A call made while another's answer runs is the clock's, from inside a frame wait, and ExecBtlGfx
+    // gives the battle program back its registers as the outer call found them (`plp; ply; plx`,
+    // battle_main.asm:16426-16428).
+    if (answersUnderWay_ == 0) {
+        stack_.graphicsCalled(call);
+    }
+    ++answersUnderWay_;
+    struct Answered {
+        int& underWay;
+        ~Answered() { --underWay; }
+    } answered{answersUnderWay_};
     if (call.command == kOpenBattleScene) {
         answerTheOpening();
         // The opening's frames, which a battle's start alone runs none of.
@@ -77,11 +88,14 @@ void Battle::answer(const GraphicsCall& call) {
         atTheLoopsFrameWait_ = false;
         hooks_.atTheLoopsFrameWait(call);
         // The interrupt that ends this wait leaves one byte of its frame at $15DB, the actor of the record below
-        // the first, which the loop's next equipment refresh reads for a slot with no record index.
+        // the first, which the loop's next equipment refresh reads for a slot with no record index. Its frame is
+        // laid with the statuses it pushes, overflow clear, so the status the loop pushed at this call is checked
+        // on overflow first.
         if (call.stackPointer != kLoopsFrameWaitStackPointer + kGraphicsProgramBytesToTheWait) {
             throw std::logic_error("the loop's frame wait called the graphics program with its stack pointer at $" +
                                    std::to_string(call.stackPointer) + ", where the loop's frame does not end");
         }
+        checkTheOverflowAtTheLoopsCall(call);
         layWhatTheInterruptLeavesAtTheWait(call, true);
         loopsWaitCall_ = call;
         runFrame(Frame{.clockCalled = true}, FrameWait::TheLoops);

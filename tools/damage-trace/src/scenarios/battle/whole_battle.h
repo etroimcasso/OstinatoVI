@@ -121,6 +121,9 @@ using StoppedPastATable = battle::JumpPastATable;
 // The cartridge's whole battle: every graphics call in order, every loop step, and the cells at the end.
 struct WholeBattleResult {
     std::vector<GraphicsCall> calls;
+    // The places among `calls` of the calls made while another call's answer ran: the clock's, from inside a frame
+    // wait. ExecBtlGfx gives the battle program back its registers as the outer call found them.
+    std::set<std::size_t> callsMadeInsideAnAnswer;
     // The graphics program's calls of the sound program, in order.
     std::vector<SoundCall> soundCalls;
     // Each script the battle asked to play (graphics command $04), read as the graphics program reads it

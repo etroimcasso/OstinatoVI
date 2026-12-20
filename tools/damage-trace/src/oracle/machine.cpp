@@ -107,6 +107,9 @@ std::uint16_t DamageOracle::endTheStep(std::uint16_t stackPointer, bool closed) 
 }
 
 void DamageOracle::graphicsCalled(const GraphicsCall& call) {
+    if (whole_ && battle_.answering()) {
+        whole_->result.callsMadeInsideAnAnswer.insert(graphicsCalls_.size());
+    }
     graphicsCalls_.push_back(call);
     answerGraphics(call);
 }

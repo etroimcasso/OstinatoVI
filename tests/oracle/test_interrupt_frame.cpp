@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <stdexcept>
 #include <string>
 
@@ -108,16 +109,37 @@ TEST(InterruptFrame, ARefusalNamesTheWaitAndTheCellInHexadecimal) {
     }
 }
 
-// A graphics call is made with the accumulator narrow, the index registers wide, decimal and overflow clear and
-// interrupts disabled; the negative, zero and carry bits are the battle's last comparison's.
-TEST(InterruptFrame, AGraphicsCallsStatusIsCheckedOnItsWidthsDecimalOverflowAndInterrupts) {
+// Every graphics call is made with the accumulator narrow, the index registers wide, decimal clear and interrupts
+// disabled; negative, overflow, zero and carry are the battle program's last instructions'.
+TEST(InterruptFrame, AGraphicsCallsStatusIsCheckedOnItsWidthsDecimalAndInterrupts) {
     const GraphicsCall call{.command = 0x04};
-    for (const std::uint8_t status : {0x24, 0x25, 0x26, 0xA4, 0xA7}) {
-        EXPECT_NO_THROW(checkTheStatusAtTheCall(call, status)) << static_cast<int>(status);
+    for (const std::uint8_t status : {0x24, 0x25, 0x26, 0x64, 0xA4, 0xA7, 0xE5}) {
+        EXPECT_NO_THROW(checkTheStatusAtACall(call, status)) << static_cast<int>(status);
     }
-    for (const std::uint8_t status : {0x64, 0x34, 0x2C, 0x20, 0x04}) {
-        EXPECT_THROW(checkTheStatusAtTheCall(call, status), std::logic_error) << static_cast<int>(status);
+    for (const std::uint8_t status : {0x34, 0x2C, 0x20, 0x04, 0x14}) {
+        EXPECT_THROW(checkTheStatusAtACall(call, status), std::logic_error) << static_cast<int>(status);
     }
+}
+
+// The loop's own call (battle_main.asm:72-73) is made with overflow clear, the status the frame interrupt pushes at
+// its wait; the status the loop pushed is the one checked.
+TEST(InterruptFrame, TheLoopsOwnCallIsCheckedOnOverflow) {
+    for (const std::uint8_t status : {0x34, 0x35, 0xB4}) {
+        EXPECT_NO_THROW(checkTheOverflowAtTheLoopsCall(GraphicsCall{.command = 0x01, .status = status}))
+            << static_cast<int>(status);
+    }
+    for (const std::uint8_t status : {0x74, 0x65, 0xF4}) {
+        try {
+            checkTheOverflowAtTheLoopsCall(GraphicsCall{.command = 0x01, .status = status});
+            ADD_FAILURE() << "no refusal for " << static_cast<int>(status);
+        } catch (const std::logic_error& refusal) {
+            const std::string what = refusal.what();
+            char named[4];
+            std::snprintf(named, sizeof named, "$%02X", status);
+            EXPECT_NE(what.find(named), std::string::npos) << what;
+        }
+    }
+    EXPECT_EQ(kOverflowBit, 0x40);
 }
 
 // A loop wait at or below the trampolines' top plus the handler's reach below where the interrupt lands plus the

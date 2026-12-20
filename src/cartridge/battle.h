@@ -87,9 +87,13 @@ public:
 
     // The loop's frame wait is next: the next one-frame call is the loop's, not a wrap-up's.
     void reachedTheLoopsFrameWait() { atTheLoopsFrameWait_ = true; }
-    // `call` answered as the graphics program answers it in a running battle. Throws std::logic_error when the
-    // loop's frame wait is called with its stack pointer anywhere but where the loop's frame ends.
+    // `call` answered as the graphics program answers it in a running battle, and handed to the field's stack as the
+    // call the next step's entry takes its registers from, unless it is made while another call's answer runs. Throws
+    // std::logic_error when the loop's frame wait is called with its stack pointer anywhere but where the loop's frame
+    // ends, or with overflow set in the status the loop pushed.
     void answer(const GraphicsCall& call);
+    // A call's answer is running: a call made now is made inside it.
+    [[nodiscard]] bool answering() const { return answersUnderWay_ > 0; }
     // The graphics program's routine `call`'s command runs on the machine, as its handler is entered (the command's
     // place in its table in X, the accumulator narrow, the index registers wide): an item obtained added or the
     // items obtained merged. False for the menu queue's position ($0D), which has no answer; true for every other
@@ -203,6 +207,8 @@ private:
     bool clockOnTheLoopsFrame_ = false;
     // The loop's frame wait being answered, whose frame's work runs on the loop's frame below it.
     std::optional<GraphicsCall> loopsWaitCall_;
+    // The calls whose answers are running: more than one while the clock, run inside a frame wait, makes a call.
+    int answersUnderWay_ = 0;
 };
 
 }  // namespace ostinato::cartridge

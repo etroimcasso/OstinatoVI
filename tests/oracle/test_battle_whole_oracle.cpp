@@ -5,7 +5,8 @@
 // equipment refresh writes at a later final-battle stage, reach nothing, each proved by a battle run twice
 // with the cells written two ways; an empty party slot's hands, which the start reads from bank $7F; eight
 // battles read against the listing at the step each is about; a state with its list of actions out of order
-// written into a machine; a Jump's ready stance, read on a drawn battle as aimed at the action pool's top
+// written into a machine; a loop step entered with the registers of the graphics call made last before it, and the
+// frame interrupt's frame laid at its wait with them; a Jump's ready stance, read on a drawn battle as aimed at the action pool's top
 // slot's targets and not the Jump's own; a drawn battle's story countdown running out in time for its end to
 // play out before the frame cap, and the check naming the port's outcome frame at the cap; the aim at Shadow
 // seated with no record giving the battle what his leaving needs; a formation change leaving the places a scripted
@@ -49,8 +50,16 @@
 #include "battle/party_looks.h"
 #include "battle/party_setup.h"
 #include "battle/past_the_records.h"
+#include "cartridge/battle.h"
+#include "cartridge/calls.h"
+#include "cartridge/cell_writer.h"
 #include "cartridge/cells/battle/looks.h"
 #include "cartridge/cells/battle/state.h"
+#include "cartridge/frame/field_stack.h"
+#include "cartridge/frame/interrupt_frame.h"
+#include "cartridge/machine.h"
+#include "cartridge/read/script.h"
+#include "cartridge/routines.h"
 #include "data/battle_gfx_tables.h"
 #include "data/formations.h"
 #include "data/item_properties.h"
@@ -2504,6 +2513,142 @@ std::optional<DrawnStep> firstDrawnStepWhere(
         }
     }
     return std::nullopt;
+}
+
+// A machine's hooks that answer nothing: a cartridge::Battle laid on that machine is never run.
+class NoMachineHooks final : public cartridge::MachineHooks {
+public:
+    std::uint16_t enterTheBattle(std::uint16_t stackPointer) override { return stackPointer; }
+    void battleProgramBegan() override {}
+    void loopResumed() override {}
+    void reachedTheFrameWait() override {}
+    std::uint16_t endTheStep(std::uint16_t stackPointer, bool) override { return stackPointer; }
+    std::uint16_t leaveTheStep(std::uint16_t stackPointer) override { return stackPointer; }
+    void graphicsCalled(const cartridge::GraphicsCall&) override {}
+    void soundCalled(const cartridge::SoundCall&) override {}
+};
+
+class NoBattleHooks final : public cartridge::BattleHooks {
+public:
+    void atTheLoopsFrameWait(const cartridge::GraphicsCall&) override {}
+    void afterTheLoopsFrame() override {}
+    void scriptRead(const std::vector<cartridge::ScriptCommandRead>&) override {}
+    void clockRuns(bool) override {}
+};
+
+// Every cell a lay writes, by its address, with nothing written to a machine.
+class LaidCells final : public cartridge::CellWriter {
+public:
+    void write(std::uint32_t at, std::span<const std::uint8_t> bytes, cartridge::CellWrite) override {
+        for (const std::uint8_t byte : bytes) {
+            laid[at++] = byte;
+        }
+    }
+    std::uint8_t read(std::uint32_t at) override { return laid.contains(at) ? laid.at(at) : 0; }
+    void layPastTheBattlesCells(std::uint32_t at, std::span<const std::uint8_t> bytes) override {
+        write(at, bytes, cartridge::CellWrite::State);
+    }
+    std::map<std::uint32_t, std::uint8_t> laid;
+};
+
+// The registers a step's entry carries, Y $FE in status $34: no step of the first fight is entered after them.
+constexpr std::uint16_t kCarriedY = 0x00FE;
+constexpr std::uint8_t kCarriedStatus = 0x34;
+
+// Every step of `result` but the first entered with the registers of the call the battle program made last in the
+// step before, the clock's calls inside a frame wait passed over: the loop's call made with its Y and its status,
+// negative and zero clear, and ExecBtlGfx's `phy` and `php` holding them in the cells read at the wait. Returns the
+// loop's call of the first step entered after a call of kCarriedY in kCarriedStatus, if one is.
+std::optional<cartridge::GraphicsCall> loopsCallAfterTheCarriedRegisters(const trace::WholeBattleResult& result) {
+    constexpr std::uint8_t kNegativeAndZero = 0x82;
+    // Above the stack pointer the graphics program is entered with: ExecBtlGfx's long call's return, then its `php`
+    // and its `phy` (battle/battle_main.asm:16370-16383).
+    constexpr std::uint16_t kPhpAboveTheCall = 4;
+    constexpr std::uint16_t kPhyAboveTheCall = 5;
+    std::optional<cartridge::GraphicsCall> found;
+    EXPECT_GT(result.steps.size(), 1u);
+    for (std::size_t step = 1; step < result.steps.size(); ++step) {
+        const trace::CartridgeStep& reached = result.steps[step];
+        std::size_t last = reached.firstCall;
+        do {
+            EXPECT_GT(last, 0u) << "step " << step;
+            if (last == 0) {
+                return found;
+            }
+            --last;
+        } while (result.callsMadeInsideAnAnswer.contains(last));
+        const cartridge::GraphicsCall& before = result.calls[last];
+        const cartridge::GraphicsCall& loops = result.calls[reached.firstCall];
+        const auto carriedStatus = static_cast<std::uint8_t>(before.status & ~kNegativeAndZero);
+        EXPECT_EQ(loops.y, before.y) << "step " << step;
+        EXPECT_EQ(loops.status, carriedStatus) << "step " << step;
+        EXPECT_EQ(reached.cells[loops.stackPointer + kPhyAboveTheCall], static_cast<std::uint8_t>(before.y & 0xFF))
+            << "step " << step;
+        EXPECT_EQ(reached.cells[loops.stackPointer + kPhpAboveTheCall], carriedStatus) << "step " << step;
+        if (!found && before.y == kCarriedY && before.status == kCarriedStatus) {
+            found = loops;
+        }
+    }
+    return found;
+}
+
+// A loop step is entered with the index registers and the status of the graphics call the battle program made last
+// in the step before; a call the clock makes from inside a frame wait leaves them as they were, since ExecBtlGfx pulls
+// them back (`plp; ply; plx`, battle/battle_main.asm:16426-16428). From the loop's head to its frame wait nothing
+// writes Y and the last load is `lda #$01`, which leaves every status bit but negative and zero as it came (:62-73),
+// so ExecBtlGfx's `phy` and `php` (:16371-16372) push that call's Y and its status with negative and zero clear. At
+// the wait the frame interrupt's frame is laid with the loop's Y below the status it pushes: entered after a call of
+// Y $FE in status $34, Y's two bytes are $00FE and both statuses $24. The first fight holds calls the clock makes
+// inside a wait; the sweep's first drawn battle holds a step entered after Y $FE in status $34.
+TEST_F(BattleWholeOracleTest, ALoopStepIsEnteredWithTheRegistersOfTheCallMadeLastBeforeIt) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    // Below the wait's stack pointer: the two statuses (the CPU's push and BattleNMI's `php`) and Y's two bytes, the
+    // high byte the nearer (btlgfx_main.asm:1630-1634).
+    constexpr std::array<std::uint16_t, 2> kStatusesBelowTheWait{3, 4};
+    constexpr std::uint16_t kYHighBelowTheWait = 9;
+    constexpr std::uint16_t kYLowBelowTheWait = 10;
+    const trace::BattleScenario firstFight{.start = firstFightScenario(),
+                                           .model = trace::measuredPresentationModel(kModelSeed)};
+    std::mt19937 rng{trace::kSweepSeed};
+    const trace::BattleScenario firstDrawn = trace::drawBattleScenario(rng, content().text, content().monsterSprites,
+                                                                       *content().noDanceBackground, cartridge());
+    std::optional<cartridge::GraphicsCall> loopsCall;
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const trace::WholeBattleResult result = oracle.wholeBattle(firstFight);
+        EXPECT_FALSE(result.callsMadeInsideAnAnswer.empty()) << "the first fight's clock makes no call inside a wait";
+        static_cast<void>(loopsCallAfterTheCarriedRegisters(result));
+    });
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        loopsCall = loopsCallAfterTheCarriedRegisters(oracle.wholeBattle(firstDrawn));
+    });
+    ASSERT_TRUE(loopsCall.has_value()) << "no step of the sweep's first drawn battle is entered after a call of Y $FE "
+                                          "in status $34";
+
+    trace::runOnLoop([&] {
+        NoMachineHooks machineHooks;
+        cartridge::Machine machine{image(), machineHooks};
+        LaidCells cells;
+        cartridge::FieldStack stack{machine, cells, [](std::uint16_t) {}};
+        NoBattleHooks battleHooks;
+        cartridge::Battle battle{machine, cells, stack, battleHooks, trace::danceKeptRunOf(cartridge())};
+        battle.layWhatTheInterruptLeavesAtTheWait(*loopsCall, true);
+        const auto wait = static_cast<std::uint16_t>(loopsCall->stackPointer - cartridge::routines::kGraphicsProgramBytesToTheWait);
+        const auto below = [&](std::uint16_t offset) { return cartridge::cells::kWorkRam + wait - offset; };
+        EXPECT_EQ(wait, cartridge::routines::kLoopsFrameWaitStackPointer);
+        for (const std::uint16_t offset : kStatusesBelowTheWait) {
+            ASSERT_TRUE(cells.laid.contains(below(offset))) << offset;
+            EXPECT_EQ(cells.laid.at(below(offset)), cartridge::kStatusTheInterruptPushes) << offset;
+        }
+        ASSERT_TRUE(cells.laid.contains(below(kYHighBelowTheWait)));
+        ASSERT_TRUE(cells.laid.contains(below(kYLowBelowTheWait)));
+        EXPECT_EQ(cells.laid.at(below(kYHighBelowTheWait)), 0x00);
+        EXPECT_EQ(cells.laid.at(below(kYLowBelowTheWait)), 0xFE);
+        EXPECT_EQ(cartridge::kStatusTheInterruptPushes, 0x24);
+    });
 }
 
 // A loop step hands its state out at the start of its own frame, where the frame interrupt's byte stands below the

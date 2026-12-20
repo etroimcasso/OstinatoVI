@@ -122,11 +122,20 @@ bool theInterruptLeavesAByteThere(std::uint32_t cell, std::uint16_t waitStackPoi
            frameByte(static_cast<std::uint16_t>(waitStackPointer - (cell & 0xFFFF)), loopsY).has_value();
 }
 
-void checkTheStatusAtTheCall(const GraphicsCall& call, std::uint8_t liveStatus) {
-    if ((liveStatus & kStatusBitsAtTheCall) != (kStatusTheInterruptPushes & kStatusBitsAtTheCall)) {
+void checkTheStatusAtACall(const GraphicsCall& call, std::uint8_t liveStatus) {
+    if ((liveStatus & kStatusBitsAtEveryCall) != (kStatusTheInterruptPushes & kStatusBitsAtEveryCall)) {
         throw std::logic_error("graphics command $" + hexByte(call.command) + " was called in status $" +
                                hexByte(liveStatus) + ", not the battle's $" + hexByte(kStatusTheInterruptPushes) +
-                               " with the accumulator narrow and interrupts disabled");
+                               " in the accumulator's and the index registers' widths, decimal and the interrupt "
+                               "disable");
+    }
+}
+
+void checkTheOverflowAtTheLoopsCall(const GraphicsCall& call) {
+    if ((call.status & kOverflowBit) != (kStatusTheInterruptPushes & kOverflowBit)) {
+        throw std::logic_error("the loop's own call of graphics command $" + hexByte(call.command) +
+                               " was made in status $" + hexByte(call.status) +
+                               ", overflow set where the frame the interrupt pushes at its wait has it clear");
     }
 }
 

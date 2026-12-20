@@ -249,7 +249,8 @@ void Machine::declareTheEscapes() {
 
     // The graphics program's entry answers here: the command in the accumulator, the cells the graphics program
     // reads at their places, the stack pointer it is entered with, the index registers and the status. The status
-    // ExecBtlGfx saved lies four bytes above the stack pointer, under its long call's return.
+    // ExecBtlGfx saved lies four bytes above the stack pointer, under its long call's return. Every call's live
+    // status is checked on the register widths, decimal and the interrupt disable, the bits every call is made with.
     constexpr std::uint16_t kSavedStatusAbove = 4;
     const auto cell = [](std::uint32_t at) { return retropp::Location::memory(kWorkRam | at); };
     vm_.registerEscapes(retropp::escapes(retropp::GuestEscape{
@@ -267,7 +268,7 @@ void Machine::declareTheEscapes() {
                 GraphicsCall call{.command = command, .slot = slot, .stackPointer = stackPointer, .x = x, .y = y};
                 call.status = vm_.read(retropp::MemoryRegion{
                     .at = kWorkRam + static_cast<std::uint16_t>(stackPointer + kSavedStatusAbove), .size = 1})[0];
-                checkTheStatusAtTheCall(call, status);
+                checkTheStatusAtACall(call, status);
                 const auto unpack = [](auto& bytes, std::size_t from, std::uint32_t word) {
                     for (std::size_t i = 0; i < 4; ++i) {
                         bytes[from + i] = static_cast<std::uint8_t>(word >> (8 * i) & 0xFF);

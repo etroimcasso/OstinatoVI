@@ -1,11 +1,15 @@
 // What the frame interrupt leaves on the stack page when it interrupts the graphics program's frame wait, the status
-// every graphics call is made in, and the waits at which the console crashes on its next interrupt.
+// a graphics call is made in, and the waits at which the console crashes on its next interrupt.
 //
 // The battle program waits for a frame by calling graphics command $01 (battle/battle_main.asm:72-73 at the loop,
 // :12077-12078 at the wrap-up). The interrupt that ends the wait pushes its sixteen-byte frame below the wait's stack
 // pointer; one byte of it lands at $15DB at the loop's own wait, the actor of the record below the first, which a slot
 // with no record index is refreshed as. A machine that runs no interrupt has the frame laid instead:
 // byteTheInterruptLeaves() lays it out from the wait's stack pointer and names the byte at a cell.
+//
+// Two checks hold the status the laid frame names to the machine's own. checkTheStatusAtACall() reads the live status
+// at every graphics call on the four bits every call is made with; checkTheOverflowAtTheLoopsCall() reads overflow in
+// the status the loop pushed at its own call, the one wait the frame's statuses are laid at.
 //
 //     const std::uint8_t actor = byteTheInterruptLeaves(cells::kBelowTheRecordsActor, 0x15E0);
 //     // the accumulator's high byte: 0, the byte a win's or a loss's wrap-up waits leave there
@@ -26,9 +30,14 @@ namespace ostinato::cartridge {
 // that across every graphics call (`php` and `plp`, battle_main.asm:16372, :16384), with the accumulator narrow and
 // the index registers wide (:16373-16374).
 inline constexpr std::uint8_t kStatusTheInterruptPushes = 0x24;
-// The bits of the status a graphics call is checked on: overflow, the two register widths, decimal and the interrupt
-// disable. The others are the battle program's last comparison's.
-inline constexpr std::uint8_t kStatusBitsAtTheCall = 0x7C;
+// The bits every graphics call is made with whoever calls: the accumulator narrow and the index registers wide, which
+// ExecBtlGfx sets before its long call (battle_main.asm:16373-16374); interrupts disabled, which the field's `sei`
+// sets before the battle (field/reset.asm:503) and nothing in the battle program writes; and decimal clear, which no
+// `sed` anywhere in the cartridge sets. Negative, overflow, zero and carry are the battle program's last instructions'.
+inline constexpr std::uint8_t kStatusBitsAtEveryCall = 0x3C;
+// The overflow bit of the status. At the loop's own call it is clear, as the frame's laid statuses name it; away from
+// that call it is whatever the battle program's last add, subtract or `bit` left.
+inline constexpr std::uint8_t kOverflowBit = 0x40;
 
 // The byte the frame interrupt (BattleNMI btlgfx_main.asm:1630-1639) leaves at `cell` when it interrupts the
 // graphics program's frame wait (WaitVblank :3566-3570) at a stack pointer of `waitStackPointer`. The CPU pushes
@@ -53,9 +62,14 @@ inline constexpr std::uint8_t kStatusBitsAtTheCall = 0x7C;
 [[nodiscard]] bool theInterruptLeavesAByteThere(std::uint32_t cell, std::uint16_t waitStackPointer,
                                                 std::optional<std::uint16_t> loopsY = std::nullopt);
 
-// The status `liveStatus` a graphics call is made in, checked on kStatusBitsAtTheCall against
+// The status `liveStatus` a graphics call is made in, checked on kStatusBitsAtEveryCall against
 // kStatusTheInterruptPushes. Throws std::logic_error naming the command and the status when they differ.
-void checkTheStatusAtTheCall(const GraphicsCall& call, std::uint8_t liveStatus);
+void checkTheStatusAtACall(const GraphicsCall& call, std::uint8_t liveStatus);
+
+// The status the loop pushed at its own call (GraphicsCall::status, ExecBtlGfx's `php` at battle_main.asm:16372),
+// checked on kOverflowBit: the interrupt that ends the loop's wait pushes that status again, and the frame laid there
+// names it with overflow clear. Throws std::logic_error naming the command and the status when overflow is set.
+void checkTheOverflowAtTheLoopsCall(const GraphicsCall& call);
 
 // The cartridge's NMI and IRQ trampolines, $7E:1500-$7E:1507, which the graphics program's start points at its
 // interrupt handlers (btlgfx_main.asm:220-221; field/reset.asm:801-802): this is their top byte.
