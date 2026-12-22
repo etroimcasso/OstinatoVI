@@ -8,8 +8,6 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <stdexcept>
-#include <string>
 #include <vector>
 
 #include "retropp/memory_region.h"
@@ -50,6 +48,7 @@ Battle::Battle(Machine& machine, CellWriter& cells, FieldStack& stack, BattleHoo
       danceKeptRun_(danceKeptRun) {}
 
 void Battle::begin(const FrameSource& frames) {
+    course_ = HandedCourse::Running;
     frames_ = &frames;
     framesRun_ = 0;
     scripts_ = 0;
@@ -61,6 +60,7 @@ void Battle::begin(const FrameSource& frames) {
 }
 
 void Battle::end() { frames_ = nullptr; }
+
 
 void Battle::answer(const GraphicsCall& call) {
     // The loop's head is entered on the next step with the registers this call was made with, when the battle program
@@ -86,16 +86,18 @@ void Battle::answer(const GraphicsCall& call) {
     // The loop's frame wait (:72-73): every path back to the loop's head passes it first.
     if (atTheLoopsFrameWait_ && call.command == kOneFrame) {
         atTheLoopsFrameWait_ = false;
-        hooks_.atTheLoopsFrameWait(call);
-        // The interrupt that ends this wait leaves one byte of its frame at $15DB, the actor of the record below
-        // the first, which the loop's next equipment refresh reads for a slot with no record index. Its frame is
-        // laid with the statuses it pushes, overflow clear, so the status the loop pushed at this call is checked
-        // on overflow first.
-        if (call.stackPointer != kLoopsFrameWaitStackPointer + kGraphicsProgramBytesToTheWait) {
-            throw std::logic_error("the loop's frame wait called the graphics program with its stack pointer at $" +
-                                   std::to_string(call.stackPointer) + ", where the loop's frame does not end");
+        // The console's next interrupt crashes a wait whose handler reaches the trampolines, or whose stack lies in
+        // the register space: the battle goes no further.
+        const auto wait = static_cast<std::uint16_t>(call.stackPointer - kGraphicsProgramBytesToTheWait);
+        if (theInterruptCrashesAtTheLoopsWait(wait) || aWaitsStackLiesOutsideWorkRam(wait)) {
+            course_ = HandedCourse::Stalled;
+            return;
         }
-        checkTheOverflowAtTheLoopsCall(call);
+        hooks_.atTheLoopsFrameWait(call);
+        // The interrupt that ends this wait leaves one byte of its frame below the records, $15DB at the loop's own
+        // depth, which the loop's next equipment refresh reads for a slot with no record index. Its frame is laid
+        // with this call's Y and with the status it pushes, this call's overflow over the bits its way to the wait
+        // fixes.
         layWhatTheInterruptLeavesAtTheWait(call, true);
         loopsWaitCall_ = call;
         runFrame(Frame{.clockCalled = true}, FrameWait::TheLoops);
@@ -230,22 +232,29 @@ bool Battle::runTheCommandsRoutine(const GraphicsCall& call) {
 
 void Battle::layWhatTheInterruptLeavesAtTheWait(const GraphicsCall& call, bool theLoopsWait) {
     layTheInterruptsFrameAtAWait(static_cast<std::uint16_t>(call.stackPointer - kGraphicsProgramBytesToTheWait),
-                                 theLoopsWait ? std::optional<std::uint16_t>{call.y} : std::nullopt);
+                                 theLoopsWait ? std::optional<RegistersAtTheLoopsCall>{RegistersAtTheLoopsCall{
+                                                    .y = call.y, .status = call.status}}
+                                              : std::nullopt);
 }
 
-void Battle::layTheInterruptsFrameAtAWait(std::uint16_t waitStackPointer, std::optional<std::uint16_t> loopsY) {
+void Battle::layTheInterruptsFrameAtAWait(std::uint16_t waitStackPointer,
+                                          std::optional<RegistersAtTheLoopsCall> loopsCall) {
     // The frame lies from the wait's stack pointer down; the bytes it holds that are not known (the program counter
     // always, the statuses and Y away from the loop's wait) are left as the machine holds them.
     constexpr std::uint16_t kFrameBytes = 16;
     for (std::uint16_t below = 0; below < kFrameBytes && below <= waitStackPointer; ++below) {
         const std::uint32_t cell = kWorkRam + waitStackPointer - below;
-        if (theInterruptLeavesAByteThere(cell, waitStackPointer, loopsY)) {
-            writeByte(cell, byteTheInterruptLeaves(cell, waitStackPointer, loopsY));
+        if (theInterruptLeavesAByteThere(cell, waitStackPointer, loopsCall)) {
+            writeByte(cell, byteTheInterruptLeaves(cell, waitStackPointer, loopsCall));
         }
     }
-    // The frame's own work, when it pushes as deep, writes $15DB after the interrupt has.
+    // The frame's own work, when it pushes as deep, writes the byte after the interrupt has: as far below a loop frame
+    // wait as $15DB lies below the loop's own, and at $15DB at a wrap-up's.
     if (handedBelowTheRecords_) {
-        writeByte(kBelowTheRecordsActor, *handedBelowTheRecords_);
+        constexpr auto kHandedByteBelowTheLoopsWait =
+            static_cast<std::uint16_t>(kLoopsFrameWaitStackPointer - (kBelowTheRecordsActor & 0xFFFF));
+        writeByte(loopsCall ? kWorkRam + waitStackPointer - kHandedByteBelowTheLoopsWait : kBelowTheRecordsActor,
+                  *handedBelowTheRecords_);
     }
 }
 

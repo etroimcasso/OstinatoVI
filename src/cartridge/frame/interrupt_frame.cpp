@@ -67,18 +67,19 @@ static_assert(cells::kDirectPageHighByteTheInterruptSaves == kBattleDirectPage >
               "the direct page the interrupt saves is the one the battle and the graphics program run on");
 
 // The byte at `below` under the wait, or none where the frame's byte is not known.
-std::optional<std::uint8_t> frameByte(std::uint16_t below, std::optional<std::uint16_t> loopsY) {
+std::optional<std::uint8_t> frameByte(std::uint16_t below, std::optional<RegistersAtTheLoopsCall> loopsCall) {
     switch (below) {
         case kProgramBank: return static_cast<std::uint8_t>(kGraphicsProgramBank >> 16);
         case kStatusTheCpuPushes:
         case kStatusBattleNmiPushes:
-            return loopsY ? std::optional<std::uint8_t>{kStatusTheInterruptPushes} : std::nullopt;
+            return loopsCall ? std::optional<std::uint8_t>{statusTheInterruptPushesAtTheLoopsWait(loopsCall->status)}
+                             : std::nullopt;
         case kAccumulatorHigh: return highByte(kAccumulatorAtTheFrameWait);
         case kAccumulatorLow: return lowByte(kAccumulatorAtTheFrameWait);
         case kIndexXHigh: return highByte(kIndexAtTheFrameWait);
         case kIndexXLow: return lowByte(kIndexAtTheFrameWait);
-        case kIndexYHigh: return loopsY ? std::optional<std::uint8_t>{highByte(*loopsY)} : std::nullopt;
-        case kIndexYLow: return loopsY ? std::optional<std::uint8_t>{lowByte(*loopsY)} : std::nullopt;
+        case kIndexYHigh: return loopsCall ? std::optional<std::uint8_t>{highByte(loopsCall->y)} : std::nullopt;
+        case kIndexYLow: return loopsCall ? std::optional<std::uint8_t>{lowByte(loopsCall->y)} : std::nullopt;
         case kDataBank: return kBattleDataBank;
         case kDirectPageHigh: return cells::kDirectPageHighByteTheInterruptSaves;
         case kDirectPageLow: return lowByte(kBattleDirectPage);
@@ -97,14 +98,14 @@ bool withinTheFrame(std::uint32_t cell, std::uint16_t waitStackPointer) {
 }  // namespace
 
 std::uint8_t byteTheInterruptLeaves(std::uint32_t cell, std::uint16_t waitStackPointer,
-                                    std::optional<std::uint16_t> loopsY) {
+                                    std::optional<RegistersAtTheLoopsCall> loopsCall) {
     const auto place = static_cast<std::uint16_t>(cell & 0xFFFF);
     if (!withinTheFrame(cell, waitStackPointer)) {
         throw std::logic_error("the frame interrupt's frame at a wait of $" + hexWord(waitStackPointer) +
                                " reaches no cell at $" + hexWord(place));
     }
     const auto below = static_cast<std::uint16_t>(waitStackPointer - place);
-    if (const std::optional<std::uint8_t> byte = frameByte(below, loopsY)) {
+    if (const std::optional<std::uint8_t> byte = frameByte(below, loopsCall)) {
         return *byte;
     }
     if (below == kProgramCounterHigh || below == kProgramCounterLow) {
@@ -117,25 +118,18 @@ std::uint8_t byteTheInterruptLeaves(std::uint32_t cell, std::uint16_t waitStackP
 }
 
 bool theInterruptLeavesAByteThere(std::uint32_t cell, std::uint16_t waitStackPointer,
-                                  std::optional<std::uint16_t> loopsY) {
+                                  std::optional<RegistersAtTheLoopsCall> loopsCall) {
     return withinTheFrame(cell, waitStackPointer) &&
-           frameByte(static_cast<std::uint16_t>(waitStackPointer - (cell & 0xFFFF)), loopsY).has_value();
+           frameByte(static_cast<std::uint16_t>(waitStackPointer - (cell & 0xFFFF)), loopsCall).has_value();
 }
 
 void checkTheStatusAtACall(const GraphicsCall& call, std::uint8_t liveStatus) {
-    if ((liveStatus & kStatusBitsAtEveryCall) != (kStatusTheInterruptPushes & kStatusBitsAtEveryCall)) {
+    if ((liveStatus & kStatusBitsAtEveryCall) != (kStatusTheInterruptPushesWithOverflowClear & kStatusBitsAtEveryCall)) {
         throw std::logic_error("graphics command $" + hexByte(call.command) + " was called in status $" +
-                               hexByte(liveStatus) + ", not the battle's $" + hexByte(kStatusTheInterruptPushes) +
+                               hexByte(liveStatus) + ", not the battle's $" +
+                               hexByte(kStatusTheInterruptPushesWithOverflowClear) +
                                " in the accumulator's and the index registers' widths, decimal and the interrupt "
                                "disable");
-    }
-}
-
-void checkTheOverflowAtTheLoopsCall(const GraphicsCall& call) {
-    if ((call.status & kOverflowBit) != (kStatusTheInterruptPushes & kOverflowBit)) {
-        throw std::logic_error("the loop's own call of graphics command $" + hexByte(call.command) +
-                               " was made in status $" + hexByte(call.status) +
-                               ", overflow set where the frame the interrupt pushes at its wait has it clear");
     }
 }
 

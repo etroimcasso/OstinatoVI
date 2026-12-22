@@ -95,10 +95,8 @@ StartResult DamageOracle::battleStartAsItStands() {
         beyondArmed_ = true;
     }
     // The field's call of the battle, on the field's stack, to BattleMain's last instruction: the opening's
-    // answer ends the battle at the loop's first end check.
-    machine_.escapes()[kBattleClosedKey].armed(true);
+    // answer ends the battle at the loop's first end check, and its close call arms TerminateBattle's return.
     call([&] { runOnTheFieldsStack([&] { stepOnTheFieldsStack(); }); });
-    machine_.escapes()[kBattleClosedKey].armed(false);
     machine_.escapes()[kSoundKey].armed(false);
     machine_.escapes()[kGraphicsKey].armed(false);
     StartResult result = std::move(*start_);

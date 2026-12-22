@@ -102,16 +102,30 @@ void DamageOracle::loopResumed() {
 }
 
 std::uint16_t DamageOracle::endTheStep(std::uint16_t stackPointer, bool closed) {
+    if (closed) {
+        battle_.close();
+    }
     stepEnded(stackPointer, closed);
     return leaveTheStep(stackPointer);
 }
 
-void DamageOracle::graphicsCalled(const GraphicsCall& call) {
+std::uint16_t DamageOracle::graphicsCalled(const GraphicsCall& call) {
     if (whole_ && battle_.answering()) {
         whole_->result.callsMadeInsideAnAnswer.insert(graphicsCalls_.size());
     }
+    // A battle's start runs with no battle answering its calls: the field's stack hears of them here.
+    if (start_ && !whole_) {
+        frames_.graphicsCalled(call);
+    }
     graphicsCalls_.push_back(call);
     answerGraphics(call);
+    // An answer that stalled the battle ends the step's call there: the battle goes no further.
+    if (whole_ && battle_.course() == cartridge::HandedCourse::Stalled) {
+        whole_->stepEnded = true;
+        whole_->closed = true;
+        return frames_.leaveFromTheGraphicsProgram();
+    }
+    return call.stackPointer;
 }
 
 void DamageOracle::soundCalled(const SoundCall& call) {

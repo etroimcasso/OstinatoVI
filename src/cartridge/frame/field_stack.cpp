@@ -118,9 +118,12 @@ RoutineOnTheLoopsFrame theRefreshOnTheLoopsFrame(std::uint8_t partyZLevel) {
 void FieldStack::runOnTheFieldsStack(const std::function<void()>& work) {
     run_.emplace();
     struct Done {
-        std::optional<FieldStackRun>& run;
-        ~Done() { run.reset(); }
-    } done{run_};
+        FieldStack& frames;
+        ~Done() {
+            frames.vm_.escapes()[kBattleClosedKey].armed(false);
+            frames.run_.reset();
+        }
+    } done{*this};
     work();
 }
 
@@ -172,6 +175,9 @@ RoutineOnTheLoopsFrame FieldStack::frameWorkOnTheLoopsFrame(const GraphicsCall& 
 void FieldStack::graphicsCalled(const GraphicsCall& call) {
     if (run_) {
         run_->registersAtTheLastCall = RegistersAtTheLastCall{.x = call.x, .y = call.y, .status = call.status};
+        if (call.command == kCloseBattle) {
+            vm_.escapes()[kBattleClosedKey].armed(theBattleEndsOnTheFieldsStack(call.stackPointer));
+        }
     }
 }
 
@@ -328,6 +334,22 @@ std::uint16_t FieldStack::enterTheFrameWork(std::uint16_t stackPointer) {
     vm_.write(retropp::MemoryRegion{.at = kWorkRam + top - (kRtlBytes - 1), .size = kRtlBytes},
                    wayTo(run.frameWork->to));
     return static_cast<std::uint16_t>(top - kRtlBytes);
+}
+
+std::uint16_t FieldStack::leaveFromTheGraphicsProgram() {
+    if (!run_ || run_->routine || run_->frameWork) {
+        throw std::logic_error("a battle goes no further from a graphics call only while one runs on the field's stack");
+    }
+    FieldStackRun& run = *run_;
+    // The call returns where it pops its own return from with the stack where the call began: the `rtl` pops one
+    // byte more than the call's return, so the way out is laid one byte lower, its bank where the return's high byte
+    // was.
+    const std::array<std::uint8_t, kRtlBytes> wayOut{run.callReturnBytes[0], run.callReturnBytes[1],
+                                                     static_cast<std::uint8_t>(kBattleExt >> 16 & 0xFF)};
+    const auto popsFrom = static_cast<std::uint16_t>(run.callReturn + kCallReturnBytes - kRtlBytes);
+    vm_.write(retropp::MemoryRegion{.at = kWorkRam + popsFrom + 1, .size = kRtlBytes}, wayOut);
+    run.oracleReadsLeft = static_cast<int>(kRtlBytes);
+    return popsFrom;
 }
 
 std::uint16_t FieldStack::leaveTheStep(std::uint16_t stackPointer) {

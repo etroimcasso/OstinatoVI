@@ -33,7 +33,9 @@
 
 #include "cartridge/calls.h"
 #include "cartridge/cell_writer.h"
+#include "cartridge/course.h"
 #include "cartridge/frame/field_stack.h"
+#include "cartridge/frame/interrupt_frame.h"
 #include "cartridge/frame_source.h"
 #include "cartridge/lay/first_step.h"
 #include "cartridge/machine.h"
@@ -82,15 +84,23 @@ public:
     void begin(const FrameSource& frames);
     void end();
     [[nodiscard]] bool running() const { return frames_ != nullptr; }
+    // How the run goes: Running from begin() until it settles.
+    [[nodiscard]] HandedCourse course() const { return course_; }
+    // The battle closed on the field's stack: TerminateBattle's return reached where its close call armed it
+    // (FieldStack::graphicsCalled()).
+    void close() { course_ = HandedCourse::Ended; }
+    // The step under way went no further: the engine's guard abandoned the call it ran in.
+    void stall() { course_ = HandedCourse::Stalled; }
     // The frames run since the run began.
     [[nodiscard]] std::uint64_t framesRun() const { return framesRun_; }
 
     // The loop's frame wait is next: the next one-frame call is the loop's, not a wrap-up's.
     void reachedTheLoopsFrameWait() { atTheLoopsFrameWait_ = true; }
     // `call` answered as the graphics program answers it in a running battle, and handed to the field's stack as the
-    // call the next step's entry takes its registers from, unless it is made while another call's answer runs. Throws
-    // std::logic_error when the loop's frame wait is called with its stack pointer anywhere but where the loop's frame
-    // ends, or with overflow set in the status the loop pushed.
+    // call the next step's entry takes its registers from, unless it is made while another call's answer runs. At the
+    // loop's frame wait, at whatever depth the loop runs, the frame interrupt's frame is laid with the loop's call's Y
+    // and overflow; a loop frame wait the console crashes at on its next interrupt, or whose stack lies outside work
+    // RAM, stalls the run there and is answered with nothing.
     void answer(const GraphicsCall& call);
     // A call's answer is running: a call made now is made inside it.
     [[nodiscard]] bool answering() const { return answersUnderWay_ > 0; }
@@ -104,12 +114,13 @@ public:
     // none when the frame's work leaves nothing there.
     [[nodiscard]] std::optional<std::uint8_t>& handedBelowTheRecords() { return handedBelowTheRecords_; }
     // The frame the frame interrupt leaves below `call`'s frame wait, every byte of it known (byteTheInterruptLeaves()
-    // in cartridge/frame/interrupt_frame.h) — its statuses and the loop's Y at the loop's own wait alone
+    // in cartridge/frame/interrupt_frame.h) — its statuses and Y, taken from `call`, at the loop's own wait alone
     // (`theLoopsWait`) — and the handed byte over $15DB.
     void layWhatTheInterruptLeavesAtTheWait(const GraphicsCall& call, bool theLoopsWait = false);
-    // The same at a wait whose stack pointer is `waitStackPointer`, with `loopsY` the loop's Y at the loop's own wait.
+    // The same at a wait whose stack pointer is `waitStackPointer`, with `loopsCall` the loop's call at a loop frame
+    // wait.
     void layTheInterruptsFrameAtAWait(std::uint16_t waitStackPointer,
-                                      std::optional<std::uint16_t> loopsY = std::nullopt);
+                                      std::optional<RegistersAtTheLoopsCall> loopsCall = std::nullopt);
 
     // The opening's answer ($00, BtlGfx_00 btlgfx_main.asm:379-384): what InitBattleGfx (:2217-2322) lays for the
     // battle program (layTheOpening()), then the party's sheets loaded and looks opened (openTheLooks(), InitCharGfx
@@ -190,7 +201,8 @@ private:
     const MonsterSprites* monsterSprites_ = nullptr;
     std::optional<std::uint8_t> handedBelowTheRecords_;
 
-    // The run under way: its frames, the frames run and the scripts played so far.
+    // The run under way: its course, its frames, the frames run and the scripts played so far.
+    HandedCourse course_ = HandedCourse::Running;
     const FrameSource* frames_ = nullptr;
     std::uint64_t framesRun_ = 0;
     std::size_t scripts_ = 0;

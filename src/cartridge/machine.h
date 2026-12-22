@@ -36,14 +36,15 @@ public:
     virtual void loopResumed() = 0;
     // The loop's frame wait is next (BattleLoop's graphics command $01).
     virtual void reachedTheFrameWait() = 0;
-    // The loop's head reached, or TerminateBattle's return (`closed`), with the stack pointer found there: returns
-    // the stack pointer the step's end returns from.
+    // The loop's head reached, or TerminateBattle's return (`closed`) where the battle closes on the field's stack,
+    // with the stack pointer found there: returns the stack pointer the step's end returns from.
     virtual std::uint16_t endTheStep(std::uint16_t stackPointer, bool closed) = 0;
     // A routine run on its callers' frame reached the exit its return landing names: returns the stack pointer the
     // call ends from.
     virtual std::uint16_t leaveTheStep(std::uint16_t stackPointer) = 0;
-    // A call of the graphics program's entry, as the cells and registers it is made with hold it.
-    virtual void graphicsCalled(const GraphicsCall& call) = 0;
+    // A call of the graphics program's entry, as the cells and registers it is made with hold it: returns the stack
+    // pointer the answer returns from by RTL — the call's own to go on, or one the run's owner laid a way out above.
+    virtual std::uint16_t graphicsCalled(const GraphicsCall& call) = 0;
     // A call of the sound program's entry, made by the graphics program. The machine is parked before the reset
     // code loads the sound driver, so the entry is answered in the sound program's place.
     virtual void soundCalled(const SoundCall& call) = 0;

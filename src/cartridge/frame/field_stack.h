@@ -34,6 +34,24 @@ inline constexpr std::size_t kLoopsFrameBytes = 10;
 // loop's `jsr ExecBtlGfx` return (2), and one more to the byte above them (battle_main.asm:73, :16370-16383).
 inline constexpr std::uint16_t kGraphicsCallBytesToTheLoopsBottom = 9;
 
+// TerminateBattle's `plp` (battle_main.asm:153) when the battle ends on the field's stack: BattleMain's `php` one above
+// it, the lowest of the loop's ten bytes, and ExecBattle's `jsl Battle_ext` return above that, which the `rtl` pops.
+inline constexpr std::uint16_t kStackPointerAtTheBattlesEnd = routines::kFieldStackTop - kLoopsFrameBytes;
+// From the stack pointer TerminateBattle's close call is made with to the stack pointer at its `plp`: ExecBtlGfx's
+// long call's return, its three narrow pushes and TerminateBattle's `jsr ExecBtlGfx` return (:151, :16370-16383).
+inline constexpr std::uint16_t kCloseCallBytesToTheEnd = 8;
+static_assert(kStackPointerAtTheBattlesEnd + 1 == routines::kLoopsFrameWaitStackPointer +
+                                                      routines::kGraphicsProgramBytesToTheWait +
+                                                      kGraphicsCallBytesToTheLoopsBottom,
+              "the loop makes its calls from the depth TerminateBattle makes its close call at");
+
+// Whether the battle ends on the field's stack: its close call (graphics command $09) made at the loop's own depth,
+// so that TerminateBattle's `rtl` pops ExecBattle's return. A battle program running nested deeper ends elsewhere,
+// and its `plp` and `rtl` pop what the console's would.
+[[nodiscard]] constexpr bool theBattleEndsOnTheFieldsStack(std::uint16_t closeCallStackPointer) {
+    return closeCallStackPointer + kCloseCallBytesToTheEnd == kStackPointerAtTheBattlesEnd;
+}
+
 // The registers a routine run on the loop's frame is entered with: the accumulator wide, X and Y.
 struct RoutineRegisters {
     std::uint16_t a = 0;
@@ -125,7 +143,7 @@ public:
     [[nodiscard]] std::optional<std::uint16_t>& lastFrameBottom() noexcept { return lastFrameBottom_; }
 
     // `work` with a battle run on the field's stack: the field's frame laid for its first step, and nothing of the
-    // run kept after.
+    // run kept after, TerminateBattle's return disarmed.
     void runOnTheFieldsStack(const std::function<void()>& work);
     // One step of the battle being run on the field's stack: its first, from the field's call, or the next from the
     // loop's head.
@@ -149,7 +167,9 @@ public:
                                                                   const std::vector<std::uint8_t>& routineCall,
                                                                   std::uint32_t to, const char* exitKey);
     // A graphics call made by a battle run on the field's stack: its registers are the ones the next step's entry
-    // at the loop's head takes.
+    // at the loop's head takes. Its close call (graphics command $09) arms TerminateBattle's return
+    // (routines::kBattleClosedKey) where the battle closes on the field's stack (theBattleEndsOnTheFieldsStack()),
+    // and disarms it where the battle program runs nested deeper, whose `plp` and `rtl` then run as the console's.
     void graphicsCalled(const GraphicsCall& call);
     // `routine`, part of the loop's frame wait's own work, run on the loop's frame from inside the wait's answer, in
     // `status`, so that its pushes land where the real machine's do: the call at Battle_ext is made again, the
@@ -165,6 +185,11 @@ public:
     // The stack pointer a step's end returns from: the call's own return while a battle runs on the field's stack,
     // `stackPointer` itself (the routine's own caller) otherwise.
     [[nodiscard]] std::uint16_t leaveTheStep(std::uint16_t stackPointer);
+    // The battle run on the field's stack goes no further from inside a graphics call: the way out of the call the
+    // machine was given — the call's own return, in the battle program's bank — laid where the graphics entry's `rtl`
+    // pops it so that it leaves the stack where the call began, and the stack pointer it pops from returned. Throws
+    // std::logic_error with no battle running there.
+    [[nodiscard]] std::uint16_t leaveFromTheGraphicsProgram();
 
 private:
     // The field-call escape's answer for the loop's frame wait's own work, with `stackPointer` the long call's, below

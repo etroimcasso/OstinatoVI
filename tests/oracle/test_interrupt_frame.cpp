@@ -5,7 +5,6 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
-#include <cstdio>
 #include <stdexcept>
 #include <string>
 
@@ -43,38 +42,53 @@ TEST(InterruptFrame, AtASpecialEndingsWrapUpWaitTheActorIsXsLowByte) {
     EXPECT_EQ(byteTheInterruptLeaves(kWorkRam + 0x15DC, kSpecialEndingsWrapUpWait), 0x00);
 }
 
-TEST(InterruptFrame, ACellYsPushCoversIsRefusedWithNoLoopsY) {
-    // Y (`phy`, :1634) at nine and ten below the wait: the loop's own Y, known at the loop's wait alone.
+TEST(InterruptFrame, ACellYsPushCoversIsRefusedWithNoLoopsCall) {
+    // Y (`phy`, :1634) at nine and ten below the wait: the loop's call's own Y, known at the loop's wait alone.
     EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(kBelowTheRecordsActor, 0x15E4)), std::logic_error);
     EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(kBelowTheRecordsActor, 0x15E5)), std::logic_error);
 }
 
-// The sixteen bytes at the loop's own wait, with the loop's Y $00FE: the program bank, the two statuses, the
+// The sixteen bytes at the loop's own wait after a call with Y $00FE: the program bank, the two statuses, the
 // accumulator, X, Y, the data bank, the direct page and the zero word, each where BattleNMI pushes it (:1630-1638).
-// The program counter's two bytes depend on where in its wait the interrupt lands.
+// The program counter's two bytes depend on where in its wait the interrupt lands. Both statuses carry the call's
+// overflow over the bits fixed on the way to the wait: $24 after a call in $34, $64 after one in $74.
 TEST(InterruptFrame, TheWholeFrameAtTheLoopsWait) {
-    constexpr std::uint16_t kLoopsY = 0x00FE;
     const auto at = [](std::uint16_t below) { return kWorkRam + kLoopsWait - below; };
-    EXPECT_EQ(byteTheInterruptLeaves(at(0), kLoopsWait, kLoopsY), 0xC1);
-    EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(at(1), kLoopsWait, kLoopsY)), std::logic_error);
-    EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(at(2), kLoopsWait, kLoopsY)), std::logic_error);
-    EXPECT_EQ(byteTheInterruptLeaves(at(3), kLoopsWait, kLoopsY), kStatusTheInterruptPushes);
-    EXPECT_EQ(byteTheInterruptLeaves(at(4), kLoopsWait, kLoopsY), kStatusTheInterruptPushes);
-    EXPECT_EQ(byteTheInterruptLeaves(at(5), kLoopsWait, kLoopsY), 0x00);
-    EXPECT_EQ(byteTheInterruptLeaves(at(6), kLoopsWait, kLoopsY), 0x01);
-    EXPECT_EQ(byteTheInterruptLeaves(at(7), kLoopsWait, kLoopsY), 0x00);
-    EXPECT_EQ(byteTheInterruptLeaves(at(8), kLoopsWait, kLoopsY), 0x02);
-    EXPECT_EQ(byteTheInterruptLeaves(at(9), kLoopsWait, kLoopsY), 0x00);
-    EXPECT_EQ(byteTheInterruptLeaves(at(10), kLoopsWait, kLoopsY), 0xFE);
-    EXPECT_EQ(byteTheInterruptLeaves(at(11), kLoopsWait, kLoopsY), 0x7E);
-    EXPECT_EQ(byteTheInterruptLeaves(at(12), kLoopsWait, kLoopsY), 0x00);
-    EXPECT_EQ(byteTheInterruptLeaves(at(13), kLoopsWait, kLoopsY), 0x00);
-    EXPECT_EQ(byteTheInterruptLeaves(at(14), kLoopsWait, kLoopsY), 0x00);
-    EXPECT_EQ(byteTheInterruptLeaves(at(15), kLoopsWait, kLoopsY), 0x00);
-    EXPECT_EQ(kStatusTheInterruptPushes, 0x24);
-    for (std::uint16_t below = 0; below <= 15; ++below) {
-        EXPECT_EQ(theInterruptLeavesAByteThere(at(below), kLoopsWait, kLoopsY), below != 1 && below != 2) << below;
-    }
+    const auto frameAfter = [&](std::uint8_t callsStatus, std::uint8_t pushedStatus) {
+        const RegistersAtTheLoopsCall call{.y = 0x00FE, .status = callsStatus};
+        EXPECT_EQ(byteTheInterruptLeaves(at(0), kLoopsWait, call), 0xC1);
+        EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(at(1), kLoopsWait, call)), std::logic_error);
+        EXPECT_THROW(static_cast<void>(byteTheInterruptLeaves(at(2), kLoopsWait, call)), std::logic_error);
+        EXPECT_EQ(byteTheInterruptLeaves(at(3), kLoopsWait, call), pushedStatus);
+        EXPECT_EQ(byteTheInterruptLeaves(at(4), kLoopsWait, call), pushedStatus);
+        EXPECT_EQ(byteTheInterruptLeaves(at(5), kLoopsWait, call), 0x00);
+        EXPECT_EQ(byteTheInterruptLeaves(at(6), kLoopsWait, call), 0x01);
+        EXPECT_EQ(byteTheInterruptLeaves(at(7), kLoopsWait, call), 0x00);
+        EXPECT_EQ(byteTheInterruptLeaves(at(8), kLoopsWait, call), 0x02);
+        EXPECT_EQ(byteTheInterruptLeaves(at(9), kLoopsWait, call), 0x00);
+        EXPECT_EQ(byteTheInterruptLeaves(at(10), kLoopsWait, call), 0xFE);
+        EXPECT_EQ(byteTheInterruptLeaves(at(11), kLoopsWait, call), 0x7E);
+        EXPECT_EQ(byteTheInterruptLeaves(at(12), kLoopsWait, call), 0x00);
+        EXPECT_EQ(byteTheInterruptLeaves(at(13), kLoopsWait, call), 0x00);
+        EXPECT_EQ(byteTheInterruptLeaves(at(14), kLoopsWait, call), 0x00);
+        EXPECT_EQ(byteTheInterruptLeaves(at(15), kLoopsWait, call), 0x00);
+        for (std::uint16_t below = 0; below <= 15; ++below) {
+            EXPECT_EQ(theInterruptLeavesAByteThere(at(below), kLoopsWait, call), below != 1 && below != 2) << below;
+        }
+    };
+    frameAfter(0x34, 0x24);
+    frameAfter(0x74, 0x64);
+}
+
+// The status the frame interrupt pushes at the loop's wait: the accumulator narrow and interrupts disabled with the
+// call's overflow, whatever the call's widths, carry, negative and zero.
+TEST(InterruptFrame, TheStatusPushedAtTheLoopsWaitCarriesTheCallsOverflow) {
+    EXPECT_EQ(statusTheInterruptPushesAtTheLoopsWait(0x34), kStatusTheInterruptPushesWithOverflowClear);
+    EXPECT_EQ(statusTheInterruptPushesAtTheLoopsWait(0x74), kStatusTheInterruptPushesWithOverflowClear | kOverflowBit);
+    EXPECT_EQ(statusTheInterruptPushesAtTheLoopsWait(0xB5), kStatusTheInterruptPushesWithOverflowClear);
+    EXPECT_EQ(statusTheInterruptPushesAtTheLoopsWait(0xF4), kStatusTheInterruptPushesWithOverflowClear | kOverflowBit);
+    EXPECT_EQ(kStatusTheInterruptPushesWithOverflowClear, 0x24);
+    EXPECT_EQ(kOverflowBit, 0x40);
 }
 
 TEST(InterruptFrame, ACellAnotherPushOrNoneCoversIsRefused) {
@@ -119,27 +133,6 @@ TEST(InterruptFrame, AGraphicsCallsStatusIsCheckedOnItsWidthsDecimalAndInterrupt
     for (const std::uint8_t status : {0x34, 0x2C, 0x20, 0x04, 0x14}) {
         EXPECT_THROW(checkTheStatusAtACall(call, status), std::logic_error) << static_cast<int>(status);
     }
-}
-
-// The loop's own call (battle_main.asm:72-73) is made with overflow clear, the status the frame interrupt pushes at
-// its wait; the status the loop pushed is the one checked.
-TEST(InterruptFrame, TheLoopsOwnCallIsCheckedOnOverflow) {
-    for (const std::uint8_t status : {0x34, 0x35, 0xB4}) {
-        EXPECT_NO_THROW(checkTheOverflowAtTheLoopsCall(GraphicsCall{.command = 0x01, .status = status}))
-            << static_cast<int>(status);
-    }
-    for (const std::uint8_t status : {0x74, 0x65, 0xF4}) {
-        try {
-            checkTheOverflowAtTheLoopsCall(GraphicsCall{.command = 0x01, .status = status});
-            ADD_FAILURE() << "no refusal for " << static_cast<int>(status);
-        } catch (const std::logic_error& refusal) {
-            const std::string what = refusal.what();
-            char named[4];
-            std::snprintf(named, sizeof named, "$%02X", status);
-            EXPECT_NE(what.find(named), std::string::npos) << what;
-        }
-    }
-    EXPECT_EQ(kOverflowBit, 0x40);
 }
 
 // A loop wait at or below the trampolines' top plus the handler's reach below where the interrupt lands plus the

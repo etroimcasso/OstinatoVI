@@ -690,12 +690,12 @@ private:
     [[nodiscard]] std::string replayRewardCall(const TracedCall& call, const TracedRoutine& routine);
     void answerGraphics(const GraphicsCall& call);
     // The machine's finds (cartridge::MachineHooks): BattleMain begun, a step resumed at the loop's head, a step's
-    // end, a graphics call recorded and answered, a sound call recorded and its command cell zeroed as the sound
-    // program's return zeroes it (Exit sound/sound_main.asm:290).
+    // end, a graphics call recorded and answered, a sound call recorded and its command cell
+    // zeroed as the sound program's return zeroes it (Exit sound/sound_main.asm:290).
     void battleProgramBegan() override;
     void loopResumed() override;
     std::uint16_t endTheStep(std::uint16_t stackPointer, bool closed) override;
-    void graphicsCalled(const GraphicsCall& call) override;
+    std::uint16_t graphicsCalled(const GraphicsCall& call) override;
     void soundCalled(const SoundCall& call) override;
     // What the game keeps from a battle as the party's cells now hold it (after UpdateSRAM).
     [[nodiscard]] WriteBackResult readWriteBack();

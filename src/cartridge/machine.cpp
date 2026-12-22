@@ -179,7 +179,9 @@ void Machine::bindRoutines() {
 
 void Machine::declareTheEscapes() {
     // A battle's steps end at the loop's head and at TerminateBattle's return, each answering in place of the code
-    // there with the stack pointer the step left, and returning from the stack pointer the hooks give.
+    // there with the stack pointer the step left, and returning from the stack pointer the hooks give. The battle
+    // run on the field's stack arms the second at its close call when the battle closes there
+    // (FieldStack::graphicsCalled()).
     const auto stepEnd = [this](bool closed) {
         return retropp::routine(retropp::RoutineBinding{.inputs = {retropp::snes::S}, .output = retropp::snes::S},
                                 [this, closed](std::uint16_t stackPointer) -> std::uint16_t {
@@ -248,7 +250,8 @@ void Machine::declareTheEscapes() {
     vm_.registerEscapes(landings);
 
     // The graphics program's entry answers here: the command in the accumulator, the cells the graphics program
-    // reads at their places, the stack pointer it is entered with, the index registers and the status. The status
+    // reads at their places, the stack pointer it is entered with, the index registers and the status. The answer
+    // returns by RTL from the stack pointer the hooks give. The status
     // ExecBtlGfx saved lies four bytes above the stack pointer, under its long call's return. Every call's live
     // status is checked on the register widths, decimal and the interrupt disable, the bits every call is made with.
     constexpr std::uint16_t kSavedStatusAbove = 4;
@@ -260,11 +263,12 @@ void Machine::declareTheEscapes() {
             retropp::RoutineBinding{.inputs = {retropp::snes::A, cell(0x0010), cell(0x2D6E), cell(0x2D72),
                                                cell(0x2E72), cell(0x2E76), cell(0x2F35), cell(0x2F39), cell(0x2F3D),
                                                retropp::snes::S, retropp::snes::X, retropp::snes::Y,
-                                               retropp::snes::P}},
+                                               retropp::snes::P},
+                                    .output = retropp::snes::S},
             [this](std::uint8_t command, std::uint8_t slot, std::uint32_t script, std::uint8_t scriptEnd,
                    std::uint32_t item, std::uint8_t itemLast, std::uint32_t first4, std::uint32_t middle4,
                    std::uint32_t last4, std::uint16_t stackPointer, std::uint16_t x, std::uint16_t y,
-                   std::uint8_t status) {
+                   std::uint8_t status) -> std::uint16_t {
                 GraphicsCall call{.command = command, .slot = slot, .stackPointer = stackPointer, .x = x, .y = y};
                 call.status = vm_.read(retropp::MemoryRegion{
                     .at = kWorkRam + static_cast<std::uint16_t>(stackPointer + kSavedStatusAbove), .size = 1})[0];
@@ -281,7 +285,7 @@ void Machine::declareTheEscapes() {
                 unpack(call.messageVariables, 0, first4);
                 unpack(call.messageVariables, 4, middle4);
                 unpack(call.messageVariables, 8, last4);
-                hooks_.graphicsCalled(call);
+                return hooks_.graphicsCalled(call);
             }),
         .armed = false}));
     // While the graphics program sets a scene (scene_init), the sound program's entry answers here in its place,

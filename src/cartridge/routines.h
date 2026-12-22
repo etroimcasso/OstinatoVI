@@ -104,8 +104,8 @@ inline constexpr std::uint32_t kBattleExt = 0xC20000;
 inline constexpr std::uint32_t kBattleMain = 0xC2000C;
 // A whole battle driven a loop step at a time: the start's two routines as BattleMain calls them
 // (battle/battle_main.asm:61, :64), the loop's head (BattleLoop :67-68) called once per step and ended
-// when the step comes back round to it, and TerminateBattle's `plp` (:153), where the last step ends
-// once its graphics command $09 is made. The graphics program calls the battle's clock through its entry
+// when the step comes back round to it, and TerminateBattle's `plp` (:153), observed as the last step
+// closes once its graphics command $09 is made. The graphics program calls the battle's clock through its entry
 // for it (UpdateBattleTime_ext :42-43, a JSL, returning by RTL).
 inline constexpr std::uint32_t kInitRam = 0xC2261E;
 inline constexpr std::uint32_t kInitBattle = 0xC223ED;

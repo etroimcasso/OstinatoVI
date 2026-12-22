@@ -86,7 +86,6 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     machine_.escapes()[kGraphicsKey].armed(true);
     machine_.escapes()[kSoundKey].armed(true);
     machine_.escapes()[kLoopFrameWaitKey].armed(true);
-    machine_.escapes()[kBattleClosedKey].armed(true);
     machine_.escapes()[kTargetsCopyKey].armed(true);
     targetsCopy_ = TargetsCopy{};
     machine_.escapes()[kMagicEventUndodgeableKey].armed(true);
@@ -127,7 +126,6 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     machine_.escapes()[kSoundKey].armed(false);
     machine_.escapes()[kLoopFrameWaitKey].armed(false);
     machine_.escapes()[kLoopHeadKey].armed(false);
-    machine_.escapes()[kBattleClosedKey].armed(false);
     machine_.escapes()[kTargetsCopyKey].armed(false);
     machine_.escapes()[kMagicEventUndodgeableKey].armed(false);
     // A stop stays armed through its own answer: the core reads what stands at the escape once the answer has run.
@@ -139,6 +137,7 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     }
     stopArmed_.reset();
     whole_->result.frames = battle_.framesRun();
+    whole_->result.course = battle_.course();
     battle_.end();
     WholeBattleResult result = std::move(whole_->result);
     whole_.reset();
