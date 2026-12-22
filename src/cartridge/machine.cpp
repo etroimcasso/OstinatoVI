@@ -232,6 +232,16 @@ void Machine::declareTheEscapes() {
                              .armed = false},
         retropp::GuestEscape{.key = kLoopHeadKey, .at = kBattleLoop, .replaces = stepEnd(false), .armed = false},
         retropp::GuestEscape{.key = kBattleClosedKey, .at = kTerminateBattleReturn, .replaces = stepEnd(true),
+                             .armed = false},
+        // The reset vector's code, which a landing past a table can run into: an RTL stands in for its first
+        // instruction, popping from the stack pointer the hooks give.
+        retropp::GuestEscape{.key = kJmpResetKey,
+                             .at = retropp::snes::rtl(kJmpReset),
+                             .replaces = retropp::routine(
+                                 retropp::RoutineBinding{.inputs = {retropp::snes::S}, .output = retropp::snes::S},
+                                 [this](std::uint16_t stackPointer) -> std::uint16_t {
+                                     return hooks_.resetVectorReached(stackPointer);
+                                 }),
                              .armed = false}));
     // A routine run on the frame its callers give it ends at the exit its kReturnLandings row names, in place of
     // the instruction there and with no step ended. An exit in the battle program's bank ends the field's call by

@@ -185,11 +185,12 @@ public:
     // The stack pointer a step's end returns from: the call's own return while a battle runs on the field's stack,
     // `stackPointer` itself (the routine's own caller) otherwise.
     [[nodiscard]] std::uint16_t leaveTheStep(std::uint16_t stackPointer);
-    // The battle run on the field's stack goes no further from inside a graphics call: the way out of the call the
-    // machine was given — the call's own return, in the battle program's bank — laid where the graphics entry's `rtl`
-    // pops it so that it leaves the stack where the call began, and the stack pointer it pops from returned. Throws
-    // std::logic_error with no battle running there.
-    [[nodiscard]] std::uint16_t leaveFromTheGraphicsProgram();
+    // The battle run on the field's stack goes no further from code outside the battle program's bank that returns
+    // by `rtl` in its place — the graphics entry's answer, the reset vector's code: the way out of the call the machine
+    // was given — the call's own return, in the battle program's bank — laid where that `rtl` pops it so that it
+    // leaves the stack where the call began, and the stack pointer it pops from returned. Throws std::logic_error with
+    // no battle running there.
+    [[nodiscard]] std::uint16_t leaveByALongReturn();
 
 private:
     // The field-call escape's answer for the loop's frame wait's own work, with `stackPointer` the long call's, below

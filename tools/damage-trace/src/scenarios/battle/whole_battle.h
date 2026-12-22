@@ -136,7 +136,8 @@ struct WholeBattleResult {
     // The frame cap passed before the battle ended.
     bool timedOut = false;
     // How the run went: Ended where TerminateBattle closed the battle on the field's stack, Stalled at a loop frame
-    // wait the console crashes at or whose stack lies outside work RAM, Running where it was stopped otherwise.
+    // wait the console crashes at or whose stack lies outside work RAM or where the engine's guard abandoned a step,
+    // Reset where the reset vector's code was reached, Running where it was stopped otherwise.
     cartridge::HandedCourse course = cartridge::HandedCourse::Running;
     // The battle reached a table past its end and was stopped there, after its last step in `steps`; it did
     // not end, and nothing is read at an end.

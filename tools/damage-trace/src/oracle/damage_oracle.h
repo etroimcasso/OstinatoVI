@@ -691,12 +691,14 @@ private:
     void answerGraphics(const GraphicsCall& call);
     // The machine's finds (cartridge::MachineHooks): BattleMain begun, a step resumed at the loop's head, a step's
     // end, a graphics call recorded and answered, a sound call recorded and its command cell
-    // zeroed as the sound program's return zeroes it (Exit sound/sound_main.asm:290).
+    // zeroed as the sound program's return zeroes it (Exit sound/sound_main.asm:290), and the reset vector's code
+    // reached, which ends a whole battle's run in the console's reset.
     void battleProgramBegan() override;
     void loopResumed() override;
     std::uint16_t endTheStep(std::uint16_t stackPointer, bool closed) override;
     std::uint16_t graphicsCalled(const GraphicsCall& call) override;
     void soundCalled(const SoundCall& call) override;
+    std::uint16_t resetVectorReached(std::uint16_t stackPointer) override;
     // What the game keeps from a battle as the party's cells now hold it (after UpdateSRAM).
     [[nodiscard]] WriteBackResult readWriteBack();
     // What the graphics program does for the battle program at a battle's start, beyond answering.

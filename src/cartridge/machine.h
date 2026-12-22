@@ -6,9 +6,10 @@
 //     machine.routines().calcMagicDmg(x, status, dataBank, directPage);
 //
 // What the escapes find is handed on to a MachineHooks: where a call of the battle program enters it, where a step
-// of its loop ends, the loop's frame wait, and every call of the graphics and sound programs. Nothing of a battle's
-// run is kept here; the hooks keep it. Each escape but the reset's is declared disarmed; whoever runs a battle arms
-// the ones it needs through vm().escapes() by the keys in cartridge/routines.h.
+// of its loop ends, the loop's frame wait, every call of the graphics and sound programs, and the reset vector's code
+// reached. Nothing of a battle's run is kept here; the hooks keep it. Each escape but the one start() parks the
+// machine at is declared disarmed; whoever runs a battle arms the ones it needs through vm().escapes() by the keys in
+// cartridge/routines.h.
 #pragma once
 
 #include <array>
@@ -45,6 +46,9 @@ public:
     // A call of the graphics program's entry, as the cells and registers it is made with hold it: returns the stack
     // pointer the answer returns from by RTL — the call's own to go on, or one the run's owner laid a way out above.
     virtual std::uint16_t graphicsCalled(const GraphicsCall& call) = 0;
+    // The reset vector's code reached (routines::kJmpReset), with the stack pointer found there: returns the stack
+    // pointer the return standing in there pops from by RTL.
+    virtual std::uint16_t resetVectorReached(std::uint16_t stackPointer) = 0;
     // A call of the sound program's entry, made by the graphics program. The machine is parked before the reset
     // code loads the sound driver, so the entry is answered in the sound program's place.
     virtual void soundCalled(const SoundCall& call) = 0;

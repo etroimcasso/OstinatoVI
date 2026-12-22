@@ -123,9 +123,19 @@ std::uint16_t DamageOracle::graphicsCalled(const GraphicsCall& call) {
     if (whole_ && battle_.course() == cartridge::HandedCourse::Stalled) {
         whole_->stepEnded = true;
         whole_->closed = true;
-        return frames_.leaveFromTheGraphicsProgram();
+        return frames_.leaveByALongReturn();
     }
     return call.stackPointer;
+}
+
+std::uint16_t DamageOracle::resetVectorReached(std::uint16_t) {
+    if (!whole_) {
+        throw std::logic_error("the reset vector's code is reached only by a whole battle's run, which arms it");
+    }
+    battle_.endInAReset();
+    whole_->stepEnded = true;
+    whole_->closed = true;
+    return frames_.leaveByALongReturn();
 }
 
 void DamageOracle::soundCalled(const SoundCall& call) {

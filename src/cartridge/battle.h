@@ -91,6 +91,8 @@ public:
     void close() { course_ = HandedCourse::Ended; }
     // The step under way went no further: the engine's guard abandoned the call it ran in.
     void stall() { course_ = HandedCourse::Stalled; }
+    // The step under way reached the reset vector's code (routines::kJmpReset): the console resets there.
+    void endInAReset() { course_ = HandedCourse::Reset; }
     // The frames run since the run began.
     [[nodiscard]] std::uint64_t framesRun() const { return framesRun_; }
 

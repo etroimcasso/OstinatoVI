@@ -336,9 +336,9 @@ std::uint16_t FieldStack::enterTheFrameWork(std::uint16_t stackPointer) {
     return static_cast<std::uint16_t>(top - kRtlBytes);
 }
 
-std::uint16_t FieldStack::leaveFromTheGraphicsProgram() {
+std::uint16_t FieldStack::leaveByALongReturn() {
     if (!run_ || run_->routine || run_->frameWork) {
-        throw std::logic_error("a battle goes no further from a graphics call only while one runs on the field's stack");
+        throw std::logic_error("a battle goes no further by a long return only while one runs on the field's stack");
     }
     FieldStackRun& run = *run_;
     // The call returns where it pops its own return from with the stack where the call began: the `rtl` pops one

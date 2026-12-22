@@ -2527,6 +2527,7 @@ public:
     std::uint16_t leaveTheStep(std::uint16_t stackPointer) override { return stackPointer; }
     std::uint16_t graphicsCalled(const cartridge::GraphicsCall& call) override { return call.stackPointer; }
     void soundCalled(const cartridge::SoundCall&) override {}
+    std::uint16_t resetVectorReached(std::uint16_t stackPointer) override { return stackPointer; }
 };
 
 class NoBattleHooks final : public cartridge::BattleHooks {
@@ -2735,6 +2736,58 @@ TEST_F(BattleWholeOracleTest, ALoopFrameWaitTheConsoleCrashesAtStallsTheBattle) 
             battle.end();
         });
     }
+}
+
+// A machine's hooks that end a battle's run in the console's reset when the reset vector's code is reached, returning
+// by the call's own return; every other find answers nothing.
+class ResetHooks final : public cartridge::MachineHooks {
+public:
+    std::uint16_t enterTheBattle(std::uint16_t stackPointer) override { return stackPointer; }
+    void battleProgramBegan() override {}
+    void loopResumed() override {}
+    void reachedTheFrameWait() override {}
+    std::uint16_t endTheStep(std::uint16_t stackPointer, bool) override { return stackPointer; }
+    std::uint16_t leaveTheStep(std::uint16_t stackPointer) override { return stackPointer; }
+    std::uint16_t graphicsCalled(const cartridge::GraphicsCall& call) override { return call.stackPointer; }
+    void soundCalled(const cartridge::SoundCall&) override {}
+    std::uint16_t resetVectorReached(std::uint16_t stackPointer) override {
+        ++reached;
+        if (battle != nullptr) {
+            battle->endInAReset();
+        }
+        return stackPointer;
+    }
+    cartridge::Battle* battle = nullptr;
+    int reached = 0;
+};
+
+// A run that reaches the reset vector's code (`JmpReset`, field/header.asm:16-22) ends there in the console's reset:
+// its escape, armed, stands in for `sei` and hands the stack pointer to the hooks, and the run's course is Reset. A
+// call made long at the reset vector returns through the escape's RTL from the stack pointer it was handed.
+TEST_F(BattleWholeOracleTest, ARunThatReachesTheResetVectorEndsInAReset) {
+    trace::runOnLoop([&] {
+        ResetHooks machineHooks;
+        cartridge::Machine machine{image(), machineHooks};
+        machine.start();
+        LaidCells cells;
+        cartridge::FieldStack stack{machine, cells, [](std::uint16_t) {}};
+        NoBattleHooks battleHooks;
+        cartridge::Battle battle{machine, cells, stack, battleHooks, trace::danceKeptRunOf(cartridge())};
+        machineHooks.battle = &battle;
+        const NoFrames frames;
+        battle.begin(frames);
+        EXPECT_EQ(battle.course(), cartridge::HandedCourse::Running);
+        auto resetVector = machine.vm().bindRoutine<void(std::uint8_t, std::uint8_t, std::uint16_t)>(
+            retropp::snes::rtl(cartridge::routines::kJmpReset),
+            {.inputs = {retropp::snes::P, retropp::snes::DB, retropp::snes::D}, .isa = retropp::Isa::Wdc65816});
+        machine.vm().escapes()[cartridge::routines::kJmpResetKey].armed(true);
+        resetVector(cartridge::routines::kFieldCallStatus, cartridge::routines::kFieldDataBank,
+                    cartridge::routines::kFieldDirectPage);
+        machine.vm().escapes()[cartridge::routines::kJmpResetKey].armed(false);
+        EXPECT_EQ(machineHooks.reached, 1);
+        EXPECT_EQ(battle.course(), cartridge::HandedCourse::Reset);
+        battle.end();
+    });
 }
 
 // A loop step hands its state out at the start of its own frame, where the frame interrupt's byte stands below the

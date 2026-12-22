@@ -90,6 +90,7 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     targetsCopy_ = TargetsCopy{};
     machine_.escapes()[kMagicEventUndodgeableKey].armed(true);
     magicEventUndodgeablePending_ = false;
+    machine_.escapes()[kJmpResetKey].armed(true);
     for (const char* key : kIndexKeys) {
         machine_.escapes()[key].armed(true);
     }
@@ -128,6 +129,7 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     machine_.escapes()[kLoopHeadKey].armed(false);
     machine_.escapes()[kTargetsCopyKey].armed(false);
     machine_.escapes()[kMagicEventUndodgeableKey].armed(false);
+    machine_.escapes()[kJmpResetKey].armed(false);
     // A stop stays armed through its own answer: the core reads what stands at the escape once the answer has run.
     for (const char* key : kIndexKeys) {
         machine_.escapes()[key].armed(false);
@@ -136,6 +138,9 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
         machine_.escapes()[key].armed(false);
     }
     stopArmed_.reset();
+    if (abandoned) {
+        battle_.stall();
+    }
     whole_->result.frames = battle_.framesRun();
     whole_->result.course = battle_.course();
     battle_.end();

@@ -104,8 +104,8 @@ inline constexpr std::uint32_t kBattleExt = 0xC20000;
 inline constexpr std::uint32_t kBattleMain = 0xC2000C;
 // A whole battle driven a loop step at a time: the start's two routines as BattleMain calls them
 // (battle/battle_main.asm:61, :64), the loop's head (BattleLoop :67-68) called once per step and ended
-// when the step comes back round to it, and TerminateBattle's `plp` (:153), observed as the last step
-// closes once its graphics command $09 is made. The graphics program calls the battle's clock through its entry
+// when the step comes back round to it, and TerminateBattle's `plp` (:153), where the last step ends when the
+// battle's close call (graphics command $09) was made at the loop's own depth. The graphics program calls the battle's clock through its entry
 // for it (UpdateBattleTime_ext :42-43, a JSL, returning by RTL).
 inline constexpr std::uint32_t kInitRam = 0xC2261E;
 inline constexpr std::uint32_t kInitBattle = 0xC223ED;
@@ -334,6 +334,11 @@ inline constexpr int kStartStepsAllowed = 100'000;
 
 inline constexpr const char* kResetKey = "reset";
 
+// The reset vector's code (`JmpReset`, field/header.asm:16-22: `sei; clc; xce; jml Reset`), which a landing past a
+// table that reaches it runs into Reset again: a battle run on the machine that reaches it ends in the console's reset.
+inline constexpr std::uint32_t kJmpReset = 0xC0FF00;
+inline constexpr const char* kJmpResetKey = "the reset vector reached";
+
 struct RoutineOpening {
     const char* name;
     std::uint32_t at;
@@ -341,7 +346,7 @@ struct RoutineOpening {
     std::size_t length;
 };
 // Each routine's first instruction, as the cartridge holds it.
-inline constexpr std::array<RoutineOpening, 113> kOpenings{{
+inline constexpr std::array<RoutineOpening, 114> kOpenings{{
     {"FieldMain's call of ExecBattle", kExecBattleCall, {0x20, 0x3E, 0xC1, 0x4C, 0x7F}, 5},  // jsr ExecBattle; jmp
     {"ExecBattle after its calls", kExecBattleAfterItsCalls, {0xAE, 0x03, 0x08, 0x8E, 0xA6}, 5},  // ldx $0803; stx
     {"ExecBattle's call of the battle", kExecBattleBattleCall, {0x22, 0x00, 0x00, 0xC2, 0x2B}, 5},  // jsl Battle_ext; pld
@@ -462,6 +467,7 @@ inline constexpr std::array<RoutineOpening, 113> kOpenings{{
     {"BattleEnd_04's call of the wrap-up", kBattleEnd04WrapUpCall, {0x20, 0x03, 0x49}, 3},  // jsr _c24903
     {"the win's call of the wrap-up", kWinBattleWrapUpCall, {0x20, 0x03, 0x49}, 3},   // jsr _c24903
     {"the loss's call of the wrap-up", kLoseBattleWrapUpCall, {0x20, 0x03, 0x49}, 3},  // jsr _c24903
+    {"JmpReset", kJmpReset, {0x78, 0x18, 0xFB, 0x5C}, 4},                              // sei; clc; xce; jml
 }};
 
 // Where the return of a routine run on the frame its callers give it lands: an
