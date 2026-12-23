@@ -2,6 +2,7 @@
 
 #include "cartridge/read/requests.h"
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -14,12 +15,22 @@
 #include "cartridge/cells/ending/ending.h"
 #include "cartridge/cells/status/effects.h"
 #include "cartridge/graphics_commands.h"
+#include "cartridge/read/script_families.h"
 
 namespace ostinato::cartridge {
 
 namespace {
 
 battle::BattlerSlot partySlot(int position) { return battle::BattlerSlot::character(position); }
+
+// A script command read as none of the port's that the console shows nothing for: one whose handler returns at once,
+// and the params step, which moves the script on to its next params block (GfxCmd_07 :22594-22596).
+bool showsNothing(const ScriptCommandRead& read) {
+    const std::uint8_t command = read.bytes[0];
+    return command == detail::kParamsStepScriptCommand ||
+           std::find(detail::kScriptCommandsThatDoNothing.begin(), detail::kScriptCommandsThatDoNothing.end(),
+                     command) != detail::kScriptCommandsThatDoNothing.end();
+}
 
 // The celebration (BtlGfx_08 btlgfx_main.asm:243-274): every menu closes (:246), the Wait the menus' closing
 // frame; nothing more where the fanfare is off (:248-250); otherwise the fanfare unless the field's music
@@ -59,6 +70,10 @@ std::vector<battle::BattleRequest> requestsOf(const GraphicsCall& call, std::spa
             for (const ScriptCommandRead& read : script) {
                 if (read.command) {
                     played.commands.push_back(*read.command);
+                } else if (!showsNothing(read)) {
+                    throw std::logic_error("the battle script graphics call $04 plays holds command " +
+                                           std::to_string(read.bytes[0]) + " (" + std::to_string(read.bytes[1]) +
+                                           "), which shows something the port's script cannot");
                 }
             }
             requests.push_back(std::move(played));

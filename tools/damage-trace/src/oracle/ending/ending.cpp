@@ -155,12 +155,7 @@ battle::ItemsObtainedTail DamageOracle::itemsObtainedTailAtPowerOn() {
     return readItemsObtainedTail();
 }
 
-battle::ItemsObtainedTail DamageOracle::readItemsObtainedTail() {
-    const std::vector<std::uint8_t> bytes = machine_.read(retropp::MemoryRegion{
-        .at = kItemsObtainedTailRecords,
-        .size = static_cast<std::uint32_t>(battle::kItemsObtainedTailPlaces * kRecordBytes)});
-    return placesOf<battle::kItemsObtainedTailPlaces>(bytes);
-}
+battle::ItemsObtainedTail DamageOracle::readItemsObtainedTail() { return cartridge::itemsObtainedTailOn(machine_); }
 
 EndingResult DamageOracle::readEndingResult() {
     EndingResult result;

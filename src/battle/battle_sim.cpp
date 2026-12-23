@@ -45,6 +45,7 @@ void BattleSim::tick(const BattleInput& input) {
     }
     if (shownFromTheRun_) {
         spendTheRunsFrame(input, state_, std::nullopt);
+        takeTheRunsResult();
         return;
     }
     // The run begins on the first tick, before that tick's frame: the battle's start, to the opening's call.
@@ -132,6 +133,12 @@ void BattleSim::spendTheRunsFrame(const BattleInput& input, const BattleState& a
     if (runsJump && !portsJump) {
         throw std::logic_error("the cartridge's battle program jumps past a table at " + jumpNamed(*runsJump) +
                                onTheFrame + ", the port's battle not");
+    }
+}
+
+void BattleSim::takeTheRunsResult() {
+    if (run_->course() == cartridge::HandedCourse::Ended) {
+        result_ = run_->result();
     }
 }
 

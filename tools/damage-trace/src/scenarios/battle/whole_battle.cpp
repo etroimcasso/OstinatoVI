@@ -20,6 +20,7 @@
 #include "battle/battle_hooks.h"
 #include "battle/battle_script.h"
 #include "battle/battle_sim.h"
+#include "cartridge/battle_run.h"
 #include "battle/command_executor.h"
 #include "battle/first_slot_sheet_tiles.h"
 #include "battle/party_looks.h"
@@ -471,6 +472,10 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
     port.result = sim.result();
     if (port.result) {
         port.closed = sim.state();
+    }
+    if (const cartridge::BattleRun* run = sim.run(); run != nullptr && !sim.shownFromTheCartridge() && run->result()) {
+        port.runResult = run->result();
+        port.runPageBefore = run->beginning().fieldDirectPage;
     }
     return port;
 }

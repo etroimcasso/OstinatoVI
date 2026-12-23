@@ -93,6 +93,28 @@ inline constexpr std::uint32_t kLoseBattleCall = 0xC2482E;
 inline constexpr std::uint32_t kBattleEnd04WrapUpCall = 0xC248A1;
 inline constexpr std::uint32_t kWinBattleWrapUpCall = 0xC25D71;
 inline constexpr std::uint32_t kLoseBattleWrapUpCall = 0xC25FD0;
+// Where the end check decides how the battle ends (CheckBattleEnd, battle/battle_main.asm:11891-11964), each the
+// first byte of the instruction that commits to one ending: the five special endings' entries the end-of-battle
+// event jumps to (BattleEnd_01 :11972, _02 :12023, _03 :12042, _05 :12034; _04 is kBattleEnd04WrapUpCall, and _06
+// restarts the battle program without ending it); the timer's mark (`tsb $3ebc`, :11903) and Zone Eater's
+// (`lda #$80`, :11913); and the loss's and the win's calls above. The end check reaches them in one order and only
+// the first reached is the battle's ending: _01 runs on into _04, _02 into _05, and the timer's and Zone Eater's
+// marks branch to _04.
+inline constexpr std::uint32_t kBattleEnd01 = 0xC24897;
+inline constexpr std::uint32_t kBattleEnd02 = 0xC248E0;
+inline constexpr std::uint32_t kBattleEnd03 = 0xC248F0;
+inline constexpr std::uint32_t kBattleEnd05 = 0xC248EB;
+inline constexpr std::uint32_t kTimerEndsTheBattle = 0xC24802;
+inline constexpr std::uint32_t kZoneEaterEndsTheBattle = 0xC2481B;
+inline constexpr const char* kBattleEnd01Key = "the end check: ran out of time";
+inline constexpr const char* kBattleEnd02Key = "the end check: Gau leapt";
+inline constexpr const char* kBattleEnd03Key = "the end check: Banon fell";
+inline constexpr const char* kBattleEnd04Key = "the end check: end now";
+inline constexpr const char* kBattleEnd05Key = "the end check: rages learned";
+inline constexpr const char* kTimerEndsTheBattleKey = "the end check: the timer ran out";
+inline constexpr const char* kZoneEaterEndsTheBattleKey = "the end check: eaten by Zone Eater";
+inline constexpr const char* kLoseBattleCallKey = "the end check: the loss";
+inline constexpr const char* kWinBattleCallKey = "the end check: the win";
 // Where the three ending checks end (kReturnLandings): the write-back's first instruction, which the end check's
 // path reaches after each of the three returns.
 inline constexpr const char* kEndCheckAtTheWriteBackKey = "the end check at the write-back";
@@ -351,7 +373,7 @@ struct RoutineOpening {
     std::size_t length;
 };
 // Each routine's first instruction, as the cartridge holds it.
-inline constexpr std::array<RoutineOpening, 115> kOpenings{{
+inline constexpr std::array<RoutineOpening, 121> kOpenings{{
     {"FieldMain's call of ExecBattle", kExecBattleCall, {0x20, 0x3E, 0xC1, 0x4C, 0x7F}, 5},  // jsr ExecBattle; jmp
     {"ExecBattle after its calls", kExecBattleAfterItsCalls, {0xAE, 0x03, 0x08, 0x8E, 0xA6}, 5},  // ldx $0803; stx
     {"ExecBattle's call of the battle", kExecBattleBattleCall, {0x22, 0x00, 0x00, 0xC2, 0x2B}, 5},  // jsl Battle_ext; pld
@@ -473,6 +495,13 @@ inline constexpr std::array<RoutineOpening, 115> kOpenings{{
     {"BattleEnd_04's call of the wrap-up", kBattleEnd04WrapUpCall, {0x20, 0x03, 0x49}, 3},  // jsr _c24903
     {"the win's call of the wrap-up", kWinBattleWrapUpCall, {0x20, 0x03, 0x49}, 3},   // jsr _c24903
     {"the loss's call of the wrap-up", kLoseBattleWrapUpCall, {0x20, 0x03, 0x49}, 3},  // jsr _c24903
+    // Where the end check decides the ending.
+    {"BattleEnd_01", kBattleEnd01, {0xA9, 0xFF}, 2},                                    // lda #$ff
+    {"BattleEnd_02", kBattleEnd02, {0xAE, 0x0B, 0x30}, 3},                              // ldx $300b
+    {"BattleEnd_03", kBattleEnd03, {0xA9, 0x36}, 2},                                    // lda #$36
+    {"BattleEnd_05", kBattleEnd05, {0x20, 0x07, 0x4A}, 3},                              // jsr LearnRage
+    {"the end check's timer mark", kTimerEndsTheBattle, {0x0C, 0xBC, 0x3E}, 3},         // tsb $3ebc
+    {"the end check's Zone Eater mark", kZoneEaterEndsTheBattle, {0xA9, 0x80}, 2},      // lda #$80
     {"JmpReset", kJmpReset, {0x78, 0x18, 0xFB, 0x5C}, 4},                              // sei; clc; xce; jml
 }};
 

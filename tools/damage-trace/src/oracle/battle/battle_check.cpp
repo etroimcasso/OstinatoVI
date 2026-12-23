@@ -24,6 +24,7 @@
 #include "cartridge/cells/battle/state.h"
 #include "cartridge/cells/status/effects.h"
 #include "cartridge/frame/interrupt_frame.h"
+#include "cartridge/read/write_back.h"
 #include "cartridge/routines.h"
 
 namespace ostinato::trace {
@@ -322,6 +323,10 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
         }
     }
     lines += named("the items obtained handed back", tail);
+    // The cartridge's battle program kept running beside the port's battle hands back what the port's does.
+    if (port.runResult) {
+        lines += named("the run's result", cartridge::resultDifferences(*port.result, *port.runResult, port.runPageBefore));
+    }
     return check;
 }
 

@@ -90,6 +90,9 @@ std::vector<ScriptCommandRead> readScript(const ScriptBytes& bytes) {
             read.command = monstersRead(command);
             break;
         default:
+            if (command[0] >= kFirstPoseResetRow && command[0] <= kLastPoseResetRow) {
+                read.command = partyRead(command, {});
+            }
             break;
         }
         script.push_back(read);

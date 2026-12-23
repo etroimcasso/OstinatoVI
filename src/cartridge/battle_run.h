@@ -28,6 +28,13 @@
 // Every other call is answered inside it and the battle goes on at once. Until shown, the run's calls ask nothing of
 // the presentation; once shown, every call from the start of the frame it was shown on is handed on as the port's
 // requests (requestsOf(), cartridge/read/requests.h).
+//
+// The run watches the nine places its end check decides how the battle ends (the special endings' entries, the
+// timer's and Zone Eater's marks, the loss's and the win's calls; routines.h), and the first it reaches is the
+// battle's ending. When the run closes, its result is what the game keeps, read off the cells as the field takes it
+// back (cartridge::resultOn(), cartridge/read/write_back.h) with that ending as its outcome:
+//
+//     if (run.course() == cartridge::HandedCourse::Ended) party = run.result()->party;
 #pragma once
 
 #include <cstddef>
@@ -53,6 +60,7 @@
 #include "cartridge/machine.h"
 #include "cartridge/machine_cells.h"
 #include "cartridge/read/script.h"
+#include "cartridge/read/write_back.h"
 
 namespace ostinato::cartridge {
 
@@ -112,6 +120,13 @@ public:
 
     // How the run goes, and what the game keeps once it has closed.
     [[nodiscard]] HandedCourse course() const noexcept { return battle_.course(); }
+    // What the game keeps from the run's battle: read when the run closes (HandedCourse::Ended), and empty while it
+    // runs and for a run that stalled or ended in a reset.
+    [[nodiscard]] const std::optional<battle::BattleResult>& result() const noexcept { return result_; }
+    // The cells the result is read against, as they stood when the battle program began.
+    [[nodiscard]] const RunBeginning& beginning() const noexcept { return beginning_; }
+    // The ending the battle program decided, once its end check has reached one of the nine places.
+    [[nodiscard]] const std::optional<battle::BattleOutcome>& ending() const noexcept { return ending_; }
     // The jumps past a table the run's battle program took, in order, and whether it took one on the current frame.
     [[nodiscard]] const std::vector<RunJump>& jumps() const noexcept { return jumps_; }
     [[nodiscard]] bool jumpedThisFrame() const noexcept { return !jumps_.empty() && jumps_.back().frame == frame_; }
@@ -140,6 +155,8 @@ private:
     void scriptRead(const std::vector<ScriptCommandRead>& script) override;
     void clockRuns(bool running) override;
 
+    // The end check reached the place it decides `ending` at; the first such place is the battle's ending.
+    void endingDecided(battle::BattleOutcome ending);
     // The index a jump past a table is about to take, read where `where`'s instruction takes it.
     void indexAboutToBeTaken(battle::PastATable where);
     // The battle goes on from the call it is parked at, to its next park, its close, or a stall.
@@ -180,6 +197,11 @@ private:
     // A command the battle program asked for that has no answer (the menu queue's position).
     std::optional<std::uint8_t> unanswered_;
     std::vector<RunJump> jumps_;
+    // The cells the result is read against, taken once the start is laid; the ending decided; the result.
+    bool begunTheBattleProgram_ = false;
+    RunBeginning beginning_;
+    std::optional<battle::BattleOutcome> ending_;
+    std::optional<battle::BattleResult> result_;
     // The calls made from the start of the current frame, and the ones still to be handed on once shown.
     std::size_t firstCallOfTheFrame_ = 0;
     std::vector<Made> calls_;

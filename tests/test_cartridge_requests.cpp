@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <variant>
@@ -81,7 +82,7 @@ TEST(CartridgeRequests, AMenuClosesForTheSlotsPartyMember) {
               3);
 }
 
-TEST(CartridgeRequests, AScriptPlaysTheCommandsReadLeavingOutOnesThePortHasNoKindFor) {
+TEST(CartridgeRequests, AScriptPlaysTheCommandsRead) {
     const std::vector<ScriptCommandRead> script{
         ScriptCommandRead{.bytes = {0x02, 0x10, 0x00, 0x00}, .command = battle::BattleMessage{.message = 0x10}},
         ScriptCommandRead{.bytes = {0x00, 0x00, 0x00, 0x00}},
@@ -91,6 +92,46 @@ TEST(CartridgeRequests, AScriptPlaysTheCommandsReadLeavingOutOnesThePortHasNoKin
     ASSERT_EQ(played.commands.size(), 2u);
     EXPECT_EQ(std::get<battle::BattleMessage>(played.commands[0]).message, 0x10);
     EXPECT_EQ(std::get<battle::BattleEventPlays>(played.commands[1]).event, 0x1B);
+}
+
+// A script's commands whose handlers return at once, and the params step, show nothing on the console and are left
+// out of the script played.
+TEST(CartridgeRequests, AScriptLeavesOutTheCommandsThatShowNothing) {
+    std::vector<ScriptCommandRead> script;
+    for (const std::uint8_t command : {0x00, 0x04, 0x05, 0x07, 0x08}) {
+        script.push_back(ScriptCommandRead{.bytes = {command, 0x00, 0x00, 0x00}});
+    }
+    script.push_back(
+        ScriptCommandRead{.bytes = {0x02, 0x10, 0x00, 0x00}, .command = battle::BattleMessage{.message = 0x10}});
+    const auto played = onlyRequest<battle::RunBattleScript>(
+        requestsOf(GraphicsCall{.command = cartridge::graphics::kPlayBattleScript}, script));
+    ASSERT_EQ(played.commands.size(), 1u);
+    EXPECT_EQ(std::get<battle::BattleMessage>(played.commands[0]).message, 0x10);
+}
+
+// A script command the console shows and the port's script has no kind for throws: an attack's message text, a name
+// of kind 3, and a command past the graphics program's table.
+TEST(CartridgeRequests, AScriptCommandThePortCannotShowThrows) {
+    for (const ScriptCommandRead& read : {ScriptCommandRead{.bytes = {0x0A, 0x05, 0x00, 0x00}},
+                                          ScriptCommandRead{.bytes = {0x01, 0x03, 0x20, 0x00}},
+                                          ScriptCommandRead{.bytes = {0x1B, 0x00, 0x00, 0x00}}}) {
+        const std::vector<ScriptCommandRead> script{read};
+        EXPECT_THROW(static_cast<void>(requestsOf(GraphicsCall{.command = cartridge::graphics::kPlayBattleScript}, script)),
+                     std::logic_error)
+            << static_cast<int>(read.bytes[0]);
+    }
+}
+
+// The script table's last five rows run the pose reset's handler and read as the pose reset of the party member in
+// byte 1.
+TEST(CartridgeScript, TheTablesLastFiveRowsReadAsThePoseReset) {
+    const std::vector<std::uint8_t> queue{0x16, 0x01, 0x00, 0x00, 0x1A, 0x02, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00};
+    const std::vector<ScriptCommandRead> script = cartridge::readScript(cartridge::ScriptBytes{.queue = queue});
+    ASSERT_EQ(script.size(), 2u);
+    for (std::size_t i = 0; i < script.size(); ++i) {
+        ASSERT_TRUE(script[i].command) << i;
+        EXPECT_EQ(std::get<battle::PoseReset>(*script[i].command).battler.index(), static_cast<int>(i + 1));
+    }
 }
 
 TEST(CartridgeRequests, AnItemObtainedCarriesTheItemOfTheCallsRecord) {

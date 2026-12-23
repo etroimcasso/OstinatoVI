@@ -33,7 +33,13 @@ inline constexpr std::uint8_t kFormationScriptCommand = 0x12;
 inline constexpr std::uint8_t kEntranceScriptCommand = 0x13;
 inline constexpr std::uint8_t kMonsterAnimationScriptCommand = 0x14;
 inline constexpr std::uint8_t kScatteredScriptCommand = 0x15;
+// The table's last five rows run the pose reset's handler too (GfxCmd_0e :25520-25525).
+inline constexpr std::uint8_t kFirstPoseResetRow = 0x16;
+inline constexpr std::uint8_t kLastPoseResetRow = 0x1A;
 inline constexpr std::uint8_t kScriptEnd = 0xFF;
+
+// The commands whose handlers return at once (GfxCmd_00 and _04 :22602-22604, _05 and _08 :22212-22214).
+inline constexpr std::array<std::uint8_t, 4> kScriptCommandsThatDoNothing{0x00, 0x04, 0x05, 0x08};
 
 // A name in the window at the top: $01 and $11 (script_text.cpp).
 std::optional<battle::BattleScriptCommand> nameRead(const QueueCommand& command);
@@ -50,7 +56,7 @@ battle::BattleScriptCommand bounceRead(const QueueCommand& command, std::span<co
 battle::BattleScriptCommand numeralRead(const QueueCommand& command);
 battle::BattleScriptCommand numeralsTogetherRead(std::span<const std::uint8_t> buffer);
 
-// The ready stance with the block it reads, $0C; the step back, $0D; a pose reset, $0E
+// The ready stance with the block it reads, $0C; the step back, $0D; a pose reset, $0E and $16-$1A
 // (script_party.cpp).
 battle::BattleScriptCommand partyRead(const QueueCommand& command, std::span<const std::uint8_t> block);
 

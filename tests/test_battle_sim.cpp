@@ -768,7 +768,8 @@ private:
 };
 
 // A battle that can reach a jump and takes none: the run on the cartridge goes with it, a frame at a time, from the
-// opening to the close, and closes on the field's stack on the frame the port's battle hands its result.
+// opening to the close, closes on the field's stack on the frame the port's battle hands its result, and hands back
+// what the port's battle hands back.
 TEST(BattleSimRun, ARunKeptInStepGoesWithTheBattleToItsClose) {
     const IngestedCartridge cartridge = ingestVanilla();
     OSTINATO_REQUIRE_CARTRIDGE(cartridge);
@@ -811,6 +812,12 @@ TEST(BattleSimRun, ARunKeptInStepGoesWithTheBattleToItsClose) {
     EXPECT_EQ(battle.run()->course(), cartridge::HandedCourse::Ended)
         << "frame " << battle.run()->framesSpent() << ", parked at answer "
         << static_cast<int>(battle.run()->parkedAnswer());
+    // What the game keeps from the run is what it keeps from the port's battle, the win the end check decided.
+    ASSERT_TRUE(battle.run()->result());
+    EXPECT_TRUE(battle.run()->ending() && std::holds_alternative<battle::BattleWon>(*battle.run()->ending()));
+    EXPECT_EQ(cartridge::resultDifferences(*battle.result(), *battle.run()->result(),
+                                           battle.run()->beginning().fieldDirectPage),
+              "");
 }
 
 // A step that jumps past a table, the cartridge's image given: the cartridge's battle program kept in step takes the

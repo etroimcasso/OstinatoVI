@@ -967,6 +967,7 @@ gtest_discover_tests(ostinato-vi-battle-rewards-tests)
 # so the other baselines stay frozen.
 add_executable(ostinato-vi-battle-whole-tests
     tests/test_cartridge_battle.cpp
+    tests/test_cartridge_result.cpp
     tests/oracle/test_battle_scripts_oracle.cpp
     tests/oracle/test_battle_start_oracle.cpp
     tests/oracle/test_commands_oracle.cpp

@@ -39,7 +39,9 @@
 // the port's own (cartridge/battle_run.h), the port's state laid into the run's cells at the loop's frame wait. Where
 // the port's step jumps past a table — or a win's level-up will, found by playing the end on a copy as the win is
 // found — the step is undone to where it began and the run is the battle shown from then on: tick() spends frames on
-// it, takeRequests() hands on its requests, and state() stays the port's as the step began. One side jumping where the
+// it, takeRequests() hands on its requests, state() stays the port's as the step began, and result() is the run's once
+// it closes (cartridge::BattleRun::result()); a run that stalls or ends in a reset leaves result() empty, and
+// handedCourse() names which. One side jumping where the
 // other does not throws std::logic_error naming the side and the frame. A battle that jumps with no image throws
 // std::logic_error.
 #pragma once
@@ -120,6 +122,9 @@ private:
     // The run spends this tick's frame, and the jumps the two sides took are matched.
     void spendTheRunsFrame(const BattleInput& input, const BattleState& asTheTickBegan,
                            std::optional<JumpPastATable> portsJump);
+    // What the game keeps from the run shown, once it has closed; a run that stalled or ended in a reset hands back
+    // nothing.
+    void takeTheRunsResult();
     // The step undone to `asTheTickBegan` and the run shown from here.
     void showTheRun(const BattleState& asTheTickBegan);
 

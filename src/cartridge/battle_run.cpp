@@ -17,6 +17,7 @@
 #include "retropp/memory_region.h"
 
 #include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/ending/ending.h"
 #include "cartridge/lay/bytes.h"
 #include "cartridge/lay/laid.h"
 #include "cartridge/past_a_table.h"
@@ -37,6 +38,11 @@ std::span<const std::uint8_t> imageOf(const battle::BattleStart& start) {
     }
     return start.cartridgeImage;
 }
+
+// The nine places the end check decides the ending at, and their escapes' keys.
+constexpr std::array<const char*, 9> kEndingMarkKeys{
+    kBattleEnd01Key, kBattleEnd02Key, kBattleEnd03Key, kBattleEnd04Key, kBattleEnd05Key,
+    kTimerEndsTheBattleKey, kZoneEaterEndsTheBattleKey, kLoseBattleCallKey, kWinBattleCallKey};
 
 }  // namespace
 
@@ -65,6 +71,47 @@ BattleRun::BattleRun(const battle::BattleStart& start, const game::Party& party,
                              .handler = observe(battle::PastATable::Command), .armed = false},
         retropp::GuestEscape{.key = kAttacksCommandIndexKey, .at = kAttacksCommandIndex,
                              .handler = observe(battle::PastATable::Command), .armed = false}));
+    // Where the end check decides the ending, the decision is recorded and the battle program goes on.
+    const auto decides = [this](battle::BattleOutcome ending) {
+        return [this, ending](retropp::Vm&, std::uint32_t) { endingDecided(ending); };
+    };
+    using battle::BattleEndReason;
+    machine_.vm().registerEscapes(retropp::escapes(
+        retropp::GuestEscape{.key = kBattleEnd01Key, .at = kBattleEnd01,
+                             .handler = decides(battle::BattleEnded{.reason = BattleEndReason::RanOutOfTime}),
+                             .armed = false},
+        retropp::GuestEscape{.key = kBattleEnd02Key, .at = kBattleEnd02,
+                             .handler = decides(battle::BattleEnded{.reason = BattleEndReason::GauLeapt}),
+                             .armed = false},
+        retropp::GuestEscape{.key = kBattleEnd03Key, .at = kBattleEnd03,
+                             .handler = decides(battle::BattleLost{.message = battle::kMessageBanonFell}),
+                             .armed = false},
+        retropp::GuestEscape{.key = kBattleEnd04Key, .at = kBattleEnd04WrapUpCall,
+                             .handler = decides(battle::BattleEnded{.reason = BattleEndReason::EndNow}),
+                             .armed = false},
+        retropp::GuestEscape{.key = kBattleEnd05Key, .at = kBattleEnd05,
+                             .handler = decides(battle::BattleEnded{.reason = BattleEndReason::RagesLearned}),
+                             .armed = false},
+        retropp::GuestEscape{.key = kTimerEndsTheBattleKey, .at = kTimerEndsTheBattle,
+                             .handler = decides(battle::BattleEnded{.reason = BattleEndReason::TimerExpired}),
+                             .armed = false},
+        retropp::GuestEscape{.key = kZoneEaterEndsTheBattleKey, .at = kZoneEaterEndsTheBattle,
+                             .handler = decides(battle::BattleEnded{.reason = BattleEndReason::EatenByZoneEater}),
+                             .armed = false},
+        // The loss shows the annihilated message unless a character fights in the colosseum, which the end check
+        // reads at the colosseum cell and passes on as no message (:11918-11921, ShowMsg :15605-15606).
+        retropp::GuestEscape{.key = kLoseBattleCallKey, .at = kLoseBattleCall,
+                             .handler =
+                                 [this](retropp::Vm& vm, std::uint32_t) {
+                                     const bool colosseum =
+                                         vm.read(retropp::MemoryRegion{.at = kColosseumCell, .size = 1})[0] != 0;
+                                     endingDecided(battle::BattleLost{
+                                         .message = colosseum ? std::nullopt
+                                                              : std::optional<std::uint8_t>(battle::kMessageAnnihilated)});
+                                 },
+                             .armed = false},
+        retropp::GuestEscape{.key = kWinBattleCallKey, .at = kWinBattleCall,
+                             .handler = decides(battle::BattleWon{}), .armed = false}));
 }
 
 void BattleRun::begin() {
@@ -76,6 +123,9 @@ void BattleRun::begin() {
     retropp::Vm::SNES& vm = machine_.vm();
     for (const char* key : {kGraphicsKey, kSoundKey, kLoopFrameWaitKey, kJmpResetKey, kLevelUpBonusIndexKey,
                             kCommandIndexKey, kAttacksCommandIndexKey}) {
+        vm.escapes()[key].armed(true);
+    }
+    for (const char* key : kEndingMarkKeys) {
         vm.escapes()[key].armed(true);
     }
     // The run's steps go on through the loop's head: a step ends where the battle parks at the loop's frame wait.
@@ -199,8 +249,20 @@ void BattleRun::settle() {
                             kCommandIndexKey, kAttacksCommandIndexKey}) {
         vm.escapes()[key].armed(false);
     }
+    for (const char* key : kEndingMarkKeys) {
+        vm.escapes()[key].armed(false);
+    }
     stack_.endOnTheFieldsStack();
     battle_.end();
+    if (battle_.course() == HandedCourse::Ended) {
+        result_ = resultOn(vm, beginning_, ending_);
+    }
+}
+
+void BattleRun::endingDecided(battle::BattleOutcome ending) {
+    if (!ending_) {
+        ending_ = std::move(ending);
+    }
 }
 
 std::vector<battle::BattleRequest> BattleRun::takeRequests() {
@@ -222,6 +284,11 @@ std::uint16_t BattleRun::enterTheBattle(std::uint16_t stackPointer) { return sta
 void BattleRun::battleProgramBegan() {
     if (stack_.run()) {
         stack_.run()->inTheField = false;
+    }
+    // The field has saved its page and nothing of the battle has run: the cells the result is read against.
+    if (!begunTheBattleProgram_) {
+        begunTheBattleProgram_ = true;
+        beginning_ = beginningOn(machine_.vm());
     }
 }
 

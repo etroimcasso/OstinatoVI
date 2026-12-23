@@ -13,7 +13,10 @@
 //   $01  none: a frame wait, whose frame is the host's next.
 //   $02  OpenBattleMenu for the slot byte's party slot, the monster's menu where kControllingMonsterBit is set.
 //   $03  CloseBattleMenu for the slot byte's party slot.
-//   $04  RunBattleScript holding the script's commands, a command no kind of the port's shows left out.
+//   $04  RunBattleScript holding the script's commands. A command whose handler returns at once ($00, $04, $05,
+//        $08) and the params step ($07) show nothing and are left out; any other command the port's script has no
+//        kind for — an attack's message text ($0A), a name of kind 3, or a byte past the graphics program's
+//        tables — throws std::logic_error naming the command, since the console would show it.
 //   $05  AddItemObtained of the item in the call's item record.
 //   $06  RefreshMonsterNames.
 //   $07  none: its handler returns at once (BtlGfx_07 btlgfx_main.asm:286-287).

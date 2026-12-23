@@ -179,6 +179,11 @@ struct PortBattle {
     std::vector<std::size_t> stepRequests;
     std::vector<battle::BattleRequest> requests;
     std::optional<battle::BattleResult> result;
+    // What the game keeps from the cartridge's battle program kept running beside the port's battle
+    // (cartridge::BattleRun), where it closed with the port's and was never shown, and the field's page as it stood
+    // when that run's battle program began, which the two results' pages are laid over.
+    std::optional<battle::BattleResult> runResult;
+    std::array<std::uint8_t, battle::kFieldDirectPageCells> runPageBefore{};
     // The battle's state as it closed, once it has.
     std::optional<battle::BattleState> closed;
     std::uint64_t frames = 0;
