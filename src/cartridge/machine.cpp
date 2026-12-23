@@ -226,6 +226,14 @@ void Machine::declareTheEscapes() {
                                      hooks_.loopResumed();
                                  },
                              .armed = false},
+        retropp::GuestEscape{.key = kCallResumedKey,
+                             .at = kExecBtlGfxAfterItsCall,
+                             .handler =
+                                 [this](retropp::Vm&, std::uint32_t) {
+                                     vm_.escapes()[kFieldCallKey].armed(false);
+                                     vm_.escapes()[kCallResumedKey].armed(false);
+                                 },
+                             .armed = false},
         retropp::GuestEscape{.key = kLoopFrameWaitKey,
                              .at = kLoopFrameWait,
                              .handler = [this](retropp::Vm&, std::uint32_t) { hooks_.reachedTheFrameWait(); },
@@ -259,7 +267,7 @@ void Machine::declareTheEscapes() {
     }
     vm_.registerEscapes(landings);
 
-    // The graphics program's entry answers here: the command in the accumulator, the cells the graphics program
+    // The graphics program's entry answers here: the accumulator, the command its low byte, the cells the graphics program
     // reads at their places, the stack pointer it is entered with, the index registers and the status. The answer
     // returns by RTL from the stack pointer the hooks give. The status
     // ExecBtlGfx saved lies four bytes above the stack pointer, under its long call's return. Every call's live
@@ -270,16 +278,21 @@ void Machine::declareTheEscapes() {
         .key = kGraphicsKey,
         .at = retropp::snes::rtl(kExecBtlGfxExt),
         .replaces = retropp::routine(
-            retropp::RoutineBinding{.inputs = {retropp::snes::A, cell(0x0010), cell(0x2D6E), cell(0x2D72),
+            retropp::RoutineBinding{.inputs = {retropp::snes::C, cell(0x0010), cell(0x2D6E), cell(0x2D72),
                                                cell(0x2E72), cell(0x2E76), cell(0x2F35), cell(0x2F39), cell(0x2F3D),
                                                retropp::snes::S, retropp::snes::X, retropp::snes::Y,
                                                retropp::snes::P},
                                     .output = retropp::snes::S},
-            [this](std::uint8_t command, std::uint8_t slot, std::uint32_t script, std::uint8_t scriptEnd,
+            [this](std::uint16_t accumulator, std::uint8_t slot, std::uint32_t script, std::uint8_t scriptEnd,
                    std::uint32_t item, std::uint8_t itemLast, std::uint32_t first4, std::uint32_t middle4,
                    std::uint32_t last4, std::uint16_t stackPointer, std::uint16_t x, std::uint16_t y,
                    std::uint8_t status) -> std::uint16_t {
-                GraphicsCall call{.command = command, .slot = slot, .stackPointer = stackPointer, .x = x, .y = y};
+                GraphicsCall call{.command = static_cast<std::uint8_t>(accumulator & 0xFF),
+                                  .slot = slot,
+                                  .stackPointer = stackPointer,
+                                  .x = x,
+                                  .y = y,
+                                  .accumulator = accumulator};
                 call.status = vm_.read(retropp::MemoryRegion{
                     .at = kWorkRam + static_cast<std::uint16_t>(stackPointer + kSavedStatusAbove), .size = 1})[0];
                 checkTheStatusAtACall(call, status);

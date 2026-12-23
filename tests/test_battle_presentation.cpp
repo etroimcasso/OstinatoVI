@@ -504,6 +504,29 @@ TEST_F(BattlePresentationTest, NoNumeralShowsOverAMonsterThatIsNotShown) {
     EXPECT_EQ(shown_.tailLeft, kScriptTailFrames) << "no numeral held the script past its first frame";
 }
 
+// --- what the battle is told of the frame ---------------------------------------------------------
+
+// A frame the battle waits on refreshes a party member's look and tells the battle so (BtlGfx_01 :398); a script's
+// own frames (WaitFrame :425-439) and a death fade's after the frame that began it (MonsterDeathAnim :22238,
+// :22285) refresh none.
+TEST_F(BattlePresentationTest, LookRefreshedIsReportedOnAWaitingFrameAlone) {
+    tick();
+    EXPECT_TRUE(battleInput(shown_).lookRefreshed);
+    play({AttackNameShown{.attack = AttackId::FIRE}});
+    EXPECT_FALSE(battleInput(shown_).lookRefreshed);
+    tick();
+    ASSERT_TRUE(shown_.message);
+    EXPECT_FALSE(battleInput(shown_).lookRefreshed);
+    framesUntilIdle();
+    state().monstersStanding.remove(kLobo);
+    tick();  // the fade begins on a frame the battle waits on
+    ASSERT_TRUE(shown_.deathFade);
+    EXPECT_TRUE(battleInput(shown_).lookRefreshed);
+    tick();
+    ASSERT_TRUE(shown_.deathFade);
+    EXPECT_FALSE(battleInput(shown_).lookRefreshed);
+}
+
 // --- a monster's death -------------------------------------------------------------------------
 
 TEST_F(BattlePresentationTest, AFallenMonsterFadesOverThirtyThreeFramesThenLeavesTheField) {

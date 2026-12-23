@@ -1,12 +1,19 @@
 // A battle run on the field's stack, as the shipped game runs it: the field's call of the battle and the frame it
-// lays, each loop step entered and left through the machine's escapes, which seat the stack pointer; and one routine
-// of the battle run on the frame its callers give it below the loop's, entered and left the same way.
+// lays, each loop step entered and left through the machine's escapes, which seat the stack pointer; a graphics call
+// the battle is parked at and resumed from; and one routine of the battle run on the frame its callers give it below
+// the loop's, entered and left the same way.
 //
 //     cartridge::FieldStack frames{machine, cells, layAtTheLoopsWait};
 //     frames.runOnTheFieldsStack([&] {
 //         frames.stepOnTheFieldsStack();   // the field's call, to the loop's first frame wait or the step's end
 //         frames.stepOnTheFieldsStack();   // the next step, from the loop's head
 //     });
+//
+//     // A graphics call whose answer the host plays over frames of its own: parked from the graphics entry's
+//     // answer, which returns by RTL from the stack pointer given, and resumed once the host has played it.
+//     return frames.parkAtTheCall(call);
+//     // ... on a later frame of the host's:
+//     frames.resumeTheCall();             // goes on to the battle's next park or step's end
 //
 // The machine's field-call escape enters the battle through enterTheBattle() and a step's end leaves it through
 // leaveTheStep(); whoever answers the machine's hooks hands both on here. The frames are written through `cells`.
@@ -102,12 +109,14 @@ struct FieldStackRun {
     // the loop's head, or of the one that stands in at a step's end, which leaves by the call's return: the
     // runner's, not the guest's.
     int oracleReadsLeft = 0;
-    // The call's return as the call laid it, and the two bytes the battle had there when a step ended: a machine
-    // parked inside the field has its stack pointer on the field's page, where the battle's frame and frames lie,
-    // so a step's end puts the call's return back for its own return to pop, and the next step's entry puts the
-    // battle's two bytes back.
+    // The call's return as the call laid it, and the three bytes the battle had from the call's stack pointer up when
+    // the call last ended: a machine parked inside the field has its stack pointer on the field's page, where the
+    // battle's frame and frames lie, so a step's end puts the call's return back for its own return to pop, a park
+    // lays its way out over the three, and the next entry puts the battle's three bytes back.
     std::array<std::uint8_t, 2> callReturnBytes{};
-    std::optional<std::array<std::uint8_t, 2>> underTheCallReturn;
+    std::optional<std::array<std::uint8_t, 3>> underTheCallReturn;
+    // The graphics call the battle is parked at (parkAtTheCall()), which the next entry resumes.
+    std::optional<GraphicsCall> parkedCall;
     // The three bytes under a resumed step's entry, put back once the loop's head has run its first instruction.
     std::array<std::uint8_t, 3> underTheResume{};
     // The registers the last graphics call was made with, which the next step's entry at the loop's head takes.
@@ -179,8 +188,9 @@ public:
     void runTheFrameWork(RoutineOnTheLoopsFrame routine, std::uint8_t status);
 
     // The field-call escape's answer, with `stackPointer` the call's, below its return: the field's frame laid and
-    // its code entered for a battle's first step, the loop's head entered for every step after, a routine entered on
-    // its frame. Returns the stack pointer the return standing in at Battle_ext pops from.
+    // its code entered for a battle's first step, a parked graphics call's own return popped for a call resumed, the
+    // loop's head entered for every step after, a routine entered on its frame. Returns the stack pointer the return
+    // standing in at Battle_ext pops from.
     [[nodiscard]] std::uint16_t enterTheBattle(std::uint16_t stackPointer);
     // The stack pointer a step's end returns from: the call's own return while a battle runs on the field's stack,
     // `stackPointer` itself (the routine's own caller) otherwise.
@@ -191,6 +201,20 @@ public:
     // leaves the stack where the call began, and the stack pointer it pops from returned. Throws std::logic_error with
     // no battle running there.
     [[nodiscard]] std::uint16_t leaveByALongReturn();
+    // The battle run on the field's stack parked at graphics call `call`, from the graphics entry's answer: the same
+    // way out laid, the three bytes it lays over kept for the resume, and the call kept. The call counts returned and
+    // the machine is parked with the whole stack below the call as the console holds it. Returns the stack pointer
+    // the answer's `rtl` pops from. Throws std::logic_error with no battle running there.
+    [[nodiscard]] std::uint16_t parkAtTheCall(const GraphicsCall& call);
+    // The battle parked at a graphics call goes on from it: the call at Battle_ext made with the call's accumulator,
+    // index registers and status, in the battle's data bank and direct page; its entry puts the three bytes back and
+    // seats the stack pointer at the call's, so the return standing in at Battle_ext pops the call's own long return
+    // and the battle program goes on at ExecBtlGfx's `plp; ply; plx; rts` (routines::kExecBtlGfxAfterItsCall), which
+    // restores the rest. The call returns at the battle's next park or step's end. Throws std::logic_error with no
+    // call parked.
+    void resumeTheCall();
+    // A graphics call is parked.
+    [[nodiscard]] bool parked() const noexcept { return run_ && run_->parkedCall.has_value(); }
 
 private:
     // The field-call escape's answer for the loop's frame wait's own work, with `stackPointer` the long call's, below

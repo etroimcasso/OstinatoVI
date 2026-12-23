@@ -213,6 +213,8 @@ add_library(ostinato-cartridge STATIC
     src/cartridge/frame/field_stack.cpp
     src/cartridge/frame/interrupt_frame.cpp
     src/cartridge/machine.cpp
+    src/cartridge/machine_cells.cpp
+    src/cartridge/past_a_table.cpp
     src/cartridge/read/looks.cpp
     src/cartridge/read/params.cpp
     src/cartridge/read/past_the_records.cpp
@@ -960,6 +962,7 @@ gtest_discover_tests(ostinato-vi-battle-rewards-tests)
 # the port's at the loop's first frame wait (tools/damage-trace/src/oracle/damage_oracle.h). Own binary
 # so the other baselines stay frozen.
 add_executable(ostinato-vi-battle-whole-tests
+    tests/test_cartridge_battle.cpp
     tests/oracle/test_battle_scripts_oracle.cpp
     tests/oracle/test_battle_start_oracle.cpp
     tests/oracle/test_commands_oracle.cpp

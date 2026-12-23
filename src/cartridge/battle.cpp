@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "retropp/memory_region.h"
@@ -48,8 +50,15 @@ Battle::Battle(Machine& machine, CellWriter& cells, FieldStack& stack, BattleHoo
       danceKeptRun_(danceKeptRun) {}
 
 void Battle::begin(const FrameSource& frames) {
-    course_ = HandedCourse::Running;
+    begin();
     frames_ = &frames;
+}
+
+void Battle::begin() {
+    course_ = HandedCourse::Running;
+    running_ = true;
+    frames_ = nullptr;
+    underWay_ = UnderWay{};
     framesRun_ = 0;
     scripts_ = 0;
     atTheLoopsFrameWait_ = false;
@@ -59,10 +68,37 @@ void Battle::begin(const FrameSource& frames) {
     answersUnderWay_ = 0;
 }
 
-void Battle::end() { frames_ = nullptr; }
-
+void Battle::end() {
+    running_ = false;
+    frames_ = nullptr;
+}
 
 void Battle::answer(const GraphicsCall& call) {
+    // A call made while another's answer runs — the clock's, from inside a frame — is answered whole, and the answer
+    // it was made in goes on after it.
+    const UnderWay outer = std::exchange(underWay_, UnderWay{});
+    struct PutBack {
+        UnderWay& underWay;
+        const UnderWay& outer;
+        ~PutBack() { underWay = outer; }
+    } putBack{underWay_, outer};
+    if (take(call) == Answer::None) {
+        return;
+    }
+    if (frames_ == nullptr) {
+        throw std::logic_error("an answer that spends frames runs inside the call only in a run begun with a "
+                               "FrameSource");
+    }
+    for (const Frame& frame : framesTheSourceGives()) {
+        spendAFrame(frame, frames_);
+    }
+    finish();
+}
+
+Battle::Answer Battle::take(const GraphicsCall& call) {
+    if (underWay_.answer != Answer::None) {
+        throw std::logic_error("a call's answer is taken while another's is taken and not finished");
+    }
     // The loop's head is entered on the next step with the registers this call was made with, when the battle program
     // made it itself. A call made while another's answer runs is the clock's, from inside a frame wait, and ExecBtlGfx
     // gives the battle program back its registers as the outer call found them (`plp; ply; plx`,
@@ -78,10 +114,8 @@ void Battle::answer(const GraphicsCall& call) {
     if (call.command == kOpenBattleScene) {
         answerTheOpening();
         // The opening's frames, which a battle's start alone runs none of.
-        for (const Frame frame : frames_->openingFrames()) {
-            runFrame(frame);
-        }
-        return;
+        underWay_.answer = Answer::TheOpening;
+        return underWay_.answer;
     }
     // The loop's frame wait (:72-73): every path back to the loop's head passes it first.
     if (atTheLoopsFrameWait_ && call.command == kOneFrame) {
@@ -91,7 +125,7 @@ void Battle::answer(const GraphicsCall& call) {
         const auto wait = static_cast<std::uint16_t>(call.stackPointer - kGraphicsProgramBytesToTheWait);
         if (theInterruptCrashesAtTheLoopsWait(wait) || aWaitsStackLiesOutsideWorkRam(wait)) {
             course_ = HandedCourse::Stalled;
-            return;
+            return Answer::None;
         }
         hooks_.atTheLoopsFrameWait(call);
         // The interrupt that ends this wait leaves one byte of its frame below the records, $15DB at the loop's own
@@ -100,18 +134,16 @@ void Battle::answer(const GraphicsCall& call) {
         // fixes.
         layWhatTheInterruptLeavesAtTheWait(call, true);
         loopsWaitCall_ = call;
-        runFrame(Frame{.clockCalled = true}, FrameWait::TheLoops);
-        loopsWaitCall_.reset();
-        hooks_.afterTheLoopsFrame();
-        return;
+        underWay_.answer = Answer::TheLoopsWait;
+        return underWay_.answer;
     }
     // The wrap-up's frame waits (:12076-12080): the same routine as the loop's, a frame with the clock
     // whoever asks (BtlGfx_01 btlgfx_main.asm:392-409), whose interrupt leaves its byte at $15DB at the
     // wrap-up's depth.
     if (call.command == kOneFrame) {
         layWhatTheInterruptLeavesAtTheWait(call);
-        runFrame(Frame{.clockCalled = true}, FrameWait::TheBattles);
-        return;
+        underWay_.answer = Answer::AWrapUpWait;
+        return underWay_.answer;
     }
     // A menu opening the clock makes on the loop's frame (BtlGfx_02 btlgfx_main.asm:463-486), unless the guard holds
     // it back (:464-465): BtlGfx_02's call of the menu queue update and that update's last call of _c102b2 (:481,
@@ -122,11 +154,12 @@ void Battle::answer(const GraphicsCall& call) {
         for (const std::uint8_t byte : frameOf({returnBytes(kBtlGfx02MenuQueueCall), returnBytes(kMenuQueueUpdateSlotCall)})) {
             writeByte(kWorkRam + at--, byte);
         }
-        return;
+        return Answer::None;
     }
     if (call.command == kPlayBattleScript) {
-        playTheScript(call);
-        return;
+        takeTheScript(call);
+        underWay_.answer = Answer::AScript;
+        return underWay_.answer;
     }
     // The celebration (BtlGfx_08 :243-274): the party's running stops for the rest of the battle (:245),
     // the menus close with the clock called (:246), and, unless the fanfare is off (:248-250), two frames
@@ -134,18 +167,12 @@ void Battle::answer(const GraphicsCall& call) {
     // stopped, then its tail (:273, G:38208-38237, G:22413-22418).
     if (call.command == kVictory) {
         runningStopped_ = true;
-        for (const Frame frame : frames_->celebrationMenuFrames()) {
-            runFrame(frame);
+        underWay_.fanfare = (readByte(kFormationFlags) & kFanfareOffBit) == 0;
+        if (underWay_.fanfare) {
+            underWay_.script = scripts_++;
         }
-        if ((readByte(kFormationFlags) & kFanfareOffBit) == 0) {
-            for (const Frame frame : frames_->celebrationFanfareFrames()) {
-                runFrame(frame);
-            }
-            for (const Frame frame : frames_->scriptFrames(scripts_++, ScriptTime::Stopped)) {
-                runFrame(frame);
-            }
-        }
-        return;
+        underWay_.answer = Answer::TheCelebration;
+        return underWay_.answer;
     }
     // The final battle's scroll (BtlGfx_0c :120-149) stops battle time (:135) and the party's running (:137)
     // until the scroll has played, partway through the script that follows it (_c19275 :22102-22104).
@@ -155,60 +182,134 @@ void Battle::answer(const GraphicsCall& call) {
         // Its last lines zero $6178-$6235, the four slots' vanish counts among them (:144-148).
         cutTheVanishFades();
     }
+    return Answer::None;
 }
 
-void Battle::playTheScript(const GraphicsCall& call) {
+void Battle::spend(const Frame& frame) { spendAFrame(frame, nullptr); }
+
+void Battle::spendAFrame(const Frame& frame, const FrameSource* source) {
+    if (underWay_.answer == Answer::None) {
+        throw std::logic_error("a frame is spent with no answer taken");
+    }
+    ++answersUnderWay_;
+    struct Answered {
+        int& underWay;
+        ~Answered() { --underWay; }
+    } answered{answersUnderWay_};
+    const bool first = underWay_.framesSpent == 0;
+    ++underWay_.framesSpent;
+    switch (underWay_.answer) {
+        case Answer::TheLoopsWait:
+            // The wait's own frame, its look refresh and clock run on the loop's frame; a fade the presentation plays
+            // after it spends the graphics program's own frames.
+            if (first) {
+                runFrame(frame, FrameWait::TheLoops, source);
+                loopsWaitCall_.reset();
+                hooks_.afterTheLoopsFrame();
+                return;
+            }
+            break;
+        case Answer::AWrapUpWait:
+            if (first) {
+                runFrame(frame, FrameWait::TheBattles, source);
+                return;
+            }
+            break;
+        case Answer::AScript:
+            layWhatComesBeforeTheScriptsFrame(frame);
+            break;
+        default:
+            break;
+    }
+    runFrame(frame, FrameWait::TheGraphicsPrograms, source);
+}
+
+void Battle::finish() {
+    const bool aWaitWithNoFrame = (underWay_.answer == Answer::TheLoopsWait || underWay_.answer == Answer::AWrapUpWait) &&
+                                  underWay_.framesSpent == 0;
+    if (aWaitWithNoFrame || underWay_.scrollEndsPending || underWay_.formationChangePending) {
+        throw std::logic_error("an answer ends before its frame wait's frame, or with a script's lay still to come");
+    }
+    underWay_ = UnderWay{};
+}
+
+std::vector<Frame> Battle::framesTheSourceGives() const {
+    switch (underWay_.answer) {
+        case Answer::None:
+            return {};
+        case Answer::TheOpening:
+            return frames_->openingFrames();
+        case Answer::TheLoopsWait:
+        case Answer::AWrapUpWait:
+            return {Frame{.clockCalled = true}};
+        case Answer::AScript:
+            return frames_->scriptFrames(underWay_.script, underWay_.time);
+        case Answer::TheCelebration: {
+            std::vector<Frame> frames = frames_->celebrationMenuFrames();
+            if (underWay_.fanfare) {
+                for (const std::vector<Frame>& part : {frames_->celebrationFanfareFrames(),
+                                                       frames_->scriptFrames(underWay_.script, ScriptTime::Stopped)}) {
+                    frames.insert(frames.end(), part.begin(), part.end());
+                }
+            }
+            return frames;
+        }
+    }
+    return {};
+}
+
+void Battle::takeTheScript(const GraphicsCall& call) {
     const std::vector<ScriptCommandRead> script = scriptAsItStands(call);
     hooks_.scriptRead(script);
     toggleTheRowsTheScriptWalks(script);
     layTheBackgroundTheScriptChanges(script);
     const std::vector<std::uint8_t> queue = readBytes(kQueue, kScriptQueueSpan);
     const bool formationChange = queue.front() == kFinalBattleScrollCommand;
-    const bool nextStage = formationChange && (queue[1] & kNextStageBit) != 0;
-    const ScriptTime time = scrolling_               ? ScriptTime::StoppedThenRunning
-                            : scriptStopsTime(queue) ? ScriptTime::Stopped
-                                                     : ScriptTime::Running;
-    const std::vector<Frame> frames = frames_->scriptFrames(scripts_++, time);
-    const auto tail = frames.end() - battle::kScriptTailFrames;
-    auto frame = frames.begin();
-    // The command whose second byte has bit 7 is the final battle's next stage (:22121-22124): it steps the
-    // background shown to the next tier (_c19275 :22044), sets the scene up again, works the HUD's lines out
-    // again and loads the party's sheets again (:22093, _c10076 :157-165) before the change's own lay.
-    const auto layTheNextStage = [&] {
-        writeByte(kBackgroundShown, static_cast<std::uint8_t>(readByte(kBackgroundShown) + 1));
-        layTheMonsters();
-        routines_.initCharMenuOrder(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
-        loadThePartysSheets();
-    };
-    // The script that follows the final battle's scroll plays the scroll with time stopped, sets the next
-    // stage up, and starts the party's running and battle time again (_c19275 :22102-22104) before the
-    // monsters' exit and entry.
-    const bool scrolled = scrolling_;
-    if (scrolled) {
-        for (; frame != tail && !frame->clockCalled; ++frame) {
-            runFrame(*frame);
-        }
-        if (nextStage) {
+    underWay_.script = scripts_++;
+    underWay_.time = scrolling_               ? ScriptTime::StoppedThenRunning
+                     : scriptStopsTime(queue) ? ScriptTime::Stopped
+                                              : ScriptTime::Running;
+    // The script that follows the final battle's scroll plays the scroll with time stopped, sets the next stage up,
+    // and starts the party's running and battle time again (_c19275 :22102-22104) before the monsters' exit and
+    // entry. The command whose second byte has bit 7 is the final battle's next stage (:22121-22124).
+    underWay_.scrollEndsPending = scrolling_;
+    underWay_.nextStage = formationChange && (queue[1] & kNextStageBit) != 0;
+    underWay_.formationChangePending = formationChange;
+    underWay_.monstersShown = queue[kMonstersShownByte];
+}
+
+void Battle::layWhatComesBeforeTheScriptsFrame(const Frame& frame) {
+    // The scroll's frames are the script's first, with time stopped: the first frame with the clock, or the tail's
+    // first, follows the scroll's end.
+    if (underWay_.scrollEndsPending && (frame.clockCalled || frame.refreshesALook)) {
+        if (underWay_.nextStage) {
             layTheNextStage();
         }
         runningStopped_ = false;
         scrolling_ = false;
+        underWay_.scrollEndsPending = false;
+        underWay_.nextStage = false;
     }
-    for (; frame != tail; ++frame) {
-        runFrame(*frame);
-    }
-    // A formation change, the final battle's next stage among them (GfxCmd_12 :22118-22167): its lay comes as
-    // the monsters' entry ends (:22166). A formation change inside a battle is the same command without the bit.
-    if (formationChange) {
-        if (nextStage && !scrolled) {
+    // A formation change, the final battle's next stage among them (GfxCmd_12 :22118-22167): its lay comes as the
+    // monsters' entry ends (:22166), before the script's tail (:22413-22418). A formation change inside a battle is
+    // the same command without the bit.
+    if (underWay_.formationChangePending && frame.refreshesALook) {
+        if (underWay_.nextStage) {
             layTheNextStage();
         }
-        layTheFormationChange(queue[kMonstersShownByte]);
+        layTheFormationChange(underWay_.monstersShown);
+        underWay_.formationChangePending = false;
+        underWay_.nextStage = false;
     }
-    // The script's tail (:22413-22418).
-    for (; frame != frames.end(); ++frame) {
-        runFrame(*frame);
-    }
+}
+
+void Battle::layTheNextStage() {
+    // It steps the background shown to the next tier (_c19275 :22044), sets the scene up again, works the HUD's lines
+    // out again and loads the party's sheets again (:22093, _c10076 :157-165) before the change's own lay.
+    writeByte(kBackgroundShown, static_cast<std::uint8_t>(readByte(kBackgroundShown) + 1));
+    layTheMonsters();
+    routines_.initCharMenuOrder(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+    loadThePartysSheets();
 }
 
 bool Battle::runTheCommandsRoutine(const GraphicsCall& call) {
@@ -267,17 +368,18 @@ std::vector<ScriptCommandRead> Battle::scriptAsItStands(const GraphicsCall& call
     return readScript(bytes);
 }
 
-void Battle::runFrame(Frame frame, FrameWait wait) {
-    if (frames_->countdownRunsOutAt() == framesRun_) {
+void Battle::runFrame(const Frame& frame, FrameWait wait, const FrameSource* source) {
+    if (source != nullptr ? source->countdownRunsOutAt() == framesRun_ : frame.countdownRunsOut) {
         writeByte(kFieldTimerFlags, static_cast<std::uint8_t>(readByte(kFieldTimerFlags) | kCountdownRanOutBit));
     }
     countTheVanishFade();
     // The interrupt's body (BattleNMI btlgfx_main.asm:1603-1617, :1751): the party running or not, the
     // frame counter steps, and the play clock's frames. Of what it pushes (:1630-1638) the battle reads one byte,
-    // the direct page's high byte, which the loop's frame wait lays (answer()).
+    // the direct page's high byte, which the loop's frame wait lays (take()).
     const bool runningDisabled = (readByte(kFormationAudioFlags) & kRunningDisabledBit) != 0;
-    writeByte(kPartyRunning,
-              frames_->partyRuns(framesRun_, runningDisabled, runningStopped_, frame) ? kPartyRunsByte : 0);
+    const bool partyRuns =
+        source != nullptr ? source->partyRuns(framesRun_, runningDisabled, runningStopped_, frame) : frame.partyRuns;
+    writeByte(kPartyRunning, partyRuns ? kPartyRunsByte : 0);
     writeByte(kFrameCounter, static_cast<std::uint8_t>(readByte(kFrameCounter) + 1));
     std::uint8_t played = readByte(kPlayClockFrames);
     if (played == kPlayClockFramesPerSecond) {
@@ -285,7 +387,7 @@ void Battle::runFrame(Frame frame, FrameWait wait) {
     }
     writeByte(kPlayClockFrames, static_cast<std::uint8_t>(played + 1));
     // The facings the graphics program hands over on every frame wait, just before it calls the clock.
-    if (const std::optional<std::uint16_t> facings = frames_->facingsOn(framesRun_)) {
+    if (const std::optional<std::uint16_t> facings = source != nullptr ? source->facingsOn(framesRun_) : frame.facings) {
         writeWord(kFacingRight, *facings);
     }
     ++framesRun_;

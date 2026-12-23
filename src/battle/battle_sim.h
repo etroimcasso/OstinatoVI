@@ -53,6 +53,9 @@ namespace ostinato::battle {
 struct BattleInput {
     bool timeRunning = true;
     bool presentationIdle = true;
+    // The presentation refreshed a party member's look this frame: a frame the battle waits on, or one of a script's
+    // tail. A script's own frames and a fade's refresh none.
+    bool lookRefreshed = false;
     std::vector<PlayerAction> playerActions;
     // The bytes past the party's records as the first party member's sprite sheet left them this frame,
     // when a load or a redraw of that sheet changed them (battle/party_looks.h): the battle takes them

@@ -20,13 +20,22 @@
 
 namespace ostinato::cartridge {
 
-// One run of the interrupt's body, whether the battle program's clock is called in it, and whether a party
-// member's look is refreshed in it.
+// One run of the interrupt's body, whether the battle program's clock is called in it, whether a party member's look
+// is refreshed in it, and what the interrupt's body lays on it. A FrameSource answers the last three for
+// Battle::answer() as each frame runs, and the frames it gives leave them unset; a host spending frames one at a time
+// sets them.
 struct Frame {
     bool clockCalled = true;
     // A whole frame of the graphics program (BtlGfx_01 btlgfx_main.asm:392-409): one party member's look is
     // refreshed before the clock. The loop's frame wait, the wrap-up's, and the four frames of a script's tail.
     bool refreshesALook = false;
+    // The party runs on the frame ($2F45, btlgfx_main.asm:1603-1614).
+    bool partyRuns = false;
+    // A story countdown runs out as the frame begins ($1DD1 bit 5).
+    bool countdownRunsOut = false;
+    // The battlers facing right as the frame begins, one mask ($2F50-$2F51's form); none where no facings are
+    // handed.
+    std::optional<std::uint16_t> facings;
     friend bool operator==(const Frame&, const Frame&) = default;
 };
 

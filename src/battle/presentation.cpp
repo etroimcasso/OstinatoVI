@@ -796,6 +796,7 @@ void tickBattlePresentation(BattlePresentationState& shown, const BattleState& b
     // frame, last frame's bytes for the battle have been taken, and the vanish fade counts a frame.
     shown.looks.pastTheRecordsFromTheSheet.reset();
     shown.looks.actorLeftBelowTheRecords.reset();
+    shown.lookRefreshed = false;
     writePastTheRecordsInto(shown.looks.firstSlotTiles, battle.pastTheRecords);
     countVanishFade(shown.looks);
 
@@ -836,6 +837,7 @@ void tickBattlePresentation(BattlePresentationState& shown, const BattleState& b
         const bool fadeUnderWay = shown.deathFade.has_value();
         if (shown.sceneOpen && !shown.sceneClosing && !fadeUnderWay) {
             refreshPartyMemberLook(shown.looks, battle, context.sheets);
+            shown.lookRefreshed = true;
         }
         playDeaths(shown, battle);
         if (shown.tailLeft > 0 && !fadeUnderWay) {
@@ -857,6 +859,7 @@ void tickBattlePresentation(BattlePresentationState& shown, const BattleState& b
 BattleInput battleInput(const BattlePresentationState& shown) {
     return BattleInput{.timeRunning = shown.timeRunning,
                        .presentationIdle = shown.idle,
+                       .lookRefreshed = shown.lookRefreshed,
                        .playerActions = {},
                        .pastTheRecords = shown.looks.pastTheRecordsFromTheSheet,
                        .actorLeftBelowTheRecords = shown.looks.actorLeftBelowTheRecords};

@@ -263,13 +263,21 @@ std::uint16_t FieldStack::enterTheBattle(std::uint16_t stackPointer) {
     }
     run.callReturn = stackPointer;
     run.oracleReadsLeft = static_cast<int>(kRtlBytes);
-    // The call's return, just laid below the stack pointer the machine was parked with; and the battle's two
-    // bytes there, put back where the last step's end laid the return over them.
+    // The call's return, just laid below the stack pointer the machine was parked with; and the battle's three
+    // bytes from the stack pointer up, put back where the last step's end or park laid over them.
     const retropp::MemoryRegion callReturnPlace{.at = kWorkRam + stackPointer + 1, .size = kCallReturnBytes};
     const std::vector<std::uint8_t> laid = vm_.read(callReturnPlace);
     std::copy(laid.begin(), laid.end(), run.callReturnBytes.begin());
     if (run.underTheCallReturn) {
-        vm_.write(callReturnPlace, *run.underTheCallReturn);
+        vm_.write(retropp::MemoryRegion{.at = kWorkRam + stackPointer, .size = kRtlBytes}, *run.underTheCallReturn);
+    }
+    if (run.parkedCall) {
+        // The parked call resumed: the return standing in at Battle_ext pops the call's own long return, and the
+        // instruction it lands on disarms the field call.
+        const std::uint16_t callsStackPointer = run.parkedCall->stackPointer;
+        run.parkedCall.reset();
+        vm_.escapes()[kCallResumedKey].armed(true);
+        return callsStackPointer;
     }
     std::uint16_t top = 0;
     std::uint32_t to = 0;
@@ -352,6 +360,31 @@ std::uint16_t FieldStack::leaveByALongReturn() {
     return popsFrom;
 }
 
+std::uint16_t FieldStack::parkAtTheCall(const GraphicsCall& call) {
+    if (!run_ || run_->routine || run_->frameWork) {
+        throw std::logic_error("a battle parks at a graphics call only while one runs on the field's stack");
+    }
+    FieldStackRun& run = *run_;
+    const std::vector<std::uint8_t> battles =
+        vm_.read(retropp::MemoryRegion{.at = kWorkRam + run.callReturn, .size = kRtlBytes});
+    run.underTheCallReturn.emplace();
+    std::copy(battles.begin(), battles.end(), run.underTheCallReturn->begin());
+    run.parkedCall = call;
+    return leaveByALongReturn();
+}
+
+void FieldStack::resumeTheCall() {
+    if (!parked()) {
+        throw std::logic_error("a graphics call is resumed only where the battle is parked at one");
+    }
+    const GraphicsCall call = *run_->parkedCall;
+    vm_.escapes()[kFieldCallKey].armed(true);
+    routines_.fieldCall(call.accumulator, call.x, call.y, call.status, kBattleDataBank, kBattleDirectPage);
+    vm_.escapes()[kFieldCallKey].armed(false);
+    vm_.escapes()[kCallResumedKey].armed(false);
+    run_->oracleReadsLeft = 0;
+}
+
 std::uint16_t FieldStack::leaveTheStep(std::uint16_t stackPointer) {
     if (!run_) {
         return stackPointer;
@@ -365,12 +398,14 @@ std::uint16_t FieldStack::leaveTheStep(std::uint16_t stackPointer) {
         return run.callReturn;
     }
     run.loopStack = stackPointer;
-    // The call's return laid back for the return standing in here to pop, keeping what the battle had there.
-    const retropp::MemoryRegion callReturnPlace{.at = kWorkRam + run.callReturn + 1, .size = kCallReturnBytes};
-    const std::vector<std::uint8_t> battles = vm_.read(callReturnPlace);
+    // The call's return laid back for the return standing in here to pop, keeping what the battle had from the call's
+    // stack pointer up.
+    const std::vector<std::uint8_t> battles =
+        vm_.read(retropp::MemoryRegion{.at = kWorkRam + run.callReturn, .size = kRtlBytes});
     run.underTheCallReturn.emplace();
     std::copy(battles.begin(), battles.end(), run.underTheCallReturn->begin());
-    vm_.write(callReturnPlace, run.callReturnBytes);
+    vm_.write(retropp::MemoryRegion{.at = kWorkRam + run.callReturn + 1, .size = kCallReturnBytes},
+              run.callReturnBytes);
     run.oracleReadsLeft = static_cast<int>(kCallReturnBytes);
     return run.callReturn;
 }

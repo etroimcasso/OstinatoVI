@@ -221,6 +221,11 @@ inline constexpr const char* kFieldCallKey = "the field calls the battle";
 inline constexpr const char* kFieldCodeEnteredKey = "the field's code entered";
 inline constexpr const char* kBattleProgramBeginsKey = "the battle program begins";
 inline constexpr const char* kLoopResumedKey = "the loop resumed on the field's stack";
+// ExecBtlGfx's instruction after its long call of the graphics program (`plp; ply; plx; rts`, :16384-16387), where a
+// graphics call parked on the field's stack and resumed goes on: its status and index registers restored from what
+// ExecBtlGfx pushed, its accumulator the call's.
+inline constexpr std::uint32_t kExecBtlGfxAfterItsCall = 0xC26429;
+inline constexpr const char* kCallResumedKey = "a graphics call resumed on the field's stack";
 // CreateAction's copy of the targets being made into the new action's slot: `lda $b8` with the
 // accumulator wide, then `sta $3520,y` (:12957-12961), between the labels @4eec and @4f08.
 inline constexpr std::uint32_t kCreateActionTargetsCopy = 0xC24F00;
@@ -346,7 +351,7 @@ struct RoutineOpening {
     std::size_t length;
 };
 // Each routine's first instruction, as the cartridge holds it.
-inline constexpr std::array<RoutineOpening, 114> kOpenings{{
+inline constexpr std::array<RoutineOpening, 115> kOpenings{{
     {"FieldMain's call of ExecBattle", kExecBattleCall, {0x20, 0x3E, 0xC1, 0x4C, 0x7F}, 5},  // jsr ExecBattle; jmp
     {"ExecBattle after its calls", kExecBattleAfterItsCalls, {0xAE, 0x03, 0x08, 0x8E, 0xA6}, 5},  // ldx $0803; stx
     {"ExecBattle's call of the battle", kExecBattleBattleCall, {0x22, 0x00, 0x00, 0xC2, 0x2B}, 5},  // jsl Battle_ext; pld
@@ -449,6 +454,7 @@ inline constexpr std::array<RoutineOpening, 114> kOpenings{{
     {"AfterAction2's call of UpdateEnabledMagic", kAfterAction2EnabledMagicCall, {0x20, 0x63, 0x57}, 3},
     {"the loop's call of ExecBtlGfx", kLoopFrameWaitCall, {0x20, 0x11, 0x64}, 3},              // jsr ExecBtlGfx
     {"ExecBtlGfx's call of the graphics program", kExecBtlGfxExtCall, {0x22, 0x00, 0x00, 0xC1}, 4},  // jsl
+    {"ExecBtlGfx after its call", kExecBtlGfxAfterItsCall, {0x28, 0x7A, 0xFA, 0x60}, 4},       // plp; ply; plx; rts
     {"BtlGfx_01's call of the clock", kBtlGfx01ClockCall, {0x22, 0x03, 0x00, 0xC2}, 4},        // jsl UpdateBattleTime_ext
     {"BtlGfx_01's call of the look refresh", kRefreshALookCall, {0x20, 0x76, 0x2F}, 3},        // jsr _c12f79
     {"BtlGfx_02's call of the menu queue update", kBtlGfx02MenuQueueCall, {0x20, 0x86, 0x02}, 3},  // jsr _c10286

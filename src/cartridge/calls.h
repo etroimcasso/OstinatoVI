@@ -28,6 +28,9 @@ struct GraphicsCall {
     // The status ExecBtlGfx saved as it was called (`php`, :16372), four bytes above `stackPointer`: the battle
     // program's own at its call.
     std::uint8_t status = 0;
+    // The accumulator at the entry, both bytes, `command` its low one. ExecBtlGfx gives the battle program back every
+    // register but this one as it returns (`plp; ply; plx`, :16384-16386), so a call resumed goes on with it.
+    std::uint16_t accumulator = 0;
 };
 
 // A call of the sound program's entry (ExecSound_ext, sound/sound_main.asm:81-82) as the graphics program makes

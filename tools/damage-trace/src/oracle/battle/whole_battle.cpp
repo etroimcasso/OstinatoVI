@@ -22,6 +22,7 @@
 #include "cartridge/cells/ending/ending.h"
 #include "cartridge/cells/ending/records.h"
 #include "cartridge/cells/status/effects.h"
+#include "cartridge/past_a_table.h"
 #include "cartridge/routines.h"
 #include "cartridge/lay/bytes.h"
 
@@ -31,13 +32,6 @@ using namespace cartridge::cells;
 using namespace cartridge::routines;
 
 namespace {
-
-// The level-up loop names the party slot being leveled in the message's second variable before it checks the
-// slot's record (`tya; lsr; sta $2f38`, battle/battle_main.asm:15426-15428).
-constexpr std::uint32_t kSlotBeingLeveled = kMessageAmount;
-// A byte with bit 7 set: an esper byte for no esper, a bonus byte for no bonus. Each is skipped before its
-// table is read (:15776, :15783).
-constexpr std::uint8_t kNoneBit = 0x80;
 
 // The escapes a whole battle arms for its stops, and the jumps they arm.
 constexpr std::array<const char*, 3> kIndexKeys{kLevelUpBonusIndexKey, kCommandIndexKey, kAttacksCommandIndexKey};
@@ -260,33 +254,7 @@ void DamageOracle::indexAboutToBeTaken(PastATable where, const char* stopKey) {
     if (!whole_ || answering_) {
         return;
     }
-    std::optional<std::uint8_t> past;
-    switch (where) {
-        case PastATable::LevelUpBonus: {
-            // The leveled record's esper (`lda $161e,x` with the record's place in X, :15775), and its bonus byte
-            // in the esper table (:15780-15782). A record a slot holds through no record is the one past the
-            // records, its place $FFFF: the read crosses into bank $7F.
-            const std::uint8_t slot = readByte(kSlotBeingLeveled);
-            const std::uint16_t place = readWord(kRecordOffset + 2u * slot);
-            const std::uint8_t esper = readByte(static_cast<std::uint32_t>(kCharacterRecords + place + kRecordEsper));
-            if ((esper & kNoneBit) != 0) {
-                return;
-            }
-            const std::uint8_t bonus = readByte(kEsperTable + esper * kEsperRowBytes + kEsperBonusByte);
-            if ((bonus & kNoneBit) == 0 && bonus >= kLevelUpBonuses) {
-                past = bonus;
-            }
-            break;
-        }
-        case PastATable::Command: {
-            // The command doubled in the narrow index register (:3110-3112, :3325-3327).
-            const std::uint8_t command = readByte(kCommand);
-            if (static_cast<std::uint8_t>(command << 1) >= 2 * kCommandTableRows) {
-                past = command;
-            }
-            break;
-        }
-    }
+    const std::optional<std::uint8_t> past = cartridge::indexPastTheTable(cartridgeMachine_, where);
     if (past) {
         stopArmed_ = StoppedPastATable{.where = where, .index = *past};
         machine_.escapes()[stopKey].armed(true);

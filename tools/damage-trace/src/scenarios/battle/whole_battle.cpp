@@ -411,6 +411,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         const bool hadItsOutcome = sim.state().outcome.has_value();
         sim.tick({.timeRunning = played.clockCalled,
                   .presentationIdle = idle,
+                  .lookRefreshed = played.refreshesALook,
                   .playerActions = {},
                   .pastTheRecords = std::exchange(looks.pastTheRecordsFromTheSheet, std::nullopt),
                   .actorLeftBelowTheRecords = std::exchange(looks.actorLeftBelowTheRecords, std::nullopt)});

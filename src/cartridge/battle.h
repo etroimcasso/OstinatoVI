@@ -2,6 +2,10 @@
 // the battle makes answered as the graphics program answers it, and the frames it spends run as its interrupt and
 // its frame waits run them.
 //
+// An answer has three parts: take() lays what the call lays and says which frames the answer spends, spend() runs
+// one of them, and finish() ends it. answer() runs the three inside the call, its frames from a FrameSource; a host
+// that plays the battle a frame at a time takes the answer at the call and spends a frame on each of its own.
+//
 //     cartridge::Battle battle{machine, cells, stack, hooks, danceKeptRun};
 //     battle.useMonsterSprites(sprites);
 //     battle.begin(frames);                       // a cartridge::FrameSource, which outlives the run
@@ -10,6 +14,15 @@
 //     if (!battle.runTheCommandsRoutine(call)) { /* the menu queue's position, which has no answer */ }
 //     // ...
 //     battle.end();
+//
+//     // A frame at a time: no FrameSource, each frame's facts the host's own.
+//     battle.begin();
+//     if (battle.take(call) != cartridge::Battle::Answer::None) {
+//         // ... on each of the host's frames while the answer lasts:
+//         battle.spend(cartridge::Frame{.clockCalled = timeRunning, .refreshesALook = lookRefreshed, ...});
+//         // ... and once the host's presentation is idle again:
+//         battle.finish();
+//     }
 //
 // The answer lays what the graphics program writes for the battle program and runs the graphics program's own
 // routines where it runs them: at the opening the scene set up, the party's sheets loaded and looks opened, then
@@ -68,6 +81,10 @@ public:
     // the loop's frame, or another, the wrap-up's.
     enum class FrameWait : std::uint8_t { TheGraphicsPrograms, TheBattles, TheLoops };
 
+    // The frames a call's answer spends: none (the call goes on at once), the opening's ($00), the loop's frame
+    // wait's ($01 at the loop), a wrap-up's frame wait's ($01 elsewhere), a script's ($04) or the celebration's ($08).
+    enum class Answer : std::uint8_t { None, TheOpening, TheLoopsWait, AWrapUpWait, AScript, TheCelebration };
+
     // A battle's answers on `machine`, writing through `cells` and running the frame's work through `stack`, telling
     // `hooks`; `danceKeptRun` is the cartridge's run of the backgrounds a dance keeps (danceKeepsBackground()). The
     // four references must outlive the battle.
@@ -79,11 +96,13 @@ public:
     // The monsters' sprites, which the pincer sides are laid out from. Must outlive the battle.
     void useMonsterSprites(const MonsterSprites& sprites) { monsterSprites_ = &sprites; }
 
-    // A battle's run begins with no frame run, no script played, the party's running and battle time not stopped,
-    // its frames spent as `frames` gives them; `frames` must outlive the run. end() ends it.
+    // A battle's run begins with no frame run, no script played, the party's running and battle time not stopped.
+    // answer() spends its frames as `frames` gives them; `frames` must outlive the run. With no FrameSource, every
+    // answer that spends frames is taken, spent and finished by the host. end() ends the run.
     void begin(const FrameSource& frames);
+    void begin();
     void end();
-    [[nodiscard]] bool running() const { return frames_ != nullptr; }
+    [[nodiscard]] bool running() const { return running_; }
     // How the run goes: Running from begin() until it settles.
     [[nodiscard]] HandedCourse course() const { return course_; }
     // The battle closed on the field's stack: TerminateBattle's return reached where its close call armed it
@@ -103,7 +122,26 @@ public:
     // loop's frame wait, at whatever depth the loop runs, the frame interrupt's frame is laid with the loop's call's Y
     // and overflow; a loop frame wait the console crashes at on its next interrupt, or whose stack lies outside work
     // RAM, stalls the run there and is answered with nothing.
+    // Throws std::logic_error for an answer that spends frames in a run begun with no FrameSource. An answer taken
+    // and not finished stands across a call made while it runs, which is answered whole.
     void answer(const GraphicsCall& call);
+    // `call`'s answer begun: what the call lays laid, as answer() lays it, and the frames the answer spends named.
+    // Answer::None is an answer already ended. Throws std::logic_error while another answer is taken and not
+    // finished.
+    [[nodiscard]] Answer take(const GraphicsCall& call);
+    // One frame of the answer taken, `frame` carrying what the interrupt's body lays on it, with what the answer lays
+    // between its frames laid before it: in a script's, the final battle's next stage before the first frame with
+    // the clock or a look refresh when the final battle's scroll was asked for before the script, and a formation
+    // change (with the next stage, when no scroll was) before the first frame with a look refresh, the tail's first.
+    // The loop's frame wait's first frame runs on the loop's frame, its look refresh and clock below the loop's
+    // (FrameWait::TheLoops), and a wrap-up's on the battle's; every frame after either is the graphics program's own.
+    // Throws std::logic_error with no answer taken.
+    void spend(const Frame& frame);
+    // The answer taken ends. Throws std::logic_error when a frame wait's answer has spent no frame, or a script's has
+    // a lay still to come.
+    void finish();
+    // The answer taken and not finished; Answer::None when there is none.
+    [[nodiscard]] Answer answerUnderWay() const { return underWay_.answer; }
     // A call's answer is running: a call made now is made inside it.
     [[nodiscard]] bool answering() const { return answersUnderWay_ > 0; }
     // The graphics program's routine `call`'s command runs on the machine, as its handler is entered (the command's
@@ -170,11 +208,41 @@ public:
     // message variables as they stand.
     [[nodiscard]] std::vector<ScriptCommandRead> scriptAsItStands(const GraphicsCall& call);
 
+private:
+    // An answer taken and not finished: what it is, the frames it has spent, and what it lays between its frames.
+    struct UnderWay {
+        Answer answer = Answer::None;
+        std::uint64_t framesSpent = 0;
+        // A script's place among the battle's scripts and whether battle time runs on its own frames; the
+        // celebration's battle event 1 plays as a script too, when the fanfare plays.
+        std::size_t script = 0;
+        ScriptTime time = ScriptTime::Running;
+        bool fanfare = false;
+        // A script's lays still to come: the final battle's scroll's end, the next stage with it or with the
+        // formation change, and the formation change with the monsters it shows.
+        bool scrollEndsPending = false;
+        bool nextStage = false;
+        bool formationChangePending = false;
+        std::uint8_t monstersShown = 0;
+    };
+
+    // The frames `underWay_`'s answer spends as the run's FrameSource gives them.
+    [[nodiscard]] std::vector<Frame> framesTheSourceGives() const;
+    // One frame of the answer under way, its interrupt's facts asked of `source` where there is one and taken from
+    // `frame` where there is none.
+    void spendAFrame(const Frame& frame, const FrameSource* source);
+    // The script answer's lays: what the script's start lays, and what comes before `frame`.
+    void takeTheScript(const GraphicsCall& call);
+    void layWhatComesBeforeTheScriptsFrame(const Frame& frame);
+    // The final battle's next stage: the background shown stepped, the scene set up and the HUD's lines worked out
+    // again, the party's sheets loaded again.
+    void layTheNextStage();
     // One frame of a running battle, as the interrupt's body and the frame wait run it: the countdown, the vanish
     // fade's turn and the counters, the facings, the look refresh of a frame that is the battle's, then the clock.
-    void runFrame(Frame frame, FrameWait wait = FrameWait::TheGraphicsPrograms);
+    // The interrupt's facts are asked of `source` where there is one, as each is laid, and taken from `frame` where
+    // there is none.
+    void runFrame(const Frame& frame, FrameWait wait, const FrameSource* source);
 
-private:
     // The party block's row bytes `script`'s animations walk, toggled as the animations toggle them when they play:
     // a party attacker's whose Row command it animates (CmdAnim_14 btlgfx_main.asm:27184-27197), and every party
     // member an R. Polarity in it was aimed at, but one it bounced off or that showed a shield block (InitAnim
@@ -184,9 +252,6 @@ private:
     // animation changes it when it plays (CmdAnim_13 btlgfx_main.asm:27728-27738, land_nor_chg :27699): the
     // animation's background written unless the cartridge's run keeps the one shown (danceKeepsBackground()).
     void layTheBackgroundTheScriptChanges(std::span<const ScriptCommandRead> script);
-    // The script answer: its frames, its lays and its tail.
-    void playTheScript(const GraphicsCall& call);
-
     void writeByte(std::uint32_t at, std::uint8_t value);
     void writeWord(std::uint32_t at, std::uint16_t value);
     void writeBytes(std::uint32_t at, std::span<const std::uint8_t> bytes);
@@ -205,7 +270,9 @@ private:
 
     // The run under way: its course, its frames, the frames run and the scripts played so far.
     HandedCourse course_ = HandedCourse::Running;
+    bool running_ = false;
     const FrameSource* frames_ = nullptr;
+    UnderWay underWay_;
     std::uint64_t framesRun_ = 0;
     std::size_t scripts_ = 0;
     // The next one-frame call is the loop's frame wait.

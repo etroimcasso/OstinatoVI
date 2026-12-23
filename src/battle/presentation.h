@@ -249,6 +249,9 @@ struct BattlePresentationState {
     // script's tail and no fade.
     bool timeRunning = true;
     bool idle = true;
+    // Whether a party member's look was refreshed this frame: a frame the battle waits on or one of a script's tail,
+    // with the scene open and no fade under way. A script's own frames and a fade's refresh none.
+    bool lookRefreshed = false;
 };
 
 // --- running it -------------------------------------------------------------------------------
@@ -260,10 +263,10 @@ void tickBattlePresentation(BattlePresentationState& shown, const BattleState& b
                             bool confirmPressed);
 
 // What the presentation tells the battle for its tick of this frame, once the presentation has
-// ticked: whether time runs, whether nothing is playing, what the first party member's sheet left
-// past the party's records this frame (PartyLooks::pastTheRecordsFromTheSheet), and the data bank a look
-// refresh's sheet load left below the first record this frame (PartyLooks::actorLeftBelowTheRecords).
-// The player's actions are the menu's to add.
+// ticked: whether time runs, whether nothing is playing, whether it refreshed a party member's look, what the first
+// party member's sheet left past the party's records this frame (PartyLooks::pastTheRecordsFromTheSheet), and the
+// data bank a look refresh's sheet load left below the first record this frame
+// (PartyLooks::actorLeftBelowTheRecords). The player's actions are the menu's to add.
 BattleInput battleInput(const BattlePresentationState& shown);
 
 // Whether the message shown is waiting for the player to confirm it.
