@@ -11,13 +11,17 @@ namespace ostinato::cartridge {
 // found the cells the graphics program reads: the command, the party slot it is for ($7E:0010), the
 // first five bytes of the battle script ($7E:2D6E — a message is script command 2, the message, and
 // the script's end in the fifth), the item record an obtained item is handed over in ($7E:2E72) and
-// the four message variables, three bytes each ($7E:2F35).
+// the four message variables, three bytes each ($7E:2F35), and the two flag bytes the celebration reads (BtlGfx_08,
+// btlgfx_main.asm:248-250, :259-261): the formation's flags ($7E:2F49), whose fanfare bit keeps the fanfare and battle
+// event 1 from playing, and the field's battle flags ($7E:11E4), whose music bit keeps the fanfare from playing.
 struct GraphicsCall {
     std::uint8_t command = 0;
     std::uint8_t slot = 0;
     std::array<std::uint8_t, 5> script{};
     std::array<std::uint8_t, 5> item{};
     std::array<std::uint8_t, 12> messageVariables{};
+    std::uint8_t formationFlags = 0;
+    std::uint8_t fieldFlags = 0;
     // The stack pointer the graphics program is entered with (ExecBtlGfx_ext), below what ExecBtlGfx pushes and
     // its long call (battle_main.asm:16369-16383): a frame wait's lies kGraphicsProgramBytesToTheWait below it.
     std::uint16_t stackPointer = 0;

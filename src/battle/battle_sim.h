@@ -32,9 +32,20 @@
 // closes — except for a won stage of the final battle, which scrolls on to the next stage, its play
 // clock and frame count counting on from where the end left them, and keeps going. result() stays
 // empty until then.
+//
+// A battle that can reach a jump past one of the battle's tables (jumpsArePossible() in battle/past_a_table.h) is
+// run on the cartridge's own battle program beside the port's, when the start hands over the cartridge's image
+// (BattleStart::cartridgeImage): the run begins on the first tick, and every tick spends its frame on the run after
+// the port's own (cartridge/battle_run.h), the port's state laid into the run's cells at the loop's frame wait. Where
+// the port's step jumps past a table — or a win's level-up will, found by playing the end on a copy as the win is
+// found — the step is undone to where it began and the run is the battle shown from then on: tick() spends frames on
+// it, takeRequests() hands on its requests, and state() stays the port's as the step began. One side jumping where the
+// other does not throws std::logic_error naming the side and the frame. A battle that jumps with no image throws
+// std::logic_error.
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -46,6 +57,13 @@
 #include "battle/player_intake.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
+
+#include "battle/past_a_table.h"
+#include "cartridge/course.h"
+
+namespace ostinato::cartridge {
+class BattleRun;
+}
 
 namespace ostinato::battle {
 
@@ -74,6 +92,8 @@ public:
     // `text`, `sprites` and `executor` must outlive the BattleSim.
     BattleSim(const BattleStart& start, game::Party party, game::BattleSwitches switches, const TextCorpus& text,
               const MonsterSprites& sprites, ActionExecutor& executor);
+    ~BattleSim();
+    BattleSim(BattleSim&&) noexcept;
 
     // Run one frame. Does nothing once the battle is over.
     void tick(const BattleInput& input);
@@ -88,9 +108,20 @@ public:
     // last script.
     const std::optional<BattleResult>& result() const { return result_; }
 
+    // The run on the cartridge kept beside the battle, when there is one, and whether it is the battle shown.
+    [[nodiscard]] const cartridge::BattleRun* run() const noexcept { return run_.get(); }
+    [[nodiscard]] bool shownFromTheCartridge() const noexcept { return shownFromTheRun_; }
+    // How the run shown goes; none while the port's battle is shown.
+    [[nodiscard]] std::optional<cartridge::HandedCourse> handedCourse() const;
+
 private:
     void finish(const BattleOutcome& outcome);
     void gatherRequests();
+    // The run spends this tick's frame, and the jumps the two sides took are matched.
+    void spendTheRunsFrame(const BattleInput& input, const BattleState& asTheTickBegan,
+                           std::optional<JumpPastATable> portsJump);
+    // The step undone to `asTheTickBegan` and the run shown from here.
+    void showTheRun(const BattleState& asTheTickBegan);
 
     BattleStart start_;
     const TextCorpus& text_;
@@ -99,6 +130,13 @@ private:
     BattleState state_;
     std::vector<BattleRequest> requests_;
     std::optional<BattleResult> result_;
+    // The battle can reach a jump past a table, and the run on the cartridge kept beside it.
+    bool jumpsPossible_ = false;
+    std::unique_ptr<cartridge::BattleRun> run_;
+    bool shownFromTheRun_ = false;
+    // A win's level-up the port's end will jump at, found on a copy: the run's battle program is shown until it
+    // takes the same jump.
+    std::optional<JumpPastATable> levelUpJumpAhead_;
 };
 
 }  // namespace ostinato::battle

@@ -9,11 +9,16 @@
 //         frames.stepOnTheFieldsStack();   // the next step, from the loop's head
 //     });
 //
-//     // A graphics call whose answer the host plays over frames of its own: parked from the graphics entry's
-//     // answer, which returns by RTL from the stack pointer given, and resumed once the host has played it.
-//     return frames.parkAtTheCall(call);
+//     // A battle the host plays a frame at a time: begun, its graphics calls that spend frames parked from the
+//     // graphics entry's answer, which returns by RTL from the stack pointer given, and resumed once the host has
+//     // played them.
+//     frames.beginOnTheFieldsStack();
+//     frames.stepOnTheFieldsStack();      // the field's call, to the battle's first park
+//     return frames.parkAtTheCall(call);  // in the graphics entry's answer
 //     // ... on a later frame of the host's:
 //     frames.resumeTheCall();             // goes on to the battle's next park or step's end
+//     // ... and once the battle has closed:
+//     frames.endOnTheFieldsStack();
 //
 // The machine's field-call escape enters the battle through enterTheBattle() and a step's end leaves it through
 // leaveTheStep(); whoever answers the machine's hooks hands both on here. The frames are written through `cells`.
@@ -154,6 +159,10 @@ public:
     // `work` with a battle run on the field's stack: the field's frame laid for its first step, and nothing of the
     // run kept after, TerminateBattle's return disarmed.
     void runOnTheFieldsStack(const std::function<void()>& work);
+    // The same run begun and ended apart, for a battle that runs across a host's frames: beginOnTheFieldsStack() opens
+    // it, and endOnTheFieldsStack() keeps nothing of it and disarms TerminateBattle's return.
+    void beginOnTheFieldsStack();
+    void endOnTheFieldsStack();
     // One step of the battle being run on the field's stack: its first, from the field's call, or the next from the
     // loop's head.
     void stepOnTheFieldsStack();

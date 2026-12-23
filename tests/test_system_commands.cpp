@@ -909,7 +909,6 @@ TEST(ItemsObtained, AnItemStillInHandGoesIntoTheInventoryOnceTheActionIsOver) {
     battle::putAwayItemsObtained(state);
     ASSERT_EQ(state.requests.size(), 1u);
     const auto& obtained = std::get<battle::AddItemObtained>(state.requests[0]);
-    EXPECT_EQ(obtained.character, kTerra);
     EXPECT_EQ(obtained.item, ItemId::FIRE_ROD);
     EXPECT_FALSE(state.at(kTerra).itemInHand.has_value());
     EXPECT_TRUE(state.holdingItem.empty());

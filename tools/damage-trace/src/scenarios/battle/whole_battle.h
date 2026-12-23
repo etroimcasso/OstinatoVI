@@ -224,8 +224,9 @@ using cartridge::scriptStopsTime;
 // monsters' names, an item obtained, the scene opened, scrolled or closed, the fanfare or the
 // celebration. Nothing for a frame wait ($01), the port's waits (a script holding one Wait: the
 // celebration's menus closing and the wrap-up's) and the items obtained merged ($0A), which have no
-// request. A call that plays a script shows `script`, the
-// script it played as readScript() read it.
+// request. A call shows as the requests requestsOf() (cartridge/read/requests.h) answers for it show in a won
+// battle's end, `script` the script it played as readScript() read it; requestsOf() throws for a command with no
+// request.
 [[nodiscard]] std::optional<std::string> requestShown(const battle::BattleRequest& request, const TextCorpus& text);
 [[nodiscard]] std::optional<std::string> callShown(const GraphicsCall& call, std::span<const ScriptCommandRead> script,
                                                    const TextCorpus& text);

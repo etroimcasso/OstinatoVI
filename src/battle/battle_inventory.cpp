@@ -110,7 +110,7 @@ void putAwayItemsObtained(BattleState& state) {
         if (!battler.itemInHand) {
             continue;
         }
-        state.requests.push_back(AddItemObtained{.character = slot, .item = *battler.itemInHand});
+        state.requests.push_back(AddItemObtained{.item = *battler.itemInHand});
         obtainItem(state, *battler.itemInHand, 1);
         battler.itemInHand.reset();
     }

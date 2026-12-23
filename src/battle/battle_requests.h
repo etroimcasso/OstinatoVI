@@ -60,8 +60,8 @@ struct CloseBattleScene {};
 // A party member came away holding an item — one kept after using it, a stolen or a metamorphed
 // one, or one still in hand when the battle ends: one of it joins the items obtained
 // (BattleState::itemsObtained), which reach the party's battle inventory when they are merged.
+// The request carries the item alone.
 struct AddItemObtained {
-    BattlerSlot character = BattlerSlot::character(0);
     ItemId item = ItemId::EMPTY;
 };
 

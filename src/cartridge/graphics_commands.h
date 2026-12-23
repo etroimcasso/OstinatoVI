@@ -15,6 +15,7 @@ inline constexpr std::uint8_t kCloseMenu = 0x03;          // a battle menu close
 inline constexpr std::uint8_t kPlayBattleScript = 0x04;   // the battle script plays
 inline constexpr std::uint8_t kAddItemObtained = 0x05;    // an item joins the items obtained
 inline constexpr std::uint8_t kRefreshMonsterNames = 0x06;
+inline constexpr std::uint8_t kDoesNothing = 0x07;         // BtlGfx_07, which returns at once
 inline constexpr std::uint8_t kVictory = 0x08;            // the celebration (WinBattle :15294)
 inline constexpr std::uint8_t kCloseBattle = 0x09;        // TerminateBattle :150-152, the battle's last
 inline constexpr std::uint8_t kMergeItemsObtained = 0x0A; // the items obtained join the inventory

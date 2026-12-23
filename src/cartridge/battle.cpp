@@ -167,7 +167,7 @@ Battle::Answer Battle::take(const GraphicsCall& call) {
     // stopped, then its tail (:273, G:38208-38237, G:22413-22418).
     if (call.command == kVictory) {
         runningStopped_ = true;
-        underWay_.fanfare = (readByte(kFormationFlags) & kFanfareOffBit) == 0;
+        underWay_.fanfare = (call.formationFlags & kFanfareOffBit) == 0;
         if (underWay_.fanfare) {
             underWay_.script = scripts_++;
         }

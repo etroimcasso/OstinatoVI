@@ -1,0 +1,168 @@
+// What a graphics call of the cartridge's battle program asks of the port's presentation
+// (cartridge/read/requests.h): one case per command, the celebration three ways.
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <stdexcept>
+#include <variant>
+#include <vector>
+
+#include "battle/battle_end.h"
+#include "battle/battle_requests.h"
+#include "battle/battle_script.h"
+#include "ostinato/item_id.h"
+
+#include "cartridge/calls.h"
+#include "cartridge/cells/ending/ending.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/graphics_commands.h"
+#include "cartridge/read/requests.h"
+#include "cartridge/read/script.h"
+
+namespace ostinato::test {
+namespace {
+
+using cartridge::GraphicsCall;
+using cartridge::requestsOf;
+using cartridge::ScriptCommandRead;
+
+std::vector<battle::BattleRequest> requestsOfCommand(std::uint8_t command, std::uint8_t slot = 0) {
+    return requestsOf(GraphicsCall{.command = command, .slot = slot}, {});
+}
+
+// The one request a call asks for, as `Request`.
+template <typename Request>
+Request onlyRequest(const std::vector<battle::BattleRequest>& requests) {
+    EXPECT_EQ(requests.size(), 1u);
+    return std::get<Request>(requests.at(0));
+}
+
+int closedMenu(const battle::BattleRequest& request) {
+    return std::get<battle::CloseBattleMenu>(request).character.position();
+}
+
+int waitFrames(const battle::BattleRequest& request) {
+    const auto& script = std::get<battle::RunBattleScript>(request);
+    EXPECT_EQ(script.commands.size(), 1u);
+    return std::get<battle::Wait>(script.commands.at(0)).frames;
+}
+
+std::uint8_t eventPlayed(const battle::BattleRequest& request) {
+    const auto& script = std::get<battle::RunBattleScript>(request);
+    EXPECT_EQ(script.commands.size(), 1u);
+    return std::get<battle::BattleEventPlays>(script.commands.at(0)).event;
+}
+
+TEST(CartridgeRequests, TheOpeningOpensTheScene) {
+    onlyRequest<battle::OpenBattleScene>(requestsOfCommand(cartridge::graphics::kOpenBattleScene));
+}
+
+TEST(CartridgeRequests, AFrameWaitAsksForNothing) {
+    EXPECT_TRUE(requestsOfCommand(cartridge::graphics::kOneFrame).empty());
+}
+
+TEST(CartridgeRequests, AMenuOpensForTheSlotsPartyMember) {
+    const auto open = onlyRequest<battle::OpenBattleMenu>(requestsOfCommand(cartridge::graphics::kOpenMenu, 2));
+    EXPECT_EQ(open.character.position(), 2);
+    EXPECT_FALSE(open.controllingMonster);
+}
+
+TEST(CartridgeRequests, AMenuWithTheControllingBitOpensTheMonstersMenu) {
+    const auto open = onlyRequest<battle::OpenBattleMenu>(requestsOfCommand(
+        cartridge::graphics::kOpenMenu, 1 | cartridge::graphics::kControllingMonsterBit));
+    EXPECT_EQ(open.character.position(), 1);
+    EXPECT_TRUE(open.controllingMonster);
+}
+
+TEST(CartridgeRequests, AMenuClosesForTheSlotsPartyMember) {
+    EXPECT_EQ(onlyRequest<battle::CloseBattleMenu>(requestsOfCommand(cartridge::graphics::kCloseMenu, 3))
+                  .character.position(),
+              3);
+}
+
+TEST(CartridgeRequests, AScriptPlaysTheCommandsReadLeavingOutOnesThePortHasNoKindFor) {
+    const std::vector<ScriptCommandRead> script{
+        ScriptCommandRead{.bytes = {0x02, 0x10, 0x00, 0x00}, .command = battle::BattleMessage{.message = 0x10}},
+        ScriptCommandRead{.bytes = {0x00, 0x00, 0x00, 0x00}},
+        ScriptCommandRead{.bytes = {0x0F, 0x1B, 0x00, 0x00}, .command = battle::BattleEventPlays{.event = 0x1B}}};
+    const auto played = onlyRequest<battle::RunBattleScript>(
+        requestsOf(GraphicsCall{.command = cartridge::graphics::kPlayBattleScript}, script));
+    ASSERT_EQ(played.commands.size(), 2u);
+    EXPECT_EQ(std::get<battle::BattleMessage>(played.commands[0]).message, 0x10);
+    EXPECT_EQ(std::get<battle::BattleEventPlays>(played.commands[1]).event, 0x1B);
+}
+
+TEST(CartridgeRequests, AnItemObtainedCarriesTheItemOfTheCallsRecord) {
+    const GraphicsCall call{.command = cartridge::graphics::kAddItemObtained,
+                            .item = {static_cast<std::uint8_t>(ItemId::FIRE_ROD), 0x20, 0x41, 0x01, 0xF0}};
+    EXPECT_EQ(onlyRequest<battle::AddItemObtained>(requestsOf(call, {})).item, ItemId::FIRE_ROD);
+}
+
+TEST(CartridgeRequests, TheMonsterNamesAreRefreshed) {
+    onlyRequest<battle::RefreshMonsterNames>(requestsOfCommand(cartridge::graphics::kRefreshMonsterNames));
+}
+
+TEST(CartridgeRequests, CommandSevenAsksForNothing) {
+    EXPECT_TRUE(requestsOfCommand(cartridge::graphics::kDoesNothing).empty());
+}
+
+TEST(CartridgeRequests, ACelebrationWithTheFanfareOffClosesTheMenusAndWaitsAlone) {
+    const auto requests = requestsOf(
+        GraphicsCall{.command = cartridge::graphics::kVictory, .formationFlags = cartridge::cells::kFanfareOffBit}, {});
+    ASSERT_EQ(requests.size(), 5u);
+    for (int position = 0; position < 4; ++position) {
+        EXPECT_EQ(closedMenu(requests[static_cast<std::size_t>(position)]), position);
+    }
+    EXPECT_EQ(waitFrames(requests[4]), battle::kCelebrationMenuCloseFrames);
+}
+
+TEST(CartridgeRequests, ACelebrationWithTheFieldsMusicPlayingOnHasNoFanfareButTheEvent) {
+    const auto requests = requestsOf(
+        GraphicsCall{.command = cartridge::graphics::kVictory, .fieldFlags = cartridge::cells::kFieldMusicPlaysOnBit},
+        {});
+    ASSERT_EQ(requests.size(), 6u);
+    for (int position = 0; position < 4; ++position) {
+        EXPECT_EQ(closedMenu(requests[static_cast<std::size_t>(position)]), position);
+    }
+    EXPECT_EQ(waitFrames(requests[4]), battle::kCelebrationMenuCloseFrames);
+    EXPECT_EQ(eventPlayed(requests[5]), battle::kVictoryEvent);
+}
+
+TEST(CartridgeRequests, ACelebrationPlaysTheFanfareThenTheEvent) {
+    const auto requests = requestsOf(GraphicsCall{.command = cartridge::graphics::kVictory}, {});
+    ASSERT_EQ(requests.size(), 7u);
+    for (int position = 0; position < 4; ++position) {
+        EXPECT_EQ(closedMenu(requests[static_cast<std::size_t>(position)]), position);
+    }
+    EXPECT_EQ(waitFrames(requests[4]), battle::kCelebrationMenuCloseFrames);
+    EXPECT_TRUE(std::holds_alternative<battle::VictoryFanfare>(requests[5]));
+    EXPECT_EQ(eventPlayed(requests[6]), battle::kVictoryEvent);
+}
+
+TEST(CartridgeRequests, TheSceneCloses) {
+    onlyRequest<battle::CloseBattleScene>(requestsOfCommand(cartridge::graphics::kCloseBattle));
+}
+
+TEST(CartridgeRequests, MergingTheItemsObtainedAsksForNothing) {
+    EXPECT_TRUE(requestsOfCommand(cartridge::graphics::kMergeItemsObtained).empty());
+}
+
+TEST(CartridgeRequests, AMenuIsRefreshedForTheSlotsPartyMember) {
+    EXPECT_EQ(onlyRequest<battle::RefreshBattleMenu>(requestsOfCommand(cartridge::graphics::kRefreshMenu, 1))
+                  .character.position(),
+              1);
+}
+
+TEST(CartridgeRequests, TheFinalBattlesBackgroundScrolls) {
+    onlyRequest<battle::ScrollFinalBattleBackground>(requestsOfCommand(cartridge::graphics::kScrollFinalBattle));
+}
+
+TEST(CartridgeRequests, TheMenuQueuePositionAndCommandsPastTheTableThrow) {
+    EXPECT_THROW((void)requestsOfCommand(cartridge::graphics::kMenuQueuePosition), std::logic_error);
+    EXPECT_THROW((void)requestsOfCommand(0x0E), std::logic_error);
+    EXPECT_THROW((void)requestsOfCommand(0xFF), std::logic_error);
+}
+
+}  // namespace
+}  // namespace ostinato::test

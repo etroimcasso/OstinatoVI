@@ -34,7 +34,7 @@
 
 #include "cartridge/cells/damage/per_target.h"
 #include "cartridge/lay/bytes.h"
-#include "cartridge/graphics_commands.h"
+#include "cartridge/read/requests.h"
 #include "scenarios/common/report_text.h"
 
 namespace ostinato::trace {
@@ -150,23 +150,13 @@ std::vector<std::string> requestsShown(std::span<const battle::BattleRequest> re
 
 std::optional<std::string> callShown(const GraphicsCall& call, std::span<const ScriptCommandRead> script,
                                      const TextCorpus& text) {
-    using namespace cartridge::graphics;
-    switch (call.command) {
-        case kOpenBattleScene: return "open the scene";
-        case kOpenMenu:
-            return menu("open", call.slot & ~kControllingMonsterBit, (call.slot & kControllingMonsterBit) != 0);
-        case kCloseMenu: return menu("close", call.slot);
-        case kPlayBattleScript: return scriptText(scriptShown(script, text));
-        case kAddItemObtained: return "item obtained " + std::to_string(call.item[0]);
-        case kRefreshMonsterNames: return "monster names";
-        case kVictory: return "celebration";
-        case kCloseBattle: return "close the scene";
-        case kRefreshMenu: return menu("refresh", call.slot);
-        case kScrollFinalBattle: return "scroll the background";
-        case kOneFrame:
-        case kMergeItemsObtained: return std::nullopt;
-        default: return "graphics command " + std::to_string(call.command);
+    const std::vector<battle::BattleRequest> requests = cartridge::requestsOf(call, script);
+    const std::vector<std::string> shown = requestsShown(requests, true, text);
+    if (shown.size() > 1) {
+        throw std::logic_error("graphics command " + std::to_string(call.command) + " shows as " +
+                               std::to_string(shown.size()) + " requests");
     }
+    return shown.empty() ? std::nullopt : std::optional<std::string>{shown.front()};
 }
 
 void layFirstStep(battle::BattleState& state, const FirstStepLaid& laid) {

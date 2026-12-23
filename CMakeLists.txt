@@ -207,6 +207,7 @@ target_link_libraries(ostinato-vi-lib PUBLIC retropp::engine ostinato-cartridge)
 # battle state, and the port's library links it, so each links the other; both are static.
 add_library(ostinato-cartridge STATIC
     src/cartridge/battle.cpp
+    src/cartridge/battle_run.cpp
     src/cartridge/battle_first_step.cpp
     src/cartridge/battle_opening.cpp
     src/cartridge/battle_scripts.cpp
@@ -218,6 +219,7 @@ add_library(ostinato-cartridge STATIC
     src/cartridge/read/looks.cpp
     src/cartridge/read/params.cpp
     src/cartridge/read/past_the_records.cpp
+    src/cartridge/read/requests.cpp
     src/cartridge/read/script.cpp
     src/cartridge/read/script_attack.cpp
     src/cartridge/read/script_monsters.cpp
@@ -774,7 +776,8 @@ gtest_discover_tests(ostinato-vi-battle-preview-tests)
 # step by step — the order it serves the lines in, a battler's turn, counterattacks, what follows
 # each action, and the battle's end; a battle's start from a formation and the party, the player's
 # commands as they come in, what the game keeps, a character record as the bytes the game keeps it
-# in, and a whole battle run from a frame tick. Own binary so the other baselines stay frozen.
+# in, a whole battle run from a frame tick, and what a graphics call of the cartridge's battle program asks of
+# the presentation. Own binary so the other baselines stay frozen.
 add_executable(ostinato-vi-battle-core-tests
     tests/test_action_queue.cpp
     tests/test_battle_clock.cpp
@@ -782,6 +785,7 @@ add_executable(ostinato-vi-battle-core-tests
     tests/test_battle_sim.cpp
     tests/test_battle_start.cpp
     tests/test_battle_state.cpp
+    tests/test_cartridge_requests.cpp
     tests/test_character_record_bytes.cpp
     tests/test_configuration.cpp
     tests/test_field_equipment_effects.cpp

@@ -116,15 +116,19 @@ RoutineOnTheLoopsFrame theRefreshOnTheLoopsFrame(std::uint8_t partyZLevel) {
 }
 
 void FieldStack::runOnTheFieldsStack(const std::function<void()>& work) {
-    run_.emplace();
+    beginOnTheFieldsStack();
     struct Done {
         FieldStack& frames;
-        ~Done() {
-            frames.vm_.escapes()[kBattleClosedKey].armed(false);
-            frames.run_.reset();
-        }
+        ~Done() { frames.endOnTheFieldsStack(); }
     } done{*this};
     work();
+}
+
+void FieldStack::beginOnTheFieldsStack() { run_.emplace(); }
+
+void FieldStack::endOnTheFieldsStack() {
+    vm_.escapes()[kBattleClosedKey].armed(false);
+    run_.reset();
 }
 
 std::vector<std::uint8_t> execCmdsFrame(std::uint8_t actorOffset) {
