@@ -65,6 +65,15 @@ struct StepCellWrite {
     std::vector<std::uint8_t> bytes;
 };
 
+// A command written into the port's state at a loop step's frame wait, once that step's state is recorded, over the
+// command of a battler's first action: the port's side of a StepCellWrite that writes the same command into the
+// action's slot on the cartridge's side.
+struct StepCommandWrite {
+    std::size_t step = 0;
+    int battler = 0;
+    BattleCommandId command{};
+};
+
 struct BattleScenario {
     StartScenario start;
     PresentationModel model;
@@ -72,6 +81,20 @@ struct BattleScenario {
     std::uint64_t frameCap = kBattleFrameCap;
     // Written into the cartridge's side only (DamageOracle::wholeBattle()); the port's side never sees them.
     std::vector<StepCellWrite> cartridgeWrites{};
+    // Written into the port's side only (portBattle()).
+    std::vector<StepCommandWrite> portWrites{};
+    // The port's battle is the cartridge's battle program kept beside it, shown from the first tick
+    // (battle::BattleSim::showTheRunFromTheFirstTick()): the port takes no step of its own, and every loop frame wait
+    // is the run's. The battle must be one that keeps a run (PortBattle::keptARun).
+    bool shownFromTheCartridgeAtTheStart = false;
+};
+
+// One loop frame wait of the cartridge's battle program shown on the port's side (battle::BattleSim), read before its
+// frame runs: the cells, the frames run before it, and the first request made from it on.
+struct HandedWait {
+    BattleCells cells{};
+    std::uint64_t frame = 0;
+    std::size_t firstRequest = 0;
 };
 
 // One loop step as the cartridge ran it, read at the step's frame wait (BattleLoop's graphics command $01,
@@ -114,10 +137,16 @@ struct CartridgeStep {
 
 // Where the cartridge's battle jumps through a table of routines past its end: a level up whose esper bonus is
 // $11-$7F, or a command of $34-$7F jumped to, which a party member's random pick can queue. The cartridge goes on
-// into the middle of other code; a whole battle stops there (DamageOracle::wholeBattle()), and the port's is
-// compared up to the same point.
+// into the middle of other code and the whole battle runs on with it (DamageOracle::wholeBattle()) until it closes,
+// stalls or resets; the port's battle hands over to the cartridge's battle program kept running beside it at the same
+// jump (battle::BattleSim), and the two are compared through it.
 using battle::PastATable;
-using StoppedPastATable = battle::JumpPastATable;
+
+// A jump past a table the cartridge's battle took, and the loop step whose body took it.
+struct JumpTaken {
+    battle::JumpPastATable jump;
+    std::size_t step = 0;
+};
 
 // The cartridge's whole battle: every graphics call in order, every loop step, and the cells at the end.
 struct WholeBattleResult {
@@ -139,12 +168,16 @@ struct WholeBattleResult {
     // wait the console crashes at or whose stack lies outside work RAM or where the engine's guard abandoned a step,
     // Reset where the reset vector's code was reached, Running where it was stopped otherwise.
     cartridge::HandedCourse course = cartridge::HandedCourse::Running;
-    // The battle reached a table past its end and was stopped there, after its last step in `steps`; it did
-    // not end, and nothing is read at an end.
-    std::optional<StoppedPastATable> stoppedPastATable;
+    // A stalled battle stalled where the engine's guard abandoned it after a jump past a table, not at a loop frame
+    // wait by rule.
+    bool stalledAtTheGuard = false;
+    // The jumps past a table the battle took, in order, each with the step whose body took it; the battle ran on
+    // from each.
+    std::vector<JumpTaken> jumpsPastATable;
     std::uint64_t frames = 0;
     // The cells when the battle ended, after what the game keeps was written (UpdateSRAM), and what the
-    // game keeps read from them; the Veldt's battles as they stood before the battle.
+    // game keeps read from them; the Veldt's battles as they stood before the battle. A battle that stalled or reset
+    // has its cells as they stood then.
     BattleCells endCells{};
     WriteBackResult kept;
     std::bitset<512> veldtBattlesBefore;
@@ -198,6 +231,20 @@ struct PortBattle {
     std::vector<bool> morphed;
     // The frame the wrap-up's wait begins on, once it has been asked for.
     std::optional<std::uint64_t> wrapUpWaitFrom;
+    // The battle kept the cartridge's battle program running beside it (battle::jumpsArePossible()).
+    bool keptARun = false;
+    // The cartridge's battle program shown as the battle, from the step whose body jumped past a table (`handedAtStep`,
+    // the last of `steps`) or from the first tick (`shownFromTheStart`): the first jump its battle program took, the
+    // loop frame waits it reached after the hand-over, how it went once it settled with the frame it settled on, and
+    // its cells then.
+    bool shownFromTheStart = false;
+    std::optional<std::size_t> handedAtStep;
+    std::optional<battle::JumpPastATable> handedOver;
+    std::vector<HandedWait> handedWaits;
+    std::optional<cartridge::HandedCourse> handedCourse;
+    bool handedStalledAtTheGuard = false;
+    std::uint64_t handedCourseFrame = 0;
+    BattleCells cellsAtTheSettle{};
 };
 
 // The port's battle over `scenario`. This run stands in for the presentation: it spends the frames the

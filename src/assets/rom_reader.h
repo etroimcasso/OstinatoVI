@@ -29,6 +29,9 @@ public:
     // Whether `where` lies wholly inside the image.
     [[nodiscard]] bool contains(const retropp::MemoryRegion& where) const;
 
+    // The whole image, for a machine that hosts it.
+    [[nodiscard]] std::span<const std::uint8_t> bytes() const noexcept { return image_; }
+
     // The bytes `where` names, as a view into the image.
     //
     // Throws std::out_of_range naming the address when the region is not wholly inside the image,

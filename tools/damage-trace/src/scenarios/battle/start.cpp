@@ -241,6 +241,7 @@ void takeTheCartridgesTables(battle::BattleStart& start, const assets::HiRomImag
     start.monsterItemsRun = monsterItemsRunOf(cartridge);
     start.danceKeptRun = danceKeptRunOf(cartridge);
     start.aiScriptPointers = aiScriptPointersOf(cartridge);
+    start.cartridgeImage = cartridge.bytes();
 }
 
 void takeTheCartridgesTables(battle::BattleState& state, const assets::HiRomImage& cartridge) {

@@ -42,8 +42,8 @@
 // it, takeRequests() hands on its requests, state() stays the port's as the step began, and result() is the run's once
 // it closes (cartridge::BattleRun::result()); a run that stalls or ends in a reset leaves result() empty, and
 // handedCourse() names which. One side jumping where the
-// other does not throws std::logic_error naming the side and the frame. A battle that jumps with no image throws
-// std::logic_error.
+// other does not throws std::logic_error naming the side and the frame. A battle that jumps with no run — one given
+// no image, or one that jumps where jumpsArePossible() said it could not — throws std::logic_error.
 #pragma once
 
 #include <cstdint>
@@ -112,7 +112,11 @@ public:
 
     // The run on the cartridge kept beside the battle, when there is one, and whether it is the battle shown.
     [[nodiscard]] const cartridge::BattleRun* run() const noexcept { return run_.get(); }
+    [[nodiscard]] cartridge::BattleRun* run() noexcept { return run_.get(); }
     [[nodiscard]] bool shownFromTheCartridge() const noexcept { return shownFromTheRun_; }
+    // The run is the battle shown from the first tick: the port's own battle takes no step, and the run's calls are
+    // handed on from its opening. Throws std::logic_error with no run, or once a tick has run.
+    void showTheRunFromTheFirstTick();
     // How the run shown goes; none while the port's battle is shown.
     [[nodiscard]] std::optional<cartridge::HandedCourse> handedCourse() const;
 

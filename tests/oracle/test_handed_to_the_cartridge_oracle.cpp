@@ -1,7 +1,9 @@
-// Whole battles the cartridge stops where it jumps through a table past its end (tools/damage-trace/README.md
-// § The battle whole): a level up whose esper's bonus lies past the table of bonuses, and a command past the table
-// of commands, written into an action's slot or picked at random by a Muddled member. The cartridge's battle stops
-// at that jump, and a battle checked whole is compared at every step up to it.
+// Whole battles handed to the cartridge's battle program where they jump through a table past its end
+// (tools/damage-trace/README.md § The battle whole): a level up whose esper's bonus lies past the table of bonuses,
+// and a command past the table of commands, written into an action's slot or picked at random by a Muddled member.
+// Both sides take the jump in the same step; from it the port's battle is the cartridge's battle program kept running
+// beside it, and a battle checked whole is compared at every step before the jump and at every loop frame wait both
+// battle programs reach after it, to where they close, stall or reset.
 //
 // Every test asks the cartridge on the engine's machine and skips in a brief run of the tests
 // (OSTINATO_CARTRIDGE_CHECKS=brief, tests/with_cartridge.h).
@@ -23,13 +25,16 @@
 #include "assets/rom_reader.h"
 #include "battle/battle_end.h"
 #include "battle/battle_state.h"
+#include "battle/past_a_table.h"
 #include "battle/rewards.h"
+#include "cartridge/course.h"
 #include "cartridge/cells/status/effects.h"
 #include "game/character_record.h"
 #include "ostinato/battle_command_id.h"
 #include "ostinato/equipped_esper.h"
 #include "ostinato/game_limits.h"
 #include "ostinato/status_id.h"
+#include "ostinato/status_set.h"
 #include "oracle/damage_oracle.h"
 #include "scenarios/battle/battle_draw.h"
 #include "scenarios/battle/whole_battle.h"
@@ -56,7 +61,7 @@ constexpr std::uint8_t kCommandPastTheTableThePickLetsThrough = 0x41;
 // A battler's first action slot when it has none.
 constexpr std::uint8_t kNoActionSlot = 0xFF;
 
-class PastATableOracleTest : public ::testing::Test {
+class HandedToTheCartridgeOracleTest : public ::testing::Test {
 protected:
     static void SetUpTestSuite() {
         image_ = new std::vector<std::uint8_t>{vanillaRom()};
@@ -92,12 +97,54 @@ protected:
                !port.steps.front().colosseum;
     }
 
+    // A seated record of `scenario`'s party given a command row past the table in its last row, so the battle keeps a
+    // run (battle::jumpsArePossible()), where no member of the scenario's first step is Muddled or Berserk, who could pick
+    // it; false where there is no such record or the first step adds either status.
+    static bool givenACommandRowPastTheTable(trace::BattleScenario& scenario) {
+        for (const StatusSet& added : scenario.firstStep.statusesAdded) {
+            if (added.has(StatusId::CONFUSE) || added.has(StatusId::BERSERK)) {
+                return false;
+            }
+        }
+        const trace::PortBattle port = trace::portBattle(scenario, content().text, content().monsterSprites,
+                                                         content().characterSheets);
+        if (port.steps.empty()) {
+            return false;
+        }
+        for (int position = 0; position < battle::kPartySlots; ++position) {
+            const std::optional<std::size_t> record = port.steps.front().at(battle::BattlerSlot::character(position)).record;
+            if (!record) {
+                continue;
+            }
+            scenario.start.cells.party.characters[*record].commands.back() =
+                static_cast<BattleCommandId>(battle::kCommandTableRows);
+            return true;
+        }
+        return false;
+    }
+
     static std::vector<std::uint8_t>* image_;
     static assets::IngestedContent* content_;
 };
 
-std::vector<std::uint8_t>* PastATableOracleTest::image_ = nullptr;
-assets::IngestedContent* PastATableOracleTest::content_ = nullptr;
+std::vector<std::uint8_t>* HandedToTheCartridgeOracleTest::image_ = nullptr;
+assets::IngestedContent* HandedToTheCartridgeOracleTest::content_ = nullptr;
+
+// The one jump both sides took, asserted to be `where`'s at `index` in the same step; the check's lines are the
+// message where the sides part.
+void expectHandedAt(const trace::BattleCheck& check, trace::PastATable where, std::uint8_t index) {
+    ASSERT_FALSE(check.cartridge.jumpsPastATable.empty());
+    EXPECT_EQ(check.cartridge.jumpsPastATable.front().jump.where, where);
+    EXPECT_EQ(check.cartridge.jumpsPastATable.front().jump.index, index);
+    ASSERT_TRUE(check.port.handedOver);
+    EXPECT_EQ(check.port.handedOver->where, where);
+    EXPECT_EQ(check.port.handedOver->index, index);
+    ASSERT_TRUE(check.port.handedAtStep);
+    EXPECT_EQ(check.cartridge.jumpsPastATable.front().step, *check.port.handedAtStep);
+    EXPECT_EQ(*check.port.handedAtStep + 1, check.port.steps.size());
+    EXPECT_NE(check.cartridge.course, cartridge::HandedCourse::Running);
+    EXPECT_TRUE(check.port.handedCourse);
+}
 
 // A won battle on the sweep's draws whose first seated member with a record is given an esper whose bonus lies
 // past the table of bonuses, and is set back to level 1 with the most experience a record holds, so the win levels
@@ -108,9 +155,10 @@ struct LevelUpPastTheTable {
 };
 
 // A level up whose esper's bonus is $11-$7F jumps through the table of bonuses past its seventeen
-// (DoLevelUp :15775-15786): the cartridge's battle stops at that jump, after its last loop step, and the battle is
-// the port's at every step up to it. Its row of the reach table is the level up's stop.
-TEST_F(PastATableOracleTest, ALevelUpThroughABonusPastItsTableStopsThere) {
+// (DoLevelUp :15775-15786): both sides take the jump in the win's last loop step, the battle is the port's at every
+// step up to it and the cartridge's battle program's from it, and the two battle programs agree to where they settle.
+// Its row of the reach table is the level up's jump.
+TEST_F(HandedToTheCartridgeOracleTest, ALevelUpThroughABonusPastItsTableRunsOnTheCartridge) {
     OSTINATO_SKIP_WHEN_BRIEF();
     const std::uint8_t bonus = static_cast<std::uint8_t>((*content().esperProperties)[kEsperWithABonusPastTheTable].bonus);
     ASSERT_GE(bonus, 17);
@@ -136,8 +184,10 @@ TEST_F(PastATableOracleTest, ALevelUpThroughABonusPastItsTableStopsThere) {
                 leveled.esper = EquippedEsper::fromByte(kEsperWithABonusPastTheTable);
                 leveled.level = kFirstLevel;
                 leveled.experience = kMaxExperience;
+                // The port's battle hands over at the win's level-up: the esper byte names a row past the espers, so
+                // the battle keeps a run, and the record's level-up takes the jump.
                 const trace::PortBattle triedPort = portRun(tried);
-                if (won(triedPort) && triedPort.result->party.characters[*record].level > kFirstLevel) {
+                if (triedPort.handedOver && triedPort.handedOver->where == trace::PastATable::LevelUpBonus) {
                     found = LevelUpPastTheTable{.scenario = tried, .record = *record};
                 }
             }
@@ -145,21 +195,18 @@ TEST_F(PastATableOracleTest, ALevelUpThroughABonusPastItsTableStopsThere) {
         ASSERT_TRUE(found) << "no won battle of " << kDrawsLooked << " levels up a member with that esper";
         const trace::BattleCheck check = oracle.checkBattle(found->scenario);
         EXPECT_EQ(check.differences, "") << trace::describe(found->scenario);
-        EXPECT_FALSE(check.cartridge.ended);
-        ASSERT_TRUE(check.cartridge.stoppedPastATable);
-        EXPECT_EQ(check.cartridge.stoppedPastATable->where, trace::PastATable::LevelUpBonus);
-        EXPECT_EQ(check.cartridge.stoppedPastATable->index, bonus);
-        EXPECT_EQ(check.cartridge.steps.size(), check.port.steps.size());
+        expectHandedAt(check, trace::PastATable::LevelUpBonus, bonus);
         const std::vector<std::string_view> reached = trace::battleReached(found->scenario, check);
-        EXPECT_NE(std::find(reached.begin(), reached.end(), trace::battleStopRows()[0]), reached.end());
+        EXPECT_NE(std::find(reached.begin(), reached.end(), trace::battleJumpRows()[0]), reached.end());
         EXPECT_EQ(std::find(reached.begin(), reached.end(), std::string_view{"won"}), reached.end());
     });
 }
 
-// A command past the table of commands jumps through it past its fifty-two (ExecCmd :3110-3113): written on the
-// cartridge's side alone into the slot of the action the next step runs, the cartridge's battle stops at the jump
-// in that step, and every step before it is the port's.
-TEST_F(PastATableOracleTest, ACommandPastItsTableStopsAtItsJump) {
+// A command past the table of commands jumps through it past its fifty-two (ExecCmd :3110-3113): written on both
+// sides over the command of the action the next step runs, both sides take the jump in that step, every step before
+// it is the port's, and the two battle programs agree from it to where they settle. The battle keeps a run because a
+// seated record is given a command row past the table, which no one picks: no member of it is Muddled or Berserk.
+TEST_F(HandedToTheCartridgeOracleTest, ACommandPastItsTableRunsOnTheCartridge) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
@@ -170,9 +217,12 @@ TEST_F(PastATableOracleTest, ACommandPastItsTableStopsAtItsJump) {
         std::optional<trace::BattleScenario> written;
         std::size_t writtenAt = 0;
         for (int draw = 0; draw < kDrawsLooked && !written; ++draw) {
-            const trace::BattleScenario scenario = drawn(rng, oracle);
+            trace::BattleScenario scenario = drawn(rng, oracle);
+            if (!givenACommandRowPastTheTable(scenario)) {
+                continue;
+            }
             const trace::BattleCheck plain = oracle.checkBattle(scenario);
-            if (!plain.differences.empty() || plain.cartridge.stoppedPastATable) {
+            if (!plain.differences.empty() || !plain.cartridge.jumpsPastATable.empty() || !plain.port.keptARun) {
                 continue;
             }
             const std::vector<battle::BattleState>& states = plain.port.steps;
@@ -194,6 +244,8 @@ TEST_F(PastATableOracleTest, ACommandPastItsTableStopsAtItsJump) {
                     trace::BattleScenario tried = scenario;
                     tried.cartridgeWrites.push_back(trace::StepCellWrite{
                         .step = step, .at = cartridge::cells::kActionCommand + 2u * slot, .bytes = {kCommandPastTheTable}});
+                    tried.portWrites.push_back(trace::StepCommandWrite{
+                        .step = step, .battler = index, .command = static_cast<BattleCommandId>(kCommandPastTheTable)});
                     written = tried;
                     writtenAt = step;
                     break;
@@ -203,26 +255,25 @@ TEST_F(PastATableOracleTest, ACommandPastItsTableStopsAtItsJump) {
         ASSERT_TRUE(written) << "no drawn battle of " << kDrawsLooked << " runs a command from a slot";
         const trace::BattleCheck check = oracle.checkBattle(*written);
         EXPECT_EQ(check.differences, "") << trace::describe(*written);
-        ASSERT_TRUE(check.cartridge.stoppedPastATable);
-        EXPECT_EQ(check.cartridge.stoppedPastATable->where, trace::PastATable::Command);
-        EXPECT_EQ(check.cartridge.stoppedPastATable->index, kCommandPastTheTable);
-        EXPECT_EQ(check.cartridge.steps.size(), writtenAt + 1);
+        expectHandedAt(check, trace::PastATable::Command, kCommandPastTheTable);
+        EXPECT_EQ(check.port.steps.size(), writtenAt + 1);
     });
 }
 
 // The random pick of a Muddled party member (RandCharAction :656-745) lets a row of $41 through its confused test,
 // which reads it past the table's four bytes (:692-696), and queues it with attack 0 and no targets; the step that
 // runs it jumps through the table of commands past its fifty-two (ExecCmd :3110-3113). The member's rows are
-// written $41 on both sides: the cartridge's battle stops at that jump, and every step before it is the port's,
-// which picks the same row with the same draw and queues it. A battle whose picks all come up Fight is looked past.
-TEST_F(PastATableOracleTest, TheRandomPickOfARowPastTheCommandTableStopsAtItsJump) {
+// written $41 on both sides: both sides take the jump in that step, every step before it is the port's, which picks
+// the same row with the same draw and queues it, and the two battle programs agree from the jump to where they settle.
+// A battle whose picks all come up Fight is looked past.
+TEST_F(HandedToTheCartridgeOracleTest, TheRandomPickOfARowPastTheCommandTableRunsOnTheCartridge) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
         ready(oracle);
         std::mt19937 rng{trace::kSweepSeed};
         // The first drawn battle in which a Muddled member's record holds a command, given the row past the command
-        // table in place of each command it holds, and in which the cartridge then stops at the command's jump.
+        // table in place of each command it holds, and in which the member then picks the row and the battle jumps.
         std::optional<trace::BattleCheck> stopped;
         std::optional<trace::BattleScenario> written;
         battle::BattlerSlot picker = battle::BattlerSlot::character(0);
@@ -244,7 +295,7 @@ TEST_F(PastATableOracleTest, TheRandomPickOfARowPastTheCommandTableStopsAtItsJum
                     }
                 }
                 trace::BattleCheck check = oracle.checkBattle(scenario);
-                if (check.cartridge.stoppedPastATable) {
+                if (!check.cartridge.jumpsPastATable.empty() || check.port.handedOver) {
                     stopped = std::move(check);
                     written = scenario;
                     picker = battle::BattlerSlot::character(position);
@@ -254,12 +305,9 @@ TEST_F(PastATableOracleTest, TheRandomPickOfARowPastTheCommandTableStopsAtItsJum
         }
         ASSERT_TRUE(stopped) << "no Muddled member of " << kDrawsLooked << " drawn battles picked the row";
         EXPECT_EQ(stopped->differences, "") << trace::describe(*written);
-        EXPECT_FALSE(stopped->cartridge.ended);
-        EXPECT_EQ(stopped->cartridge.stoppedPastATable->where, trace::PastATable::Command);
-        EXPECT_EQ(stopped->cartridge.stoppedPastATable->index, kCommandPastTheTableThePickLetsThrough);
-        // The port queued the picked row before the step the cartridge stopped in.
-        const std::size_t reached = stopped->cartridge.steps.size();
-        ASSERT_LE(reached, stopped->port.steps.size());
+        expectHandedAt(*stopped, trace::PastATable::Command, kCommandPastTheTableThePickLetsThrough);
+        // The port queued the picked row by the step both sides jumped in.
+        const std::size_t reached = stopped->port.steps.size();
         const bool queued = std::any_of(stopped->port.steps.begin(), stopped->port.steps.begin() + reached,
                                         [&](const battle::BattleState& state) {
                                             const std::deque<battle::Action>& actions = state.at(picker).actions;

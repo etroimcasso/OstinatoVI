@@ -109,8 +109,10 @@ void StateLayer::layMenusAsTheCartridgeHoldsIt(const battle::BattleState& state)
             const std::array<std::uint8_t, kCommandRowSize> bytes{
                 id, static_cast<std::uint8_t>(command.usable ? 0 : kGrayBit), command.targeting.bits};
             layAsTheCartridgeHoldsIt(at, bytes);
+            leaveOutBits(at + 1, kVerdictHistoryBits);
         }
         layByteAsTheCartridgeHoldsIt(kGenjiGlove + offset, member.mayHoldTwoWeapons ? kGenjiGloveByte : 0);
+        leaveOutBits(kGenjiGlove + offset, static_cast<std::uint8_t>(~kGenjiGloveByte));
 
         // The spell list: the esper, then every spell place and every lore.
         const battle::SpellList& list = member.spells;
@@ -136,6 +138,7 @@ void StateLayer::layMenusAsTheCartridgeHoldsIt(const battle::BattleState& state)
             const SpellBytes& bytes = entries[entry];
             const std::array<std::uint8_t, kSpellEntrySize> laid{bytes.spell, bytes.notCastable, bytes.targeting, bytes.mpCost};
             layAsTheCartridgeHoldsIt(first + static_cast<std::uint32_t>(entry) * kSpellEntrySize, laid);
+            leaveOutBits(first + static_cast<std::uint32_t>(entry) * kSpellEntrySize + 1, kVerdictHistoryBits);
         }
         layWordAsTheCartridgeHoldsIt(kSpellListPlaces + offset * 2, static_cast<std::uint16_t>(first & 0xFFFF));
 

@@ -63,6 +63,9 @@ inline constexpr std::uint32_t kCounterQueueStart = kWorkRam + 0x3A68;
 inline constexpr std::uint32_t kCounterQueueEnd = kWorkRam + 0x3A69;
 // The battle program's flags byte: bit 0, a counterattack is running.
 inline constexpr std::uint32_t kBattleFlags = kWorkRam + 0x00B1;
+// $B1 bit 4: an item kept for one command, set by InitTarget_01 (:6529-6530) and cleared as the next command is aimed
+// (:3963-3964).
+inline constexpr std::uint8_t kItemKeptForTheCommandBit = 0x10;
 inline constexpr std::uint8_t kCounterattackRunningBit = 0x01;
 // The battlers whose counterattack part has not run this step, the battlers that died this action
 // and may answer it, and the battlers not attacked by another this step (a word each).
@@ -88,6 +91,8 @@ inline constexpr std::uint32_t kReachSecondCell = kWorkRam + 0x3408;
 inline constexpr std::uint32_t kCommandAttack = kWorkRam + 0x00B6;
 inline constexpr std::uint32_t kCommandTargets = kWorkRam + 0x00B8;
 inline constexpr std::uint8_t kMonsterSlotBits = 0x3F;
+// A battler mask's low byte: bits 0-3 are the party slots; the other bits name no battler.
+inline constexpr std::uint8_t kPartySlotBits = 0x0F;
 inline constexpr std::uint8_t kHeldByStatusBit = 0x10;
 
 }  // namespace ostinato::cartridge::cells

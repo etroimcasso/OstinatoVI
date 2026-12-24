@@ -179,7 +179,7 @@ RoutineOnTheLoopsFrame FieldStack::frameWorkOnTheLoopsFrame(const GraphicsCall& 
 void FieldStack::graphicsCalled(const GraphicsCall& call) {
     if (run_) {
         run_->registersAtTheLastCall = RegistersAtTheLastCall{.x = call.x, .y = call.y, .status = call.status};
-        if (call.command == kCloseBattle) {
+        if (graphics::slotOf(call.command) == kCloseBattle) {
             vm_.escapes()[kBattleClosedKey].armed(theBattleEndsOnTheFieldsStack(call.stackPointer));
         }
     }

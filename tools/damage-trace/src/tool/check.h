@@ -55,7 +55,7 @@ struct Sweep {
     // After the draws, each row of `reach` they left at zero is drawn for with `aim` and the draw checked
     // and counted as the others are; a brief check aims at none.
     SweepAim aim = nullptr;
-    // Rows counted and printed beside `reach` that the draws need not reach: the places a draw stops at.
+    // Rows counted and printed beside `reach` that the draws need not reach: the jumps past a table a draw takes.
     ReachRows stops = nullptr;
 };
 

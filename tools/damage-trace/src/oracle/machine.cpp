@@ -62,30 +62,19 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image)
                              .at = kMagicEventUndodgeable,
                              .handler = [this](retropp::Vm&, std::uint32_t) { magicEventUndodgeableNext(); },
                              .armed = false}));
-    // A whole battle stops where it reads a table past its end: each index about to be taken is read from its
-    // cells, and where it lands past the table the jump after it ends the step in place of the jump, returning
-    // from the stack pointer leaveTheStep() gives.
-    const auto stopHere = [this] {
-        return retropp::routine(retropp::RoutineBinding{.inputs = {retropp::snes::S}, .output = retropp::snes::S},
-                                [this](std::uint16_t stackPointer) -> std::uint16_t {
-                                    return stopPastATable(stackPointer);
-                                });
-    };
-    const auto observe = [this](PastATable where, const char* stopKey) {
-        return [this, where, stopKey](retropp::Vm&, std::uint32_t) { indexAboutToBeTaken(where, stopKey); };
+    // Where a whole battle takes an index into one of the battle program's two tables, the index is read from its
+    // cells; one past the table is a jump the run records, and the battle program goes on into what lies past the
+    // table as the console's does.
+    const auto observe = [this](PastATable where) {
+        return [this, where](retropp::Vm&, std::uint32_t) { indexAboutToBeTaken(where); };
     };
     machine_.registerEscapes(retropp::escapes(
         retropp::GuestEscape{.key = kLevelUpBonusIndexKey, .at = kLevelUpBonusIndex,
-                             .handler = observe(PastATable::LevelUpBonus, kLevelUpBonusJumpKey), .armed = false},
-        retropp::GuestEscape{.key = kLevelUpBonusJumpKey, .at = kLevelUpBonusJump, .replaces = stopHere(),
-                             .armed = false},
+                             .handler = observe(PastATable::LevelUpBonus), .armed = false},
         retropp::GuestEscape{.key = kCommandIndexKey, .at = kCommandIndex,
-                             .handler = observe(PastATable::Command, kCommandJumpKey), .armed = false},
-        retropp::GuestEscape{.key = kCommandJumpKey, .at = kCommandCall, .replaces = stopHere(), .armed = false},
+                             .handler = observe(PastATable::Command), .armed = false},
         retropp::GuestEscape{.key = kAttacksCommandIndexKey, .at = kAttacksCommandIndex,
-                             .handler = observe(PastATable::Command, kAttacksCommandJumpKey), .armed = false},
-        retropp::GuestEscape{.key = kAttacksCommandJumpKey, .at = kAttacksCommandJump, .replaces = stopHere(),
-                             .armed = false}));
+                             .handler = observe(PastATable::Command), .armed = false}));
 }
 
 void DamageOracle::battleProgramBegan() {
@@ -153,10 +142,10 @@ void DamageOracle::answerGraphics(const GraphicsCall& call) {
     }
     // A routine run on its callers' frame waits where they do: the interrupt leaves its byte at $15DB at each
     // frame wait (an ending's wrap-up).
-    if (fieldStack_ && fieldStack_->routine && call.command == kOneFrame) {
+    if (fieldStack_ && fieldStack_->routine && cartridge::graphics::slotOf(call.command) == kOneFrame) {
         battle_.layWhatTheInterruptLeavesAtTheWait(call);
     }
-    if (readingStanceScript_ && call.command == kPlayBattleScript) {
+    if (readingStanceScript_ && cartridge::graphics::slotOf(call.command) == kPlayBattleScript) {
         stanceScript_ = battle_.scriptAsItStands(call);
     }
     if (!battle_.runTheCommandsRoutine(call)) {

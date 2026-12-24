@@ -16,6 +16,11 @@ namespace ostinato::cartridge::cells {
 
 inline constexpr std::uint8_t kMenusClosedBit = 0x80;
 inline constexpr std::uint32_t kInventoryRecords = kWorkRam + 0x2686;
+// An item record's flags, its second byte: bits 3-7 are what LoadItemProp sets (:13987-14019); bits 0-2 it never
+// sets, and they reach an inventory slot only from a place of the items obtained no record filled, which the merge
+// copies whole (_c14445 btlgfx_main.asm:9469-9479).
+inline constexpr std::uint32_t kItemRecordFlagsByte = 1;
+inline constexpr std::uint8_t kItemFlagsBelowTheShieldBits = 0x07;
 inline constexpr std::uint32_t kRecordOffset = kWorkRam + 0x3010;
 // The record offset of a party slot no record holds, empty or seated: the start's fill, which InitParty leaves
 // (:7848-7850 skips an empty slot; no `sta $3010,x` for a seat no record holds, :7910). Every read through it

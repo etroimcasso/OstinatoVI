@@ -109,6 +109,9 @@ struct BattleStart {
     // and with any other N they are the cartridge's 256 bytes starting 256 × N past the table's start
     // (assets::HiRomImage::readWithIndexHighByte()). The table's own by default.
     RngEntries chainSawRollEntries = kRngTableEntries;
+    // That byte itself, $00BF, as the field's dialog left it: what chainSawRollEntries were read with, and what the
+    // cartridge's battle program kept running beside the battle holds there.
+    std::uint8_t byteAboveRngPosition = 0;
 
     // The presentation's frame count, a byte stepped every frame, when the battle starts:
     // BattleState::frameCount counts on from it, and battle time's first update waits on it.

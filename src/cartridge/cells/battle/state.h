@@ -20,6 +20,8 @@ namespace ostinato::cartridge::cells {
 // again (set :269-270, cleared :105-106), bit 2 the party's run action is waiting (:15090-15091,
 // cleared :111-112).
 inline constexpr std::uint32_t kBattleFlags0 = kWorkRam + 0x00B0;
+// $B0's bits 3, 1 and 0: cleared by the start (:6072) and set by no instruction.
+inline constexpr std::uint8_t kBattleFlags0NeverSetBits = 0x0B;
 inline constexpr std::uint8_t kStillActingBit = 0x80;
 inline constexpr std::uint8_t kPreemptiveBit = 0x40;
 inline constexpr std::uint8_t kMonsterNamesChangedBit = 0x20;
@@ -229,6 +231,9 @@ inline constexpr std::uint32_t kPoisonMultiplier = kWorkRam + 0x3E24;
 inline constexpr std::uint32_t kCommandMenus = kWorkRam + 0x202E;
 inline constexpr std::uint32_t kCommandMenuSize = 12;
 inline constexpr std::uint32_t kCommandRowSize = 3;
+// A row's second byte below the verdict rotated into its bit 7, and a spell entry's: the byte rotated right at every
+// refresh, which the battle reads bit 7 of alone.
+inline constexpr std::uint8_t kVerdictHistoryBits = 0x7F;
 inline constexpr std::uint8_t kGrayBit = 0x80;
 // Each party slot's spell list (InitSpellList :14049-14200, ValidateSpellList :14206-14296): 79
 // entries of four bytes — the esper, then the spells by their places, then the lores — each the spell

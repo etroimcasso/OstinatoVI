@@ -44,6 +44,7 @@
 #include "battle/battle_requests.h"
 #include "battle/battle_script.h"
 #include "battle/battle_state.h"
+#include "battle/past_a_table.h"
 #include "battle/commands.h"
 #include "battle/first_slot_sheet_tiles.h"
 #include "battle/items_obtained.h"
@@ -2693,6 +2694,33 @@ TEST(FieldStack, TheBattleClosesOnTheFieldsStackOnlyFromTheLoopsDepth) {
     EXPECT_FALSE(cartridge::theBattleEndsOnTheFieldsStack(static_cast<std::uint16_t>(kLoopsDepth - 10)));
     EXPECT_FALSE(cartridge::theBattleEndsOnTheFieldsStack(static_cast<std::uint16_t>(kLoopsDepth + 1)));
     EXPECT_EQ(cartridge::kStackPointerAtTheBattlesEnd, 0x15F5);
+}
+
+// A graphics call parked at and resumed goes on at the call's own return: the cartridge's battle program driven a
+// host frame at a time (cartridge::BattleRun, each call that spends frames parked at and resumed on the field's stack)
+// over a drawn battle that keeps a run, shown from the first tick, holds the same cells at every loop frame wait as
+// the oracle's battle program answered inside each call, makes the same calls, and closes the same way; a script's
+// call ($04) among them.
+TEST_F(BattleWholeOracleTest, ACallParkedAndResumedGoesOnAtItsOwnReturn) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        // The first fight, with Terra's last command row past the table so the battle keeps a run; no one picks it.
+        trace::BattleScenario kept{.start = firstFightScenario(), .model = trace::measuredPresentationModel(kModelSeed)};
+        kept.start.cells.party.characters[static_cast<std::size_t>(CharacterPropId::TERRA)].commands.back() =
+            static_cast<BattleCommandId>(battle::kCommandTableRows);
+        kept.shownFromTheCartridgeAtTheStart = true;
+        const trace::BattleCheck check = oracle.checkBattle(kept);
+        EXPECT_EQ(check.differences, "") << trace::describe(kept);
+        EXPECT_TRUE(check.port.keptARun);
+        EXPECT_TRUE(check.port.shownFromTheStart);
+        EXPECT_TRUE(check.port.steps.empty());
+        EXPECT_EQ(check.port.handedWaits.size(), check.cartridge.steps.size());
+        EXPECT_GT(check.port.handedWaits.size(), 0u);
+        EXPECT_EQ(check.port.handedCourse, cartridge::HandedCourse::Ended);
+        EXPECT_FALSE(check.cartridge.scripts.empty());
+    });
 }
 
 // Frames for a battle whose answers spend none.

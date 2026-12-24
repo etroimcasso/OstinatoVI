@@ -144,6 +144,9 @@ public:
     [[nodiscard]] Answer answerUnderWay() const { return underWay_.answer; }
     // A call's answer is running: a call made now is made inside it.
     [[nodiscard]] bool answering() const { return answersUnderWay_ > 0; }
+    // Whether the party's running is stopped for the rest of the battle: by the celebration, or by the final battle's
+    // scroll until it has played.
+    [[nodiscard]] bool runningStopped() const { return runningStopped_; }
     // The graphics program's routine `call`'s command runs on the machine, as its handler is entered (the command's
     // place in its table in X, the accumulator narrow, the index registers wide): an item obtained added or the
     // items obtained merged. False for the menu queue's position ($0D), which has no answer; true for every other

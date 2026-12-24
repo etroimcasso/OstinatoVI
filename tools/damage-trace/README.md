@@ -552,7 +552,7 @@ A file's `_shared.h` declares the helpers it defines that files of other concern
 |---|---|
 | `damage_oracle.h` | `DamageOracle`, `TickClock` and `runOnLoop()`, with every concern's scenarios and results: what a test includes |
 | `traced_routines.h` | the AI's routines among the trace's, each proved to be the one the oracle binds |
-| `machine.cpp` | the oracle on the cartridge's machine: the trace and the read-set gate on it, the stops where a whole battle reads a table past its end, the machine's finds kept and handed to the graphics program's answers (`cartridge::Battle`), calling a routine; `runOnLoop()` |
+| `machine.cpp` | the oracle on the cartridge's machine: the trace and the read-set gate on it, the jumps a whole battle takes through a table past its end recorded, the machine's finds kept and handed to the graphics program's answers (`cartridge::Battle`), calling a routine; `runOnLoop()` |
 | `cell_access.cpp` | the oracle's reads and writes of cells, the writer `cartridge::StateLayer` lays through, `unwrittenReads()` and the accesses past the battle's own cells |
 | `lay_forwards.cpp` | the oracle's writers of a battle into the cells, each the port's `cartridge::StateLayer` laying through the oracle |
 | `replay.cpp`, `replay_shared.h` | `replay()`: a recorded call read back and replayed against the port |

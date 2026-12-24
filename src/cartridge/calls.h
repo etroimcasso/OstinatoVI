@@ -15,6 +15,8 @@ namespace ostinato::cartridge {
 // btlgfx_main.asm:248-250, :259-261): the formation's flags ($7E:2F49), whose fanfare bit keeps the fanfare and battle
 // event 1 from playing, and the field's battle flags ($7E:11E4), whose music bit keeps the fanfare from playing.
 struct GraphicsCall {
+    // The command byte as the entry found it; the row it runs is its slot, the low seven bits (slotOf() in
+    // graphics_commands.h).
     std::uint8_t command = 0;
     std::uint8_t slot = 0;
     std::array<std::uint8_t, 5> script{};

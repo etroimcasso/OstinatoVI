@@ -365,7 +365,7 @@ constexpr std::array<Sweep, 41> kSweeps{{
                                                                      oracle.noDanceBackground(), oracle.cartridge(),
                                                                      *aim));
      },
-     .stops = trace::battleStopRows},
+     .stops = trace::battleJumpRows},
     {.name = "intake",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const trace::IntakeCase c = trace::drawIntakeCase(rng, oracle.text(), oracle.monsterSprites(),
@@ -556,8 +556,8 @@ int runCheck(std::span<const std::uint8_t> image, const std::filesystem::path& d
                 if (sweep.stops != nullptr) {
                     for (const std::string_view row : sweep.stops()) {
                         const int count = reachCounts[row];
-                        std::printf("  %6d  %s (stopped there)\n", count, std::string{row}.c_str());
-                        log << sweep.name << " stopped at " << row << ": " << count << '\n';
+                        std::printf("  %6d  %s (handed to the cartridge)\n", count, std::string{row}.c_str());
+                        log << sweep.name << " handed to the cartridge at " << row << ": " << count << '\n';
                     }
                 }
                 for (const auto& [row, counts] : aimCounts) {

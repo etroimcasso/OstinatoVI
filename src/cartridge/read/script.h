@@ -29,11 +29,13 @@
 
 namespace ostinato::cartridge {
 
-// One command of the cartridge's queue: its four bytes, and the port's command they read as. $16-$1A read as the
-// pose reset ($0E), whose handler they run. A command the port's script has no kind for reads as none: the four
-// whose handlers return at once ($00, $04, $05, $08), the params step ($07), which only moves on to the next params
-// block, an attack's message text ($0A), a name of kind 3 or past the kinds, and a command past the table. The
-// battle program writes none of them; a landing past one of its tables can.
+// One command of the cartridge's queue: its four bytes, and the port's command they read as. The command a byte
+// runs is its slot, the byte's low seven bits (scriptSlotOf() in script_families.h): $81 reads as $01 does, and
+// $16-$1A and $96-$9A read as the pose reset ($0E), whose handler they run. A command the port's script has no kind
+// for reads as none: the four whose handlers return at once ($00, $04, $05, $08), the params step ($07), which only
+// moves on to the next params block, an attack's message text ($0A), a name of a kind the port has none for (3, and
+// 6 on), and a slot past the table's 27 rows ($1B-$7F). The battle program writes none of them; a landing past one
+// of its tables can.
 struct ScriptCommandRead {
     std::array<std::uint8_t, 4> bytes{};
     std::optional<battle::BattleScriptCommand> command;

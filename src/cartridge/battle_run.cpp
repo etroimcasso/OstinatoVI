@@ -130,7 +130,11 @@ void BattleRun::begin() {
     }
     // The run's steps go on through the loop's head: a step ends where the battle parks at the loop's frame wait.
     vm.escapes()[kLoopHeadKey].armed(false);
-    layer_.writeStartScenario(StartScenario{.start = start_, .cells = PartyCells{.party = party_}, .switches = switches_});
+    layer_.writeStartScenario(StartScenario{.start = start_,
+                                            .cells = PartyCells{.party = party_},
+                                            .switches = switches_,
+                                            .byteAboveRngPosition = start_.byteAboveRngPosition});
+    layer_.byteAboveRngPosition = start_.byteAboveRngPosition;
     battle_.begin();
     stack_.beginOnTheFieldsStack();
     stack_.stepOnTheFieldsStack();
@@ -231,11 +235,13 @@ void BattleRun::afterTheBattleWentOn() {
     if (unanswered_) {
         settle();
         throw std::logic_error("the battle program asked the graphics program for command " +
-                               std::to_string(*unanswered_) + ", which has no answer");
+                               std::to_string(*unanswered_) + ", slot " + std::to_string(graphics::slotOf(*unanswered_)) +
+                               ", which has no answer");
     }
     // A call that comes back neither parked nor settled was abandoned at the engine's guard.
     if (!stack_.parked() && battle_.course() == HandedCourse::Running) {
         battle_.stall();
+        stalledAtTheGuard_ = true;
     }
     if (battle_.course() != HandedCourse::Running) {
         settle();
@@ -272,6 +278,11 @@ std::vector<battle::BattleRequest> BattleRun::takeRequests() {
         return requests;
     }
     for (; handedOn_ < calls_.size(); ++handedOn_) {
+        for (WaitReached& wait : waitsSinceTaken_) {
+            if (wait.call == handedOn_) {
+                wait.requestsBefore = requests.size();
+            }
+        }
         for (battle::BattleRequest& request : requestsOf(calls_[handedOn_].call, calls_[handedOn_].script)) {
             requests.push_back(std::move(request));
         }
@@ -349,7 +360,15 @@ void BattleRun::soundCalled(const SoundCall&) {
     cells_.write(kWorkRam | kSoundCommandCell, taken, CellWrite::State);
 }
 
-void BattleRun::atTheLoopsFrameWait(const GraphicsCall&) {}
+void BattleRun::atTheLoopsFrameWait(const GraphicsCall&) {
+    // The cells as the battle program reached the wait: what a host compares with another run of the same battle.
+    ++waitsReached_;
+    WaitReached wait{.frame = battle_.framesRun(), .call = calls_.size() - 1};
+    const std::vector<std::uint8_t> cells =
+        machine_.vm().read(retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(wait.cells.size())});
+    std::copy(cells.begin(), cells.end(), wait.cells.begin());
+    waitsSinceTaken_.push_back(std::move(wait));
+}
 
 void BattleRun::afterTheLoopsFrame() {}
 

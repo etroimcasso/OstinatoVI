@@ -96,6 +96,58 @@ std::vector<std::string> cartridgeShown(const WholeBattleResult& cartridge, std:
     return shown;
 }
 
+// Every cell of $7E:0000-3FFF where the two sides' cells part, the first forty named, the rest counted. The stack's two
+// pages are left out, as the state comparison leaves them out: each side's own returns lie there, and what the battle
+// program reads of them ($15DB) is compared through the state.
+std::string cellsDifferences(const BattleCells& port, const BattleCells& cartridge) {
+    constexpr std::size_t kNamed = 40;
+    constexpr std::size_t kResetStackPage = 0x0100;
+    constexpr std::size_t kFieldStackPage = 0x1500;
+    constexpr std::size_t kStackPageSize = 0x100;
+    std::string lines;
+    std::size_t differing = 0;
+    for (std::size_t cell = 0; cell < port.size(); ++cell) {
+        const bool onAStackPage = (cell >= kResetStackPage && cell < kResetStackPage + kStackPageSize) ||
+                                  (cell >= kFieldStackPage && cell < kFieldStackPage + kStackPageSize);
+        if (onAStackPage || port[cell] == cartridge[cell]) {
+            continue;
+        }
+        if (differing++ < kNamed) {
+            char text[64];
+            std::snprintf(text, sizeof text, "$7E:%04zX: port %02X cartridge %02X\n", cell, port[cell], cartridge[cell]);
+            lines += text;
+        }
+    }
+    if (differing > kNamed) {
+        lines += "... and " + std::to_string(differing - kNamed) + " more cells\n";
+    }
+    return lines;
+}
+
+const char* courseName(cartridge::HandedCourse course) {
+    switch (course) {
+        case cartridge::HandedCourse::Running: return "running";
+        case cartridge::HandedCourse::Ended: return "ended";
+        case cartridge::HandedCourse::Stalled: return "stalled";
+        case cartridge::HandedCourse::Reset: return "reset";
+    }
+    return "?";
+}
+
+std::string jumpNamed(const battle::JumpPastATable& jump) {
+    return std::string{jump.where == battle::PastATable::LevelUpBonus ? "a level up's bonus" : "a command"} + " " +
+           std::to_string(jump.index);
+}
+
+// The first request made from the last loop frame wait on, on the port's side: its own last step's, or the run's last
+// wait's once the battle was handed over.
+std::size_t lastWaitsFirstRequest(const PortBattle& port) {
+    if (!port.handedWaits.empty()) {
+        return port.handedWaits.back().firstRequest;
+    }
+    return port.stepRequests.empty() ? 0 : port.stepRequests.back();
+}
+
 std::string requestDifferences(const std::vector<std::string>& port, const std::vector<std::string>& cartridge) {
     std::string lines;
     for (std::size_t i = 0; i < std::max(port.size(), cartridge.size()); ++i) {
@@ -236,15 +288,100 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
     if (!lines.empty()) {
         return check;
     }
-    // A battle the cartridge stopped where it reads a table past its end is compared at every step it reached,
-    // and no further.
-    if (cartridge.stoppedPastATable) {
-        if (port.steps.size() < cartridge.steps.size()) {
-            lines += "the cartridge's battle reached a table past its end after " +
-                     std::to_string(cartridge.steps.size()) + " steps, the port's took " +
-                     std::to_string(port.steps.size()) + "\n";
-        }
+    // The jump past a table, where either side took one: both take the same jump in the same step. From the
+    // hand-over the port's battle is the cartridge's battle program kept beside it, and the two battle programs are
+    // compared at every loop frame wait both reach, on their course and the frame they settled on, and where they
+    // settled: the write-back where both ended, the cells where both stalled or reset.
+    const std::size_t ownSteps = port.steps.size();
+    const bool cartridgeJumped = !cartridge.jumpsPastATable.empty();
+    if (port.handedOver.has_value() != cartridgeJumped) {
+        lines += port.handedOver ? "the port's battle jumped past a table at " + jumpNamed(*port.handedOver) +
+                                       ", the cartridge's did not\n"
+                                 : "the cartridge's battle jumped past a table at " +
+                                       jumpNamed(cartridge.jumpsPastATable.front().jump) + " in step " +
+                                       std::to_string(cartridge.jumpsPastATable.front().step) +
+                                       ", the port's did not\n";
         return check;
+    }
+    if (cartridgeJumped) {
+        const JumpTaken& theirs = cartridge.jumpsPastATable.front();
+        if (theirs.jump != *port.handedOver || (port.handedAtStep && theirs.step != *port.handedAtStep)) {
+            lines += "the jump past a table: port " + jumpNamed(*port.handedOver) +
+                     (port.handedAtStep ? " in step " + std::to_string(*port.handedAtStep) : std::string{}) +
+                     ", cartridge " + jumpNamed(theirs.jump) + " in step " + std::to_string(theirs.step) + "\n";
+            return check;
+        }
+    }
+    const bool handed = port.handedOver.has_value() || port.shownFromTheStart;
+    if (handed) {
+        if (cartridge.steps.size() < ownSteps) {
+            lines += "the cartridge's battle took " + std::to_string(cartridge.steps.size()) +
+                     " steps, the port's own " + std::to_string(ownSteps) + " before the hand-over\n";
+            return check;
+        }
+        const std::size_t waits = std::min(port.handedWaits.size(), cartridge.steps.size() - ownSteps);
+        for (std::size_t wait = 0; wait < waits && lines.empty(); ++wait) {
+            const std::size_t step = ownSteps + wait;
+            const CartridgeStep& theirs = cartridge.steps[step];
+            const HandedWait& ours = port.handedWaits[wait];
+            const std::string at =
+                "step " + std::to_string(step) + " (frame " + std::to_string(theirs.frame) + "), the run's";
+            if (ours.frame != theirs.frame) {
+                lines += at + ": the port's run reached it at frame " + std::to_string(ours.frame) + "\n";
+            }
+            const std::size_t portFrom = wait > 0 ? port.handedWaits[wait - 1].firstRequest
+                                        : ownSteps > 0 ? port.stepRequests[ownSteps - 1]
+                                                       : 0;
+            const std::size_t cartridgeFrom = step == 0 ? 0 : cartridge.steps[step - 1].firstCall;
+            // The run's requests show a celebration as the cartridge's one call shows it.
+            lines += named(at + ", the requests before it",
+                           requestDifferences(portShown(port, portFrom, ours.firstRequest, corpus, true),
+                                              cartridgeShown(cartridge, cartridgeFrom, theirs.firstCall, corpus)));
+            lines += named(at + ", the cells", cellsDifferences(ours.cells, theirs.cells));
+        }
+        if (!lines.empty()) {
+            return check;
+        }
+        if (port.handedWaits.size() != cartridge.steps.size() - ownSteps) {
+            lines += "the run reached " + std::to_string(port.handedWaits.size()) +
+                     " loop frame waits on the port's side after the hand-over, " +
+                     std::to_string(cartridge.steps.size() - ownSteps) + " on the cartridge's\n";
+            return check;
+        }
+        const cartridge::HandedCourse portCourse = port.handedCourse.value_or(cartridge::HandedCourse::Running);
+        if (portCourse != cartridge.course) {
+            lines += std::string{"the run's course: port "} + courseName(portCourse) + " / cartridge " +
+                     courseName(cartridge.course) + "\n";
+            return check;
+        }
+        if (cartridge.course == cartridge::HandedCourse::Running) {
+            lines += "the run did not settle within " + std::to_string(scenario.frameCap) + " frames on either side\n";
+            return check;
+        }
+        if (cartridge.course != cartridge::HandedCourse::Ended) {
+            if (port.handedStalledAtTheGuard != cartridge.stalledAtTheGuard) {
+                lines += std::string{"the run stalled "} +
+                         (cartridge.stalledAtTheGuard ? "where the engine's guard abandoned it" : "at a loop frame wait") +
+                         " on the cartridge's side, " +
+                         (port.handedStalledAtTheGuard ? "where the engine's guard abandoned it" : "at a loop frame wait") +
+                         " on the port's\n";
+                return check;
+            }
+            // A battle program the engine's guard abandoned ran on where the console runs on forever; the moment it
+            // was abandoned is the guard's, not the console's, so its frame and its cells then are not compared: the
+            // last loop frame wait both reached was. A stall at a loop frame wait by rule and a reset are the battle
+            // program's own, compared on their frame and their cells.
+            if (cartridge.stalledAtTheGuard) {
+                return check;
+            }
+            if (port.handedCourseFrame != cartridge.frames) {
+                lines += std::string{"the run "} + courseName(cartridge.course) + " on frame " +
+                         std::to_string(cartridge.frames) + " on the cartridge's side, " +
+                         std::to_string(port.handedCourseFrame) + " on the port's\n";
+            }
+            lines += named("the cells where the run settled", cellsDifferences(port.cellsAtTheSettle, cartridge.endCells));
+            return check;
+        }
     }
     // A battle past the frame cap: the cartridge's own event 4 ends one still in its loop at the next end check,
     // and the port's stops at the cap wherever it is. A battle whose outcome came before the cap and whose end
@@ -257,9 +394,9 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
         lines += "\n";
         return check;
     }
-    if (cartridge.steps.size() != port.steps.size()) {
+    if (cartridge.steps.size() != ownSteps + port.handedWaits.size()) {
         lines += "the cartridge's battle took " + std::to_string(cartridge.steps.size()) + " steps, the port's " +
-                 std::to_string(port.steps.size()) + "\n";
+                 std::to_string(ownSteps + port.handedWaits.size()) + "\n";
         return check;
     }
     if (!cartridge.ended || !port.result) {
@@ -270,7 +407,7 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
     // on, every frame of its end with them.
     const bool won = std::holds_alternative<battle::BattleWon>(port.result->outcome);
     lines += named("the requests from the last step to the close",
-                   requestDifferences(portShown(port, port.stepRequests.back(), port.requests.size(), corpus, won),
+                   requestDifferences(portShown(port, lastWaitsFirstRequest(port), port.requests.size(), corpus, won),
                                       cartridgeShown(cartridge, cartridge.steps.back().firstCall, cartridge.calls.size(),
                                                      corpus, true)));
     if (port.frames != cartridge.frames) {

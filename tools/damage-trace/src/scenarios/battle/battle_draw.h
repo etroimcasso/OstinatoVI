@@ -294,16 +294,17 @@ struct LoopStep {
 // byte standing. A drawn battle has no player, so no step of one takes a command in.
 [[nodiscard]] std::span<const std::string_view> battleReachRows();
 
-// The rows of a battle the cartridge stopped where it jumps through a table past its end, one per place a battle
-// stops at (PastATable): a level up's bonus and a command. They count the draws that reach one; a sweep needs none
-// of them reached, and no draw is aimed at them.
-[[nodiscard]] std::span<const std::string_view> battleStopRows();
+// The rows of a battle that jumped through a table past its end on both sides and was handed to the cartridge's
+// battle program from there, one per place a battle jumps at (PastATable): a level up's bonus and a command. They
+// count the draws that reach one; a sweep needs none of them reached, and no draw is aimed at them.
+[[nodiscard]] std::span<const std::string_view> battleJumpRows();
 
 // The rows `check`'s battle reached, from the scenario and the port's battle (the two sides having been
 // found the same, or the port's side alone). The two escape rows are read from the cartridge's action
 // slots, since the port's escape is made and run within one step: a slot whose word becomes the escape's
-// between two steps, with the escape job's offset or a party slot's as its attack. A battle the cartridge
-// stopped past a table reaches what its compared steps show and its stop row; nothing of how it ends.
+// between two steps, with the escape job's offset or a party slot's as its attack. A battle handed to the
+// cartridge's battle program at a jump past a table reaches what the port's own steps show and its jump row; nothing
+// of how it ends.
 [[nodiscard]] std::vector<std::string_view> battleReached(const BattleScenario& scenario, const BattleCheck& check);
 
 }  // namespace ostinato::trace

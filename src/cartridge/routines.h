@@ -267,10 +267,8 @@ inline constexpr const char* kMagicEventUndodgeableKey = "Magic's undodgeable bi
 //     party member's random pick queues any command its two tests let through (RandCharAction :692-703), so a
 //     pick of $34-$7F reaches this jump.
 inline constexpr std::uint32_t kLevelUpBonusIndex = 0xC260F0;
-inline constexpr std::uint32_t kLevelUpBonusJump = kLevelUpBonusIndex + 1;
 inline constexpr std::uint32_t kCommandIndex = kCommandCall - 1;
 inline constexpr std::uint32_t kAttacksCommandIndex = 0xC2155C;
-inline constexpr std::uint32_t kAttacksCommandJump = kAttacksCommandIndex + 1;
 using battle::kCommandTableRows;
 using battle::kLevelUpBonuses;
 // The esper table (GenjuProp): eleven bytes a row, the level-up bonus the last.
@@ -278,11 +276,8 @@ inline constexpr std::uint32_t kEsperTable = 0xD86E00;
 inline constexpr std::uint32_t kEsperRowBytes = 11;
 inline constexpr std::uint32_t kEsperBonusByte = 10;
 inline constexpr const char* kLevelUpBonusIndexKey = "a level up's bonus taken as an index";
-inline constexpr const char* kLevelUpBonusJumpKey = "a level up's jump past the bonuses";
 inline constexpr const char* kCommandIndexKey = "a command taken as an index";
-inline constexpr const char* kCommandJumpKey = "a command's jump past the commands";
 inline constexpr const char* kAttacksCommandIndexKey = "an attack's command taken as an index";
-inline constexpr const char* kAttacksCommandJumpKey = "an attack's command's jump past the commands";
 inline constexpr std::uint32_t kGraphicsCommandTable = 0xC10008;
 inline constexpr std::uint32_t kGraphicsProgramBank = 0xC10000;
 // The graphics program's routines for the party's sheets, looks and place in the scene (btlgfx/btlgfx_main.asm):

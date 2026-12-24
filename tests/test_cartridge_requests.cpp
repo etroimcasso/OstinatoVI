@@ -12,6 +12,7 @@
 #include "battle/battle_end.h"
 #include "battle/battle_requests.h"
 #include "battle/battle_script.h"
+#include "ostinato/attack_id.h"
 #include "ostinato/item_id.h"
 
 #include "cartridge/calls.h"
@@ -98,7 +99,7 @@ TEST(CartridgeRequests, AScriptPlaysTheCommandsRead) {
 // out of the script played.
 TEST(CartridgeRequests, AScriptLeavesOutTheCommandsThatShowNothing) {
     std::vector<ScriptCommandRead> script;
-    for (const std::uint8_t command : {0x00, 0x04, 0x05, 0x07, 0x08}) {
+    for (const std::uint8_t command : {0x00, 0x04, 0x05, 0x07, 0x08, 0x80}) {
         script.push_back(ScriptCommandRead{.bytes = {command, 0x00, 0x00, 0x00}});
     }
     script.push_back(
@@ -110,11 +111,13 @@ TEST(CartridgeRequests, AScriptLeavesOutTheCommandsThatShowNothing) {
 }
 
 // A script command the console shows and the port's script has no kind for throws: an attack's message text, a name
-// of kind 3, and a command past the graphics program's table.
+// of a kind the port has none for (3, and 6 on), and a slot past the script table's 27 rows, with or without bit 7.
 TEST(CartridgeRequests, AScriptCommandThePortCannotShowThrows) {
     for (const ScriptCommandRead& read : {ScriptCommandRead{.bytes = {0x0A, 0x05, 0x00, 0x00}},
                                           ScriptCommandRead{.bytes = {0x01, 0x03, 0x20, 0x00}},
-                                          ScriptCommandRead{.bytes = {0x1B, 0x00, 0x00, 0x00}}}) {
+                                          ScriptCommandRead{.bytes = {0x01, 0x06, 0x20, 0x00}},
+                                          ScriptCommandRead{.bytes = {0x1B, 0x00, 0x00, 0x00}},
+                                          ScriptCommandRead{.bytes = {0x9B, 0x00, 0x00, 0x00}}}) {
         const std::vector<ScriptCommandRead> script{read};
         EXPECT_THROW(static_cast<void>(requestsOf(GraphicsCall{.command = cartridge::graphics::kPlayBattleScript}, script)),
                      std::logic_error)
@@ -132,6 +135,39 @@ TEST(CartridgeScript, TheTablesLastFiveRowsReadAsThePoseReset) {
         ASSERT_TRUE(script[i].command) << i;
         EXPECT_EQ(std::get<battle::PoseReset>(*script[i].command).battler.index(), static_cast<int>(i + 1));
     }
+}
+
+// A script byte runs the slot its low seven bits name: $81 shows the name $01 shows, and $8E and $96 run the pose
+// reset, read through readScript() and played through requestsOf().
+TEST(CartridgeScript, AScriptByteWithBitSevenRunsItsSlot) {
+    const std::vector<std::uint8_t> queue{0x81, 0x00, 0x05, 0x00, 0x8E, 0x01, 0x00, 0x00,
+                                          0x96, 0x02, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00};
+    const std::vector<ScriptCommandRead> script = cartridge::readScript(cartridge::ScriptBytes{.queue = queue});
+    ASSERT_EQ(script.size(), 3u);
+    EXPECT_EQ(script[0].bytes[0], 0x81);
+    ASSERT_TRUE(script[0].command);
+    EXPECT_EQ(std::get<battle::AttackNameShown>(*script[0].command).attack, static_cast<AttackId>(5));
+    ASSERT_TRUE(script[1].command);
+    EXPECT_EQ(std::get<battle::PoseReset>(*script[1].command).battler.index(), 1);
+    ASSERT_TRUE(script[2].command);
+    EXPECT_EQ(std::get<battle::PoseReset>(*script[2].command).battler.index(), 2);
+    const auto played = onlyRequest<battle::RunBattleScript>(
+        requestsOf(GraphicsCall{.command = cartridge::graphics::kPlayBattleScript}, script));
+    ASSERT_EQ(played.commands.size(), 3u);
+    EXPECT_EQ(std::get<battle::AttackNameShown>(played.commands[0]).attack, static_cast<AttackId>(5));
+    EXPECT_EQ(std::get<battle::PoseReset>(played.commands[2]).battler.index(), 2);
+}
+
+// A call's command byte runs the slot its low seven bits name: $84 plays the script, $80 opens the scene, and $8E,
+// slot $0E, lies past the table as $0E does.
+TEST(CartridgeRequests, ACallWithBitSevenRunsItsSlot) {
+    const std::vector<ScriptCommandRead> script{
+        ScriptCommandRead{.bytes = {0x02, 0x10, 0x00, 0x00}, .command = battle::BattleMessage{.message = 0x10}}};
+    const auto played = onlyRequest<battle::RunBattleScript>(requestsOf(GraphicsCall{.command = 0x84}, script));
+    ASSERT_EQ(played.commands.size(), 1u);
+    EXPECT_EQ(std::get<battle::BattleMessage>(played.commands[0]).message, 0x10);
+    EXPECT_NO_THROW(onlyRequest<battle::OpenBattleScene>(requestsOfCommand(0x80)));
+    EXPECT_THROW((void)requestsOfCommand(0x8E), std::logic_error);
 }
 
 TEST(CartridgeRequests, AnItemObtainedCarriesTheItemOfTheCallsRecord) {

@@ -2,16 +2,49 @@
 
 #include "cartridge/machine_cells.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include "retropp/memory_region.h"
 
 namespace ostinato::cartridge {
 
-void MachineCells::write(std::uint32_t at, std::span<const std::uint8_t> bytes, CellWrite) {
-    machine_.vm().write(retropp::MemoryRegion{.at = at, .size = static_cast<std::uint32_t>(bytes.size())}, bytes);
+void MachineCells::write(std::uint32_t at, std::span<const std::uint8_t> bytes, CellWrite kind) {
+    // What a routine has in flight is laid for a routine run alone on a laid state. A battle program kept running
+    // has nothing in flight at a loop frame wait: those cells hold what its own last action left, and stay so.
+    if (kind == CellWrite::InFlight) {
+        return;
+    }
+    const retropp::MemoryRegion where{.at = at, .size = static_cast<std::uint32_t>(bytes.size())};
+    const std::vector<std::uint8_t> held = machine_.vm().read(where);
+    for (std::size_t i = 0; i < held.size(); ++i) {
+        before_[at + static_cast<std::uint32_t>(i)] = held[i];
+    }
+    machine_.vm().write(where, bytes);
 }
+
+void MachineCells::putBack(std::uint32_t at, std::uint8_t bits) {
+    const auto held = before_.find(at);
+    if (held == before_.end()) {
+        return;
+    }
+    const auto byte = static_cast<std::uint8_t>((read(at) & ~bits) | (held->second & bits));
+    const std::array<std::uint8_t, 1> bytes{byte};
+    machine_.vm().write(retropp::MemoryRegion{.at = at, .size = 1}, bytes);
+}
+
+void MachineCells::leaveOut(std::uint32_t at, std::uint32_t count) {
+    for (std::uint32_t cell = at; cell < at + count; ++cell) {
+        putBack(cell, 0xFF);
+    }
+}
+
+void MachineCells::leaveOutBits(std::uint32_t at, std::uint8_t bits) { putBack(at, bits); }
+
+void MachineCells::leaveOutAsCarriedToNothing(std::uint32_t at, std::uint32_t count) { leaveOut(at, count); }
 
 std::uint8_t MachineCells::read(std::uint32_t at) {
     return machine_.vm().read(retropp::MemoryRegion{.at = at, .size = 1})[0];

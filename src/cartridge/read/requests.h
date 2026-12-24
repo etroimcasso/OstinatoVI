@@ -15,8 +15,9 @@
 //   $03  CloseBattleMenu for the slot byte's party slot.
 //   $04  RunBattleScript holding the script's commands. A command whose handler returns at once ($00, $04, $05,
 //        $08) and the params step ($07) show nothing and are left out; any other command the port's script has no
-//        kind for — an attack's message text ($0A), a name of kind 3, or a byte past the graphics program's
-//        tables — throws std::logic_error naming the command, since the console would show it.
+//        kind for — an attack's message text ($0A), a name of a kind the port has none for (3, and 6 on), or a slot
+//        past the script table's 27 rows — throws std::logic_error naming the byte, since the console would show it.
+//        A command's slot is its byte's low seven bits (scriptSlotOf() in cartridge/read/script_families.h).
 //   $05  AddItemObtained of the item in the call's item record.
 //   $06  RefreshMonsterNames.
 //   $07  none: its handler returns at once (BtlGfx_07 btlgfx_main.asm:286-287).
@@ -31,9 +32,10 @@
 //   $0B  RefreshBattleMenu for the slot byte's party slot.
 //   $0C  ScrollFinalBattleBackground.
 //
-// $0D, which the battle program never asks for, and a command of $0E or more, which the graphics program
-// would jump through its table past the end with (BtlGfxTbl :87-101), throw std::logic_error naming the
-// command.
+// The command a call runs is its byte's slot, the low seven bits (slotOf() in cartridge/graphics_commands.h): $84
+// plays the script as $04 does. $0D, which the battle program never asks for, and a slot of $0E or more, which the
+// graphics program would jump through its table past the end with (BtlGfxTbl :87-101), throw std::logic_error naming
+// the command and its slot.
 #pragma once
 
 #include <span>

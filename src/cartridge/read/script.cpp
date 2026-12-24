@@ -39,10 +39,12 @@ std::vector<ScriptCommandRead> readScript(const ScriptBytes& bytes) {
         for (std::size_t i = 0; i < cells::kQueueCommandSize; ++i) {
             read.bytes[i] = bytes.queue[at + i];
         }
-        const QueueCommand& command = read.bytes;
-        if (command[0] == kScriptEnd) {
+        if (read.bytes[0] == kScriptEnd) {
             break;
         }
+        // The families read the slot the byte runs; the raw bytes stay in the read.
+        QueueCommand command = read.bytes;
+        command[0] = scriptSlotOf(read.bytes[0]);
         switch (command[0]) {
         case kNameScriptCommand:
         case kMonsterNameScriptCommand:
@@ -114,7 +116,7 @@ bool battleEventStopsTime(std::uint8_t event) {
 
 bool scriptStopsTime(std::span<const std::uint8_t> queue) {
     for (std::size_t at = 0; at + 1 < queue.size() && queue[at] != kScriptEnd; at += cells::kQueueCommandSize) {
-        if (queue[at] == kBattleEventScriptCommand && battleEventStopsTime(queue[at + 1])) {
+        if (scriptSlotOf(queue[at]) == kBattleEventScriptCommand && battleEventStopsTime(queue[at + 1])) {
             return true;
         }
     }

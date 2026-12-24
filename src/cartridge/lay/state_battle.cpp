@@ -89,9 +89,11 @@ void StateLayer::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& state
                                                            (state.preemptive ? kPreemptiveBit : 0) |
                                                            (state.monsterListChanged ? kMonsterNamesChangedBit : 0) |
                                                            (state.runActionQueued ? kRunActionWaitingBit : 0)));
+    leaveOutBits(kBattleFlags0, kSwirlSuppressedBit | kBattleFlags0NeverSetBits);
     layByteAsTheCartridgeHoldsIt(kLastAttackLevel, state.lastAttackLevel);
     layByteAsTheCartridgeHoldsIt(kLastAttackStat, state.lastAttackStat);
     layByteAsTheCartridgeHoldsIt(kAttackRecordFlags, state.lastAttackPhysical ? kPhysicalHitBit : 0);
+    leaveOutBits(kAttackRecordFlags, static_cast<std::uint8_t>(~kPhysicalHitBit));
     // Shadow available, among the field's other characters, which the battle never reads.
     const std::uint8_t available = readByte(kAvailableCharacters);
     layByteAsTheCartridgeHoldsIt(kAvailableCharacters,
@@ -129,6 +131,7 @@ void StateLayer::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& state
     layByteAsTheCartridgeHoldsIt(kLastClockFrame, state.lastTimeUpdateFrame);
     // A story countdown that ran out (bit 5 of the field's timer flags; the other bits are the field's).
     layByteAsTheCartridgeHoldsIt(kFieldTimerFlags, state.eventTimerExpired ? kCountdownRanOutBit : 0);
+    leaveOutBits(kFieldTimerFlags, static_cast<std::uint8_t>(~kCountdownRanOutBit));
     // Between actions no damage waits to be shown: the start's fill, and after every attack's numerals
     // the apply-and-show routine marks every target's taken and healed words empty (:16265-16271). No
     // follow-up spell or message waits either: the fill, and each attack's use of them stores $FF again
@@ -146,6 +149,10 @@ void StateLayer::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& state
     layWordAsTheCartridgeHoldsIt(kMenusToRefresh, maskOf(state.menusToRefresh));
     layWordAsTheCartridgeHoldsIt(kCounterAiNotRunState, static_cast<std::uint16_t>(~maskOf(state.counterAiRanThisStep)));
     layWordAsTheCartridgeHoldsIt(kNotAttackedThisStepState, static_cast<std::uint16_t>(~maskOf(state.attackedThisStep)));
+    for (const std::uint32_t mask : {kCounterAiNotRunState, kNotAttackedThisStepState}) {
+        leaveOutBits(mask, static_cast<std::uint8_t>(~kPartySlotBits));
+        leaveOutBits(mask + 1, static_cast<std::uint8_t>(~kMonsterSlotBits));
+    }
 
     layLine(kAdvanceWaitLineStart, kAdvanceWaitLine, state.advanceWaitQueue);
     layLine(kActionLineStart, kActionLine, state.actionQueue);

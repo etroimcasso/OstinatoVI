@@ -39,18 +39,34 @@ BattleSim::BattleSim(const BattleStart& start, game::Party party, game::BattleSw
 BattleSim::~BattleSim() = default;
 BattleSim::BattleSim(BattleSim&&) noexcept = default;
 
+void BattleSim::showTheRunFromTheFirstTick() {
+    if (!run_) {
+        throw std::logic_error("a battle with no run on the cartridge cannot be shown from it");
+    }
+    if (run_->begun()) {
+        throw std::logic_error("a battle is shown from the cartridge's run from its first tick before any tick has run");
+    }
+    shownFromTheRun_ = true;
+}
+
 void BattleSim::tick(const BattleInput& input) {
     if (result_) {
-        return;
-    }
-    if (shownFromTheRun_) {
-        spendTheRunsFrame(input, state_, std::nullopt);
-        takeTheRunsResult();
         return;
     }
     // The run begins on the first tick, before that tick's frame: the battle's start, to the opening's call.
     if (run_ && !run_->begun()) {
         run_->begin();
+        if (shownFromTheRun_) {
+            // The run's opening call is the scene's opening the battle asked for as it was built: shown from here, its
+            // calls after that one are handed on.
+            run_->show();
+            (void)run_->takeRequests();
+        }
+    }
+    if (shownFromTheRun_) {
+        spendTheRunsFrame(input, state_, std::nullopt);
+        takeTheRunsResult();
+        return;
     }
     // What the first party member's sheet left past the records this frame, in the presentation's tick
     // before this one, and the byte its look refresh left below the first record come before anything the
@@ -89,10 +105,14 @@ void BattleSim::tick(const BattleInput& input) {
         }
     }
     const std::optional<JumpPastATable> portsJump = state_.handedToTheCartridge;
-    if (jumpsPossible_ && !run_ && (portsJump || levelUpJumpAhead_)) {
-        throw std::logic_error("the battle jumps past a table at " + jumpNamed(portsJump ? *portsJump : *levelUpJumpAhead_) +
-                               ", and the battle program that runs on from there is the cartridge's, whose image the "
-                               "battle was not given (BattleStart::cartridgeImage)");
+    if (!run_ && (portsJump || levelUpJumpAhead_)) {
+        const std::string at = jumpNamed(portsJump ? *portsJump : *levelUpJumpAhead_);
+        throw std::logic_error(
+            jumpsPossible_ ? "the battle jumps past a table at " + at +
+                                 ", and the battle program that runs on from there is the cartridge's, whose image the "
+                                 "battle was not given (BattleStart::cartridgeImage)"
+                           : "the battle jumps past a table at " + at +
+                                 ", which a battle that starts as this one did cannot reach (jumpsArePossible())");
     }
     if (run_) {
         spendTheRunsFrame(input, before ? *before : state_, portsJump);
@@ -156,7 +176,7 @@ std::optional<cartridge::HandedCourse> BattleSim::handedCourse() const {
 }
 
 std::vector<BattleRequest> BattleSim::takeRequests() {
-    if (shownFromTheRun_) {
+    if (shownFromTheRun_ && run_->begun()) {
         return run_->takeRequests();
     }
     if (run_) {

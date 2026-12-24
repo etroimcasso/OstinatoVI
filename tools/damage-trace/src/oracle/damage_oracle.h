@@ -783,14 +783,11 @@ private:
     // The loop's head reached, or TerminateBattle's return, with the stack pointer found there.
     void stepEnded(std::uint16_t stackPointer, bool closed);
     // An index about to be taken for a jump through a table, or the random pick about to test its rows: where the
-    // cells say it reads past the table's end, the escape `stopKey` at the next instruction is armed, which stops
-    // the battle there (stopPastATable()).
-    void indexAboutToBeTaken(PastATable where, const char* stopKey);
-    // The battle stopped at the jump or the tests `indexAboutToBeTaken()` found past a table, with the stack
-    // pointer found there: the step ends, the battle goes no further, and the field's call returns.
-    std::uint16_t stopPastATable(std::uint16_t stackPointer);
-    // The stop the last indexAboutToBeTaken() armed.
-    std::optional<StoppedPastATable> stopArmed_;
+    // cells say it reads past the table's end, the jump is recorded with the step whose body takes it
+    // (WholeBattleResult::jumpsPastATable), and the battle program goes on into what lies past the table. From the
+    // first jump on the battle runs inside one call of the field's: no step ends at the loop's head, and its loop frame
+    // waits are read as steps until it closes, stalls or resets.
+    void indexAboutToBeTaken(PastATable where);
     void writeItemsObtained(const battle::ItemsObtained& list);
     [[nodiscard]] battle::ItemsObtained readItemsObtained();
     // The items-obtained list's last three places, which a battle's start leaves as they are

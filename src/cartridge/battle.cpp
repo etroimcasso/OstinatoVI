@@ -96,6 +96,7 @@ void Battle::answer(const GraphicsCall& call) {
 }
 
 Battle::Answer Battle::take(const GraphicsCall& call) {
+    const std::uint8_t command = graphics::slotOf(call.command);
     if (underWay_.answer != Answer::None) {
         throw std::logic_error("a call's answer is taken while another's is taken and not finished");
     }
@@ -111,14 +112,14 @@ Battle::Answer Battle::take(const GraphicsCall& call) {
         int& underWay;
         ~Answered() { --underWay; }
     } answered{answersUnderWay_};
-    if (call.command == kOpenBattleScene) {
+    if (command == kOpenBattleScene) {
         answerTheOpening();
         // The opening's frames, which a battle's start alone runs none of.
         underWay_.answer = Answer::TheOpening;
         return underWay_.answer;
     }
     // The loop's frame wait (:72-73): every path back to the loop's head passes it first.
-    if (atTheLoopsFrameWait_ && call.command == kOneFrame) {
+    if (atTheLoopsFrameWait_ && command == kOneFrame) {
         atTheLoopsFrameWait_ = false;
         // The console's next interrupt crashes a wait whose handler reaches the trampolines, or whose stack lies in
         // the register space: the battle goes no further.
@@ -140,7 +141,7 @@ Battle::Answer Battle::take(const GraphicsCall& call) {
     // The wrap-up's frame waits (:12076-12080): the same routine as the loop's, a frame with the clock
     // whoever asks (BtlGfx_01 btlgfx_main.asm:392-409), whose interrupt leaves its byte at $15DB at the
     // wrap-up's depth.
-    if (call.command == kOneFrame) {
+    if (command == kOneFrame) {
         layWhatTheInterruptLeavesAtTheWait(call);
         underWay_.answer = Answer::AWrapUpWait;
         return underWay_.answer;
@@ -149,14 +150,14 @@ Battle::Answer Battle::take(const GraphicsCall& call) {
     // it back (:464-465): BtlGfx_02's call of the menu queue update and that update's last call of _c102b2 (:481,
     // :513) leave their returns below the graphics call, the second's high byte at $15DB. A member queued already
     // never reaches this route. Outside the loop's frame the next wait's interrupt covers what they leave.
-    if (call.command == kOpenMenu && clockOnTheLoopsFrame_ && readByte(kMenuQueueGuard) == 0) {
+    if (command == kOpenMenu && clockOnTheLoopsFrame_ && readByte(kMenuQueueGuard) == 0) {
         std::uint16_t at = call.stackPointer;
         for (const std::uint8_t byte : frameOf({returnBytes(kBtlGfx02MenuQueueCall), returnBytes(kMenuQueueUpdateSlotCall)})) {
             writeByte(kWorkRam + at--, byte);
         }
         return Answer::None;
     }
-    if (call.command == kPlayBattleScript) {
+    if (command == kPlayBattleScript) {
         takeTheScript(call);
         underWay_.answer = Answer::AScript;
         return underWay_.answer;
@@ -165,7 +166,7 @@ Battle::Answer Battle::take(const GraphicsCall& call) {
     // the menus close with the clock called (:246), and, unless the fanfare is off (:248-250), two frames
     // pass with the clock called (:257-258), then battle event 1 plays — a script's own frames with time
     // stopped, then its tail (:273, G:38208-38237, G:22413-22418).
-    if (call.command == kVictory) {
+    if (command == kVictory) {
         runningStopped_ = true;
         underWay_.fanfare = (call.formationFlags & kFanfareOffBit) == 0;
         if (underWay_.fanfare) {
@@ -176,7 +177,7 @@ Battle::Answer Battle::take(const GraphicsCall& call) {
     }
     // The final battle's scroll (BtlGfx_0c :120-149) stops battle time (:135) and the party's running (:137)
     // until the scroll has played, partway through the script that follows it (_c19275 :22102-22104).
-    if (call.command == kScrollFinalBattle) {
+    if (command == kScrollFinalBattle) {
         runningStopped_ = true;
         scrolling_ = true;
         // Its last lines zero $6178-$6235, the four slots' vanish counts among them (:144-148).
@@ -313,10 +314,11 @@ void Battle::layTheNextStage() {
 }
 
 bool Battle::runTheCommandsRoutine(const GraphicsCall& call) {
-    // The handlers are entered as the graphics program's entry leaves them: the command's place in its
-    // table in X, the accumulator narrow and the index registers wide.
-    const auto tableIndex = static_cast<std::uint16_t>(call.command * 2);
-    switch (call.command) {
+    // The handlers are entered as the graphics program's entry leaves them: the slot's place in its table in X, the
+    // accumulator narrow and the index registers wide.
+    const std::uint8_t slot = graphics::slotOf(call.command);
+    const auto tableIndex = static_cast<std::uint16_t>(slot * 2);
+    switch (slot) {
         case kAddItemObtained:
             routines_.addItemObtained(tableIndex, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
             return true;

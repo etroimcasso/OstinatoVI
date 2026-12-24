@@ -975,7 +975,7 @@ add_executable(ostinato-vi-battle-whole-tests
     tests/oracle/test_equipment_change_oracle.cpp
     tests/oracle/test_intake_oracle.cpp
     tests/oracle/test_interrupt_frame.cpp
-    tests/oracle/test_past_a_table_oracle.cpp
+    tests/oracle/test_handed_to_the_cartridge_oracle.cpp
     tests/oracle/test_random_pick_oracle.cpp
     tests/oracle/test_stance_oracle.cpp)
 target_compile_features(ostinato-vi-battle-whole-tests PRIVATE cxx_std_20)

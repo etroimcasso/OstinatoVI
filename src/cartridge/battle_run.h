@@ -37,10 +37,12 @@
 //     if (run.course() == cartridge::HandedCourse::Ended) party = run.result()->party;
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "battle/battle_requests.h"
@@ -84,6 +86,17 @@ struct RunJump {
     std::uint64_t frame = 0;
 };
 
+// The battle's cells ($7E:0000-3FFF) as the run's battle program reached a loop frame wait, before anything is laid
+// at it and before its frame runs, with the machine's frames run before it, the wait's call's place among the run's
+// calls, and, once the calls are handed on as requests (takeRequests()), how many of that taking's requests the calls
+// before the wait's made.
+struct WaitReached {
+    std::array<std::uint8_t, 0x4000> cells{};
+    std::uint64_t frame = 0;
+    std::size_t call = 0;
+    std::size_t requestsBefore = 0;
+};
+
 class BattleRun final : private MachineHooks, private BattleHooks {
 public:
     // A run of the battle `start` starts, with `party` and `switches`, on a machine hosting `start.cartridgeImage`,
@@ -120,6 +133,9 @@ public:
 
     // How the run goes, and what the game keeps once it has closed.
     [[nodiscard]] HandedCourse course() const noexcept { return battle_.course(); }
+    // A stalled run stalled where the engine's guard abandoned its battle program (a landing that runs on without
+    // reaching a graphics call), not at a loop frame wait by rule.
+    [[nodiscard]] bool stalledAtTheGuard() const noexcept { return stalledAtTheGuard_; }
     // What the game keeps from the run's battle: read when the run closes (HandedCourse::Ended), and empty while it
     // runs and for a run that stalled or ended in a reset.
     [[nodiscard]] const std::optional<battle::BattleResult>& result() const noexcept { return result_; }
@@ -129,12 +145,18 @@ public:
     [[nodiscard]] const std::optional<battle::BattleOutcome>& ending() const noexcept { return ending_; }
     // The jumps past a table the run's battle program took, in order, and whether it took one on the current frame.
     [[nodiscard]] const std::vector<RunJump>& jumps() const noexcept { return jumps_; }
+    // The loop frame waits the battle program has reached in all, and the cells as it reached each one since they were
+    // last taken, oldest first.
+    [[nodiscard]] std::size_t waitsReached() const noexcept { return waitsReached_; }
+    [[nodiscard]] std::vector<WaitReached> takeWaitsReached() { return std::exchange(waitsSinceTaken_, {}); }
     [[nodiscard]] bool jumpedThisFrame() const noexcept { return !jumps_.empty() && jumps_.back().frame == frame_; }
     // The host frames spent since begin(), and the machine's frames run.
     [[nodiscard]] std::uint64_t framesSpent() const noexcept { return frame_; }
     [[nodiscard]] std::uint64_t framesRun() const { return battle_.framesRun(); }
     // The call the run is parked at, and the answer it spends.
     [[nodiscard]] Battle::Answer parkedAnswer() const { return battle_.answerUnderWay(); }
+    // Whether the run's battle program has stopped the party's running for the rest of the battle (Battle::runningStopped()).
+    [[nodiscard]] bool runningStopped() const { return battle_.runningStopped(); }
 
     [[nodiscard]] Machine& machine() noexcept { return machine_; }
 
@@ -187,6 +209,7 @@ private:
     bool begun_ = false;
     bool shown_ = false;
     bool settled_ = false;
+    bool stalledAtTheGuard_ = false;
     std::uint64_t frame_ = 0;
     // The frames spent on the call parked at.
     std::uint64_t spentOnTheCall_ = 0;
@@ -197,6 +220,8 @@ private:
     // A command the battle program asked for that has no answer (the menu queue's position).
     std::optional<std::uint8_t> unanswered_;
     std::vector<RunJump> jumps_;
+    std::size_t waitsReached_ = 0;
+    std::vector<WaitReached> waitsSinceTaken_;
     // The cells the result is read against, taken once the start is laid; the ending decided; the result.
     bool begunTheBattleProgram_ = false;
     RunBeginning beginning_;

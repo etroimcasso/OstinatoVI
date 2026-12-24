@@ -247,11 +247,11 @@ constexpr std::array<ReachRow, 3> kSeatRowsByPlace{kSeatThroughARecordRow, kSeat
 // The actor byte of a record that holds no one, as the first fight's record 2 holds it.
 constexpr auto kNoActor = static_cast<CharacterPropId>(0xFF);
 
-// The rows of a battle stopped where the cartridge reads a table past its end (WholeBattleResult::
-// stoppedPastATable), one per place, in PastATable's order.
-constexpr std::array<std::string_view, 2> kStopRows{{
-    "a level up's bonus past its table",
-    "a command past its table",
+// The rows of a battle that jumped through a table past its end on both sides (WholeBattleResult::jumpsPastATable,
+// PortBattle::handedOver), one per place, in PastATable's order.
+constexpr std::array<std::string_view, 2> kJumpRows{{
+    "a level up's bonus past its table taken",
+    "a command past its table taken",
 }};
 
 // The word the party's escape stores in its action slot: the escape's command, and the escape job's
@@ -1107,21 +1107,21 @@ std::string describe(const BattleScenario& scenario) {
 
 std::span<const std::string_view> battleReachRows() { return kReachRows; }
 
-std::span<const std::string_view> battleStopRows() { return kStopRows; }
+std::span<const std::string_view> battleJumpRows() { return kJumpRows; }
 
 std::vector<std::string_view> battleReached(const BattleScenario& scenario, const BattleCheck& check) {
     std::vector<std::string_view> reached;
     const auto reach = [&](ReachRow row) { reached.push_back(kReachRows[row]); };
     const PortBattle& port = check.port;
-    // A battle stopped past a table counts what its compared steps show and the requests made before the last
-    // of them, and its stop.
-    const std::optional<StoppedPastATable>& stopped = check.cartridge.stoppedPastATable;
-    const std::size_t compared = stopped ? std::min(port.steps.size(), check.cartridge.steps.size()) : port.steps.size();
+    // A battle handed to the cartridge's battle program counts what the port's own steps show and the requests made
+    // before the last of them, and its jump; nothing of how it ends.
+    const std::optional<battle::JumpPastATable>& handedOver = port.handedOver;
+    const std::size_t compared = port.steps.size();
     if (compared == 0) {
         return reached;
     }
     const std::span<const battle::BattleState> portSteps = std::span(port.steps).first(compared);
-    const std::size_t requestsMade = stopped ? port.stepRequests[compared - 1] : port.requests.size();
+    const std::size_t requestsMade = handedOver ? port.stepRequests[compared - 1] : port.requests.size();
     const std::span<const battle::BattleRequest> portRequests = std::span(port.requests).first(requestsMade);
     const std::span<const battle::PartyLooks> portLooks = std::span(port.looks).first(compared);
     const battle::BattleState& first = portSteps.front();
@@ -1463,8 +1463,8 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     }
     if (byTheJob) reach(kEscapeJobRow);
     if (byAMember) reach(kEscapeMemberRow);
-    if (stopped) {
-        reached.push_back(kStopRows[static_cast<std::size_t>(stopped->where)]);
+    if (handedOver) {
+        reached.push_back(kJumpRows[static_cast<std::size_t>(handedOver->where)]);
         return reached;
     }
     if (!port.result) {

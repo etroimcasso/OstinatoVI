@@ -33,6 +33,8 @@
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
 
+#include "retropp/memory_region.h"
+
 #include "cartridge/cells/damage/per_target.h"
 #include "cartridge/lay/bytes.h"
 #include "cartridge/read/requests.h"
@@ -247,14 +249,31 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                       const CharacterBattleSheets& sheets) {
     battle::BattleHooks hooks;
     battle::CommandExecutor executor{hooks, text, sprites};
-    battle::BattleSim sim{scenario.start.start, scenario.start.cells.party, scenario.start.switches, text, sprites,
-                          executor};
+    battle::BattleStart start = scenario.start.start;
+    start.byteAboveRngPosition = scenario.start.byteAboveRngPosition;
+    battle::BattleSim sim{start, scenario.start.cells.party, scenario.start.switches, text, sprites, executor};
     PortBattle port;
+    port.keptARun = sim.run() != nullptr;
+    if (scenario.shownFromTheCartridgeAtTheStart) {
+        sim.showTheRunFromTheFirstTick();
+        port.shownFromTheStart = true;
+    }
+    // The run's cells as they stand, read as the cartridge's side reads a step's.
+    const auto cellsOfTheRun = [&] {
+        BattleCells cells{};
+        const std::vector<std::uint8_t> bytes = sim.run()->machine().vm().read(
+            retropp::MemoryRegion{.at = cartridge::cells::kWorkRam, .size = static_cast<std::uint32_t>(cells.size())});
+        std::copy(bytes.begin(), bytes.end(), cells.begin());
+        return cells;
+    };
     // The frames the presentation still has to play: the opening's, the scripts' and the wrap-up's wait. A
     // tick with none left is the loop's frame wait. A frame that refreshes a party member's look says so
     // (Frame::refreshesALook): the loop's frame wait, each of the wrap-up's, and the four of a script's tail.
     struct Playing {
         Frame frame;
+        // One of the opening's frames: the opening ends on the first idle frame after them, which is the loop's first
+        // frame wait's, so none of them is played idle.
+        bool opening = false;
         // The last frame of the final battle's scroll, played with time stopped in the script that follows the
         // scroll's request (_c19275 btlgfx_main.asm:22102-22104): the party may run again once it has played.
         bool endsTheScroll = false;
@@ -274,7 +293,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         for (battle::BattleRequest& request : sim.takeRequests()) {
             if (std::holds_alternative<battle::OpenBattleScene>(request)) {
                 for (const Frame frame : scenario.model.openingFrames()) {
-                    playing.push_back(Playing{.frame = frame});
+                    playing.push_back(Playing{.frame = frame, .opening = true});
                 }
                 // The opening's looks: cleared, every sheet loaded, a fade turn and a look refresh for each
                 // party slot, and one refresh more.
@@ -300,8 +319,11 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                 }
             } else if (const auto* script = std::get_if<battle::RunBattleScript>(&request)) {
                 const battle::BattleState& state = sim.state();
+                // A won battle's celebration: the port's own end's, or the celebration call the run shown is parked at.
                 const bool celebrating =
-                    state.ending && state.outcome && std::holds_alternative<battle::BattleWon>(*state.outcome);
+                    sim.shownFromTheCartridge()
+                        ? sim.run()->parkedAnswer() == cartridge::Battle::Answer::TheCelebration
+                        : state.ending && state.outcome && std::holds_alternative<battle::BattleWon>(*state.outcome);
                 if (const std::optional<battle::OnlyAWait> wait = battle::onlyAWait(*script)) {
                     // A wait takes no place among the scripts, each of its frames with the clock. The
                     // graphics program's own is the celebration's menus closing, as many frames as the
@@ -373,12 +395,14 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         if (scenario.model.timerRunsOutAt == port.frames) {
             state.eventTimerExpired = true;
         }
-        // The celebration stops the party's running for the rest of a win.
+        // The celebration stops the party's running for the rest of a win; once the run is the battle shown, its own
+        // battle program says whether the running is stopped.
         const bool celebrated = state.ending && std::holds_alternative<battle::BattleWon>(*state.outcome) &&
                                 state.ending->next != battle::BattleEndPart::StepBack &&
                                 state.ending->next != battle::BattleEndPart::Celebration;
-        state.partyRunning = scenario.model.partyRuns(
-            port.frames, getFormationAux(state.formation).runningDisabled(), celebrated || scrolling, played);
+        const bool stopped = sim.shownFromTheCartridge() ? sim.run()->runningStopped() : (celebrated || scrolling);
+        state.partyRunning =
+            scenario.model.partyRuns(port.frames, getFormationAux(state.formation).runningDisabled(), stopped, played);
         // The interrupt counts the vanish fade on every frame. The first party member's tiles take in what
         // the battle wrote past the records since the last frame, unless a load has laid them since the
         // battle last ran: then the tiles are the newer, and the battle takes them at its next tick.
@@ -419,7 +443,12 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         playing.pop_front();
         playFrame(played, false, false);
     }
-    while (!sim.result()) {
+    // The run shown settled: it closed, stalled or reset.
+    const auto settled = [&] {
+        const std::optional<cartridge::HandedCourse> course = sim.handedCourse();
+        return course && *course != cartridge::HandedCourse::Running;
+    };
+    while (!sim.result() && !settled()) {
         if (port.frames >= scenario.frameCap) {
             port.timedOut = true;
             break;
@@ -430,9 +459,17 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         bool loadsThePartysSheetsAfter = false;
         bool aStep = false;
         if (playing.empty()) {
-            // The loop's frame wait. Once the battle has its outcome the loop takes no step: every tick
-            // after it plays the end's frames.
-            if (!sim.state().outcome) {
+            if (sim.shownFromTheCartridge()) {
+                // The run shown waits on this frame: a loop frame wait, whose cells were taken as the battle program
+                // reached it; a wrap-up's wait, one frame; or the first idle frame after an opening's, which ends the
+                // opening and is the loop's first frame wait's. Each refreshes a look.
+                const cartridge::Battle::Answer parked = sim.run()->parkedAnswer();
+                played.refreshesALook = parked == cartridge::Battle::Answer::TheLoopsWait ||
+                                        parked == cartridge::Battle::Answer::AWrapUpWait ||
+                                        parked == cartridge::Battle::Answer::TheOpening;
+            } else if (!sim.state().outcome) {
+                // The loop's frame wait. Once the battle has its outcome the loop takes no step: every tick
+                // after it plays the end's frames.
                 if (port.steps.empty()) {
                     layFirstStep(sim.state(), scenario.firstStep);
                 }
@@ -448,19 +485,59 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                 port.stepFrames.push_back(port.frames);
                 port.stepRequests.push_back(port.requests.size());
                 played.refreshesALook = true;
+                // The scenario's writes into the port's state at this step, once the step is recorded.
+                for (const StepCommandWrite& write : scenario.portWrites) {
+                    if (write.step + 1 != port.steps.size()) {
+                        continue;
+                    }
+                    std::deque<battle::Action>& actions = sim.state().at(battle::BattlerSlot::fromIndex(write.battler)).actions;
+                    if (auto* command = actions.empty() ? nullptr : std::get_if<battle::CommandAction>(&actions.front())) {
+                        command->command = write.command;
+                    }
+                }
             }
         } else {
             played = playing.front().frame;
             endsTheScroll = playing.front().endsTheScroll;
             loadsThePartysSheetsAfter = playing.front().loadsThePartysSheetsAfter;
+            const bool opening = playing.front().opening;
             playing.pop_front();
-            // The script's last frame is the one the battle goes on from.
-            idle = playing.empty();
+            // The script's last frame is the one the battle goes on from; an opening's last is not, the first idle
+            // frame after it being the loop's first frame wait's.
+            idle = playing.empty() && !opening;
         }
+        const bool shownBefore = sim.shownFromTheCartridge();
+        const std::size_t requestsBeforeTheTick = port.requests.size();
         playFrame(played, idle, aStep);
         if (aStep) {
             // The tick wrote the frame's hand and the clock's writers over it; the step's refresh read what stood.
             port.steps.back().actorLeftBelowTheRecords = sim.state().actorLeftBelowTheRecords;
+        }
+        // The hand-over: the step whose tick showed the run is the last of the port's own.
+        if (!shownBefore && sim.shownFromTheCartridge() && !port.steps.empty()) {
+            port.handedAtStep = port.steps.size() - 1;
+        }
+        if (!port.handedOver && sim.run() != nullptr && !sim.run()->jumps().empty()) {
+            port.handedOver = sim.run()->jumps().front().jump;
+        }
+        // The loop frame waits the run reached this tick: once shown, each with its cells as the battle program reached
+        // it, before its frame runs, as the cartridge's side reads a step's, and the requests taken up to it; before,
+        // the port's own steps' waits, left.
+        if (sim.run() != nullptr) {
+            for (cartridge::WaitReached& wait : sim.run()->takeWaitsReached()) {
+                if (!sim.shownFromTheCartridge()) {
+                    continue;
+                }
+                HandedWait handed{.frame = wait.frame, .firstRequest = requestsBeforeTheTick + wait.requestsBefore};
+                std::copy(wait.cells.begin(), wait.cells.end(), handed.cells.begin());
+                port.handedWaits.push_back(std::move(handed));
+            }
+        }
+        if (sim.shownFromTheCartridge() && !port.handedCourse && settled()) {
+            port.handedCourse = sim.handedCourse();
+            port.handedStalledAtTheGuard = sim.run()->stalledAtTheGuard();
+            port.handedCourseFrame = port.frames;
+            port.cellsAtTheSettle = cellsOfTheRun();
         }
         if (endsTheScroll) {
             scrolling = false;
@@ -470,7 +547,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         }
     }
     port.result = sim.result();
-    if (port.result) {
+    if (port.result && !sim.shownFromTheCartridge()) {
         port.closed = sim.state();
     }
     if (const cartridge::BattleRun* run = sim.run(); run != nullptr && !sim.shownFromTheCartridge() && run->result()) {

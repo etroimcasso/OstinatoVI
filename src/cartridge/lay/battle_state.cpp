@@ -89,6 +89,7 @@ void StateLayer::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& stat
     // The hands, then the inventory, in the order InitInventory loads them (walkInventoryRecords()).
     walkInventoryRecords(state, [&](std::uint32_t at, std::span<const std::uint8_t> record) {
         layAsTheCartridgeHoldsIt(at, record);
+        leaveOutBits(at + kItemRecordFlagsByte, kItemFlagsBelowTheShieldBits);
     });
     // The targeting the last record made for an item left, which a record made for no item carries.
     const std::optional<Targeting>& last = state.inventory.lastRecordTargeting;
@@ -134,6 +135,7 @@ void StateLayer::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& stat
                                      static_cast<std::uint8_t>((battler.mayActAfterJump ? kMayActAfterJumpBit : 0) |
                                                                (battler.airAnchored ? 0 : kNotAnchoredBit) |
                                                                (battler.nearFatalSpellAvailable ? kNearFatalSpellAvailableBit : 0)));
+        leaveOutBits(kAnchorCell + at, static_cast<std::uint8_t>(~kJumpAnchorNearFatalBits));
         std::uint8_t field = battler.present ? kPresentBit : 0;
         field |= battler.takesMenuInput ? kTakesMenuInputBit : 0;
         field |= battler.inBattleMenu ? kInBattleMenuBit : 0;
@@ -195,6 +197,7 @@ void StateLayer::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& stat
                                                 (state.backAttack ? kBackAttackFlagBit : 0) |
                                                 (state.mimicking ? kMimickingBit : 0) |
                                                 (state.menusDisabled ? kMenusClosedBit : 0)));
+    leaveOutBits(kBattleFlags, kItemKeptForTheCommandBit);
     // The field's flags at $11E4, whole: bit 0 Gau may come back after the battle, which the start clears when
     // he cannot (InitParty :7775-7785) and anything but a front attack clears (InitBattleType :7588-7589); bit 1
     // the Veldt; bit 3 the field's music plays on. A spell order of 6 or 7 writes spell numbers over it, over the
@@ -221,6 +224,8 @@ void StateLayer::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& stat
     layByteAsTheCartridgeHoldsIt(kReachCharacters, static_cast<std::uint8_t>(~seizedSet(state).characters.bits));
     layWordAsTheCartridgeHoldsIt(kReachFirst, maskOf(state.targetableOrPresent));
     layWordAsTheCartridgeHoldsIt(kReachSecond, maskOf(state.countedInBattle));
+    leaveOutBits(kReachSecond, static_cast<std::uint8_t>(~kPartySlotBits));
+    leaveOutBits(kReachSecond + 1, static_cast<std::uint8_t>(~kMonsterSlotBits));
     // The windows' wallpaper, the byte above the fourth party slot's equipment flag, which a status
     // change's sixteen-bit increment of that flag carries into (RemoveStatus_18 :11423-11432).
     layByteAsTheCartridgeHoldsIt(kMenuWindowDesign, state.menuWindowDesign);

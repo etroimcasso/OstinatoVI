@@ -26,10 +26,26 @@ battle::BattlerSlot partySlot(int position) { return battle::BattlerSlot::charac
 // A script command read as none of the port's that the console shows nothing for: one whose handler returns at once,
 // and the params step, which moves the script on to its next params block (GfxCmd_07 :22594-22596).
 bool showsNothing(const ScriptCommandRead& read) {
-    const std::uint8_t command = read.bytes[0];
-    return command == detail::kParamsStepScriptCommand ||
+    const std::uint8_t slot = detail::scriptSlotOf(read.bytes[0]);
+    return slot == detail::kParamsStepScriptCommand ||
            std::find(detail::kScriptCommandsThatDoNothing.begin(), detail::kScriptCommandsThatDoNothing.end(),
-                     command) != detail::kScriptCommandsThatDoNothing.end();
+                     slot) != detail::kScriptCommandsThatDoNothing.end();
+}
+
+// Why a script command read as none of the port's, and shown by the console, cannot be played: a slot past the
+// table, which the graphics program jumps through the words after it with; a name of a kind the port has none for,
+// every kind drawing a window (GfxCmd_01 :22784-22794); or a command of the table the port's script has no kind
+// for, an attack's message text ($0A).
+std::string whyItCannotBeShown(const ScriptCommandRead& read) {
+    const std::uint8_t slot = detail::scriptSlotOf(read.bytes[0]);
+    const std::string byte = "byte $" + std::to_string(read.bytes[0]);
+    if (slot >= detail::kScriptTableRows) {
+        return byte + " runs slot " + std::to_string(slot) + ", past the script table's rows";
+    }
+    if (slot == detail::kNameScriptCommand) {
+        return byte + " shows a name of kind " + std::to_string(read.bytes[1]) + ", which the port has none for";
+    }
+    return byte + " (" + std::to_string(read.bytes[1]) + ") shows something the port's script cannot";
 }
 
 // The celebration (BtlGfx_08 btlgfx_main.asm:243-274): every menu closes (:246), the Wait the menus' closing
@@ -57,7 +73,7 @@ void celebrate(const GraphicsCall& call, std::vector<battle::BattleRequest>& req
 std::vector<battle::BattleRequest> requestsOf(const GraphicsCall& call, std::span<const ScriptCommandRead> script) {
     using namespace graphics;
     std::vector<battle::BattleRequest> requests;
-    switch (call.command) {
+    switch (slotOf(call.command)) {
         case kOpenBattleScene: requests.push_back(battle::OpenBattleScene{}); break;
         case kOneFrame: break;
         case kOpenMenu:
@@ -71,9 +87,7 @@ std::vector<battle::BattleRequest> requestsOf(const GraphicsCall& call, std::spa
                 if (read.command) {
                     played.commands.push_back(*read.command);
                 } else if (!showsNothing(read)) {
-                    throw std::logic_error("the battle script graphics call $04 plays holds command " +
-                                           std::to_string(read.bytes[0]) + " (" + std::to_string(read.bytes[1]) +
-                                           "), which shows something the port's script cannot");
+                    throw std::logic_error("the battle script graphics call $04 plays holds " + whyItCannotBeShown(read));
                 }
             }
             requests.push_back(std::move(played));
@@ -89,7 +103,8 @@ std::vector<battle::BattleRequest> requestsOf(const GraphicsCall& call, std::spa
         case kScrollFinalBattle: requests.push_back(battle::ScrollFinalBattleBackground{}); break;
         default:
             throw std::logic_error("the battle program asked the graphics program for command " +
-                                   std::to_string(call.command) + ", which shows nothing of the port's");
+                                   std::to_string(call.command) + ", slot " + std::to_string(slotOf(call.command)) +
+                                   ", which shows nothing of the port's");
     }
     return requests;
 }

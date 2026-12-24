@@ -33,9 +33,8 @@ using namespace cartridge::routines;
 
 namespace {
 
-// The escapes a whole battle arms for its stops, and the jumps they arm.
+// The escapes a whole battle arms where an index into one of the battle program's two tables is about to be taken.
 constexpr std::array<const char*, 3> kIndexKeys{kLevelUpBonusIndexKey, kCommandIndexKey, kAttacksCommandIndexKey};
-constexpr std::array<const char*, 3> kStopKeys{kLevelUpBonusJumpKey, kCommandJumpKey, kAttacksCommandJumpKey};
 
 }  // namespace
 
@@ -88,22 +87,23 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     for (const char* key : kIndexKeys) {
         machine_.escapes()[key].armed(true);
     }
-    stopArmed_.reset();
     if (!beyondArmed_) {
         machine_.watches()[kBeyondKey].armed(true);
         beyondArmed_ = true;
     }
     // A step that does not come back round to the loop's head or close the battle was abandoned at the
-    // engine's guard on a bound call: the battle goes no further.
+    // engine's guard on a bound call: the battle goes no further. After a jump past a table that is a landing that
+    // stalled; before one it is an error in the run.
     bool abandoned = false;
     // The field's call of the battle, on the field's stack: in one call to BattleMain's last instruction, or a
-    // loop step a call, each from the loop's head the last one ended at.
+    // loop step a call, each from the loop's head the last one ended at — until a jump past a table, from which the
+    // battle runs on inside the call it is in.
     call([&] {
         runOnTheFieldsStack([&] {
             if (inOneCall) {
                 stepOnTheFieldsStack();
                 whole_->result.ended = !graphicsCalls_.empty() && graphicsCalls_.back().command == kCloseBattle;
-                abandoned = !whole_->result.ended && !whole_->result.stoppedPastATable;
+                abandoned = !whole_->result.ended;
                 return;
             }
             while (!whole_->closed) {
@@ -111,7 +111,14 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
                 whole_->stepEnded = false;
                 stepOnTheFieldsStack();
                 if (!whole_->stepEnded) {
-                    abandoned = true;
+                    if (!whole_->result.jumpsPastATable.empty()) {
+                        if (battle_.course() == cartridge::HandedCourse::Running) {
+                            battle_.stall();
+                            whole_->result.stalledAtTheGuard = true;
+                        }
+                    } else {
+                        abandoned = true;
+                    }
                     break;
                 }
             }
@@ -124,14 +131,9 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     machine_.escapes()[kTargetsCopyKey].armed(false);
     machine_.escapes()[kMagicEventUndodgeableKey].armed(false);
     machine_.escapes()[kJmpResetKey].armed(false);
-    // A stop stays armed through its own answer: the core reads what stands at the escape once the answer has run.
     for (const char* key : kIndexKeys) {
         machine_.escapes()[key].armed(false);
     }
-    for (const char* key : kStopKeys) {
-        machine_.escapes()[key].armed(false);
-    }
-    stopArmed_.reset();
     if (abandoned) {
         battle_.stall();
     }
@@ -144,10 +146,13 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     result.soundCalls = soundCalls_;
     result.kept = readWriteBack();
     result.itemsObtainedTail = readItemsObtainedTail();
-    if (inOneCall) {
+    if (inOneCall || !result.ended) {
+        // The cells as they stand: at a battle run in one call, and where a stepped battle stalled or reset.
         const std::vector<std::uint8_t> cells =
             machine_.read(retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(result.endCells.size())});
         std::copy(cells.begin(), cells.end(), result.endCells.begin());
+    }
+    if (inOneCall) {
         return result;
     }
     if (abandoned) {
@@ -188,7 +193,9 @@ void DamageOracle::atTheLoopsFrameWait(const GraphicsCall&) {
                        write.bytes);
         }
     }
-    if (!run.inOneCall) {
+    // In a stepped battle the loop's head answers from here on, until a jump past a table: from the jump the battle
+    // runs on inside the call it is in, its waits still read here.
+    if (!run.inOneCall && run.result.jumpsPastATable.empty()) {
         machine_.escapes()[kLoopHeadKey].armed(true);
     }
     if (battle_.framesRun() >= run.frameCap && !run.result.timedOut) {
@@ -239,7 +246,10 @@ void DamageOracle::stepEnded(std::uint16_t stackPointer, bool closed) {
         return;
     }
     WholeBattleRun& run = *whole_;
-    run.result.stackPointers.insert(stackPointer);
+    // The stack pointer at every step's end before a jump: a landing moves the stack as it will.
+    if (run.result.jumpsPastATable.empty()) {
+        run.result.stackPointers.insert(stackPointer);
+    }
     run.stepEnded = true;
     if (closed) {
         run.closed = true;
@@ -250,23 +260,20 @@ void DamageOracle::stepEnded(std::uint16_t stackPointer, bool closed) {
     }
 }
 
-void DamageOracle::indexAboutToBeTaken(PastATable where, const char* stopKey) {
+void DamageOracle::indexAboutToBeTaken(PastATable where) {
     if (!whole_ || answering_) {
         return;
     }
     const std::optional<std::uint8_t> past = cartridge::indexPastTheTable(cartridgeMachine_, where);
-    if (past) {
-        stopArmed_ = StoppedPastATable{.where = where, .index = *past};
-        machine_.escapes()[stopKey].armed(true);
+    if (!past) {
+        return;
     }
-}
-
-std::uint16_t DamageOracle::stopPastATable(std::uint16_t stackPointer) {
     WholeBattleRun& run = *whole_;
-    run.result.stoppedPastATable = stopArmed_;
-    run.stepEnded = true;
-    run.closed = true;
-    return leaveTheStep(stackPointer);
+    const std::size_t step = run.result.steps.empty() ? 0 : run.result.steps.size() - 1;
+    run.result.jumpsPastATable.push_back(
+        JumpTaken{.jump = battle::JumpPastATable{.where = where, .index = *past}, .step = step});
+    // From the jump the battle runs on inside this step's call: no step ends at the loop's head.
+    machine_.escapes()[kLoopHeadKey].armed(false);
 }
 
 }  // namespace ostinato::trace

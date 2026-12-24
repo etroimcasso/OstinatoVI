@@ -23,6 +23,14 @@ inline constexpr std::uint8_t kRefreshMenu = 0x0B;        // a battle menu's com
 inline constexpr std::uint8_t kScrollFinalBattle = 0x0C;  // BattleEnd_06 :12235
 inline constexpr std::uint8_t kMenuQueuePosition = 0x0D;  // never asked for by the battle program
 
+// The slot a command byte runs is its low seven bits: the entry (ExecBtlGfx_ext btlgfx_main.asm:76-82) is `pha;
+// clr_a; pla; asl; tax; jmp (BtlGfxTbl,x)`, the accumulator eight bits wide over a zeroed high byte, so the shift
+// drops bit 7 and the wide X is twice the slot. $80-$8D run the table's own rows; a slot of $0E or more lies past
+// its fourteen. GraphicsCall::command keeps the byte as the entry found it.
+inline constexpr std::uint8_t kGraphicsCommandSlotMask = 0x7F;
+inline constexpr std::uint8_t kGraphicsTableRows = 0x0E;
+[[nodiscard]] inline constexpr std::uint8_t slotOf(std::uint8_t command) { return command & kGraphicsCommandSlotMask; }
+
 // The slot byte of kOpenMenu (_c211ef battle/battle_main.asm:2796-2804): the party slot, with this bit
 // set for the menu of the monster the party member controls.
 inline constexpr std::uint8_t kControllingMonsterBit = 0x80;

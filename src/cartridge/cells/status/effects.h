@@ -82,6 +82,9 @@ inline constexpr std::uint32_t kCommonSteal = kWorkRam + 0x3309;
 inline constexpr std::uint32_t kMetamorph = kWorkRam + 0x3C94;
 inline constexpr std::uint32_t kMonsterIndex = kWorkRam + 0x1FF9;
 inline constexpr std::uint32_t kAnchorCell = kWorkRam + 0x3205;
+// The bits of $3205,x the battle reads and writes: 7, 2 and 1 (:264-266, :1129-1131, :1626-1629, :1797-1799,
+// :2789-2790, :5758-5759, :9024-9028, :9743-9745, :12217-12219). The rest hold the start's fill.
+inline constexpr std::uint8_t kJumpAnchorNearFatalBits = 0x86;
 inline constexpr std::uint32_t kFirstAction = kWorkRam + 0x32CC;
 // The battle's: the formation's flags (bit 3: Leap disabled), the party members holding an item,
 // engulfed, taken from the party and gone from the battle, the monsters drawn flipped, Zinger's
