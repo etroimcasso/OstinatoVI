@@ -22,7 +22,7 @@
 #include "battle/party_setup.h"
 
 #include "cartridge/cells/battle/state.h"
-#include "cartridge/cells/landing_reads.h"
+#include "cartridge/cells/cell_writers.h"
 #include "cartridge/cells/status/effects.h"
 #include "cartridge/frame/interrupt_frame.h"
 #include "cartridge/read/write_back.h"
@@ -205,7 +205,10 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
     // The port's battle first: its facings are what the cartridge's frames are handed.
     PortBattle portRun = portBattle(scenario, corpus, monsterSprites(), characterSheetsOf(cartridge_));
     WholeBattleResult cartridgeRun = wholeBattle(scenario, portRun.facings);
-    BattleCheck check{.differences = {}, .cartridge = std::move(cartridgeRun), .port = std::move(portRun)};
+    BattleCheck check{.differences = {},
+                      .cartridge = std::move(cartridgeRun),
+                      .port = std::move(portRun),
+                      .landingReadsByHolder = {}};
     layer_.facingsHandedOver = true;
     layer_.byteAboveRngPosition = scenario.start.byteAboveRngPosition;
     struct HandBack {
@@ -314,22 +317,40 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
         }
     }
     const bool handed = port.handedOver.has_value() || port.shownFromTheStart;
-    // The read-set gate over a landing: every cell of the battle program's own the cartridge's battle program read
-    // after the jump, before any BRK or COP, that nothing had written since the battle began is one the port's state
-    // lays (held by the comparison at every step before the jump), one a landing was measured reading
-    // (cartridge::cells::cellALandingReads()), one the comparison leaves to the battle program or one the machine is
-    // left holding.
+    // The read-set gate over a landing: every cell the cartridge's battle program read after the jump that nothing
+    // had written since the battle began — of its own cells ($7E:0000-3FFF) before any BRK or COP, and past them —
+    // is one the port's state lays (held by the comparison at every step before the jump), one the comparison leaves
+    // to the battle program, one the machine is left holding, or one whose byte another program or nothing since
+    // power-on left there, named by the cell's measured writers (cartridge::cells::writersOf()) and counted by holder.
+    // Every cell of work RAM has measured writers, so only a read outside work RAM is a difference.
     if (cartridgeJumped && !port.steps.empty()) {
         const LaidState laid = layState(port.steps.back(), &cartridge.steps[port.steps.size() - 1].cells);
-        std::string unlisted;
-        for (const UnwrittenRead& read : cartridge.readsAfterTheJump) {
+        std::string outside;
+        std::set<std::uint32_t> counted;
+        const auto classify = [&](const UnwrittenRead& read) {
             const bool laidByTheState = laid.cells.contains(read.at) && !laid.leftOut.contains(read.at);
-            if (!laidByTheState && cartridge::cells::cellALandingReads(read.at) == nullptr &&
-                notComparedBits(read.at) == 0 && !leftAsTheMachineHasIt(read.at)) {
-                unlisted += readLine("read before written after the jump:", read);
+            if (laidByTheState || notComparedBits(read.at) != 0 || leftAsTheMachineHasIt(read.at) ||
+                !counted.insert(read.at).second) {
+                return;
             }
+            if (read.at < cartridge::cells::kFirstWorkRamCell || read.at > cartridge::cells::kLastWorkRamCell) {
+                outside += readLine("read before written after the jump, outside work RAM:", read);
+                return;
+            }
+            const cartridge::cells::CellWriters& writers = cartridge::cells::writersOf(read.at);
+            const cartridge::cells::LandingReadHolder holder = cartridge::cells::heldBy(writers.onTheFirstFight);
+            ++check.landingReadsByHolder.cells[static_cast<std::size_t>(holder)];
+            if (cartridge::cells::heldBy(writers.onTheSecondBattle) != holder) {
+                ++check.landingReadsByHolder.holdersDiffer;
+            }
+        };
+        for (const UnwrittenRead& read : cartridge.readsAfterTheJump) {
+            classify(read);
         }
-        lines += named("the landing's read-set gate", unlisted);
+        for (const UnwrittenRead& read : cartridge.readsBeyondTheBattlesCellsAfterTheJump) {
+            classify(read);
+        }
+        lines += named("the landing's read-set gate", outside);
         if (!lines.empty()) {
             return check;
         }

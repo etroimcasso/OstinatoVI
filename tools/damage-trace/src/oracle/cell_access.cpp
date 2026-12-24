@@ -133,8 +133,11 @@ void DamageOracle::noteAccessBeyond(std::uint32_t cell, std::uint8_t value, bool
     } else if (answering_) {
         return;
     } else if (!writtenBeyond_.contains(cell) && !laidBeyond_.contains(cell) && notComparedBits(cell) == 0) {
+        // A whole battle's reads after a jump past a table are the landing's.
         std::vector<UnwrittenRead>& reads =
-            start_ ? start_->readsBeyondTheBattlesCells : whole_->result.readsBeyondTheBattlesCells;
+            start_                                    ? start_->readsBeyondTheBattlesCells
+            : whole_->result.jumpsPastATable.empty() ? whole_->result.readsBeyondTheBattlesCells
+                                                      : whole_->result.readsBeyondTheBattlesCellsAfterTheJump;
         reads.push_back(UnwrittenRead{.at = cell, .value = value});
     }
 }

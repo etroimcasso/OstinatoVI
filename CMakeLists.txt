@@ -217,6 +217,7 @@ add_library(ostinato-cartridge STATIC
     src/cartridge/machine.cpp
     src/cartridge/machine_cells.cpp
     src/cartridge/past_a_table.cpp
+    src/cartridge/cells/cell_writers.cpp
     src/cartridge/cells/landing_reads.cpp
     src/cartridge/read/looks.cpp
     src/cartridge/read/params.cpp
@@ -789,6 +790,7 @@ add_executable(ostinato-vi-battle-core-tests
     tests/test_battle_start.cpp
     tests/test_battle_state.cpp
     tests/test_cartridge_requests.cpp
+    tests/test_cell_writers.cpp
     tests/test_character_record_bytes.cpp
     tests/test_configuration.cpp
     tests/test_field_equipment_effects.cpp

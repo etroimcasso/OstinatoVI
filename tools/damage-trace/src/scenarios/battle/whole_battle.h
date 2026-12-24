@@ -33,6 +33,7 @@
 #include "data/text_corpus.h"
 #include "ostinato/status_set.h"
 
+#include "cartridge/cells/cell_writers.h"
 #include "cartridge/course.h"
 #include "cartridge/lay/first_step.h"
 #include "cartridge/read/script.h"
@@ -204,9 +205,13 @@ struct WholeBattleResult {
     // The stack pointer at every arrival at the loop's head and at TerminateBattle: one value when every
     // step left the stack as it found it.
     std::set<std::uint16_t> stackPointers;
-    // The battle's start's cells before anything wrote them, and its reads past $7E:3FFF.
+    // The battle's start's cells before anything wrote them, and its reads past $7E:3FFF before a jump past a
+    // table.
     std::vector<UnwrittenRead> unwrittenReads;
     std::vector<UnwrittenRead> readsBeyondTheBattlesCells;
+    // The battle program's reads past $7E:3FFF after a jump past a table of cells nothing had written since the
+    // battle began, with the byte read: the read-set gate over the landing's, past the battle program's own cells.
+    std::vector<UnwrittenRead> readsBeyondTheBattlesCellsAfterTheJump;
 };
 
 // The port's whole battle over the same scenario: its state at each loop step's frame wait, before the
@@ -310,10 +315,25 @@ using cartridge::scriptStopsTime;
 [[nodiscard]] std::string differences(const battle::PartyLooks& port, const battle::PartyLooks& guest);
 
 // A whole battle checked: every line where the cartridge's and the port's part, empty when they agree.
+// The cells a battle program landing past a table read first that the read-set gate over the landing passes by their
+// measured writers (cartridge::cells::writersOf()): a count of cells for each holder of the first fight's writer, and
+// how many of them the second battle's writer gives another holder. Each is a cell whose byte another program's port,
+// or nothing since power-on, makes on the console.
+struct LandingReadsByHolder {
+    std::array<std::size_t, cartridge::cells::kLandingReadHolders> cells{};
+    std::size_t holdersDiffer = 0;
+};
+
+// One line naming the counts, holder by holder: "the landing's reads by holder: the battle program 0, ...".
+[[nodiscard]] std::string landingReadsByHolderLine(const LandingReadsByHolder& counts);
+
+// A whole battle checked: what differed, the two battles as run, and, for a battle that jumped past a table, the
+// cells its landing read first counted by holder.
 struct BattleCheck {
     std::string differences;
     WholeBattleResult cartridge;
     PortBattle port;
+    LandingReadsByHolder landingReadsByHolder;
 };
 
 }  // namespace ostinato::trace

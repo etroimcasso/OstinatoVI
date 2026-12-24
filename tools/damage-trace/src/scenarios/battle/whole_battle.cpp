@@ -558,4 +558,21 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
     return port;
 }
 
+std::string landingReadsByHolderLine(const LandingReadsByHolder& counts) {
+    using cartridge::cells::LandingReadHolder;
+    constexpr std::pair<LandingReadHolder, const char*> kNames[] = {
+        {LandingReadHolder::TheBattleProgram, "the battle program"},
+        {LandingReadHolder::TheGraphicsProgram, "the graphics program"},
+        {LandingReadHolder::TheFieldAndTheOtherPrograms, "the field and the other programs"},
+        {LandingReadHolder::TheSoundProgram, "the sound program"},
+        {LandingReadHolder::PowerOn, "power-on"},
+    };
+    std::string line = "the landing's reads by holder:";
+    for (const auto& [holder, name] : kNames) {
+        line += std::string{line.back() == ':' ? " " : ", "} + name + " " +
+                std::to_string(counts.cells[static_cast<std::size_t>(holder)]);
+    }
+    return line + "; another holder on the second battle " + std::to_string(counts.holdersDiffer);
+}
+
 }  // namespace ostinato::trace

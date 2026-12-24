@@ -34,6 +34,7 @@
 #include "scenarios/battle/start.h"
 #include "scenarios/battle/start_draw.h"
 #include "scenarios/battle/whole_battle.h"
+#include "scenarios/battle/whole_battle.h"
 
 namespace damage_trace {
 
@@ -62,7 +63,8 @@ DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& 
         described += std::string{", aimed at "} + std::string{trace::aimName(drawn.aim)} +
                      (drawn.reached ? "" : " (missed)");
     }
-    // A battle handed to the cartridge's battle program at a jump past a table: the jump and how the battle settled.
+    // A battle handed to the cartridge's battle program at a jump past a table: the jump, how the battle settled and
+    // the cells its landing read first, counted by holder.
     if (check.port.handedOver) {
         const cartridge::HandedCourse course = check.cartridge.course;
         described += std::string{", handed to the cartridge at "} +
@@ -74,7 +76,8 @@ DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& 
                                                                           ? "stalled at the engine's guard"
                                                                           : "stalled at a loop frame wait")
                       : course == cartridge::HandedCourse::Reset   ? "reset"
-                                                                   : "running");
+                                                                   : "running") +
+                     "; " + trace::landingReadsByHolderLine(check.landingReadsByHolder);
     }
     return DrawResult{.described = std::move(described),
                       .answers = " in " + std::to_string(check.cartridge.frames) + " frames",
