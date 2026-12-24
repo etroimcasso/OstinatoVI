@@ -38,6 +38,7 @@
 #include "ostinato/game_limits.h"
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
+#include "oracle/battle/measured_start.h"
 #include "oracle/damage_oracle.h"
 #include "scenarios/battle/battle_draw.h"
 #include "scenarios/battle/start.h"
@@ -470,6 +471,54 @@ TEST_F(HandedToTheCartridgeOracleTest, TheLandingCasesAreEveryLandingTheAimsDraw
     }
     EXPECT_EQ(commands, picked);
 }
+
+// --- the course rows only the measured starts reach ---------------------------------------------------------
+//
+// Each drawn for by its aim (trace::aimFor()) over the start the landings were measured on
+// (trace::measuredStartFor()): the battle takes its jump on both sides, the two battle programs agree from it to where
+// they settle, and the row is among those the battle reached.
+
+class MeasuredCourseOracleTest : public HandedToTheCartridgeOracleTest,
+                                 public ::testing::WithParamInterface<trace::HandedCourseRow> {};
+
+TEST_P(MeasuredCourseOracleTest, TheAimOverAMeasuredStartReachesTheRow) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    const std::string_view row = trace::handedCourseRow(GetParam());
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const std::optional<trace::BattleAim> aim = trace::aimFor(row);
+        ASSERT_TRUE(aim) << "no aim for " << row;
+        std::mt19937 rng{trace::kSweepSeed};
+        const trace::AimedBattle drawn =
+            trace::drawAimedBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                           oracle.cartridge(), *aim, trace::measuredStartFor(*aim, oracle.cartridge()));
+        ASSERT_TRUE(drawn.reached) << "no battle of " << trace::kAimTries << " aimed at " << row << " took its jump";
+        const trace::BattleCheck check = oracle.checkBattle(drawn.scenario);
+        std::printf("%s\n", trace::landingReadsByHolderLine(check.landingReadsByHolder).c_str());
+        EXPECT_EQ(check.differences, "") << trace::describe(drawn.scenario);
+        const std::vector<std::string_view> reached = trace::battleReached(drawn.scenario, check);
+        std::string courses;
+        for (int course = 0; course <= static_cast<int>(trace::HandedCourseRow::StalledWithItsStackOutsideWorkRam);
+             ++course) {
+            const std::string_view name = trace::handedCourseRow(static_cast<trace::HandedCourseRow>(course));
+            if (std::find(reached.begin(), reached.end(), name) != reached.end()) {
+                courses += std::string{name} + "; ";
+            }
+        }
+        std::printf("the course rows reached: %s\n", courses.c_str());
+        EXPECT_NE(std::find(reached.begin(), reached.end(), row), reached.end()) << trace::describe(drawn.scenario);
+    });
+}
+
+std::string courseName(const ::testing::TestParamInfo<trace::HandedCourseRow>& info) {
+    return info.param == trace::HandedCourseRow::StalledAtTheTrampolines ? "TheTrampolines" : "TheStackOutsideWorkRam";
+}
+
+INSTANTIATE_TEST_SUITE_P(TheMeasuredStartsRows, MeasuredCourseOracleTest,
+                         ::testing::Values(trace::HandedCourseRow::StalledAtTheTrampolines,
+                                           trace::HandedCourseRow::StalledWithItsStackOutsideWorkRam),
+                         courseName);
 
 }  // namespace
 }  // namespace ostinato::test

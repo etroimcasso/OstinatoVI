@@ -11,6 +11,7 @@
 #include <optional>
 #include <random>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -660,9 +661,29 @@ std::vector<ReachRow> handedCourseRows(const WholeBattleResult& cartridge) {
     return rows;
 }
 
+// The espers whose bonus past the table, on the first fight's start, ran the battle program again from its dispatch
+// until the console's interrupt reached its trampolines, and the command past the table whose landing, on the second
+// battle's start, stalled with the stack outside work RAM.
+constexpr std::array<std::uint8_t, 2> kEspersRestartingToTheTrampolines{87, 91};
+constexpr auto kCommandStallingOutsideWorkRam = static_cast<BattleCommandId>(0x78);
+
+// The aim a battle over a measured start is drawn as over a start of its own; any other aim itself.
+BattleAim drawnAs(BattleAim aim) {
+    switch (aim) {
+        case BattleAim::LevelUpThroughABonusPastTheTableOnTheFirstFight: return BattleAim::LevelUpThroughABonusPastTheTable;
+        case BattleAim::PickOfACommandPastTheTableOnTheSecondBattle: return BattleAim::PickOfACommandPastTheTable;
+        default: return aim;
+    }
+}
+
 BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
-                        BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge, BattleAim aim) {
-    BattleScenario scenario{.start = drawStartScenario(rng, text, sprites, noDanceBackground, cartridge),
+                        BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge, BattleAim aim,
+                        const std::optional<StartScenario>& measuredStart) {
+    // A battle over a measured start is drawn as its aim is over a start of its own, its landing the measured one.
+    const bool overAMeasuredStart = measuredBattleOf(aim).has_value();
+    aim = drawnAs(aim);
+    BattleScenario scenario{.start = overAMeasuredStart ? *measuredStart
+                                                        : drawStartScenario(rng, text, sprites, noDanceBackground, cartridge),
                             .model = {},
                             .firstStep = {},
                             .frameCap = kBattleFrameCap};
@@ -801,7 +822,8 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     std::optional<std::array<BattleCommandId, 4>> aimedRows = pickRows(aim);
     if (aim == BattleAim::PickOfACommandPastTheTable) {
         const std::vector<BattleCommandId> commands =
-            commandsPastTheTableThePickLetsThrough(portStart(scenario.start, text, sprites));
+            overAMeasuredStart ? std::vector<BattleCommandId>{kCommandStallingOutsideWorkRam}
+                               : commandsPastTheTableThePickLetsThrough(portStart(scenario.start, text, sprites));
         aimedRows = rowsOf(commands[rng() % commands.size()]);
     }
     std::optional<std::size_t> aimedRecord;
@@ -876,7 +898,10 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
             leveled = seating.at(battle::BattlerSlot::character(position)).record;
         }
         if (leveled) {
-            const std::vector<std::uint8_t> espers = espersWithABonusPastTheTable(seating);
+            const std::vector<std::uint8_t> espers =
+                overAMeasuredStart ? std::vector<std::uint8_t>(kEspersRestartingToTheTrampolines.begin(),
+                                                               kEspersRestartingToTheTrampolines.end())
+                                   : espersWithABonusPastTheTable(seating);
             game::CharacterRecord& record = party.characters[*leveled];
             record.esper = EquippedEsper::fromByte(espers[rng() % espers.size()]);
             record.level = kFirstLevel;
@@ -1085,21 +1110,34 @@ std::vector<BattleCommandId> commandsPastTheTableThePickLetsThrough(const battle
     return commands;
 }
 
+std::optional<cartridge::cells::MeasuredBattle> measuredBattleOf(BattleAim aim) {
+    switch (aim) {
+        case BattleAim::LevelUpThroughABonusPastTheTableOnTheFirstFight: return cartridge::cells::MeasuredBattle::TheFirstFight;
+        case BattleAim::PickOfACommandPastTheTableOnTheSecondBattle: return cartridge::cells::MeasuredBattle::TheSecondBattle;
+        default: return std::nullopt;
+    }
+}
+
 std::string_view handedCourseRow(HandedCourseRow row) {
     return kReachRows[kReturnedThroughTheDispatchRow + static_cast<std::size_t>(row)];
 }
 
 AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                                     BattleBackgroundId noDanceBackground,
-                                    const assets::HiRomImage& cartridge, BattleAim aim) {
+                                    const assets::HiRomImage& cartridge, BattleAim aim,
+                                    const std::optional<StartScenario>& measuredStart) {
     AimedBattle drawn{.aim = aim};
+    if (measuredBattleOf(aim) && !measuredStart) {
+        throw std::invalid_argument("a battle aimed at " + std::string{aimName(aim)} +
+                                    " over a measured start was handed none");
+    }
     if (aim == BattleAim::None) {
-        drawn.scenario = drawOnce(rng, text, sprites, noDanceBackground, cartridge, aim);
+        drawn.scenario = drawOnce(rng, text, sprites, noDanceBackground, cartridge, aim, measuredStart);
         return drawn;
     }
     const CharacterBattleSheets sheets = characterSheetsOf(cartridge);
     for (int tried = 0; tried < kAimTries; ++tried) {
-        drawn.scenario = drawOnce(rng, text, sprites, noDanceBackground, cartridge, aim);
+        drawn.scenario = drawOnce(rng, text, sprites, noDanceBackground, cartridge, aim, measuredStart);
         if (portReaches(drawn.scenario, aim, text, sprites, sheets)) {
             drawn.reached = true;
             return drawn;
@@ -1174,6 +1212,8 @@ std::string_view aimName(BattleAim aim) {
         case BattleAim::ADamageOverTimeActionAtTheLoopsWait: return kReachRows[kDamageOverTimeBelowTheRecordsRow];
         case BattleAim::LevelUpThroughABonusPastTheTable: return kReachRows[kLevelUpBonusPastTheTableRow];
         case BattleAim::PickOfACommandPastTheTable: return kReachRows[kCommandPastTheTableRow];
+        case BattleAim::LevelUpThroughABonusPastTheTableOnTheFirstFight: return kReachRows[kLevelUpBonusPastTheTableRow];
+        case BattleAim::PickOfACommandPastTheTableOnTheSecondBattle: return kReachRows[kCommandPastTheTableRow];
     }
     return "nothing";
 }
@@ -1206,16 +1246,18 @@ std::optional<BattleAim> aimFor(std::string_view row) {
             return aim;
         }
     }
-    // How a battle handed to the cartridge went on, by the jump whose landings went that way on the first fight:
-    // espers 66 and 77 return through the dispatch, 87 and 91 restart the battle program until the interrupt's
-    // trampolines, and five stall through a BRK; the commands $52, $6A and $78 run the loop nested, run on without the
-    // dispatch's return and stall with the stack outside work RAM.
-    for (const auto [course, aim] : {std::pair{kReturnedThroughTheDispatchRow, BattleAim::LevelUpThroughABonusPastTheTable},
-                                     std::pair{kStalledThroughABreakRow, BattleAim::LevelUpThroughABonusPastTheTable},
-                                     std::pair{kStalledAtTheTrampolinesRow, BattleAim::LevelUpThroughABonusPastTheTable},
-                                     std::pair{kRanTheLoopNestedRow, BattleAim::PickOfACommandPastTheTable},
-                                     std::pair{kRanOnWithoutTheDispatchsReturnRow, BattleAim::PickOfACommandPastTheTable},
-                                     std::pair{kStalledWithItsStackOutsideWorkRamRow, BattleAim::PickOfACommandPastTheTable}}) {
+    // How a battle handed to the cartridge went on, by the jump whose landings went that way on the measured starts:
+    // espers 66 and 77 return through the dispatch and five stall through a BRK; the commands $52 and $6A run the loop
+    // nested and run on without the dispatch's return; espers 87 and 91 restart the battle program until the
+    // interrupt's trampolines on the first fight's start, and command $78 stalls with the stack outside work RAM on the
+    // second battle's.
+    for (const auto [course, aim] :
+         {std::pair{kReturnedThroughTheDispatchRow, BattleAim::LevelUpThroughABonusPastTheTable},
+          std::pair{kStalledThroughABreakRow, BattleAim::LevelUpThroughABonusPastTheTable},
+          std::pair{kStalledAtTheTrampolinesRow, BattleAim::LevelUpThroughABonusPastTheTableOnTheFirstFight},
+          std::pair{kRanTheLoopNestedRow, BattleAim::PickOfACommandPastTheTable},
+          std::pair{kRanOnWithoutTheDispatchsReturnRow, BattleAim::PickOfACommandPastTheTable},
+          std::pair{kStalledWithItsStackOutsideWorkRamRow, BattleAim::PickOfACommandPastTheTableOnTheSecondBattle}}) {
         if (kReachRows[course] == row) {
             return aim;
         }

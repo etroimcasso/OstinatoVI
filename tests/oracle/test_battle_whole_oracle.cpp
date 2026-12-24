@@ -78,6 +78,7 @@
 #include "ostinato/equipped_esper.h"
 #include "ostinato/formation_id.h"
 #include "machine/machine_state.h"
+#include "oracle/battle/measured_start.h"
 #include "oracle/damage_oracle.h"
 #include "ostinato/item_id.h"
 #include "ostinato/max_boost.h"
@@ -3184,7 +3185,8 @@ TEST_F(BattleWholeOracleTest, DrawnBattlesAreThePorts) {
             }
             const trace::AimedBattle drawn =
                 trace::drawAimedBattleScenario(rng, content().text, content().monsterSprites,
-                                               *content().noDanceBackground, oracle.cartridge(), *aim);
+                                               *content().noDanceBackground, oracle.cartridge(), *aim,
+                                               trace::measuredStartFor(*aim, oracle.cartridge()));
             if (!drawn.reached) {
                 ADD_FAILURE() << "no battle of " << trace::kAimTries << " aimed at " << row << " reached it";
                 continue;

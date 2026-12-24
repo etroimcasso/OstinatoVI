@@ -27,6 +27,7 @@
 #include "battle/past_a_table.h"
 #include "cartridge/course.h"
 #include "data/ai_scripts.h"
+#include "oracle/battle/measured_start.h"
 #include "oracle/damage_oracle.h"
 #include "scenarios/battle/battle_draw.h"
 #include "scenarios/battle/commands.h"
@@ -382,7 +383,7 @@ constexpr std::array<Sweep, 41> kSweeps{{
          }
          return checkedBattle(oracle, trace::drawAimedBattleScenario(rng, oracle.text(), oracle.monsterSprites(),
                                                                      oracle.noDanceBackground(), oracle.cartridge(),
-                                                                     *aim));
+                                                                     *aim, trace::measuredStartFor(*aim, oracle.cartridge())));
      },
 },
     {.name = "intake",

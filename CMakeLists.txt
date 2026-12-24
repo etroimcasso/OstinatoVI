@@ -383,6 +383,7 @@ add_library(ostinato-damage-oracle STATIC
     tools/damage-trace/src/oracle/battle/equipment_change.cpp
     tools/damage-trace/src/oracle/battle/field_stack.cpp
     tools/damage-trace/src/oracle/battle/looks.cpp
+    tools/damage-trace/src/oracle/battle/measured_start.cpp
     tools/damage-trace/src/oracle/battle/shown_party.cpp
     tools/damage-trace/src/oracle/battle/past_the_records.cpp
     tools/damage-trace/src/oracle/battle/intake.cpp
@@ -407,6 +408,9 @@ add_library(ostinato-damage-oracle STATIC
 target_compile_features(ostinato-damage-oracle PUBLIC cxx_std_20)
 target_compile_options(ostinato-damage-oracle PRIVATE ${_ostinato_warn})
 target_include_directories(ostinato-damage-oracle PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+# The input scripts the measured battles' starts are played by (oracle/battle/measured_start.h).
+target_compile_definitions(ostinato-damage-oracle
+    PRIVATE OSTINATO_DAMAGE_TRACE_INPUTS="${CMAKE_CURRENT_SOURCE_DIR}/tools/damage-trace/inputs")
 target_link_libraries(ostinato-damage-oracle PUBLIC ostinato-battle-scenarios)
 
 # ostinato-damage-trace: the cartridge run on the engine's SNES machine with escapes and watches on its

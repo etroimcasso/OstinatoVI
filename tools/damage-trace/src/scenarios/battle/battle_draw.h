@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "assets/rom_reader.h"
+#include "cartridge/cells/cell_writers.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
 #include "ostinato/battle_background_id.h"
@@ -110,7 +111,14 @@ enum class BattleAim : std::uint8_t {
     // The first record of the party played Muddled, its first command row one of the commands past the command table
     // the random pick lets through, so the action it picks jumps past the table.
     PickOfACommandPastTheTable,
+    // The two above over a start the landings were measured on (measuredBattleOf()): a level up through the bonus of
+    // esper 87 or 91 on the first fight's start, and the random pick of command $78 on the second battle's.
+    LevelUpThroughABonusPastTheTableOnTheFirstFight,
+    PickOfACommandPastTheTableOnTheSecondBattle,
 };
+
+// The battle whose measured start `aim` draws over, and nothing for an aim that draws its own start.
+[[nodiscard]] std::optional<cartridge::cells::MeasuredBattle> measuredBattleOf(BattleAim aim);
 
 // A record's four command rows: `first`, `second` and two empty rows.
 constexpr std::array<BattleCommandId, 4> rowsOf(BattleCommandId first, BattleCommandId second = BattleCommandId::NONE) {
@@ -235,14 +243,16 @@ struct AimedBattle {
 //     drawn, its level 1 and its experience the most a record holds;
 //   - the random pick of a command past its table: the first record of the party played Muddled, as for the random
 //     pick's rows, its rows rowsOf() one of the commands past the command table the pick's confused test lets
-//     through, drawn.
+//     through, drawn;
+//   - the same two over a measured start: `measuredStart` in place of the start drawn, a level up through the bonus of
+//     esper 87 or 91, drawn, and the random pick of command $78; std::invalid_argument when `measuredStart` is empty.
 // Every seat Berserk is every party member the start seats but Umaro, outside a colosseum match, a seat no record
 // holds and a cast member seated through a record not played among them, so no seat stands still until the
 // countdown ends the battle. BattleAim::None draws once.
 [[nodiscard]] AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text,
                                                   const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
-                                                  const assets::HiRomImage& cartridge,
-                                                  BattleAim aim);
+                                                  const assets::HiRomImage& cartridge, BattleAim aim,
+                                                  const std::optional<StartScenario>& measuredStart = std::nullopt);
 
 // One loop step of the port's own battle over a drawn scenario: the state at the step's frame wait. A routine
 // run alone is run over one: it carries what a battle leaves between steps — the menus, the lists, the
