@@ -247,7 +247,10 @@ DamageTrace::DamageTrace(retropp::Vm& machine, Line line, Frame frame, Access ac
         escapes.declarations.push_back(retropp::GuestEscape{
             .key = key,
             .at = site,
-            .handler = [this, served](retropp::Vm&, std::uint32_t at) {
+            .handler = [this, served, site](retropp::Vm&, std::uint32_t at) {
+                if (returnSitePassed_) {
+                    returnSitePassed_(site);
+                }
                 for (const auto& [routine, caller] : served) {
                     const auto open = openCalls_.find(routine.name);
                     if (open == openCalls_.end() || open->second == 0) {

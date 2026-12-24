@@ -174,6 +174,21 @@ struct WholeBattleResult {
     // The jumps past a table the battle took, in order, each with the step whose body took it; the battle ran on
     // from each.
     std::vector<JumpTaken> jumpsPastATable;
+    // How the battle program went on from its first jump past a table. The loop frame waits it reached after the jump
+    // are `steps` past the jump's, each with its graphics call's stack pointer in `calls`.
+    //   - The steps recorded when the dispatch the jump took returned: the return its `jsr` pushed popped by a return
+    //     to the dispatch's next instruction (routines::kLevelUpBonusDispatchReturn, kCommandDispatchReturn), the
+    //     stack as the jump left it. None for a jump through the attack's command, taken by a `jmp`, or a dispatch
+    //     never returned through.
+    //   - A BRK or a COP taken after the jump (routines::kBreakLanding).
+    //   - The stack pointer of the loop frame wait the battle stalled at by rule (cartridge::Battle::stalledAtTheWait()).
+    //   - Every cell of $7E:0000-3FFF the battle program read after the jump, and before any BRK or COP, that nothing
+    //     had written since the battle began, the first read of each with the byte read: the read-set gate over the
+    //     landing's.
+    std::optional<std::size_t> dispatchReturnedAfterSteps;
+    bool breakTaken = false;
+    std::optional<std::uint16_t> stalledAtTheWait;
+    std::vector<UnwrittenRead> readsAfterTheJump;
     std::uint64_t frames = 0;
     // The cells when the battle ended, after what the game keeps was written (UpdateSRAM), and what the
     // game keeps read from them; the Veldt's battles as they stood before the battle. A battle that stalled or reset

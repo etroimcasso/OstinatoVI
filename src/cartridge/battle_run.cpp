@@ -131,6 +131,7 @@ void BattleRun::begin() {
     }
     // The run's steps go on through the loop's head: a step ends where the battle parks at the loop's frame wait.
     vm.escapes()[kLoopHeadKey].armed(false);
+    cells_.beginALay();
     layer_.writeStartScenario(StartScenario{.start = start_,
                                             .cells = PartyCells{.party = party_},
                                             .switches = switches_,
@@ -151,6 +152,7 @@ Frame BattleRun::frameOf(const FrameShown& shown, bool refreshesALook) {
 }
 
 void BattleRun::layTheWait(const battle::BattleState& state, std::optional<std::uint8_t> handedBelowTheRecords) {
+    cells_.beginALay();
     layer_.writeBattleState(state);
     layer_.writePastTheRecords(state.pastTheRecords);
     // The interrupt's frame laid again over what the state's cells wrote, with this frame's byte over $15DB.

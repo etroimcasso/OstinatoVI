@@ -112,6 +112,9 @@ public:
     void stall() { course_ = HandedCourse::Stalled; }
     // The step under way reached the reset vector's code (routines::kJmpReset): the console resets there.
     void endInAReset() { course_ = HandedCourse::Reset; }
+    // The stack pointer of the loop frame wait the run stalled at by rule — the console crashing at that wait's next
+    // interrupt, or the wait's stack lying outside work RAM — and none when it stalled otherwise or has not stalled.
+    [[nodiscard]] std::optional<std::uint16_t> stalledAtTheWait() const { return stalledAtTheWait_; }
     // The frames run since the run began.
     [[nodiscard]] std::uint64_t framesRun() const { return framesRun_; }
 
@@ -273,6 +276,7 @@ private:
 
     // The run under way: its course, its frames, the frames run and the scripts played so far.
     HandedCourse course_ = HandedCourse::Running;
+    std::optional<std::uint16_t> stalledAtTheWait_;
     bool running_ = false;
     const FrameSource* frames_ = nullptr;
     UnderWay underWay_;

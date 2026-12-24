@@ -104,6 +104,12 @@ enum class BattleAim : std::uint8_t {
     // nothing beside the bit, SetStatusTbl battle_main.asm:11664), so the status timers' job queues its beat at a
     // time update.
     ADamageOverTimeActionAtTheLoopsWait,
+    // A won battle whose first seated record is given an esper whose level-up bonus lies past the bonus table, at
+    // level 1 with the most experience, so the win's level up jumps past the table.
+    LevelUpThroughABonusPastTheTable,
+    // The first record of the party played Muddled, its first command row one of the commands past the command table
+    // the random pick lets through, so the action it picks jumps past the table.
+    PickOfACommandPastTheTable,
 };
 
 // A record's four command rows: `first`, `second` and two empty rows.
@@ -223,7 +229,13 @@ struct AimedBattle {
 //   - a run roll leaving its byte below the records: the run buttons held from the first frame, the start drawn again
 //     while its formation's run difficulty is 0 (a side attack or a preemptive start is a try spent);
 //   - a damage-over-time action leaving its slot below the records: Poison laid at the first step on the first
-//     member seated.
+//     member seated;
+//   - a level up through a bonus past its table: every seat Berserk and the monsters' HP cut further, outside the
+//     colosseum (a try spent), the first seated record's esper one of those whose bonus lies past the bonus table,
+//     drawn, its level 1 and its experience the most a record holds;
+//   - the random pick of a command past its table: the first record of the party played Muddled, as for the random
+//     pick's rows, its rows rowsOf() one of the commands past the command table the pick's confused test lets
+//     through, drawn.
 // Every seat Berserk is every party member the start seats but Umaro, outside a colosseum match, a seat no record
 // holds and a cast member seated through a record not played among them, so no seat stands still until the
 // countdown ends the battle. BattleAim::None draws once.
@@ -261,6 +273,26 @@ struct LoopStep {
                                                               BattleBackgroundId noDanceBackground,
                                                               const assets::HiRomImage& cartridge);
 
+// The esper bytes whose row of `state`'s esper properties holds a level-up bonus past the bonus table, in order: the
+// espers a battle aimed at a level up through a bonus past its table is drawn with.
+[[nodiscard]] std::vector<std::uint8_t> espersWithABonusPastTheTable(const battle::BattleState& state);
+
+// The commands past the command table the random pick's confused test lets through on `state`'s run, in order: the
+// commands a battle aimed at the random pick of one is drawn with.
+[[nodiscard]] std::vector<BattleCommandId> commandsPastTheTableThePickLetsThrough(const battle::BattleState& state);
+
+// How a battle handed to the cartridge's battle program went on from its jump past a table: the reach table's rows
+// past the two jump rows, in the order battleReachRows() gives them.
+enum class HandedCourseRow : std::uint8_t {
+    ReturnedThroughTheDispatch,
+    RanTheLoopNested,
+    RanOnWithoutTheDispatchsReturn,
+    StalledThroughABreak,
+    StalledAtTheTrampolines,
+    StalledWithItsStackOutsideWorkRam,
+};
+[[nodiscard]] std::string_view handedCourseRow(HandedCourseRow row);
+
 // The reach table's row an aim is for; Terra's event, which is no row of it, is named as its own.
 [[nodiscard]] std::string_view aimName(BattleAim aim);
 
@@ -291,20 +323,26 @@ struct LoopStep {
 // row; a later stage's empty slot refreshed with the weapon a carried Morph's sheet left past the records; and what a
 // step frame's work leaves below the records: a run roll's byte, a damage-over-time action's slot, a menu opening's
 // page, the data bank a look's load saves, and a look's load and a menu opening on a step's own frame, the opening's
-// byte standing. A drawn battle has no player, so no step of one takes a command in.
+// byte standing. A drawn battle has no player, so no step of one takes a command in. Last, a battle that jumped through
+// a table past its end on both sides, one row per place (battleJumpRows()), and how the cartridge's battle program the
+// battle was handed to went on from the jump: it returned through the dispatch, ran the loop nested, ran on at the
+// loop's own depth without the dispatch's return, or stalled — at the engine's guard after a BRK or a COP, or by rule
+// at a loop frame wait the console's next interrupt crashes at, its handler reaching the interrupt's trampolines, or
+// whose stack lies outside work RAM.
 [[nodiscard]] std::span<const std::string_view> battleReachRows();
 
-// The rows of a battle that jumped through a table past its end on both sides and was handed to the cartridge's
-// battle program from there, one per place a battle jumps at (PastATable): a level up's bonus and a command. They
-// count the draws that reach one; a sweep needs none of them reached, and no draw is aimed at them.
+// The reach table's rows of a battle that jumped through a table past its end on both sides and was handed to the
+// cartridge's battle program from there, one per place a battle jumps at, in PastATable's order: a level up's bonus
+// and a command.
 [[nodiscard]] std::span<const std::string_view> battleJumpRows();
 
 // The rows `check`'s battle reached, from the scenario and the port's battle (the two sides having been
 // found the same, or the port's side alone). The two escape rows are read from the cartridge's action
 // slots, since the port's escape is made and run within one step: a slot whose word becomes the escape's
 // between two steps, with the escape job's offset or a party slot's as its attack. A battle handed to the
-// cartridge's battle program at a jump past a table reaches what the port's own steps show and its jump row; nothing
-// of how it ends.
+// cartridge's battle program at a jump past a table reaches what the port's own steps show, its jump row and how the
+// cartridge's battle program went on from the jump, as the cartridge's side observed it (WholeBattleResult); nothing
+// of how its end plays.
 [[nodiscard]] std::vector<std::string_view> battleReached(const BattleScenario& scenario, const BattleCheck& check);
 
 }  // namespace ostinato::trace

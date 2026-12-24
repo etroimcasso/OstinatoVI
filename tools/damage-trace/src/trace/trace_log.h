@@ -244,6 +244,10 @@ public:
     // watches do not see: kept as the guest's own writes are, so a later read shows it.
     void noteWrite(std::uint32_t at, std::uint8_t value);
 
+    // `passed` is told each return site the trace watches as the guest reaches it, by its address, whether or not a
+    // call it serves is open.
+    void onReturnSitePassed(std::function<void(std::uint32_t site)> passed) { returnSitePassed_ = std::move(passed); }
+
     // Every range of work RAM the trace watches, in address order: kTracedRanges,
     // kPartyRecordRanges and the parts of kEndingRanges neither covers. Another watch on the same
     // machine stays clear of them, and hears of their accesses through `access`.
@@ -262,6 +266,7 @@ private:
     int openSnapshots_ = 0;
     std::map<std::string, int, std::less<>> openSnapshotCalls_;
     std::optional<std::optional<std::uint8_t>> lossMessage_;
+    std::function<void(std::uint32_t)> returnSitePassed_;
 
     void logSnapshot(retropp::Vm& vm, const std::string& routine, const char* how, std::uint32_t at);
 };

@@ -217,6 +217,7 @@ add_library(ostinato-cartridge STATIC
     src/cartridge/machine.cpp
     src/cartridge/machine_cells.cpp
     src/cartridge/past_a_table.cpp
+    src/cartridge/cells/landing_reads.cpp
     src/cartridge/read/looks.cpp
     src/cartridge/read/params.cpp
     src/cartridge/read/past_the_records.cpp

@@ -56,6 +56,7 @@ void Battle::begin(const FrameSource& frames) {
 
 void Battle::begin() {
     course_ = HandedCourse::Running;
+    stalledAtTheWait_.reset();
     running_ = true;
     frames_ = nullptr;
     underWay_ = UnderWay{};
@@ -126,6 +127,7 @@ Battle::Answer Battle::take(const GraphicsCall& call) {
         const auto wait = static_cast<std::uint16_t>(call.stackPointer - kGraphicsProgramBytesToTheWait);
         if (theInterruptCrashesAtTheLoopsWait(wait) || aWaitsStackLiesOutsideWorkRam(wait)) {
             course_ = HandedCourse::Stalled;
+            stalledAtTheWait_ = wait;
             return Answer::None;
         }
         hooks_.atTheLoopsFrameWait(call);

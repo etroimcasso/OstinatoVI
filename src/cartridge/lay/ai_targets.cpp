@@ -104,9 +104,11 @@ void StateLayer::writeAiCells(const AiScenario& scenario) {
     writeBytes(retropp::MemoryRegion{.at = kBattleVariables, .size = kAiBattleVariables}, state.battleVariables);
     writeBytes(retropp::MemoryRegion{.at = kBattleSwitches, .size = game::kBattleVariables}, state.switches.variables);
     writeByte(kNamesListed, state.monsterNamesListed);
+    // The story's flags: the state means Gau's bit alone, the rest the field's.
     const std::uint8_t story = readByte(kStoryFlags);
     writeByte(kStoryFlags, static_cast<std::uint8_t>(state.gauRecruited ? story | kGauRecruitedBit
                                                                         : story & ~kGauRecruitedBit));
+    leaveOutBits(kStoryFlags, static_cast<std::uint8_t>(~kGauRecruitedBit));
     writeWord(kFormation, static_cast<std::uint16_t>(state.formation));
     writeByte(kRngPosition, state.rng.position());
 

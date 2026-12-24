@@ -275,6 +275,16 @@ using battle::kLevelUpBonuses;
 inline constexpr std::uint32_t kEsperTable = 0xD86E00;
 inline constexpr std::uint32_t kEsperRowBytes = 11;
 inline constexpr std::uint32_t kEsperBonusByte = 10;
+// Where the two dispatches taken by a `jsr` return to: DoLevelUp's `plx` after its bonus (:15787) and ExecCmd's
+// `lda #$ff` after the command's body (:3114), each past the index's `tax` and the three-byte `jsr`. The attack's
+// command is taken by a `jmp` (_c21554 :3328), which pushes no return of its own.
+inline constexpr std::uint32_t kLevelUpBonusDispatchReturn = kLevelUpBonusIndex + 4;
+inline constexpr std::uint32_t kCommandDispatchReturn = kCommandCall + 3;
+inline constexpr const char* kLevelUpBonusDispatchReturnKey = "a level up's bonus dispatch returned to";
+// Where a BRK or a COP lands: both native vectors hold $FFFF (header.asm's reserved bytes at $FFE4-$FFE7), the last
+// byte of bank $00, which the cartridge's first bank answers.
+inline constexpr std::uint32_t kBreakLanding = 0xC0FFFF;
+inline constexpr const char* kBreakLandingKey = "a BRK or a COP taken";
 inline constexpr const char* kLevelUpBonusIndexKey = "a level up's bonus taken as an index";
 inline constexpr const char* kCommandIndexKey = "a command taken as an index";
 inline constexpr const char* kAttacksCommandIndexKey = "an attack's command taken as an index";

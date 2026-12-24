@@ -21,7 +21,7 @@ void MachineCells::write(std::uint32_t at, std::span<const std::uint8_t> bytes, 
     const retropp::MemoryRegion where{.at = at, .size = static_cast<std::uint32_t>(bytes.size())};
     const std::vector<std::uint8_t> held = machine_.vm().read(where);
     for (std::size_t i = 0; i < held.size(); ++i) {
-        before_[at + static_cast<std::uint32_t>(i)] = held[i];
+        before_.try_emplace(at + static_cast<std::uint32_t>(i), held[i]);
     }
     machine_.vm().write(where, bytes);
 }

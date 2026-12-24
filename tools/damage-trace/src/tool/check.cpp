@@ -24,6 +24,8 @@
 #include "assets/cartridge.h"
 #include "battle/ai.h"
 #include "battle/damage.h"
+#include "battle/past_a_table.h"
+#include "cartridge/course.h"
 #include "data/ai_scripts.h"
 #include "oracle/damage_oracle.h"
 #include "scenarios/battle/battle_draw.h"
@@ -59,6 +61,20 @@ DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& 
     if (aimed) {
         described += std::string{", aimed at "} + std::string{trace::aimName(drawn.aim)} +
                      (drawn.reached ? "" : " (missed)");
+    }
+    // A battle handed to the cartridge's battle program at a jump past a table: the jump and how the battle settled.
+    if (check.port.handedOver) {
+        const cartridge::HandedCourse course = check.cartridge.course;
+        described += std::string{", handed to the cartridge at "} +
+                     (check.port.handedOver->where == battle::PastATable::LevelUpBonus ? "a level up's bonus "
+                                                                                       : "a command ") +
+                     std::to_string(check.port.handedOver->index) + ", " +
+                     (course == cartridge::HandedCourse::Ended     ? "ended"
+                      : course == cartridge::HandedCourse::Stalled ? (check.cartridge.stalledAtTheGuard
+                                                                          ? "stalled at the engine's guard"
+                                                                          : "stalled at a loop frame wait")
+                      : course == cartridge::HandedCourse::Reset   ? "reset"
+                                                                   : "running");
     }
     return DrawResult{.described = std::move(described),
                       .answers = " in " + std::to_string(check.cartridge.frames) + " frames",
@@ -365,7 +381,7 @@ constexpr std::array<Sweep, 41> kSweeps{{
                                                                      oracle.noDanceBackground(), oracle.cartridge(),
                                                                      *aim));
      },
-     .stops = trace::battleJumpRows},
+},
     {.name = "intake",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const trace::IntakeCase c = trace::drawIntakeCase(rng, oracle.text(), oracle.monsterSprites(),
@@ -551,13 +567,6 @@ int runCheck(std::span<const std::uint8_t> image, const std::filesystem::path& d
                     log << sweep.name << " reached " << row << ": " << count << '\n';
                     if (count == 0) {
                         ++unreached;
-                    }
-                }
-                if (sweep.stops != nullptr) {
-                    for (const std::string_view row : sweep.stops()) {
-                        const int count = reachCounts[row];
-                        std::printf("  %6d  %s (handed to the cartridge)\n", count, std::string{row}.c_str());
-                        log << sweep.name << " handed to the cartridge at " << row << ": " << count << '\n';
                     }
                 }
                 for (const auto& [row, counts] : aimCounts) {

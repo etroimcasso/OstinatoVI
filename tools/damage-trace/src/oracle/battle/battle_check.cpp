@@ -22,6 +22,7 @@
 #include "battle/party_setup.h"
 
 #include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/landing_reads.h"
 #include "cartridge/cells/status/effects.h"
 #include "cartridge/frame/interrupt_frame.h"
 #include "cartridge/read/write_back.h"
@@ -313,6 +314,26 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
         }
     }
     const bool handed = port.handedOver.has_value() || port.shownFromTheStart;
+    // The read-set gate over a landing: every cell of the battle program's own the cartridge's battle program read
+    // after the jump, before any BRK or COP, that nothing had written since the battle began is one the port's state
+    // lays (held by the comparison at every step before the jump), one a landing was measured reading
+    // (cartridge::cells::cellALandingReads()), one the comparison leaves to the battle program or one the machine is
+    // left holding.
+    if (cartridgeJumped && !port.steps.empty()) {
+        const LaidState laid = layState(port.steps.back(), &cartridge.steps[port.steps.size() - 1].cells);
+        std::string unlisted;
+        for (const UnwrittenRead& read : cartridge.readsAfterTheJump) {
+            const bool laidByTheState = laid.cells.contains(read.at) && !laid.leftOut.contains(read.at);
+            if (!laidByTheState && cartridge::cells::cellALandingReads(read.at) == nullptr &&
+                notComparedBits(read.at) == 0 && !leftAsTheMachineHasIt(read.at)) {
+                unlisted += readLine("read before written after the jump:", read);
+            }
+        }
+        lines += named("the landing's read-set gate", unlisted);
+        if (!lines.empty()) {
+            return check;
+        }
+    }
     if (handed) {
         if (cartridge.steps.size() < ownSteps) {
             lines += "the cartridge's battle took " + std::to_string(cartridge.steps.size()) +

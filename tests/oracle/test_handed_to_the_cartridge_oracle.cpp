@@ -11,12 +11,15 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <deque>
 #include <optional>
 #include <random>
 #include <span>
+#include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -37,6 +40,7 @@
 #include "ostinato/status_set.h"
 #include "oracle/damage_oracle.h"
 #include "scenarios/battle/battle_draw.h"
+#include "scenarios/battle/start.h"
 #include "scenarios/battle/whole_battle.h"
 #include "vanilla_rom.h"
 #include "with_cartridge.h"
@@ -320,6 +324,199 @@ TEST_F(HandedToTheCartridgeOracleTest, TheRandomPickOfARowPastTheCommandTableRun
                                         });
         EXPECT_TRUE(queued);
     });
+}
+
+
+// --- every landing the two aims draw ----------------------------------------------------------------
+//
+// One case per landing: each of the nine esper bytes whose bonus lies past the bonus table, and each of the twenty
+// commands past the command table the random pick lets through. A battle aimed at the landing's jump
+// (trace::BattleAim::LevelUpThroughABonusPastTheTable, PickOfACommandPastTheTable) is given that landing's esper or
+// command and checked whole: the two sides take the same jump and agree from it to where they settle, and the
+// cartridge's battle program goes on as the landing was measured going on the real machine from the first fight —
+// returned through its dispatch, restarted the battle program until the interrupt's trampolines, ran the loop nested,
+// or stalled through a BRK. A landing whose course was measured going two ways on two states is held to agreeing and
+// settling the way the check names, the drawn battle's state being neither.
+
+// How a landing was measured going on.
+enum class Measured : std::uint8_t {
+    ReturnsThroughTheDispatch,
+    RestartsUntilTheTrampolines,
+    RunsTheLoopNested,
+    StallsThroughABreak,
+    DiffersByState,
+};
+
+struct Landing {
+    trace::PastATable where = trace::PastATable::Command;
+    std::uint8_t index = 0;  // the esper byte, or the command
+    Measured measured = Measured::StallsThroughABreak;
+};
+
+constexpr auto kBonus = trace::PastATable::LevelUpBonus;
+constexpr auto kCommand = trace::PastATable::Command;
+constexpr std::array<Landing, 29> kLandings{{
+    {.where = kBonus, .index = 59, .measured = Measured::StallsThroughABreak},
+    {.where = kBonus, .index = 66, .measured = Measured::ReturnsThroughTheDispatch},
+    {.where = kBonus, .index = 71, .measured = Measured::StallsThroughABreak},
+    {.where = kBonus, .index = 77, .measured = Measured::ReturnsThroughTheDispatch},
+    {.where = kBonus, .index = 78, .measured = Measured::StallsThroughABreak},
+    {.where = kBonus, .index = 86, .measured = Measured::StallsThroughABreak},
+    {.where = kBonus, .index = 87, .measured = Measured::RestartsUntilTheTrampolines},
+    {.where = kBonus, .index = 91, .measured = Measured::RestartsUntilTheTrampolines},
+    {.where = kBonus, .index = 125, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x36, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x3D, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x41, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x48, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x49, .measured = Measured::ReturnsThroughTheDispatch},
+    {.where = kCommand, .index = 0x4A, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x4C, .measured = Measured::DiffersByState},
+    {.where = kCommand, .index = 0x50, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x51, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x52, .measured = Measured::RunsTheLoopNested},
+    {.where = kCommand, .index = 0x59, .measured = Measured::DiffersByState},
+    {.where = kCommand, .index = 0x5B, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x64, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x68, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x69, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x6C, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x72, .measured = Measured::ReturnsThroughTheDispatch},
+    {.where = kCommand, .index = 0x73, .measured = Measured::StallsThroughABreak},
+    {.where = kCommand, .index = 0x78, .measured = Measured::DiffersByState},
+    {.where = kCommand, .index = 0x79, .measured = Measured::ReturnsThroughTheDispatch},
+}};
+
+// The course rows a landing measured `measured` reaches; none named for a landing measured two ways.
+std::vector<std::string_view> courseRowsOf(Measured measured) {
+    using trace::HandedCourseRow;
+    switch (measured) {
+        case Measured::ReturnsThroughTheDispatch: return {trace::handedCourseRow(HandedCourseRow::ReturnedThroughTheDispatch)};
+        case Measured::RestartsUntilTheTrampolines:
+            return {trace::handedCourseRow(HandedCourseRow::RanTheLoopNested),
+                    trace::handedCourseRow(HandedCourseRow::StalledAtTheTrampolines)};
+        case Measured::RunsTheLoopNested: return {trace::handedCourseRow(HandedCourseRow::RanTheLoopNested)};
+        case Measured::StallsThroughABreak: return {trace::handedCourseRow(HandedCourseRow::StalledThroughABreak)};
+        case Measured::DiffersByState: return {};
+    }
+    return {};
+}
+
+// The most aimed battles a case draws before it gives up on one that takes its landing's jump.
+constexpr int kLandingTries = 8;
+
+class HandedLandingOracleTest : public HandedToTheCartridgeOracleTest,
+                                public ::testing::WithParamInterface<Landing> {
+protected:
+    // An aimed battle given `landing`'s esper or command in place of the one its aim drew, whose port battle takes
+    // the landing's jump; none when kLandingTries aimed battles do not.
+    static std::optional<trace::BattleScenario> aimedAt(const Landing& landing, const DamageOracle& oracle) {
+        std::mt19937 rng{trace::kSweepSeed};
+        const trace::BattleAim aim = landing.where == kBonus ? trace::BattleAim::LevelUpThroughABonusPastTheTable
+                                                             : trace::BattleAim::PickOfACommandPastTheTable;
+        for (int tried = 0; tried < kLandingTries; ++tried) {
+            trace::AimedBattle drawn =
+                trace::drawAimedBattleScenario(rng, content().text, content().monsterSprites,
+                                               *content().noDanceBackground, oracle.cartridge(), aim);
+            if (!drawn.reached) {
+                continue;
+            }
+            const trace::PortBattle before = portRun(drawn.scenario);
+            const battle::BattleState& seating = before.steps.front();
+            bool given = false;
+            for (game::CharacterRecord& record : drawn.scenario.start.cells.party.characters) {
+                if (landing.where == kBonus) {
+                    const std::vector<std::uint8_t> espers = trace::espersWithABonusPastTheTable(seating);
+                    if (record.esper.isEquipped() &&
+                        std::find(espers.begin(), espers.end(), record.esper.byte()) != espers.end()) {
+                        record.esper = EquippedEsper::fromByte(landing.index);
+                        given = true;
+                    }
+                } else {
+                    const std::vector<BattleCommandId> commands = trace::commandsPastTheTableThePickLetsThrough(seating);
+                    if (std::find(commands.begin(), commands.end(), record.commands.front()) != commands.end()) {
+                        record.commands = trace::rowsOf(static_cast<BattleCommandId>(landing.index));
+                        given = true;
+                    }
+                }
+            }
+            if (!given) {
+                continue;
+            }
+            const trace::PortBattle port = portRun(drawn.scenario);
+            if (port.handedOver && port.handedOver->where == landing.where) {
+                return drawn.scenario;
+            }
+        }
+        return std::nullopt;
+    }
+};
+
+// The index the jump takes for `landing`: the esper's bonus byte, or the command.
+std::uint8_t indexTaken(const Landing& landing, const assets::IngestedContent& content) {
+    return landing.where == kBonus ? static_cast<std::uint8_t>((*content.esperProperties)[landing.index].bonus)
+                                   : landing.index;
+}
+
+TEST_P(HandedLandingOracleTest, RunsOnTheCartridgeAsMeasured) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    const Landing landing = GetParam();
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        const std::optional<trace::BattleScenario> scenario = aimedAt(landing, oracle);
+        ASSERT_TRUE(scenario) << "no aimed battle of " << kLandingTries << " takes the jump";
+        const trace::BattleCheck check = oracle.checkBattle(*scenario);
+        EXPECT_EQ(check.differences, "") << trace::describe(*scenario);
+        expectHandedAt(check, landing.where, indexTaken(landing, content()));
+        const std::vector<std::string_view> reached = trace::battleReached(*scenario, check);
+        const std::span<const std::string_view> jumps = trace::battleJumpRows();
+        EXPECT_NE(std::find(reached.begin(), reached.end(), jumps[static_cast<std::size_t>(landing.where)]),
+                  reached.end());
+        std::string courses;
+        for (int row = 0; row <= static_cast<int>(trace::HandedCourseRow::StalledWithItsStackOutsideWorkRam); ++row) {
+            const std::string_view name = trace::handedCourseRow(static_cast<trace::HandedCourseRow>(row));
+            if (std::find(reached.begin(), reached.end(), name) != reached.end()) {
+                courses += std::string{name} + "; ";
+            }
+        }
+        for (const std::string_view row : courseRowsOf(landing.measured)) {
+            EXPECT_NE(std::find(reached.begin(), reached.end(), row), reached.end())
+                << row << " (the course rows reached: " << courses << ")";
+        }
+        if (landing.measured == Measured::DiffersByState) {
+            EXPECT_NE(courses, "") << "no course row named";
+        }
+        EXPECT_NE(check.cartridge.course, cartridge::HandedCourse::Running);
+    });
+}
+
+std::string landingName(const ::testing::TestParamInfo<Landing>& info) {
+    char name[32];
+    std::snprintf(name, sizeof name, "%s%u", info.param.where == kBonus ? "Esper" : "Command",
+                  static_cast<unsigned>(info.param.index));
+    return name;
+}
+
+INSTANTIATE_TEST_SUITE_P(EveryLanding, HandedLandingOracleTest, ::testing::ValuesIn(kLandings), landingName);
+
+// The landings above are every one the two aims draw from: the esper bytes whose bonus lies past the bonus table and
+// the commands past the command table the random pick lets through, on the cartridge's own tables.
+TEST_F(HandedToTheCartridgeOracleTest, TheLandingCasesAreEveryLandingTheAimsDraw) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    battle::BattleState state;
+    trace::takeTheCartridgesTables(state, assets::HiRomImage{image()});
+    std::vector<std::uint8_t> espers;
+    std::vector<std::uint8_t> commands;
+    for (const Landing& landing : kLandings) {
+        (landing.where == kBonus ? espers : commands).push_back(landing.index);
+    }
+    EXPECT_EQ(espers, trace::espersWithABonusPastTheTable(state));
+    std::vector<std::uint8_t> picked;
+    for (const BattleCommandId command : trace::commandsPastTheTableThePickLetsThrough(state)) {
+        picked.push_back(static_cast<std::uint8_t>(command));
+    }
+    EXPECT_EQ(commands, picked);
 }
 
 }  // namespace

@@ -123,11 +123,15 @@ const cartridge::BattleCells* DamageOracle::positionsFrom() const {
 }
 
 void DamageOracle::noteAccessBeyond(std::uint32_t cell, std::uint8_t value, bool write) {
-    if ((!start_ && !whole_) || !gateCalling_ || answering_) {
+    if ((!start_ && !whole_) || !gateCalling_) {
         return;
     }
+    // The graphics program's writes inside an answer are written cells to the battle program's reads after them, as
+    // they are below $7E:4000; its reads are its own.
     if (write) {
         writtenBeyond_.insert(cell);
+    } else if (answering_) {
+        return;
     } else if (!writtenBeyond_.contains(cell) && !laidBeyond_.contains(cell) && notComparedBits(cell) == 0) {
         std::vector<UnwrittenRead>& reads =
             start_ ? start_->readsBeyondTheBattlesCells : whole_->result.readsBeyondTheBattlesCells;
@@ -189,6 +193,11 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
             recentAccesses_[recentNext_] = RecentAccess{.cell = cell, .value = value, .write = write};
             recentNext_ = (recentNext_ + 1) % kRecentAccesses;
         }
+        // The first jump's `jsr` pushing its return, the high byte first.
+        if (write && dispatchPushNext_ && !answering_ && onTheStack(cell)) {
+            dispatchPushedAt_ = cell;
+            dispatchPushNext_ = false;
+        }
         CartridgeStep& pending = whole_->pending;
         const bool copiedCarried = !answering_ && noteTargetsCopy(cell, value, write);
         // Magic's tsb into $11A4 after its battle event: its read, carried or not, reaches nothing.
@@ -241,7 +250,11 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
     if (write) {
         gateWritten_.insert(cell);
     } else if (!answering_ && !gateWritten_.contains(cell)) {
-        unwrittenReads_.emplace(cell, value);
+        const bool first = unwrittenReads_.emplace(cell, value).second;
+        // After a whole battle's jump past a table and before any BRK or COP: the landing's read-set.
+        if (first && whole_ && cell < kGateEnd && !whole_->result.jumpsPastATable.empty() && !whole_->result.breakTaken) {
+            whole_->result.readsAfterTheJump.push_back(UnwrittenRead{.at = cell, .value = value});
+        }
     }
 }
 

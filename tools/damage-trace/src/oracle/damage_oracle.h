@@ -787,7 +787,14 @@ private:
     // (WholeBattleResult::jumpsPastATable), and the battle program goes on into what lies past the table. From the
     // first jump on the battle runs inside one call of the field's: no step ends at the loop's head, and its loop frame
     // waits are read as steps until it closes, stalls or resets.
-    void indexAboutToBeTaken(PastATable where);
+    void indexAboutToBeTaken(PastATable where, bool pushesAReturn);
+    // A return site the trace watches, or the level-up dispatch's return, reached in a whole battle: after a jump past
+    // a table taken by a `jsr`, the dispatch is returned through when `site` is the dispatch's next instruction and the
+    // two accesses before it read the two bytes the `jsr` pushed (WholeBattleResult::dispatchReturnedAfterSteps).
+    void dispatchReturnReached(std::uint32_t site);
+    // A BRK or a COP taken in a whole battle (routines::kBreakLanding): after a jump past a table, the battle program's
+    // reads are gated no further (WholeBattleResult::breakTaken).
+    void breakTaken();
     void writeItemsObtained(const battle::ItemsObtained& list);
     [[nodiscard]] battle::ItemsObtained readItemsObtained();
     // The items-obtained list's last three places, which a battle's start leaves as they are
@@ -970,6 +977,11 @@ private:
         std::vector<StepCellWrite> cartridgeWrites;  // BattleScenario::cartridgeWrites
     };
     std::optional<WholeBattleRun> whole_;
+    // A whole battle's first jump past a table taken by a `jsr`: the dispatch's next instruction, whether the `jsr`'s
+    // push is still to come, and the cell it pushed its return's high byte at once it has.
+    std::optional<std::uint32_t> dispatchReturn_;
+    bool dispatchPushNext_ = false;
+    std::optional<std::uint32_t> dispatchPushedAt_;
     // A whole battle's last accesses by the battle program, a ring, for naming the reader of a carried read.
     struct RecentAccess {
         std::uint32_t cell = 0;

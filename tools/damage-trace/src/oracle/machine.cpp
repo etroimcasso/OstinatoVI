@@ -65,16 +65,25 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image)
     // Where a whole battle takes an index into one of the battle program's two tables, the index is read from its
     // cells; one past the table is a jump the run records, and the battle program goes on into what lies past the
     // table as the console's does.
-    const auto observe = [this](PastATable where) {
-        return [this, where](retropp::Vm&, std::uint32_t) { indexAboutToBeTaken(where); };
+    const auto observe = [this](PastATable where, bool pushesAReturn) {
+        return [this, where, pushesAReturn](retropp::Vm&, std::uint32_t) { indexAboutToBeTaken(where, pushesAReturn); };
     };
     machine_.registerEscapes(retropp::escapes(
         retropp::GuestEscape{.key = kLevelUpBonusIndexKey, .at = kLevelUpBonusIndex,
-                             .handler = observe(PastATable::LevelUpBonus), .armed = false},
+                             .handler = observe(PastATable::LevelUpBonus, true), .armed = false},
         retropp::GuestEscape{.key = kCommandIndexKey, .at = kCommandIndex,
-                             .handler = observe(PastATable::Command), .armed = false},
+                             .handler = observe(PastATable::Command, true), .armed = false},
         retropp::GuestEscape{.key = kAttacksCommandIndexKey, .at = kAttacksCommandIndex,
-                             .handler = observe(PastATable::Command), .armed = false}));
+                             .handler = observe(PastATable::Command, false), .armed = false}));
+    // How a battle goes on from a jump past a table: the level-up dispatch's return (the command dispatch's return is
+    // a site the trace watches, which tells the oracle of it), and a BRK or a COP taken.
+    machine_.registerEscapes(retropp::escapes(
+        retropp::GuestEscape{.key = kLevelUpBonusDispatchReturnKey, .at = kLevelUpBonusDispatchReturn,
+                             .handler = [this](retropp::Vm&, std::uint32_t) { dispatchReturnReached(kLevelUpBonusDispatchReturn); },
+                             .armed = false},
+        retropp::GuestEscape{.key = kBreakLandingKey, .at = kBreakLanding,
+                             .handler = [this](retropp::Vm&, std::uint32_t) { breakTaken(); }, .armed = false}));
+    trace_->onReturnSitePassed([this](std::uint32_t site) { dispatchReturnReached(site); });
 }
 
 void DamageOracle::battleProgramBegan() {

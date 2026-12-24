@@ -26,7 +26,9 @@
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 #include "battle/commands.h"
+#include "battle/leveling.h"
 #include "battle/party_looks.h"
+#include "battle/past_a_table.h"
 #include "battle/past_the_records.h"
 #include "battle/record_index.h"
 #include "data/attack_animations.h"
@@ -35,6 +37,7 @@
 #include "data/battle_gfx_tables.h"
 #include "data/battle_tables.h"
 #include "data/char_ai.h"
+#include "data/esper_properties.h"
 #include "data/formations.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
@@ -42,13 +45,17 @@
 #include "ostinato/battle_command_id.h"
 #include "ostinato/character_gfx_id.h"
 #include "ostinato/character_prop_id.h"
+#include "ostinato/equipped_esper.h"
 #include "ostinato/formation_ref.h"
+#include "ostinato/game_limits.h"
 #include "ostinato/item_id.h"
 #include "ostinato/monster_id.h"
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
 
 #include "cartridge/cells/status/effects.h"
+#include "cartridge/course.h"
+#include "cartridge/frame/interrupt_frame.h"
 #include "scenarios/battle/start.h"
 #include "scenarios/battle/start_draw.h"
 #include "scenarios/common/draws.h"
@@ -86,6 +93,9 @@ constexpr std::array<BattleAim, 4> kSweepAims{BattleAim::Dancing, BattleAim::Gau
                                               BattleAim::FinalStageScrolledOn};
 // The spell a battle aimed at Terra's event teaches her and gives her the MP for.
 constexpr AttackId kTerrasSpell = AttackId::FIRE;
+// A battle aimed at a level up through a bonus past its table sets its record back to this level, with the most
+// experience a record holds, so the win levels it up.
+constexpr std::uint8_t kFirstLevel = 1;
 // A battle aimed at a morph timer's Revert: the meter is this speed times 1 to kMorphUpdatesMost time
 // updates, from a supply of kMorphSupply (MorphLaid).
 constexpr std::uint16_t kMorphSpeed = 0x0100;
@@ -117,7 +127,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 51> kReachRows{{
+constexpr std::array<std::string_view, 59> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -169,6 +179,14 @@ constexpr std::array<std::string_view, 51> kReachRows{{
     "a menu opening leaving its page below the records",
     "a look's load leaving the data bank below the records",
     "a look's load and a menu opening on one frame, the opening's byte standing",
+    "a level up's bonus past its table taken",
+    "a command past its table taken",
+    "a battle handed to the cartridge that returned through the dispatch",
+    "a battle handed to the cartridge that ran the loop nested",
+    "a battle handed to the cartridge that ran on without the dispatch's return",
+    "a battle handed to the cartridge that stalled through a BRK",
+    "a battle handed to the cartridge that stalled at the interrupt's trampolines",
+    "a battle handed to the cartridge that stalled with its stack outside work RAM",
 }};
 
 enum ReachRow : std::size_t {
@@ -223,6 +241,16 @@ enum ReachRow : std::size_t {
     kMenuOpeningBelowTheRecordsRow,
     kLookLoadBelowTheRecordsRow,
     kLookLoadAndMenuOpeningOnOneFrameRow,
+    // A jump past each table (PastATable's order), then how the battle the cartridge's battle program took over went
+    // on from it.
+    kLevelUpBonusPastTheTableRow,
+    kCommandPastTheTableRow,
+    kReturnedThroughTheDispatchRow,
+    kRanTheLoopNestedRow,
+    kRanOnWithoutTheDispatchsReturnRow,
+    kStalledThroughABreakRow,
+    kStalledAtTheTrampolinesRow,
+    kStalledWithItsStackOutsideWorkRamRow,
 };
 
 // The battle's own commands the random pick can let through, each with its row.
@@ -247,12 +275,6 @@ constexpr std::array<ReachRow, 3> kSeatRowsByPlace{kSeatThroughARecordRow, kSeat
 // The actor byte of a record that holds no one, as the first fight's record 2 holds it.
 constexpr auto kNoActor = static_cast<CharacterPropId>(0xFF);
 
-// The rows of a battle that jumped through a table past its end on both sides (WholeBattleResult::jumpsPastATable,
-// PortBattle::handedOver), one per place, in PastATable's order.
-constexpr std::array<std::string_view, 2> kJumpRows{{
-    "a level up's bonus past its table taken",
-    "a command past its table taken",
-}};
 
 // The word the party's escape stores in its action slot: the escape's command, and the escape job's
 // offset or a party slot's as its attack (CreateImmediateAction :12885-12886).
@@ -593,6 +615,51 @@ bool layAToldMorphWithItsGaugeAboutToFill(BattleScenario& scenario, const battle
 constexpr int kLoadAndOpeningFirstSlot = 1;
 constexpr int kLoadAndOpeningSecondSlot = 2;
 
+// How the cartridge's battle program went on from its first jump past a table, by the rows of the reach table: the
+// dispatch returned through; a loop frame wait reached below the loop's own, where the jump's step waited; one reached
+// at the loop's own depth before any return through the dispatch; and a stall at the engine's guard after a BRK or a
+// COP, or by rule at a loop frame wait the console's next interrupt crashes at or whose stack lies outside work RAM.
+std::vector<ReachRow> handedCourseRows(const WholeBattleResult& cartridge) {
+    std::vector<ReachRow> rows;
+    if (cartridge.jumpsPastATable.empty()) {
+        return rows;
+    }
+    const std::size_t jumpStep = cartridge.jumpsPastATable.front().step;
+    if (jumpStep >= cartridge.steps.size()) {
+        return rows;
+    }
+    const std::uint16_t loopsOwn = cartridge.calls[cartridge.steps[jumpStep].firstCall].stackPointer;
+    if (cartridge.dispatchReturnedAfterSteps) {
+        rows.push_back(kReturnedThroughTheDispatchRow);
+    }
+    bool nested = false;
+    bool ranOn = false;
+    for (std::size_t step = jumpStep + 1; step < cartridge.steps.size(); ++step) {
+        const std::uint16_t at = cartridge.calls[cartridge.steps[step].firstCall].stackPointer;
+        nested = nested || at < loopsOwn;
+        ranOn = ranOn || (at == loopsOwn && (!cartridge.dispatchReturnedAfterSteps ||
+                                             step < *cartridge.dispatchReturnedAfterSteps));
+    }
+    if (nested) {
+        rows.push_back(kRanTheLoopNestedRow);
+    }
+    if (ranOn) {
+        rows.push_back(kRanOnWithoutTheDispatchsReturnRow);
+    }
+    if (cartridge.course == cartridge::HandedCourse::Stalled) {
+        if (cartridge.stalledAtTheGuard && cartridge.breakTaken) {
+            rows.push_back(kStalledThroughABreakRow);
+        }
+        if (cartridge.stalledAtTheWait && cartridge::theInterruptCrashesAtTheLoopsWait(*cartridge.stalledAtTheWait)) {
+            rows.push_back(kStalledAtTheTrampolinesRow);
+        }
+        if (cartridge.stalledAtTheWait && cartridge::aWaitsStackLiesOutsideWorkRam(*cartridge.stalledAtTheWait)) {
+            rows.push_back(kStalledWithItsStackOutsideWorkRamRow);
+        }
+    }
+    return rows;
+}
+
 BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                         BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge, BattleAim aim) {
     BattleScenario scenario{.start = drawStartScenario(rng, text, sprites, noDanceBackground, cartridge),
@@ -701,7 +768,10 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     }
     // A battle aimed at a win: every seat Berserk and the monsters weaker.
     const bool finalBattle = scenario.start.start.formation.raw == FormationRef::of(kFinalBattleFormations[0]).raw;
+    // A level up through a bonus past its table: a win outside the colosseum, whose experience levels the record up.
+    const bool levelingUpPastTheTable = aim == BattleAim::LevelUpThroughABonusPastTheTable && !colosseum;
     const bool aimedAtAWin = shadowBattle || shadowWithNoRecord || scriptedChange || winWithNoRecord ||
+                             levelingUpPastTheTable ||
                              (aim == BattleAim::GauTurnsUp && scenario.start.start.fieldFlags.gauMayAppear()) ||
                              ((aim == BattleAim::FinalStageScrolledOn ||
                                aim == BattleAim::LaterStageEmptySlotWithTheFirstSeated ||
@@ -728,7 +798,12 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
         party.characters[*secondSeatsRecord].status.set(StatusId::INVISIBLE);
     }
     // The record a dance, the random pick or Terra's event is aimed through.
-    const std::optional<std::array<BattleCommandId, 4>> aimedRows = pickRows(aim);
+    std::optional<std::array<BattleCommandId, 4>> aimedRows = pickRows(aim);
+    if (aim == BattleAim::PickOfACommandPastTheTable) {
+        const std::vector<BattleCommandId> commands =
+            commandsPastTheTableThePickLetsThrough(portStart(scenario.start, text, sprites));
+        aimedRows = rowsOf(commands[rng() % commands.size()]);
+    }
     std::optional<std::size_t> aimedRecord;
     if (dancingInTheFinalBattle) {
         // The final battle seats its line, not the party played: the dancer is the record seated first.
@@ -789,6 +864,23 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
             slotTaken = BattleCommandId::RAGE;
         } else if (parts[r] == MemberPart::Muddled && oneIn(rng, kRageOrDanceOneIn)) {
             slotTaken = BattleCommandId::DANCE;
+        }
+    }
+
+    // A level up through a bonus past its table: the first seated record given an esper whose bonus lies past the
+    // bonus table, at level 1 with the most experience a record holds, so the win levels it up.
+    if (levelingUpPastTheTable) {
+        const battle::BattleState seating = portStart(scenario.start, text, sprites);
+        std::optional<std::size_t> leveled;
+        for (int position = 0; position < battle::kPartySlots && !leveled; ++position) {
+            leveled = seating.at(battle::BattlerSlot::character(position)).record;
+        }
+        if (leveled) {
+            const std::vector<std::uint8_t> espers = espersWithABonusPastTheTable(seating);
+            game::CharacterRecord& record = party.characters[*leveled];
+            record.esper = EquippedEsper::fromByte(espers[rng() % espers.size()]);
+            record.level = kFirstLevel;
+            record.experience = kMaxExperience;
         }
     }
 
@@ -972,6 +1064,31 @@ bool portReaches(const BattleScenario& scenario, BattleAim aim, const TextCorpus
 
 }  // namespace
 
+std::vector<std::uint8_t> espersWithABonusPastTheTable(const battle::BattleState& state) {
+    std::vector<std::uint8_t> espers;
+    for (std::size_t esper = 0; esper < kEsperNumbers; ++esper) {
+        if (battle::jumpsPastTheBonusTable(state.esperProperties[esper].bonus)) {
+            espers.push_back(static_cast<std::uint8_t>(esper));
+        }
+    }
+    return espers;
+}
+
+std::vector<BattleCommandId> commandsPastTheTableThePickLetsThrough(const battle::BattleState& state) {
+    std::vector<BattleCommandId> commands;
+    for (unsigned byte = battle::kCommandTableRows; byte < battle::kPastATableNoneBit; ++byte) {
+        const auto command = static_cast<BattleCommandId>(byte);
+        if (confusedPickAllows(state.randomPickRun, command)) {
+            commands.push_back(command);
+        }
+    }
+    return commands;
+}
+
+std::string_view handedCourseRow(HandedCourseRow row) {
+    return kReachRows[kReturnedThroughTheDispatchRow + static_cast<std::size_t>(row)];
+}
+
 AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                                     BattleBackgroundId noDanceBackground,
                                     const assets::HiRomImage& cartridge, BattleAim aim) {
@@ -1055,6 +1172,8 @@ std::string_view aimName(BattleAim aim) {
         case BattleAim::ALookLoadAndAMenuOpeningOnOneFrame: return kReachRows[kLookLoadAndMenuOpeningOnOneFrameRow];
         case BattleAim::ARunRollAtTheLoopsWait: return kReachRows[kRunRollBelowTheRecordsRow];
         case BattleAim::ADamageOverTimeActionAtTheLoopsWait: return kReachRows[kDamageOverTimeBelowTheRecordsRow];
+        case BattleAim::LevelUpThroughABonusPastTheTable: return kReachRows[kLevelUpBonusPastTheTableRow];
+        case BattleAim::PickOfACommandPastTheTable: return kReachRows[kCommandPastTheTableRow];
     }
     return "nothing";
 }
@@ -1080,8 +1199,24 @@ std::optional<BattleAim> aimFor(std::string_view row) {
                                 BattleAim::FinalStageAfterADanceChangedTheBattlesBackground,
                                 BattleAim::DanceWithTheBackgroundShownPastTheTable,
                                 BattleAim::RPolarityWalksAPartyMember, BattleAim::ALookLoadAtTheLoopsWait,
-                                BattleAim::ALookLoadAndAMenuOpeningOnOneFrame, BattleAim::ARunRollAtTheLoopsWait, BattleAim::ADamageOverTimeActionAtTheLoopsWait}) {
+                                BattleAim::ALookLoadAndAMenuOpeningOnOneFrame, BattleAim::ARunRollAtTheLoopsWait,
+                                BattleAim::ADamageOverTimeActionAtTheLoopsWait,
+                                BattleAim::LevelUpThroughABonusPastTheTable, BattleAim::PickOfACommandPastTheTable}) {
         if (aimName(aim) == row) {
+            return aim;
+        }
+    }
+    // How a battle handed to the cartridge went on, by the jump whose landings went that way on the first fight:
+    // espers 66 and 77 return through the dispatch, 87 and 91 restart the battle program until the interrupt's
+    // trampolines, and five stall through a BRK; the commands $52, $6A and $78 run the loop nested, run on without the
+    // dispatch's return and stall with the stack outside work RAM.
+    for (const auto [course, aim] : {std::pair{kReturnedThroughTheDispatchRow, BattleAim::LevelUpThroughABonusPastTheTable},
+                                     std::pair{kStalledThroughABreakRow, BattleAim::LevelUpThroughABonusPastTheTable},
+                                     std::pair{kStalledAtTheTrampolinesRow, BattleAim::LevelUpThroughABonusPastTheTable},
+                                     std::pair{kRanTheLoopNestedRow, BattleAim::PickOfACommandPastTheTable},
+                                     std::pair{kRanOnWithoutTheDispatchsReturnRow, BattleAim::PickOfACommandPastTheTable},
+                                     std::pair{kStalledWithItsStackOutsideWorkRamRow, BattleAim::PickOfACommandPastTheTable}}) {
+        if (kReachRows[course] == row) {
             return aim;
         }
     }
@@ -1107,14 +1242,17 @@ std::string describe(const BattleScenario& scenario) {
 
 std::span<const std::string_view> battleReachRows() { return kReachRows; }
 
-std::span<const std::string_view> battleJumpRows() { return kJumpRows; }
+std::span<const std::string_view> battleJumpRows() {
+    return std::span<const std::string_view>(kReachRows).subspan(kLevelUpBonusPastTheTableRow, 2);
+}
 
 std::vector<std::string_view> battleReached(const BattleScenario& scenario, const BattleCheck& check) {
     std::vector<std::string_view> reached;
     const auto reach = [&](ReachRow row) { reached.push_back(kReachRows[row]); };
     const PortBattle& port = check.port;
     // A battle handed to the cartridge's battle program counts what the port's own steps show and the requests made
-    // before the last of them, and its jump; nothing of how it ends.
+    // before the last of them, its jump and how the cartridge's battle program went on from it (handedCourseRows());
+    // nothing of how its own end plays.
     const std::optional<battle::JumpPastATable>& handedOver = port.handedOver;
     const std::size_t compared = port.steps.size();
     if (compared == 0) {
@@ -1464,7 +1602,11 @@ std::vector<std::string_view> battleReached(const BattleScenario& scenario, cons
     if (byTheJob) reach(kEscapeJobRow);
     if (byAMember) reach(kEscapeMemberRow);
     if (handedOver) {
-        reached.push_back(kJumpRows[static_cast<std::size_t>(handedOver->where)]);
+        reach(handedOver->where == battle::PastATable::LevelUpBonus ? kLevelUpBonusPastTheTableRow
+                                                                    : kCommandPastTheTableRow);
+        for (const ReachRow row : handedCourseRows(check.cartridge)) {
+            reach(row);
+        }
         return reached;
     }
     if (!port.result) {

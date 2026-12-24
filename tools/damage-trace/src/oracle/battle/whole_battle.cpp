@@ -33,8 +33,10 @@ using namespace cartridge::routines;
 
 namespace {
 
-// The escapes a whole battle arms where an index into one of the battle program's two tables is about to be taken.
-constexpr std::array<const char*, 3> kIndexKeys{kLevelUpBonusIndexKey, kCommandIndexKey, kAttacksCommandIndexKey};
+// The escapes a whole battle arms for its jumps past a table: where an index into one of the battle program's two
+// tables is about to be taken, where the level-up dispatch returns to, and where a BRK or a COP lands.
+constexpr std::array<const char*, 5> kJumpKeys{kLevelUpBonusIndexKey, kCommandIndexKey, kAttacksCommandIndexKey,
+                                                kLevelUpBonusDispatchReturnKey, kBreakLandingKey};
 
 }  // namespace
 
@@ -81,10 +83,13 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     machine_.escapes()[kLoopFrameWaitKey].armed(true);
     machine_.escapes()[kTargetsCopyKey].armed(true);
     targetsCopy_ = TargetsCopy{};
+    dispatchReturn_.reset();
+    dispatchPushNext_ = false;
+    dispatchPushedAt_.reset();
     machine_.escapes()[kMagicEventUndodgeableKey].armed(true);
     magicEventUndodgeablePending_ = false;
     machine_.escapes()[kJmpResetKey].armed(true);
-    for (const char* key : kIndexKeys) {
+    for (const char* key : kJumpKeys) {
         machine_.escapes()[key].armed(true);
     }
     if (!beyondArmed_) {
@@ -131,7 +136,7 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     machine_.escapes()[kTargetsCopyKey].armed(false);
     machine_.escapes()[kMagicEventUndodgeableKey].armed(false);
     machine_.escapes()[kJmpResetKey].armed(false);
-    for (const char* key : kIndexKeys) {
+    for (const char* key : kJumpKeys) {
         machine_.escapes()[key].armed(false);
     }
     if (abandoned) {
@@ -139,6 +144,9 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     }
     whole_->result.frames = battle_.framesRun();
     whole_->result.course = battle_.course();
+    whole_->result.stalledAtTheWait = battle_.stalledAtTheWait();
+    dispatchReturn_.reset();
+    dispatchPushNext_ = false;
     battle_.end();
     WholeBattleResult result = std::move(whole_->result);
     whole_.reset();
@@ -260,7 +268,7 @@ void DamageOracle::stepEnded(std::uint16_t stackPointer, bool closed) {
     }
 }
 
-void DamageOracle::indexAboutToBeTaken(PastATable where) {
+void DamageOracle::indexAboutToBeTaken(PastATable where, bool pushesAReturn) {
     if (!whole_ || answering_) {
         return;
     }
@@ -269,11 +277,36 @@ void DamageOracle::indexAboutToBeTaken(PastATable where) {
         return;
     }
     WholeBattleRun& run = *whole_;
+    // The first jump's dispatch: the `jsr` right after this instruction pushes the return its landing may pop.
+    if (run.result.jumpsPastATable.empty() && pushesAReturn) {
+        dispatchReturn_ = where == PastATable::LevelUpBonus ? kLevelUpBonusDispatchReturn : kCommandDispatchReturn;
+        dispatchPushNext_ = true;
+    }
     const std::size_t step = run.result.steps.empty() ? 0 : run.result.steps.size() - 1;
     run.result.jumpsPastATable.push_back(
         JumpTaken{.jump = battle::JumpPastATable{.where = where, .index = *past}, .step = step});
     // From the jump the battle runs on inside this step's call: no step ends at the loop's head.
     machine_.escapes()[kLoopHeadKey].armed(false);
+}
+
+
+void DamageOracle::dispatchReturnReached(std::uint32_t site) {
+    if (!whole_ || answering_ || !dispatchReturn_ || site != *dispatchReturn_ || !dispatchPushedAt_ ||
+        whole_->result.dispatchReturnedAfterSteps) {
+        return;
+    }
+    // A return's pop is its two reads, the low byte first, the last two accesses before its landing.
+    const RecentAccess& low = recentAccesses_[(recentNext_ + kRecentAccesses - 2) % kRecentAccesses];
+    const RecentAccess& high = recentAccesses_[(recentNext_ + kRecentAccesses - 1) % kRecentAccesses];
+    if (!low.write && !high.write && high.cell == *dispatchPushedAt_ && low.cell == *dispatchPushedAt_ - 1) {
+        whole_->result.dispatchReturnedAfterSteps = whole_->result.steps.size();
+    }
+}
+
+void DamageOracle::breakTaken() {
+    if (whole_ && !whole_->result.jumpsPastATable.empty()) {
+        whole_->result.breakTaken = true;
+    }
 }
 
 }  // namespace ostinato::trace
