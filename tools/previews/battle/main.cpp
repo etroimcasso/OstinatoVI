@@ -72,19 +72,26 @@
 #include "battle/items_obtained.h"
 #include "battle/command_executor.h"
 #include "battle/presentation.h"
+#include "battle/shown_battle.h"
 #include "battle_preview.h"
 #include "data/battle_background_art.h"
 #include "data/battle_backgrounds.h"
 #include "data/battle_gfx_tables.h"
+#include "data/battle_tables.h"
+#include "data/character.h"
 #include "data/character_battle_sheet.h"
 #include "data/damage_numerals.h"
+#include "data/esper_properties.h"
 #include "data/formations.h"
+#include "data/level_up.h"
 #include "data/monster_image.h"
+#include "data/monster_items.h"
 #include "data/monster_sprites.h"
 #include "game/character_record.h"
 #include "game/configuration.h"
 #include "ostinato/battle_background_id.h"
 #include "ostinato/character_prop_id.h"
+#include "ostinato/equipped_esper.h"
 #include "ostinato/formation_id.h"
 #include "ostinato/formation_ref.h"
 #include "ostinato/ostinato.h"
@@ -180,6 +187,16 @@ game::Party partyOf(std::span<const CharacterPropId> actors, const TextCorpus& t
     return party;
 }
 
+// The party with its first member's record holding `esper`, an esper byte past the espers, and one point of
+// experience short of the next level by `levelUpExp`, so the battle's first win levels the member up through
+// that byte.
+game::Party withAnEsperPastTheTable(game::Party party, std::uint8_t esper, LevelUpExpRun levelUpExp) {
+    game::CharacterRecord& first = party.characters[0];
+    first.esper = EquippedEsper::fromByte(esper);
+    first.experience = experienceNeededToLevelUp(levelUpExp, first.level) - 1;
+    return party;
+}
+
 // What the last three items-obtained places hold on a console just switched on, out of the
 // cartridge's own title program; empty on a cartridge whose decompressor has no known place.
 battle::ItemsObtainedTail powerOnItemsObtainedTail(const assets::IngestedContent& content) {
@@ -188,6 +205,47 @@ battle::ItemsObtainedTail powerOnItemsObtainedTail(const assets::IngestedContent
     }
     return battle::itemsObtainedTailAtPowerOn(
         content.routines->decompress(assets::compressedStream(content.titleProgram)));
+}
+
+// The battle the preview starts, and with `fromTheCartridge` the tables and runs it reads off the cartridge where
+// a byte reaches past a table, with the image and the script pointers its battle program kept beside it needs. A
+// run whose place on this cartridge is unknown stays the compiled one.
+battle::BattleStart battleStartOf(FormationId formation, BattleBackgroundId background,
+                                  const assets::IngestedContent& content, bool fromTheCartridge) {
+    battle::BattleStart start{.formation = FormationRef::of(formation),
+                              .background = background,
+                              .itemsObtainedTail = powerOnItemsObtainedTail(content),
+                              .noDanceBackground = *content.noDanceBackground};
+    if (!fromTheCartridge) {
+        return start;
+    }
+    if (content.characterProperties) {
+        start.characterProperties = *content.characterProperties;
+    }
+    if (content.esperProperties) {
+        start.esperProperties = *content.esperProperties;
+    }
+    if (content.commandProperties) {
+        start.commandProperties = *content.commandProperties;
+    }
+    if (content.magicOrderRun.size() == kMagicOrderRunBytes) {
+        start.magicOrderRun = MagicOrderRun{content.magicOrderRun.data(), kMagicOrderRunBytes};
+    }
+    if (content.randomPickRun.size() == kRandomPickRunBytes) {
+        start.randomPickRun = RandomPickRun{content.randomPickRun.data(), kRandomPickRunBytes};
+    }
+    if (content.levelUpExpRun.size() == kLevelUpExpRunBytes) {
+        start.levelUpExpRun = LevelUpExpRun{content.levelUpExpRun.data(), kLevelUpExpRunBytes};
+    }
+    if (content.monsterItemsRun.size() == kMonsterItemsRunBytes) {
+        start.monsterItemsRun = MonsterItemsRun{content.monsterItemsRun.data(), kMonsterItemsRunBytes};
+    }
+    if (content.danceKeptRun.size() == kDanceKeptRunBytes) {
+        start.danceKeptRun = DanceKeptRun{content.danceKeptRun.data(), kDanceKeptRunBytes};
+    }
+    start.aiScriptPointers = content.aiScriptPointers;
+    start.cartridgeImage = content.image;
+    return start;
 }
 
 // One battle being fought, frame by frame: the battle, its presentation, the hooks and the scripted
@@ -202,23 +260,30 @@ struct Fight {
     std::vector<battle::PlayerAction> answers;
     int frames = 0;
 
+    // With `esper`, the first member's record holds that esper byte past the espers (withAnEsperPastTheTable()), and
+    // the battle, started from the cartridge's tables, runs on the cartridge's battle program kept beside it, shown
+    // from the level-up that jumps.
     Fight(FormationId formation, BattleBackgroundId background, std::span<const CharacterPropId> actors,
-          const assets::IngestedContent& content, const game::Configuration& config)
+          const assets::IngestedContent& content, const game::Configuration& config, std::optional<std::uint8_t> esper)
+        : Fight(battleStartOf(formation, background, content, esper.has_value()), actors, content, config, esper) {}
+
+    Fight(const battle::BattleStart& start, std::span<const CharacterPropId> actors,
+          const assets::IngestedContent& content, const game::Configuration& config, std::optional<std::uint8_t> esper)
         : executor(hooks, content.text, content.monsterSprites),
-          sim(battle::BattleStart{.formation = FormationRef::of(formation),
-                                  .background = background,
-                                  .itemsObtainedTail = powerOnItemsObtainedTail(content),
-                                  .noDanceBackground = *content.noDanceBackground},
-              partyOf(actors, content.text, config), {}, content.text, content.monsterSprites, executor),
+          sim(start,
+              esper ? withAnEsperPastTheTable(partyOf(actors, content.text, config), *esper, start.levelUpExpRun)
+                    : partyOf(actors, content.text, config),
+              {}, content.text, content.monsterSprites, executor),
           player(messageHoldFrames(config.messageSpeed)) {}
 
     // One frame: the presentation plays the requests the battle has made, the scripted player answering
     // them, and then the battle ticks with what the presentation reports and the player's answers.
     void tick(const battle::BattlePresentationContext& context) {
         const std::vector<battle::BattleRequest> requests = sim.takeRequests();
-        answers = player.answer(requests, sim.state());
+        const battle::ShownBattle battle = sim.shown();
+        answers = player.answer(requests, battle);
         const bool confirm = player.confirms(shown);
-        battle::tickBattlePresentation(shown, sim.state(), requests, context, confirm);
+        battle::tickBattlePresentation(shown, battle, requests, context, confirm);
         battle::BattleInput input = battle::battleInput(shown);
         input.playerActions = std::exchange(answers, {});
         sim.tick(input);
@@ -455,10 +520,10 @@ render::CharacterSheet partySheet(retropp::Renderer& renderer, const assets::Ing
 // Every party member's sheet as its look stands this frame, drawn through the member's own colors. A
 // member with no graphics, and a slot whose look has loaded no sheet, has no sprite.
 void addPartySheets(preview::BattleSheets& sheets, retropp::Renderer& renderer, const assets::IngestedContent& content,
-                    const battle::BattleState& state, const battle::PartyLooks& looks, Uploaded& uploaded) {
+                    const battle::ShownBattle& state, const battle::PartyLooks& looks, Uploaded& uploaded) {
     for (int position = 0; position < battle::kPartySlots; ++position) {
         const battle::BattlerSlot slot = battle::BattlerSlot::character(position);
-        const battle::Battler& battler = state.at(slot);
+        const battle::ShownBattler& battler = state.at(slot);
         const auto partySlot = static_cast<std::size_t>(position);
         std::optional<preview::BattlerSheet>& shown = sheets.battlers[static_cast<std::size_t>(slot.index())];
         shown.reset();
@@ -478,11 +543,11 @@ void addPartySheets(preview::BattleSheets& sheets, retropp::Renderer& renderer, 
     }
 }
 
-// The battle's own sheets for `state` on top of the fixed ones: the background shown (BattleState::backgroundShown)
+// The battle's own sheets for `state` on top of the fixed ones: the background shown (ShownBattle::backgroundShown)
 // decoded through the cartridge's decompressor, and every monster present — each uploaded the first time it is seen.
 // The party's sheets follow their looks, frame by frame (addPartySheets()).
 void addBattleSheets(preview::BattleSheets& sheets, retropp::Renderer& renderer, const assets::IngestedContent& content,
-                     const battle::BattleState& state, Uploaded& uploaded) {
+                     const battle::ShownBattle& state, Uploaded& uploaded) {
     const BattleBackgroundId shown = state.backgroundShown;
     auto background = uploaded.backgrounds.find(shown);
     if (background == uploaded.backgrounds.end()) {
@@ -497,7 +562,7 @@ void addBattleSheets(preview::BattleSheets& sheets, retropp::Renderer& renderer,
     const Formation& formation = getFormation(state.formation);
     for (int index = 0; index < battle::kBattlerSlots; ++index) {
         const battle::BattlerSlot slot = battle::BattlerSlot::fromIndex(index);
-        const battle::Battler& battler = state.at(slot);
+        const battle::ShownBattler& battler = state.at(slot);
         if (!battler.present) {
             continue;
         }
@@ -534,7 +599,7 @@ bool writeCapture(const std::filesystem::path& file, std::span<const retropp::Rg
 }
 
 // Which of the moments worth checking this frame of `fight` is, the first time each happens.
-std::vector<std::string_view> momentsOf(const Fight& fight, const battle::BattleState& start,
+std::vector<std::string_view> momentsOf(const Fight& fight, const battle::ShownBattle& start,
                                         std::set<std::string_view>& seen) {
     std::vector<std::string_view> moments;
     const auto mark = [&](std::string_view moment, bool now) {
@@ -543,7 +608,7 @@ std::vector<std::string_view> momentsOf(const Fight& fight, const battle::Battle
         }
     };
     const battle::BattlePresentationState& shown = fight.shown;
-    const battle::BattleState& state = fight.sim.state();
+    const battle::ShownBattle state = fight.sim.shown();
     mark("scene", shown.sceneOpen);
     if (shown.message) {
         const bool allUp = shown.message->textDone || shown.message->awaitingKey;
@@ -559,6 +624,7 @@ std::vector<std::string_view> momentsOf(const Fight& fight, const battle::Battle
     }
     mark("hp", hpChanged);
     mark("death", shown.deathFade && shown.deathFade->frame == kDeathCaptureFrame);
+    mark("jump", fight.sim.shownFromTheCartridge());
     mark("end", fight.over());
     return moments;
 }
@@ -570,6 +636,7 @@ struct Run {
     std::vector<CharacterPropId> party;
     BattleBackgroundId background = BattleBackgroundId::FIELD_WOB;
     std::uint8_t messageSpeed = battle::kNewGameMessageSpeed;
+    std::optional<std::uint8_t> esperPastTheTable;
 };
 
 battle::BattlePresentationContext contextFor(const assets::IngestedContent& content) {
@@ -604,17 +671,17 @@ int runCapture(const Run& run, const assets::IngestedContent& content, const std
         Uploaded uploaded;
         const battle::BattlePresentationContext context = contextFor(content);
         for (const FormationId formation : run.formations) {
-            Fight fight{formation, run.background, run.party, content, config};
-            const battle::BattleState start = fight.sim.state();
-            addBattleSheets(sheets, renderer, content, fight.sim.state(), uploaded);
+            Fight fight{formation, run.background, run.party, content, config, run.esperPastTheTable};
+            const battle::ShownBattle start = fight.sim.shown();
+            addBattleSheets(sheets, renderer, content, start, uploaded);
             std::set<std::string_view> seen;
             const std::string stem = "battle-" + std::to_string(static_cast<int>(formation)) + "-";
             while (!fight.over() && fight.frames < kBattleFrameLimit) {
                 fight.tick(context);
-                addPartySheets(sheets, renderer, content, fight.sim.state(), fight.shown.looks, uploaded);
+                addPartySheets(sheets, renderer, content, fight.sim.shown(), fight.shown.looks, uploaded);
                 for (const std::string_view moment : momentsOf(fight, start, seen)) {
                     const retropp::FrameDrawState frame{
-                        .layers = preview::BattleScreen(fight.sim.state(), fight.shown, content.text, sheets),
+                        .layers = preview::BattleScreen(fight.sim.shown(), fight.shown, content.text, sheets),
                         .regions = render::ScreenBorder(render::kBattleTopBlankRows, render::kBattleBottomBlankRows)};
                     const std::filesystem::path file = directory / (stem + std::string{moment} + ".ppm");
                     if (!writeCapture(file, renderer.captureViewport(frame), screen)) {
@@ -654,8 +721,8 @@ int runWindow(const Run& run, const assets::IngestedContent& content) {
     std::unique_ptr<Fight> fight;
 
     const auto start = [&](FormationId formation) {
-        fight = std::make_unique<Fight>(formation, run.background, run.party, content, config);
-        addBattleSheets(sheets, renderer, content, fight->sim.state(), uploaded);
+        fight = std::make_unique<Fight>(formation, run.background, run.party, content, config, run.esperPastTheTable);
+        addBattleSheets(sheets, renderer, content, fight->sim.shown(), uploaded);
         std::cout << "Formation " << static_cast<int>(formation) << "\n";
     };
     start(run.formations[current]);
@@ -667,8 +734,12 @@ int runWindow(const Run& run, const assets::IngestedContent& content) {
             }
             return;
         }
+        const bool shownFromTheCartridge = fight->sim.shownFromTheCartridge();
         fight->tick(context);
-        addPartySheets(sheets, renderer, content, fight->sim.state(), fight->shown.looks, uploaded);
+        if (!shownFromTheCartridge && fight->sim.shownFromTheCartridge()) {
+            std::cout << "The cartridge's battle program is the battle shown from frame " << fight->frames << "\n";
+        }
+        addPartySheets(sheets, renderer, content, fight->sim.shown(), fight->shown.looks, uploaded);
         if (!fight->over() && fight->frames < kBattleFrameLimit) {
             return;
         }
@@ -688,7 +759,7 @@ int runWindow(const Run& run, const assets::IngestedContent& content) {
     retropp::FrameDrawState frame{
         .regions = render::ScreenBorder(render::kBattleTopBlankRows, render::kBattleBottomBlankRows)};
     loop.renderLoop([&] {
-        frame.layers = fight ? preview::BattleScreen(fight->sim.state(), fight->shown, content.text, sheets)
+        frame.layers = fight ? preview::BattleScreen(fight->sim.shown(), fight->shown, content.text, sheets)
                              : render::Layers{};
         renderer.renderFrame(frame);
     });
@@ -735,7 +806,7 @@ std::optional<std::vector<CharacterPropId>> parseParty(std::string_view arg) {
 
 constexpr std::string_view kUsage =
     "usage: ostinato-preview-battle [--capture <dir>] [--party A,B,C] [--background <n>] [--message-speed <n>] "
-    "<formation>...\n";
+    "[--esper-past-the-table <n>] <formation>...\n";
 
 }  // namespace
 
@@ -780,6 +851,16 @@ int main(int argc, char** argv) {
                 return 1;
             }
             run.messageSpeed = static_cast<std::uint8_t>(*speed);
+            continue;
+        }
+        if (arg == "--esper-past-the-table" && i + 1 < argc) {
+            const std::optional<std::size_t> esper = parseIndex(argv[++i]);
+            if (!esper || *esper < kEsperProperties.size() || *esper >= EquippedEsper::kNoEsperBit) {
+                std::cerr << "An esper byte past the espers is " << kEsperProperties.size() << " to "
+                          << EquippedEsper::kNoEsperBit - 1 << ".\n";
+                return 1;
+            }
+            run.esperPastTheTable = static_cast<std::uint8_t>(*esper);
             continue;
         }
         const std::optional<std::size_t> index = parseIndex(arg);

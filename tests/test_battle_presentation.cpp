@@ -94,7 +94,7 @@ protected:
     }
 
     void tick(std::vector<BattleRequest> requests = {}, bool confirm = false) {
-        tickBattlePresentation(shown_, sim_->state(), requests, context(), confirm);
+        tickBattlePresentation(shown_, sim_->shown(), requests, context(), confirm);
     }
 
     // `commands` played with the party's message speed `speed`, which the presentation reads at every message.
@@ -143,7 +143,7 @@ protected:
     // The look refresh of the member in party slot `position`, its turn come.
     void refreshLookOf(int position) {
         looks().nextLookSlot = static_cast<std::uint8_t>(position);
-        refreshPartyMemberLook(looks(), state(), sheets());
+        refreshPartyMemberLook(looks(), shownBattleOf(state()), sheets());
     }
 
     // The scene opened again from nothing shown, on a frame that plays a script's one-frame wait, so that the
@@ -156,7 +156,7 @@ protected:
     // One frame of the battle and its presentation together, as a host runs them: the presentation with
     // the requests the battle has made, then the battle with what the presentation reports.
     void frame() {
-        tickBattlePresentation(shown_, state(), sim_->takeRequests(), context(), false);
+        tickBattlePresentation(shown_, shownBattleOf(state()), sim_->takeRequests(), context(), false);
         sim_->tick(battleInput(shown_));
     }
 
@@ -375,7 +375,7 @@ TEST_F(BattlePresentationTest, MonsterDialogTypesOutALetterAFrame) {
 }
 
 TEST_F(BattlePresentationTest, ALineBreakScrollsTheLineUpAPixelAFrameForSixteenFrames) {
-    const std::vector<MessageStep> steps = monsterDialogSteps(MonsterDialogShown{.dialog = 1}, state(), content_->text);
+    const std::vector<MessageStep> steps = monsterDialogSteps(MonsterDialogShown{.dialog = 1}, shownBattleOf(state()), content_->text);
     std::size_t letters = 0;
     int pause = 0;
     for (const MessageStep& step : steps) {
@@ -590,17 +590,17 @@ TEST_F(BattlePresentationTest, TheNameListGivesEachNameGroupOneLineInSlotOrder) 
     }
     battle.at(BattlerSlot::monster(2)).nameGroup = MonsterId::GUARD;
     battle.at(BattlerSlot::monster(3)).nameGroup = MonsterId::GUARD;
-    const MonsterNameList list = monsterNameList(battle);
+    const MonsterNameList list = monsterNameList(shownBattleOf(battle));
     EXPECT_EQ(list[0], MonsterId::LOBO);
     EXPECT_EQ(list[1], MonsterId::GUARD);
     EXPECT_FALSE(list[2].has_value());
 
     battle.at(kLobo).nameHidden = true;
     battle.at(BattlerSlot::monster(1)).status.set(StatusId::PETRIFY);
-    EXPECT_EQ(monsterNameList(battle)[0], MonsterId::GUARD);
+    EXPECT_EQ(monsterNameList(shownBattleOf(battle))[0], MonsterId::GUARD);
     battle.monstersFallen.add(BattlerSlot::monster(2));
     battle.countedInBattle.remove(BattlerSlot::monster(3));
-    EXPECT_FALSE(monsterNameList(battle)[0].has_value());
+    EXPECT_FALSE(monsterNameList(shownBattleOf(battle))[0].has_value());
 }
 
 TEST_F(BattlePresentationTest, ANameListRefreshReadsTheBattleAsItStandsThen) {
@@ -609,10 +609,76 @@ TEST_F(BattlePresentationTest, ANameListRefreshReadsTheBattleAsItStandsThen) {
     EXPECT_FALSE(shown_.monsterNames[0].has_value());
 }
 
+// --- the view the presentation reads (battle/shown_battle.h) ----------------------------------
+
+// The view of the port's battle holds what the state holds, field by field.
+TEST_F(BattlePresentationTest, TheViewOfTheBattleHoldsWhatTheStateHolds) {
+    BattleState& battle = state();
+    battle.colosseum = true;
+    battle.battleType = BattleType::Side;
+    battle.backgroundShown = BattleBackgroundId::MAGITEK_TRAIN;
+    battle.config.gaugeShown = false;
+    battle.party.config.messageSpeed = 5;
+    battle.party.characters[1].name[0] = 0x9A;
+    battle.awayFromTheField.add(BattlerSlot::character(1));
+    battle.statusesForThePresentation[1].set(StatusId::IMP);
+    battle.pastTheRecords.maxMpHighByteBelowTheFirst = 0x80;
+    battle.outcome = BattleWon{};
+    battle.ending = BattleEnding{};
+    Battler& member = battle.at(BattlerSlot::character(0));
+    member.hp = 77;
+    member.maxHp = 88;
+    member.morphGauge = 9;
+    member.gauge.counter = 0x4321;
+    member.backRowShown = true;
+    member.actsAsEnemy = true;
+    member.status.set(StatusId::SLEEP);
+    battle.at(kLobo).nameHidden = true;
+
+    const ShownBattle shown = shownBattleOf(battle);
+    EXPECT_EQ(shown.version, battle.version);
+    EXPECT_EQ(shown.formation, battle.formation);
+    EXPECT_TRUE(shown.colosseum);
+    EXPECT_EQ(shown.battleType, BattleType::Side);
+    EXPECT_EQ(shown.backgroundShown, BattleBackgroundId::MAGITEK_TRAIN);
+    EXPECT_FALSE(shown.gaugeShown);
+    EXPECT_EQ(shown.messageSpeed, 5);
+    EXPECT_EQ(shown.records[1].name[0], 0x9A);
+    EXPECT_EQ(shown.records[1].actor, battle.party.characters[1].actor);
+    EXPECT_EQ(shown.monstersStanding, battle.monstersStanding);
+    EXPECT_EQ(shown.monstersFallen, battle.monstersFallen);
+    EXPECT_EQ(shown.countedInBattle, battle.countedInBattle);
+    EXPECT_TRUE(shown.awayFromTheField.has(BattlerSlot::character(1)));
+    EXPECT_EQ(shown.hudLines, hudLineOrder(battle));
+    EXPECT_TRUE(shown.statusesForThePresentation[1].has(StatusId::IMP));
+    EXPECT_EQ(shown.pastTheRecords.maxMpHighByteBelowTheFirst, 0x80);
+    ASSERT_TRUE(shown.endingPlayed);
+    EXPECT_TRUE(std::holds_alternative<BattleWon>(*shown.endingPlayed));
+    const ShownBattler& shownMember = shown.at(BattlerSlot::character(0));
+    EXPECT_EQ(shownMember.present, member.present);
+    EXPECT_EQ(shownMember.record, member.record);
+    EXPECT_EQ(shownMember.graphics, member.graphics);
+    EXPECT_EQ(shownMember.hp, 77);
+    EXPECT_EQ(shownMember.maxHp, 88);
+    EXPECT_EQ(shownMember.morphGauge, 9);
+    EXPECT_EQ(shownMember.gauge.counter, 0x4321);
+    EXPECT_TRUE(shownMember.backRowShown);
+    EXPECT_TRUE(shownMember.actsAsEnemy);
+    EXPECT_TRUE(shownMember.status.has(StatusId::SLEEP));
+    const ShownBattler& lobo = shown.at(kLobo);
+    EXPECT_TRUE(lobo.nameHidden);
+    EXPECT_EQ(lobo.monster, battle.at(kLobo).monster);
+    EXPECT_EQ(lobo.nameGroup, battle.at(kLobo).nameGroup);
+
+    // An outcome with no ending playing yet is no ending shown.
+    battle.ending.reset();
+    EXPECT_FALSE(shownBattleOf(battle).endingPlayed);
+}
+
 // --- the party's poses (btlgfx _c13071 :6816-6857, DrawCharSprite :7465-7500) -------------------
 
 TEST_F(BattlePresentationTest, APartyMembersStatusPoseOutranksTheWaitingPose) {
-    Battler member = state().at(BattlerSlot::character(0));
+    ShownBattler member = shownBattleOf(state()).at(BattlerSlot::character(0));
     EXPECT_EQ(partyMemberPose(member, std::nullopt), 6);
     EXPECT_EQ(partyMemberPose(member, std::uint8_t{11}), 11);
     member.status.set(StatusId::NEAR_FATAL);
@@ -1135,7 +1201,7 @@ TEST_F(BattlePresentationTest, ALoadOfThePartysSheetsGivesTheNextFadeTurnToTheSe
     // the counter's low two bits (UpdateCharPal :6441-6445).
     for (const std::uint8_t turn : {std::uint8_t{0}, std::uint8_t{1}, std::uint8_t{2}, std::uint8_t{3}}) {
         looks().fadeTurn = turn;
-        loadPartySheets(looks(), state(), sheets());
+        loadPartySheets(looks(), shownBattleOf(state()), sheets());
         EXPECT_EQ(looks().fadeTurn, 1) << static_cast<int>(turn);
     }
 }

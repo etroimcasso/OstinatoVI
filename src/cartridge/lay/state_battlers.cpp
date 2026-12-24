@@ -28,8 +28,6 @@ using namespace cells;
 using namespace detail;
 
 namespace {
-// A word naming no monster.
-constexpr std::uint16_t kNoName = 0xFFFF;
 // A dance not chosen.
 constexpr std::uint8_t kNoDance = 0xFF;
 // The equipment's statuses the cells hold: statuses 2 and 3 (StatusSet's second and third bytes).
@@ -62,7 +60,7 @@ void StateLayer::layBattlersAsTheCartridgeHoldsIt(const battle::BattleState& sta
         layByteAsTheCartridgeHoldsIt(kPoisonMultiplier + at, static_cast<std::uint8_t>(battler.poisonMultiplier));
         layByteAsTheCartridgeHoldsIt(kDanceDanced + at, battler.dance ? static_cast<std::uint8_t>(*battler.dance) : kNoDance);
         layWordAsTheCartridgeHoldsIt(kNameShownAs + at,
-                                     battler.nameGroup ? static_cast<std::uint16_t>(*battler.nameGroup) : kNoName);
+                                     battler.nameGroup ? static_cast<std::uint16_t>(*battler.nameGroup) : kNoNameShownAs);
 
         // The statuses a battler's equipment word keeps on it: a party member's equipment's (UpdateEquipBattle
         // :6774-6776); a monster's second and third innate status bytes, ORed in as it is loaded (LoadRageProp

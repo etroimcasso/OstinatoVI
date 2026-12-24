@@ -22,6 +22,7 @@
 #include "battle/battle_sim.h"
 #include "battle/command_executor.h"
 #include "battle/past_a_table.h"
+#include "battle/presentation.h"
 #include "battle/morph.h"
 #include "data/battle_magic_points.h"
 #include "data/battle_tables.h"
@@ -33,6 +34,7 @@
 
 #include "cartridge/battle.h"
 #include "cartridge/battle_run.h"
+#include "cartridge/read/shown_battle.h"
 
 namespace ostinato::test {
 namespace {
@@ -820,6 +822,57 @@ TEST(BattleSimRun, ARunKeptInStepGoesWithTheBattleToItsClose) {
               "");
 }
 
+// The picture's view of the battle, read off the cells of the run kept in step, is the port's own at every loop frame
+// wait the run parks at while the battle has no outcome: the same battle read two ways. The battle is played by the
+// presentation, which hands the battle the bytes the first party member's sheet leaves past the records, as a host
+// does.
+TEST(BattleSimRun, TheRunsViewIsThePortsAtEveryLoopFrameWait) {
+    const IngestedCartridge cartridge = ingestVanilla();
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge);
+    const assets::IngestedContent& content = *cartridge.content;
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor(hooks, content.text, content.monsterSprites);
+    battle::BattleStart start = againstLobo();
+    start.cartridgeImage = content.image;
+    start.aiScriptPointers = content.aiScriptPointers;
+    BattleSim battle(start, terraWithACommandPastTheTable(), {}, content.text, content.monsterSprites, executor);
+    ASSERT_NE(battle.run(), nullptr);
+    const battle::BattlePresentationContext context{
+        .text = content.text, .metrics = content.dialogFont.metrics, .sheets = content.characterSheets};
+    battle::BattlePresentationState presentation;
+    int compared = 0;
+    int differed = 0;
+    for (int frame = 0; frame < 20000 && !battle.result() && differed < 3; ++frame) {
+        const std::vector<BattleRequest> requests = battle.takeRequests();
+        std::vector<battle::PlayerAction> answers;
+        for (const BattleRequest& request : requests) {
+            if (const auto* menu = std::get_if<battle::OpenBattleMenu>(&request)) {
+                answers.push_back({.character = menu->character,
+                                   .command = BattleCommandId::FIGHT,
+                                   .targets = BattlerSet::of(BattlerSlot::monster(0))});
+            }
+        }
+        battle::tickBattlePresentation(presentation, battle.shown(), requests, context,
+                                       battle::awaitingKey(presentation));
+        BattleInput input = battle::battleInput(presentation);
+        input.playerActions = std::move(answers);
+        battle.tick(input);
+        if (battle.state().outcome || battle.run()->parkedAnswer() != cartridge::Battle::Answer::TheLoopsWait) {
+            continue;
+        }
+        const battle::ShownBattle port = battle.shown();
+        const battle::ShownBattle run =
+            cartridge::shownBattleFrom(battle.run()->machine(), start.version, port.endingPlayed);
+        ++compared;
+        if (run != port) {
+            ++differed;
+            ADD_FAILURE() << "frame " << frame << ": the run's view differs from the port's in" << battle::shownBattleDifferences(run, port);
+        }
+    }
+    ASSERT_TRUE(battle.result());
+    EXPECT_GT(compared, 100);
+}
+
 // A step that jumps past a table, the cartridge's image given: the cartridge's battle program kept in step takes the
 // same jump on the same frame, the port's step and the frame's clock are undone to the state the tick began with, and
 // the battle shown is the run's from then on.
@@ -850,6 +903,8 @@ TEST(BattleSimRun, AStepThatJumpsPastATableIsUndoneAndTheRunShown) {
             EXPECT_FALSE(battle.state().handedToTheCartridge);
             EXPECT_EQ(battle.state().playClockFrames, before.playClockFrames);
             EXPECT_EQ(battle.state().at(BattlerSlot::monster(0)).hp, before.at(BattlerSlot::monster(0)).hp);
+            // The picture reads the run from the frame it is shown.
+            EXPECT_EQ(battle.shown(), battle.run()->shownBattle());
         }
     }
     ASSERT_TRUE(battle.shownFromTheCartridge());

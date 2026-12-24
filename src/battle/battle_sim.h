@@ -41,8 +41,8 @@
 // found — the step is undone to where it began and the run is the battle shown from then on: tick() spends frames on
 // it, takeRequests() hands on its requests, state() stays the port's as the step began, and result() is the run's once
 // it closes (cartridge::BattleRun::result()); a run that stalls or ends in a reset leaves result() empty, and
-// handedCourse() names which. One side jumping where the
-// other does not throws std::logic_error naming the side and the frame. A battle that jumps with no run — one given
+// handedCourse() names which. shown() answers with the battle shown either way, the picture's view of it. One side
+// jumping where the other does not throws std::logic_error naming the side and the frame. A battle that jumps with no run — one given
 // no image, or one that jumps where jumpsArePossible() said it could not — throws std::logic_error.
 #pragma once
 
@@ -57,6 +57,7 @@
 #include "battle/battle_state.h"
 #include "battle/past_the_records.h"
 #include "battle/player_intake.h"
+#include "battle/shown_battle.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
 
@@ -105,6 +106,10 @@ public:
 
     BattleState& state() { return state_; }
     const BattleState& state() const { return state_; }
+
+    // The battle as the picture reads it this frame (battle/shown_battle.h): the port's own state, or, once the run is
+    // the battle shown, the run's cells as its last frame left them.
+    [[nodiscard]] ShownBattle shown() const;
 
     // What the game keeps from the battle, once it is over: empty until the battle's end has played its
     // last script.

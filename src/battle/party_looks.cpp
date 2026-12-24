@@ -47,7 +47,7 @@ void redrawForTheClearLook(PartyLooks& looks, std::size_t slot) {
 
 // The graphics a member's statuses ask for (_c12f79 :6710-6744). `told` is the member's statuses as the
 // battle last told the presentation them.
-std::optional<CharacterGfxId> graphicsAskedFor(const Battler& member, const StatusSet& told,
+std::optional<CharacterGfxId> graphicsAskedFor(const ShownBattler& member, const StatusSet& told,
                                                bool statusesChangeLooks) {
     if (statusesChangeLooks && told.has(StatusId::MORPH)) {
         return CharacterGfxId::ESPER_TERRA;
@@ -62,7 +62,7 @@ std::optional<CharacterGfxId> graphicsAskedFor(const Battler& member, const Stat
 
 // InitCharGfxMain :8236-8257, and its clear of the frame counter (:8418-8419): a fade turn is the slot after
 // the counter's low two bits (UpdateCharPal :6441-6445).
-void loadPartySheets(PartyLooks& looks, const BattleState& battle, const CharacterBattleSheets& sheets) {
+void loadPartySheets(PartyLooks& looks, const ShownBattle& battle, const CharacterBattleSheets& sheets) {
     for (std::size_t slot = 0; slot < looks.members.size(); ++slot) {
         loadSheet(looks, slot, battle.at(BattlerSlot::character(static_cast<int>(slot))).graphics, sheets);
     }
@@ -70,14 +70,14 @@ void loadPartySheets(PartyLooks& looks, const BattleState& battle, const Charact
 }
 
 // _c12f79 :6699-6785.
-void refreshPartyMemberLook(PartyLooks& looks, const BattleState& battle, const CharacterBattleSheets& sheets) {
+void refreshPartyMemberLook(PartyLooks& looks, const ShownBattle& battle, const CharacterBattleSheets& sheets) {
     const std::size_t slot = looks.nextLookSlot;
     looks.nextLookSlot = slotAfter(looks.nextLookSlot);
     PartyMemberLook& look = looks.members[slot];
     if (look.vanishFadeLeft != 0) {
         return;
     }
-    const Battler& member = battle.at(BattlerSlot::character(static_cast<int>(slot)));
+    const ShownBattler& member = battle.at(BattlerSlot::character(static_cast<int>(slot)));
     // The statuses the refresh reads are the ones the battle last copied for its graphics (:6713, :6725,
     // :6748 read what _c10df3 :1934-1939 takes from UpdateCharGfxBuf's copy), not the member's as they stand.
     const StatusSet& told = battle.statusesForThePresentation[slot];

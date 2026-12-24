@@ -62,12 +62,12 @@ std::vector<std::uint8_t> gaugeCodes(std::uint8_t fill, Language language) {
 
 }  // namespace
 
-Sprites PartyStatus(const battle::BattleState& battle, const SmallFontPaletteIds& palettes,
+Sprites PartyStatus(const battle::ShownBattle& battle, const SmallFontPaletteIds& palettes,
                     const retropp::AtlasManifest& smallFont) {
     const Language lang = language(battle.version);
     const auto columnX = [&](BattleTextPlacementId part) { return battleTextPlacement(part, lang).column * kBattleCellPx; };
     Sprites sprites;
-    const std::vector<int> order = battle::hudLineOrder(battle);
+    const std::vector<int>& order = battle.hudLines;
     for (std::size_t line = 0; line < order.size(); ++line) {
         const int slot = order[line];
         const auto add = [&](const std::string& part, std::span<const std::uint8_t> codes, int x, std::size_t palette) {
@@ -75,19 +75,19 @@ Sprites PartyStatus(const battle::BattleState& battle, const SmallFontPaletteIds
                                             x, hudLineY(static_cast<int>(line)), palettes[palette], smallFont);
             sprites.insert(sprites.end(), letters.begin(), letters.end());
         };
-        const battle::Battler& member = battle.at(battle::BattlerSlot::character(slot));
+        const battle::ShownBattler& member = battle.at(battle::BattlerSlot::character(slot));
         // A slot no record holds keeps the name bytes the battle's start fills with blanks.
         std::array<std::uint8_t, game::kNameBytes> name{};
         name.fill(kHudBlank);
         if (member.record) {
-            name = battle.party.characters[*member.record].name;
+            name = battle.records[*member.record].name;
         }
         add("name", name, columnX(BattleTextPlacementId::CHARACTER_NAMES), kHudTextPalette);
         add("hp", numberCodes(member.hp, lang), columnX(BattleTextPlacementId::HP), kHudTextPalette);
         const int gaugeX = columnX(BattleTextPlacementId::GAUGES);
         if (member.morphGauge != 0) {
             add("gauge", gaugeCodes(member.morphGauge, lang), gaugeX, kMorphGaugePalette);
-        } else if (battle.config.gaugeShown) {
+        } else if (battle.gaugeShown) {
             add("gauge", gaugeCodes(member.gauge.fillLevel(), lang), gaugeX,
                 member.gauge.isFull() ? kFullGaugePalette : kFillingGaugePalette);
         } else {

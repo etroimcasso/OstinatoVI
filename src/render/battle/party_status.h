@@ -2,7 +2,7 @@
 //
 //     SpriteLayer(kHudTextKey, kHudTextZ, {PartyStatus(battle, palettes, font)});
 //
-// One line for each party slot battle::hudLineOrder() lists, the first it lists on the first HUD text line
+// One line for each party slot the battle's status-window lines list (ShownBattle::hudLines), the first on the first HUD text line
 // and none when it lists none, each part at the column the battle's text placements give it:
 //
 //   - the member's name, six letters, from the record that holds the slot; blank for a slot no record holds;
@@ -20,7 +20,7 @@
 #include "retropp/atlas_manifest.h"
 #include "retropp/palette.h"
 
-#include "battle/battle_state.h"
+#include "battle/shown_battle.h"
 #include "render/types.h"
 #include "text/small_font.h"
 
@@ -34,7 +34,7 @@ inline constexpr std::size_t kMorphGaugePalette = 6;
 
 using SmallFontPaletteIds = std::array<retropp::PaletteId, text::kSmallFontPaletteCount>;
 
-[[nodiscard]] Sprites PartyStatus(const battle::BattleState& battle, const SmallFontPaletteIds& palettes,
+[[nodiscard]] Sprites PartyStatus(const battle::ShownBattle& battle, const SmallFontPaletteIds& palettes,
                                   const retropp::AtlasManifest& smallFont);
 
 }  // namespace ostinato::render

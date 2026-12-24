@@ -19,7 +19,7 @@
 #include "retropp/atlas_manifest.h"
 #include "retropp/palette.h"
 
-#include "battle/battle_state.h"
+#include "battle/shown_battle.h"
 #include "battle/battler_set.h"
 #include "battle/presentation.h"
 #include "data/battle_background_art.h"
@@ -73,7 +73,7 @@ struct BattleSheets {
 // the window at the top of the screen and its text while one is up; the HUD's windows, the list of
 // monster names and the party's names, HP and gauges; and the damage numerals. The frame they go on
 // carries the battle's screen border (render::ScreenBorder), which main.cpp sets.
-[[nodiscard]] render::Layers BattleScreen(const battle::BattleState& state,
+[[nodiscard]] render::Layers BattleScreen(const battle::ShownBattle& state,
                                           const battle::BattlePresentationState& presentation, const TextCorpus& text,
                                           const BattleSheets& sheets);
 

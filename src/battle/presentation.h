@@ -1,15 +1,17 @@
 // What the player sees of a battle over time: the battle's requests played out frame by frame.
 //
 // The battle asks for things to be shown (battle/battle_requests.h); the presentation plays them
-// and tells the battle when it may take its next step. Each frame the host ticks the presentation
-// with the requests the battle has made, then ticks the battle with what the presentation reports:
+// and tells the battle when it may take its next step. It reads the battle through the view of it in force
+// (battle/shown_battle.h): the port's own battle, or the cartridge's battle program once it has taken the battle
+// over. Each frame the host ticks the presentation with the requests the battle has made, then ticks the battle
+// with what the presentation reports:
 //
 //     BattlePresentationState shown;
 //     const BattlePresentationContext context{.text = cartridge.text,
 //                                             .metrics = cartridge.dialogFont.metrics,
 //                                             .sheets = cartridge.characterSheets};
 //     while (!shown.sceneClosed) {
-//         tickBattlePresentation(shown, battle.state(), battle.takeRequests(), context, confirmPressed);
+//         tickBattlePresentation(shown, battle.shown(), battle.takeRequests(), context, confirmPressed);
 //         BattleInput input = battleInput(shown);
 //         input.playerActions = menu.finishedActions();
 //         battle.tick(input);
@@ -74,6 +76,7 @@
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 #include "battle/party_looks.h"
+#include "battle/shown_battle.h"
 #include "data/character_battle_sheet.h"
 #include "data/text_corpus.h"
 #include "ostinato/game_version.h"
@@ -106,7 +109,7 @@ inline constexpr std::array<std::uint8_t, kPartySlots> kPoseCountersAtALoad{0, 2
 
 // What the presentation needs beyond the battle: the game text, the dialog font's widths (to
 // center a name) and the party's sprite sheets (to load a member's look). The message speed is the
-// party's (BattleState::party).
+// configuration's (ShownBattle::messageSpeed).
 struct BattlePresentationContext {
     const TextCorpus& text;
     const ostinato::text::FontMetrics& metrics;
@@ -258,7 +261,7 @@ struct BattlePresentationState {
 
 // Play one frame: take in `requests` (the battle's, in the order it made them), then advance what
 // is playing. `confirmPressed` is the player confirming a message that waits for a key.
-void tickBattlePresentation(BattlePresentationState& shown, const BattleState& battle,
+void tickBattlePresentation(BattlePresentationState& shown, const ShownBattle& battle,
                             std::span<const BattleRequest> requests, const BattlePresentationContext& context,
                             bool confirmPressed);
 
@@ -277,12 +280,13 @@ bool awaitingKey(const BattlePresentationState& shown);
 // The list of monster names: each monster standing and shown in the list gets its name group's
 // line, in the order the monsters stand in their slots, and a name group takes one line however
 // many share it. At most kMonsterNameLines lines.
-MonsterNameList monsterNameList(const BattleState& battle);
+MonsterNameList monsterNameList(const ShownBattle& battle);
 
 // The party slots the HUD shows a line for, line 0 first: in slot order, each slot whose member has a graphics
 // index, is shown in the party (BattleState::slotsShownInTheParty) and is not the slot shown as an enemy; none
 // when the scene hides the party's lines (BattleState::partyLinesHidden, which six setups set, among them Terra's
-// flashback). A seat no record holds has no graphics index, so has no line.
+// flashback). A seat no record holds has no graphics index, so has no line. ShownBattle::hudLines holds it for the
+// port's battle.
 //
 //     const std::vector<int> lines = hudLineOrder(battle);
 //     // lines[n] is the party slot shown on line n
@@ -290,16 +294,16 @@ std::vector<int> hudLineOrder(const BattleState& battle);
 
 // The pose a party member stands in: fallen, asleep, confused, chanting, poisoned or near death
 // show their own; otherwise the pose it waits in before acting, or the idle pose.
-std::uint8_t partyMemberPose(const Battler& member, std::optional<std::uint8_t> waitingPose);
+std::uint8_t partyMemberPose(const ShownBattler& member, std::optional<std::uint8_t> waitingPose);
 
 // The pose step a party member's counter shows: 0 to 3.
 constexpr int poseStep(std::uint8_t counter) { return (counter >> 3) & 3; }
 
 // The text of a message as the presentation plays it: its letters in the dialog font with every
 // name and number filled in, and its pauses, key waits and line breaks.
-std::vector<MessageStep> battleMessageSteps(const BattleMessage& message, const BattleState& battle,
+std::vector<MessageStep> battleMessageSteps(const BattleMessage& message, const ShownBattle& battle,
                                             const TextCorpus& text);
-std::vector<MessageStep> monsterDialogSteps(const MonsterDialogShown& dialog, const BattleState& battle,
+std::vector<MessageStep> monsterDialogSteps(const MonsterDialogShown& dialog, const ShownBattle& battle,
                                             const TextCorpus& text);
 
 }  // namespace ostinato::battle

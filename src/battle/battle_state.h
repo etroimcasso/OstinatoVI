@@ -133,6 +133,8 @@ struct TopActionSlot {
 struct AtbGauge {
     std::uint16_t counter = 0xFFFF;
 
+    friend constexpr bool operator==(const AtbGauge&, const AtbGauge&) = default;
+
     constexpr std::uint8_t meter() const { return static_cast<std::uint8_t>(counter >> 8); }
 
     constexpr bool isFull() const { return meter() == 0; }
@@ -642,16 +644,20 @@ enum class BattleEndReason : std::uint8_t {
     EatenByZoneEater,      // Zone Eater swallowed the whole party
 };
 
-struct BattleWon {};
+struct BattleWon {
+    friend bool operator==(const BattleWon&, const BattleWon&) = default;
+};
 
 // The party fell. `message` is the battle message shown, if any.
 struct BattleLost {
     std::optional<std::uint8_t> message;
+    friend bool operator==(const BattleLost&, const BattleLost&) = default;
 };
 
 struct BattleEnded {
     BattleEndReason reason = BattleEndReason::EndNow;
     std::optional<FormationId> nextFormation;  // the final battle's next stage
+    friend bool operator==(const BattleEnded&, const BattleEnded&) = default;
 };
 
 using BattleOutcome = std::variant<BattleWon, BattleLost, BattleEnded>;

@@ -49,6 +49,7 @@
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
 #include "battle/past_a_table.h"
+#include "battle/shown_battle.h"
 #include "data/monster_sprites.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
@@ -127,6 +128,10 @@ public:
     // as requests.
     void show();
     [[nodiscard]] bool shown() const noexcept { return shown_; }
+    // The run's battle as the picture reads it (battle/shown_battle.h), read off the cells when the run is shown and
+    // after every frame spent from then on; a run that has settled keeps the last one read. Before the run is shown
+    // it holds nothing of the run's.
+    [[nodiscard]] const battle::ShownBattle& shownBattle() const noexcept { return shownBattle_; }
     // The requests of the calls the run made since they were last taken, once shown; none before. Throws
     // std::logic_error for a call with no request (requestsOf()).
     [[nodiscard]] std::vector<battle::BattleRequest> takeRequests();
@@ -186,6 +191,8 @@ private:
     // After the battle went on from the field's call or a resume: a command with no answer thrown, and a call that
     // came back neither parked nor settled stalled.
     void afterTheBattleWentOn();
+    // One host frame spent on the call parked at (spend()).
+    void spendTheFrame(const FrameShown& frame, const battle::BattleState& asTheFrameBegan);
     // The frame the host played, as the answer spends it.
     [[nodiscard]] static Frame frameOf(const FrameShown& shown, bool refreshesALook);
     void settle();
@@ -227,6 +234,7 @@ private:
     RunBeginning beginning_;
     std::optional<battle::BattleOutcome> ending_;
     std::optional<battle::BattleResult> result_;
+    battle::ShownBattle shownBattle_;
     // The calls made from the start of the current frame, and the ones still to be handed on once shown.
     std::size_t firstCallOfTheFrame_ = 0;
     std::vector<Made> calls_;

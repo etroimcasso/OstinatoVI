@@ -25,6 +25,7 @@
 #include "battle/first_slot_sheet_tiles.h"
 #include "battle/party_looks.h"
 #include "battle/party_setup.h"
+#include "battle/shown_battle.h"
 #include "data/formations.h"
 #include "data/rom_regions.h"
 #include "ostinato/battle_command_id.h"
@@ -300,14 +301,14 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                 looks.members = {};
                 looks.vanishFading = false;
                 looks.nextLookSlot = 0;
-                battle::loadPartySheets(looks, sim.state(), sheets);
+                battle::loadPartySheets(looks, battle::shownBattleOf(sim.state()), sheets);
                 // The opening steps the load's count back one before its rounds (InitCharGfx :8493).
                 looks.fadeTurn = 0;
                 for (int slot = 0; slot < battle::kPartySlots; ++slot) {
                     battle::countVanishFade(looks);
-                    battle::refreshPartyMemberLook(looks, sim.state(), sheets);
+                    battle::refreshPartyMemberLook(looks, battle::shownBattleOf(sim.state()), sheets);
                 }
-                battle::refreshPartyMemberLook(looks, sim.state(), sheets);
+                battle::refreshPartyMemberLook(looks, battle::shownBattleOf(sim.state()), sheets);
                 // The loop's first frame wait comes after them, and its interrupt writes the cell below the first
                 // record over whatever their loads left there.
                 looks.actorLeftBelowTheRecords.reset();
@@ -367,7 +368,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                         if (stopped == 0) {
                             scrolling = false;
                             if (reloads) {
-                                battle::loadPartySheets(looks, sim.state(), sheets);
+                                battle::loadPartySheets(looks, battle::shownBattleOf(sim.state()), sheets);
                             }
                         } else {
                             playing[before + stopped - 1].endsTheScroll = true;
@@ -377,7 +378,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                         if (own > 0) {
                             playing[before + own - 1].loadsThePartysSheetsAfter = true;
                         } else {
-                            battle::loadPartySheets(looks, sim.state(), sheets);
+                            battle::loadPartySheets(looks, battle::shownBattleOf(sim.state()), sheets);
                         }
                     }
                 }
@@ -418,7 +419,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
     const auto playFrame = [&](Frame played, bool idle, bool aStep) {
         beginFrame(played);
         if (played.refreshesALook) {
-            battle::refreshPartyMemberLook(looks, sim.state(), sheets);
+            battle::refreshPartyMemberLook(looks, battle::shownBattleOf(sim.state()), sheets);
         }
         if (aStep) {
             port.handedBelowTheRecords.push_back(looks.actorLeftBelowTheRecords);
@@ -543,7 +544,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
             scrolling = false;
         }
         if (loadsThePartysSheetsAfter) {
-            battle::loadPartySheets(looks, sim.state(), sheets);
+            battle::loadPartySheets(looks, battle::shownBattleOf(sim.state()), sheets);
         }
     }
     port.result = sim.result();

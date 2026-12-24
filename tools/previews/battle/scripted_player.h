@@ -12,6 +12,7 @@
 #include "battle/battle_state.h"
 #include "battle/player_intake.h"
 #include "battle/presentation.h"
+#include "battle/shown_battle.h"
 #include "ostinato/battle_command_id.h"
 
 namespace ostinato::preview {
@@ -24,7 +25,7 @@ public:
 
     // Answer the battle's menus among `requests`: Fight, aimed at the first monster standing.
     std::vector<battle::PlayerAction> answer(std::span<const battle::BattleRequest> requests,
-                                             const battle::BattleState& state) const {
+                                             const battle::ShownBattle& state) const {
         std::vector<battle::PlayerAction> actions;
         for (const battle::BattleRequest& request : requests) {
             const auto* menu = std::get_if<battle::OpenBattleMenu>(&request);
@@ -54,7 +55,7 @@ public:
     }
 
 private:
-    static std::optional<battle::BattlerSlot> firstMonsterStanding(const battle::BattleState& state) {
+    static std::optional<battle::BattlerSlot> firstMonsterStanding(const battle::ShownBattle& state) {
         for (int position = 0; position < battle::kMonsterSlots; ++position) {
             const battle::BattlerSlot slot = battle::BattlerSlot::monster(position);
             if (state.monstersStanding.has(slot)) {

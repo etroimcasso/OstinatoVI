@@ -44,14 +44,14 @@ struct Standing {
     std::optional<render::PartyStanding> member;
 };
 
-std::array<Standing, battle::kBattlerSlots> standings(const battle::BattleState& state,
+std::array<Standing, battle::kBattlerSlots> standings(const battle::ShownBattle& state,
                                                       const battle::BattlePresentationState& presentation,
                                                       const BattleSheets& sheets) {
     std::array<Standing, battle::kBattlerSlots> out{};
     const Formation& formation = getFormation(state.formation);
     for (int index = 0; index < battle::kBattlerSlots; ++index) {
         const BattlerSlot slot = BattlerSlot::fromIndex(index);
-        const battle::Battler& battler = state.at(slot);
+        const battle::ShownBattler& battler = state.at(slot);
         const std::optional<BattlerSheet>& sheet = sheets.battlers[static_cast<std::size_t>(index)];
         if (!battler.present || !sheet) {
             continue;
@@ -77,7 +77,7 @@ std::array<Standing, battle::kBattlerSlots> standings(const battle::BattleState&
 }
 
 // The battlers, one layer each in the draw order.
-void addBattlers(render::Layers& layers, const battle::BattleState& state,
+void addBattlers(render::Layers& layers, const battle::ShownBattle& state,
                  const battle::BattlePresentationState& presentation, const BattleSheets& sheets,
                  const std::array<Standing, battle::kBattlerSlots>& where) {
     std::array<std::optional<int>, battle::kBattlerSlots> bottomEdges{};
@@ -126,7 +126,7 @@ void addBattlers(render::Layers& layers, const battle::BattleState& state,
 
 }  // namespace
 
-render::Layers BattleScreen(const battle::BattleState& state, const battle::BattlePresentationState& presentation,
+render::Layers BattleScreen(const battle::ShownBattle& state, const battle::BattlePresentationState& presentation,
                             const TextCorpus& text, const BattleSheets& sheets) {
     const Language lang = language(state.version);
     render::Layers layers{

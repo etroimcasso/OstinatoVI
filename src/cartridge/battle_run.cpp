@@ -22,6 +22,7 @@
 #include "cartridge/lay/laid.h"
 #include "cartridge/past_a_table.h"
 #include "cartridge/read/requests.h"
+#include "cartridge/read/shown_battle.h"
 #include "cartridge/routines.h"
 
 namespace ostinato::cartridge {
@@ -162,9 +163,17 @@ void BattleRun::layTheWait(const battle::BattleState& state, std::optional<std::
 void BattleRun::show() {
     shown_ = true;
     handedOn_ = std::min(handedOn_, firstCallOfTheFrame_);
+    shownBattle_ = shownBattleFrom(machine_, start_.version, ending_);
 }
 
 void BattleRun::spend(const FrameShown& frame, const battle::BattleState& asTheFrameBegan) {
+    spendTheFrame(frame, asTheFrameBegan);
+    if (shown_) {
+        shownBattle_ = shownBattleFrom(machine_, start_.version, ending_);
+    }
+}
+
+void BattleRun::spendTheFrame(const FrameShown& frame, const battle::BattleState& asTheFrameBegan) {
     if (!begun_) {
         throw std::logic_error("a battle run on the cartridge spends frames once begun");
     }

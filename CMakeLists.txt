@@ -105,6 +105,7 @@ add_library(ostinato-vi-lib STATIC
     src/battle/presentation.cpp
     src/battle/record_index.cpp
     src/battle/rewards.cpp
+    src/battle/shown_battle.cpp
     src/battle/spell_learning.cpp
     src/battle/spell_lists.cpp
     src/battle/status.cpp
@@ -225,6 +226,7 @@ add_library(ostinato-cartridge STATIC
     src/cartridge/read/script_monsters.cpp
     src/cartridge/read/script_party.cpp
     src/cartridge/read/script_text.cpp
+    src/cartridge/read/shown_battle.cpp
     src/cartridge/read/shown_party.cpp
     src/cartridge/read/write_back.cpp
     src/cartridge/lay/attack.cpp
@@ -968,6 +970,7 @@ gtest_discover_tests(ostinato-vi-battle-rewards-tests)
 add_executable(ostinato-vi-battle-whole-tests
     tests/test_cartridge_battle.cpp
     tests/test_cartridge_result.cpp
+    tests/test_cartridge_shown_battle.cpp
     tests/oracle/test_battle_scripts_oracle.cpp
     tests/oracle/test_battle_start_oracle.cpp
     tests/oracle/test_commands_oracle.cpp

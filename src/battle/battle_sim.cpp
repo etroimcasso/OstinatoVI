@@ -168,6 +168,13 @@ void BattleSim::showTheRun(const BattleState& asTheTickBegan) {
     run_->show();
 }
 
+ShownBattle BattleSim::shown() const {
+    if (shownFromTheRun_) {
+        return run_->shownBattle();
+    }
+    return shownBattleOf(state_);
+}
+
 std::optional<cartridge::HandedCourse> BattleSim::handedCourse() const {
     if (!shownFromTheRun_) {
         return std::nullopt;

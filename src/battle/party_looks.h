@@ -7,7 +7,7 @@
 // member's look.
 //
 // The looks follow the statuses as the battle last told its presentation them
-// (BattleState::statusesForThePresentation): the members' statuses after the last action's checks or the
+// (ShownBattle::statusesForThePresentation): the members' statuses after the last action's checks or the
 // last Jump's leap, so a status set at any other moment shows from the next action's end. They follow one
 // member at a time. One member's look is refreshed on each frame the battle waits on — between its steps,
 // in its end's wait, and in the four frames that end every script (kScriptTailFrames in
@@ -24,6 +24,7 @@
 // (PartyLooks::actorLeftBelowTheRecords).
 //
 //     PartyLooks looks;
+//     const ShownBattle battle = sim.shown();
 //     loadPartySheets(looks, battle, content.characterSheets);         // as the scene opens
 //     ...
 //     countVanishFade(looks);                                          // every frame
@@ -43,6 +44,7 @@
 #include "battle/battler_set.h"
 #include "battle/first_slot_sheet_tiles.h"
 #include "battle/past_the_records.h"
+#include "battle/shown_battle.h"
 #include "data/character_battle_sheet.h"
 #include "ostinato/character_gfx_id.h"
 
@@ -109,12 +111,12 @@ struct PartyLooks {
 //
 // The scene's opening loads the sheets this way, and so does the formation change that scrolls the final
 // battle's background on to its next stage (FormationChanges::scrollBackground), as it ends.
-void loadPartySheets(PartyLooks& looks, const BattleState& battle, const CharacterBattleSheets& sheets);
+void loadPartySheets(PartyLooks& looks, const ShownBattle& battle, const CharacterBattleSheets& sheets);
 
 // Refresh the look of the member whose turn it is (PartyLooks::nextLookSlot) and pass the turn on.
 //
 // Nothing of the member's look changes while its vanish fade runs. Otherwise the sheet loaded becomes the
-// one its statuses, as the battle last told them (BattleState::statusesForThePresentation), ask for —
+// one its statuses, as the battle last told them (ShownBattle::statusesForThePresentation), ask for —
 // Esper Terra's under Morph, else the imp's for an imp, else the member's own graphics, and always its own
 // where the formation turns running off — and a load drops the Clear look.
 // Then, with no fade under way: a member with Clear whose sheet is not in the Clear look has it redrawn,
@@ -125,7 +127,7 @@ void loadPartySheets(PartyLooks& looks, const BattleState& battle, const Charact
 // hand the tiles' bytes on for the battle. A load of any member's sheet hands the data bank it saves on as the
 // byte it leaves below the first record (PartyLooks::actorLeftBelowTheRecords); a member with no graphics
 // loads nothing and hands nothing.
-void refreshPartyMemberLook(PartyLooks& looks, const BattleState& battle, const CharacterBattleSheets& sheets);
+void refreshPartyMemberLook(PartyLooks& looks, const ShownBattle& battle, const CharacterBattleSheets& sheets);
 
 // Count one frame of the vanish fade: the member whose fade turn it is (PartyLooks::fadeTurn) has
 // kVanishFadeATurn taken off a fade that is running, a fade that reaches 0 lets Clear looks change again,

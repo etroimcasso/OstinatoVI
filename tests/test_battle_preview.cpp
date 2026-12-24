@@ -123,7 +123,7 @@ BattleSheets handles(const battle::BattleState& state, const assets::IngestedCon
 }
 
 // The presentation of a battle whose scene has just opened.
-battle::BattlePresentationState opened(const battle::BattleState& state, const assets::IngestedContent& content) {
+battle::BattlePresentationState opened(const battle::ShownBattle& state, const assets::IngestedContent& content) {
     battle::BattlePresentationState shown;
     const std::vector<battle::BattleRequest> open{battle::OpenBattleScene{}};
     battle::tickBattlePresentation(
@@ -148,7 +148,7 @@ TEST_F(BattlePreviewTest, LobosSceneIsTheBackdropTheBackgroundFourBattlersBackTo
     const battle::BattleState& state = sim.state();
     ASSERT_EQ(state.battleType, battle::BattleType::Front);
     const BattleSheets sheets = handles(state, content);
-    const render::Layers layers = BattleScreen(state, opened(state, content), content.text, sheets);
+    const render::Layers layers = BattleScreen(battle::shownBattleOf(state), opened(battle::shownBattleOf(state), content), content.text, sheets);
     ASSERT_EQ(layers.size(), 9u);  // with the HUD's windows, its text and the numerals on top
 
     EXPECT_EQ(layers[0].key.value, render::kBattleBackdropKey);
@@ -185,7 +185,7 @@ TEST_F(BattlePreviewTest, LoboStandsWhereTheFormationPutsItFacingRight) {
     battle::BattleSim sim(battle::BattleStart{.formation = FormationRef::of(FormationId::LOBO)}, terraLockeEdgar(), {},
                           content.text, content.monsterSprites, executor);
     const BattleSheets sheets = handles(sim.state(), content);
-    const render::Layers layers = BattleScreen(sim.state(), opened(sim.state(), content), content.text, sheets);
+    const render::Layers layers = BattleScreen(sim.shown(), opened(sim.shown(), content), content.text, sheets);
     const Formation& formation = getFormation(FormationId::LOBO);
     for (const retropp::DrawLayer& layer : layers) {
         if (layer.key.value != "mon:0") {
@@ -209,7 +209,7 @@ TEST_F(BattlePreviewTest, ThePartyStandsOnTheRightInItsIdlePose) {
     battle::BattleSim sim(battle::BattleStart{.formation = FormationRef::of(FormationId::LOBO)}, terraLockeEdgar(), {},
                           content.text, content.monsterSprites, executor);
     const BattleSheets sheets = handles(sim.state(), content);
-    const render::Layers layers = BattleScreen(sim.state(), opened(sim.state(), content), content.text, sheets);
+    const render::Layers layers = BattleScreen(sim.shown(), opened(sim.shown(), content), content.text, sheets);
     const PoseFrame idle = characterPoseFrames(6)[0];  // the idle pose at its first step
     int found = 0;
     for (const retropp::DrawLayer& layer : layers) {
@@ -241,7 +241,7 @@ TEST_F(BattlePreviewTest, APincerFormationMirrorsTheRightGroup) {
                           {}, content.text, content.monsterSprites, executor);
     ASSERT_EQ(sim.state().battleType, battle::BattleType::Pincer);
     const BattleSheets sheets = handles(sim.state(), content);
-    const render::Layers layers = BattleScreen(sim.state(), opened(sim.state(), content), content.text, sheets);
+    const render::Layers layers = BattleScreen(sim.shown(), opened(sim.shown(), content), content.text, sheets);
     int mirrored = 0;
     int monsters = 0;
     for (const retropp::DrawLayer& layer : layers) {
@@ -290,8 +290,8 @@ TEST_F(BattlePreviewTest, LoboIsFoughtToAWinThroughThePresentation) {
     int frames = 0;
     for (; frames < 10 * 60 * 60 && !shown.sceneClosed; ++frames) {
         const std::vector<battle::BattleRequest> requests = sim.takeRequests();
-        answers = player.answer(requests, sim.state());
-        battle::tickBattlePresentation(shown, sim.state(), requests, context, player.confirms(shown));
+        answers = player.answer(requests, sim.shown());
+        battle::tickBattlePresentation(shown, sim.shown(), requests, context, player.confirms(shown));
         battle::BattleInput input = battle::battleInput(shown);
         input.playerActions = std::exchange(answers, {});
         sim.tick(input);
@@ -341,8 +341,8 @@ TEST_F(BattlePreviewTest, TheWrapUpsWaitIsThirtyTwoTicksOfBattleTime) {
     };
     for (int tick = 0; tick < 10 * 60 * 60 && !shown.sceneClosed; ++tick) {
         const std::vector<battle::BattleRequest> requests = sim.takeRequests();
-        answers = player.answer(requests, sim.state());
-        battle::tickBattlePresentation(shown, sim.state(), requests, context, player.confirms(shown));
+        answers = player.answer(requests, sim.shown());
+        battle::tickBattlePresentation(shown, sim.shown(), requests, context, player.confirms(shown));
         battle::BattleInput input = battle::battleInput(shown);
         input.playerActions = std::exchange(answers, {});
         if (menusClosed && !handsPutAway && input.timeRunning) {
