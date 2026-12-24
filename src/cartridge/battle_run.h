@@ -27,7 +27,9 @@
 //
 // Every other call is answered inside it and the battle goes on at once. Until shown, the run's calls ask nothing of
 // the presentation; once shown, every call from the start of the frame it was shown on is handed on as the port's
-// requests (requestsOf(), cartridge/read/requests.h).
+// requests (requestsOf(), cartridge/read/requests.h), but for an item added once the end has merged the items obtained
+// ($05 after the end's $0A: a drop, the colosseum's prize), which the port's end obtains and merges with its message
+// alone and so asks nothing for.
 //
 // The run watches the nine places its end check decides how the battle ends (the special endings' entries, the
 // timer's and Zone Eater's marks, the loss's and the win's calls; routines.h), and the first it reaches is the
@@ -197,10 +199,12 @@ private:
     [[nodiscard]] static Frame frameOf(const FrameShown& shown, bool refreshesALook);
     void settle();
 
-    // A call the run made, with the script it played as the graphics program read it.
+    // A call the run made, with the script it played as the graphics program read it, and whether it is handed on
+    // as requests.
     struct Made {
         GraphicsCall call;
         std::vector<ScriptCommandRead> script;
+        bool handedOn = true;
     };
 
     battle::BattleStart start_;
@@ -233,6 +237,10 @@ private:
     bool begunTheBattleProgram_ = false;
     RunBeginning beginning_;
     std::optional<battle::BattleOutcome> ending_;
+    // The end check has decided an ending since the loop's last frame wait, and the end has merged the items obtained
+    // since.
+    bool inTheEnd_ = false;
+    bool mergedInTheEnd_ = false;
     std::optional<battle::BattleResult> result_;
     battle::ShownBattle shownBattle_;
     // The calls made from the start of the current frame, and the ones still to be handed on once shown.

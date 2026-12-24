@@ -822,6 +822,98 @@ TEST(BattleSimRun, ARunKeptInStepGoesWithTheBattleToItsClose) {
               "");
 }
 
+// The items the requests say were obtained, and the "Got" messages their scripts show, in order.
+std::vector<ItemId> itemsObtainedIn(const std::vector<BattleRequest>& requests) {
+    std::vector<ItemId> items;
+    for (const BattleRequest& request : requests) {
+        if (const auto* obtained = std::get_if<battle::AddItemObtained>(&request)) {
+            items.push_back(obtained->item);
+        }
+    }
+    return items;
+}
+
+std::vector<std::uint32_t> itemsToldOfIn(const std::vector<BattleRequest>& requests) {
+    std::vector<std::uint32_t> items;
+    for (const BattleRequest& request : requests) {
+        const auto* script = std::get_if<battle::RunBattleScript>(&request);
+        for (const battle::BattleScriptCommand& command : script != nullptr ? script->commands
+                                                                            : std::vector<battle::BattleScriptCommand>{}) {
+            const auto* message = std::get_if<battle::BattleMessage>(&command);
+            if (message != nullptr &&
+                (message->message == battle::kMessageGotItem || message->message == battle::kMessageGotItems)) {
+                items.push_back(message->firstNumber.value_or(0));
+            }
+        }
+    }
+    return items;
+}
+
+// A won battle's end as the run kept in step hands it on asks for what the port's own end asks for: the battle program
+// adds the M-TekArmor's drop, a Potion every time, through the graphics program's item-obtained command and merges it
+// at once (_c26279 :16088-16091), and the port's end obtains and merges a drop with its message alone (dropItems()),
+// so the drop asks for no item obtained on either.
+TEST(BattleSimRun, ADropInTheRunsEndAsksForNoItemObtained) {
+    const IngestedCartridge cartridge = ingestVanilla();
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge);
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor(hooks, noNames(), noSprites());
+    battle::BattleStart start;
+    start.formation = FormationRef::of(FormationId::M_TEKARMOR);
+    start.cartridgeImage = cartridge.content->image;
+    start.aiScriptPointers = cartridge.content->aiScriptPointers;
+    // Terra at level 99 with the Illumina, so the battle is won.
+    game::Party party = terraWithACommandPastTheTable();
+    game::CharacterRecord& terra = party.characters[static_cast<std::size_t>(CharacterPropId::TERRA)];
+    terra.level = 99;
+    terra.hp = terra.maxHp = 9999;
+    terra.vigor = 128;
+    terra.weapon = ItemId::ILLUMINA;
+    BattleSim battle(start, party, {}, noNames(), noSprites(), executor);
+    ASSERT_NE(battle.run(), nullptr);
+    FramesPlayed presentation;
+    std::vector<battle::PlayerAction> answers;
+    std::vector<BattleRequest> portsEnd;
+    std::vector<BattleRequest> runsEnd;
+    bool won = false;
+    // From the tick the port's battle has its outcome, the run's requests are taken before the port's battle takes
+    // them, as a run shown at a level-up's jump is.
+    const auto take = [&] {
+        if (won) {
+            for (BattleRequest& request : battle.run()->takeRequests()) {
+                runsEnd.push_back(std::move(request));
+            }
+        }
+        for (BattleRequest& request : battle.takeRequests()) {
+            presentation.play(request);
+            if (const auto* menu = std::get_if<battle::OpenBattleMenu>(&request)) {
+                answers.push_back({.character = menu->character,
+                                   .command = BattleCommandId::FIGHT,
+                                   .targets = BattlerSet::of(BattlerSlot::monster(0))});
+            }
+            if (won) {
+                portsEnd.push_back(std::move(request));
+            }
+        }
+    };
+    for (int frame = 0; frame < 20000 && !battle.result(); ++frame) {
+        take();
+        FramesPlayed::Next next = presentation.next(std::exchange(answers, {}), battle.state().outcome.has_value());
+        battle.tick(next.input);
+        if (!won && battle.state().outcome) {
+            won = true;
+            battle.run()->show();
+        }
+    }
+    take();
+    ASSERT_TRUE(battle.result());
+    ASSERT_TRUE(std::holds_alternative<battle::BattleWon>(battle.result()->outcome));
+    // Lobo drops an item, and both ends tell of it.
+    ASSERT_FALSE(itemsToldOfIn(portsEnd).empty());
+    EXPECT_EQ(itemsToldOfIn(runsEnd), itemsToldOfIn(portsEnd));
+    EXPECT_EQ(itemsObtainedIn(runsEnd), itemsObtainedIn(portsEnd));
+}
+
 // The picture's view of the battle, read off the cells of the run kept in step, is the port's own at every loop frame
 // wait the run parks at while the battle has no outcome: the same battle read two ways. The battle is played by the
 // presentation, which hands the battle the bytes the first party member's sheet leaves past the records, as a host

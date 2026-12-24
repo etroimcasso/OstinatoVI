@@ -277,6 +277,7 @@ void BattleRun::settle() {
 }
 
 void BattleRun::endingDecided(battle::BattleOutcome ending) {
+    inTheEnd_ = true;
     if (!ending_) {
         ending_ = std::move(ending);
     }
@@ -293,6 +294,9 @@ std::vector<battle::BattleRequest> BattleRun::takeRequests() {
             if (wait.call == handedOn_) {
                 wait.requestsBefore = requests.size();
             }
+        }
+        if (!calls_[handedOn_].handedOn) {
+            continue;
         }
         for (battle::BattleRequest& request : requestsOf(calls_[handedOn_].call, calls_[handedOn_].script)) {
             requests.push_back(std::move(request));
@@ -333,7 +337,11 @@ std::uint16_t BattleRun::endTheStep(std::uint16_t stackPointer, bool closed) {
 std::uint16_t BattleRun::leaveTheStep(std::uint16_t stackPointer) { return stack_.leaveTheStep(stackPointer); }
 
 std::uint16_t BattleRun::graphicsCalled(const GraphicsCall& call) {
-    calls_.push_back(Made{.call = call});
+    // An item added once the end has merged the items obtained is merged at once, and asks nothing of the presentation.
+    calls_.push_back(Made{.call = call, .handedOn = !(mergedInTheEnd_ && call.command == graphics::kAddItemObtained)});
+    if (inTheEnd_ && call.command == graphics::kMergeItemsObtained) {
+        mergedInTheEnd_ = true;
+    }
     const bool outer = !battle_.answering();
     answering_ = true;
     struct Answered {
@@ -372,6 +380,8 @@ void BattleRun::soundCalled(const SoundCall&) {
 }
 
 void BattleRun::atTheLoopsFrameWait(const GraphicsCall&) {
+    // A final battle's next stage is in its loop again.
+    inTheEnd_ = mergedInTheEnd_ = false;
     // The cells as the battle program reached the wait: what a host compares with another run of the same battle.
     ++waitsReached_;
     WaitReached wait{.frame = battle_.framesRun(), .call = calls_.size() - 1};
