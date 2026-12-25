@@ -22,6 +22,7 @@
 #include "battle/battle_state.h"
 #include "battle/items_obtained.h"
 #include "battle/past_the_records.h"
+#include "battle/player_intake.h"
 #include "game/character_record.h"
 
 #include "cartridge/cell_writer.h"
@@ -56,6 +57,11 @@ public:
 
     // `state` laid into the battle's cells.
     void writeBattleState(const battle::BattleState& state);
+
+    // `actions` laid into the player's records, in order, from the record the battle program reads next ($3A6A), the
+    // records after them marked as waiting for none: the actions the battle's menus hand the battle program, which its
+    // clock takes in (GetPlayerAction battle_main.asm:12620-12634). writeBattleState() lays the state's actions so.
+    void layChosenActions(std::span<const battle::PlayerAction> actions);
 
     // The field's cells a battle's start reads, from `scenario`.
     void writeStartScenario(const StartScenario& scenario);

@@ -41,6 +41,8 @@ struct PlayerAction {
     // X-Magic's second spell.
     AttackId secondAttack{};
     BattlerSet secondTargets;
+
+    friend bool operator==(const PlayerAction&, const PlayerAction&) = default;
 };
 
 // Take in every action the player has finished choosing: each acting character joins the

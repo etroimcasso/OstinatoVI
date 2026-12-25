@@ -18,12 +18,14 @@
 #include <optional>
 #include <vector>
 
+#include "battle/player_intake.h"
+
 namespace ostinato::cartridge {
 
 // One run of the interrupt's body, whether the battle program's clock is called in it, whether a party member's look
-// is refreshed in it, and what the interrupt's body lays on it. A FrameSource answers the last three for
-// Battle::answer() as each frame runs, and the frames it gives leave them unset; a host spending frames one at a time
-// sets them.
+// is refreshed in it, what the interrupt's body lays on it, and the actions the player finished choosing that its
+// battle menus hand the battle program. A FrameSource answers the interrupt's three for Battle::answer() as each
+// frame runs, and the frames it gives leave them unset; a host spending frames one at a time sets them.
 struct Frame {
     bool clockCalled = true;
     // A whole frame of the graphics program (BtlGfx_01 btlgfx_main.asm:392-409): one party member's look is
@@ -36,6 +38,10 @@ struct Frame {
     // The battlers facing right as the frame begins, one mask ($2F50-$2F51's form); none where no facings are
     // handed.
     std::optional<std::uint16_t> facings;
+    // The actions the player finished choosing since the loop's last frame wait, in the order they were chosen: laid
+    // into the player's records from where the battle program reads the next (StateLayer::layChosenActions()) as the
+    // loop's frame wait's frame begins, which its clock then takes in. Laid on that frame alone; none on every other.
+    std::vector<battle::PlayerAction> playerActions;
     friend bool operator==(const Frame&, const Frame&) = default;
 };
 
@@ -66,6 +72,9 @@ public:
     // The battlers facing right as frame `frame` begins, one mask ($2F50-$2F51's form), which the graphics program
     // hands the battle program on every frame wait; none where no facings are handed.
     [[nodiscard]] virtual std::optional<std::uint16_t> facingsOn(std::uint64_t frame) const = 0;
+    // The actions the player finished choosing since the loop's last frame wait, in order, put on the loop's frame
+    // wait's frame (Frame::playerActions); none for a battle no one plays.
+    [[nodiscard]] virtual std::vector<battle::PlayerAction> playerActionsAtTheLoopsWait() const = 0;
 };
 
 }  // namespace ostinato::cartridge

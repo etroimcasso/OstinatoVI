@@ -2734,6 +2734,7 @@ public:
     bool partyRuns(std::uint64_t, bool, bool, cartridge::Frame) const override { return false; }
     std::optional<std::uint64_t> countdownRunsOutAt() const override { return std::nullopt; }
     std::optional<std::uint16_t> facingsOn(std::uint64_t) const override { return std::nullopt; }
+    std::vector<battle::PlayerAction> playerActionsAtTheLoopsWait() const override { return {}; }
 };
 
 // A run is Running from its beginning. The loop's frame wait at a stack pointer whose interrupt handler reaches the

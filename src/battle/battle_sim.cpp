@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "battle/battle_core.h"
 #include "battle/battle_end.h"
@@ -130,7 +131,11 @@ void BattleSim::spendTheRunsFrame(const BattleInput& input, const BattleState& a
                                       .partyRuns = asTheTickBegan.partyRunning,
                                       .countdownRunsOut = asTheTickBegan.eventTimerExpired,
                                       .facings = cartridge::detail::maskOf(asTheTickBegan.facingRight),
-                                      .handedBelowTheRecords = input.actorLeftBelowTheRecords};
+                                      .handedBelowTheRecords = input.actorLeftBelowTheRecords,
+                                      // Once shown, the player plays the run's battle: until then the state laid at
+                                      // the run's loop frame wait carries them.
+                                      .playerActions = shownFromTheRun_ ? input.playerActions
+                                                                        : std::vector<PlayerAction>{}};
     run_->spend(frame, asTheTickBegan);
     const std::optional<JumpPastATable> runsJump =
         run_->jumpedThisFrame() ? std::optional<JumpPastATable>{run_->jumps().back().jump} : std::nullopt;

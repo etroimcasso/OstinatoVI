@@ -189,6 +189,9 @@ void BattleRun::spendTheFrame(const FrameShown& frame, const battle::BattleState
         handedOn_ = 0;
     }
     firstCallOfTheFrame_ = calls_.size();
+    if (shown_) {
+        playerActions_.insert(playerActions_.end(), frame.playerActions.begin(), frame.playerActions.end());
+    }
     for (;;) {
         switch (battle_.answerUnderWay()) {
             case Battle::Answer::TheOpening:
@@ -204,18 +207,24 @@ void BattleRun::spendTheFrame(const FrameShown& frame, const battle::BattleState
                     return;
                 }
                 continue;
-            case Battle::Answer::TheLoopsWait:
-                // Once shown, the battle is the run's own: nothing of the port's is laid.
+            case Battle::Answer::TheLoopsWait: {
+                // Once shown, the battle is the run's own: nothing of the port's is laid but the player's actions.
                 if (spentOnTheCall_ == 0 && !shown_) {
                     layTheWait(asTheFrameBegan, frame.handedBelowTheRecords);
                 }
-                battle_.spend(frameOf(frame, frame.lookRefreshed));
+                Frame spent = frameOf(frame, frame.lookRefreshed);
+                if (spentOnTheCall_ == 0 && shown_) {
+                    cells_.beginALay();
+                    spent.playerActions = std::exchange(playerActions_, {});
+                }
+                battle_.spend(spent);
                 ++spentOnTheCall_;
                 if (frame.presentationIdle) {
                     battle_.finish();
                     resume();
                 }
                 return;
+            }
             case Battle::Answer::AWrapUpWait:
                 battle_.spend(frameOf(frame, frame.lookRefreshed));
                 battle_.finish();

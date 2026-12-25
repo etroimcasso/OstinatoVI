@@ -339,6 +339,7 @@ void Machine::start() {
     if (!reset_) {
         throw std::runtime_error("the cartridge did not reach its reset code");
     }
+    parked_ = vm_.state();
 }
 
 }  // namespace ostinato::cartridge

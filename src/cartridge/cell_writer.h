@@ -57,8 +57,9 @@ public:
     // True for a writer that writes nothing to a machine: the cells a routine has in flight are not laid, and what
     // lies past the party's records is left alone.
     [[nodiscard]] virtual bool laysNothing() const { return false; }
-    // The cells a ring's positions are taken from instead of the machine, for a writer that lays nothing against a
-    // battle's cells; none otherwise.
+    // The cells a lay takes the lists' positions from — the action list's slots, a line's empty places, a ring's
+    // starts: a comparison's cartridge cells, or a machine's own as the lay begins; none for a writer laying a fresh
+    // machine.
     [[nodiscard]] virtual const BattleCells* positionsFrom() const { return nullptr; }
 };
 

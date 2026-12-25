@@ -1065,6 +1065,11 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     if (waitingForRPolarity || aim == BattleAim::ARunRollAtTheLoopsWait) {
         scenario.model.runButtonsHeldFrom = 0;
     }
+    // The console's way to the trampolines, over the first fight's measured start: A pressed at every menu through the
+    // battles the landing restarts.
+    if (overAMeasuredStart && aim == BattleAim::LevelUpThroughABonusPastTheTable) {
+        scenario.model.pressesAFromTheHandOver = true;
+    }
     return scenario;
 }
 

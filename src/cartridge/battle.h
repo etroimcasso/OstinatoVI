@@ -51,6 +51,8 @@
 #include "cartridge/frame/interrupt_frame.h"
 #include "cartridge/frame_source.h"
 #include "cartridge/lay/first_step.h"
+#include "cartridge/lay/script_places.h"
+#include "cartridge/lay/state_layer.h"
 #include "cartridge/machine.h"
 #include "cartridge/read/script.h"
 
@@ -137,7 +139,8 @@ public:
     // the clock or a look refresh when the final battle's scroll was asked for before the script, and a formation
     // change (with the next stage, when no scroll was) before the first frame with a look refresh, the tail's first.
     // The loop's frame wait's first frame runs on the loop's frame, its look refresh and clock below the loop's
-    // (FrameWait::TheLoops), and a wrap-up's on the battle's; every frame after either is the graphics program's own.
+    // (FrameWait::TheLoops), with the frame's player actions laid into the player's records before it; a wrap-up's
+    // runs on the battle's; every frame after either is the graphics program's own.
     // Throws std::logic_error with no answer taken.
     void spend(const Frame& frame);
     // The answer taken ends. Throws std::logic_error when a frame wait's answer has spent no frame, or a script's has
@@ -273,6 +276,10 @@ private:
     DanceKeptRun danceKeptRun_;
     const MonsterSprites* monsterSprites_ = nullptr;
     std::optional<std::uint8_t> handedBelowTheRecords_;
+    // Lays the actions a frame hands into the player's records through `cells_`; it lays no script, so it is given
+    // no script's places.
+    ScriptPlaces noScriptPlaces_;
+    StateLayer records_{cells_, noScriptPlaces_};
 
     // The run under way: its course, its frames, the frames run and the scripts played so far.
     HandedCourse course_ = HandedCourse::Running;

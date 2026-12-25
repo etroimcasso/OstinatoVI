@@ -25,8 +25,13 @@
 #include "retropp/snes.h"
 #include "retropp/vm.h"
 
+#include "cartridge/cells/ai/ai.h"
 #include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/status.h"
+#include "cartridge/graphics_commands.h"
+#include "cartridge/lay/bytes.h"
 #include "cartridge/routines.h"
+#include "scenarios/battle/presentation_model.h"
 
 namespace ostinato::trace {
 
@@ -116,6 +121,7 @@ std::uint16_t DamageOracle::graphicsCalled(const GraphicsCall& call) {
         frames_.graphicsCalled(call);
     }
     graphicsCalls_.push_back(call);
+    pressAAtAMenu(call);
     answerGraphics(call);
     // An answer that stalled the battle ends the step's call there: the battle goes no further.
     if (whole_ && battle_.course() == cartridge::HandedCourse::Stalled) {
@@ -134,6 +140,22 @@ std::uint16_t DamageOracle::resetVectorReached(std::uint16_t) {
     whole_->stepEnded = true;
     whole_->closed = true;
     return frames_.leaveByALongReturn();
+}
+
+void DamageOracle::pressAAtAMenu(const GraphicsCall& call) {
+    if (!whole_ || !whole_->frames.model().pressesAFromTheHandOver || whole_->result.jumpsPastATable.empty() ||
+        cartridge::graphics::slotOf(call.command) != cartridge::graphics::kOpenMenu ||
+        (call.slot & cartridge::graphics::kControllingMonsterBit) != 0) {
+        return;
+    }
+    const std::vector<std::uint8_t> cells =
+        machine_.read(retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(BattleCells{}.size())});
+    const battle::BattlerSet monstersStanding =
+        cartridge::detail::setOf(static_cast<std::uint16_t>((readByte(kMonstersStanding) & kMonsterSlotBits) << 8));
+    if (const std::optional<battle::PlayerAction> action =
+            pressedA(battle::BattlerSlot::character(call.slot), cells, monstersStanding)) {
+        whole_->frames.playerFinished(*action);
+    }
 }
 
 void DamageOracle::soundCalled(const SoundCall& call) {
@@ -216,6 +238,15 @@ void DamageOracle::registerGate() {
 DamageOracle::~DamageOracle() = default;
 
 void DamageOracle::start() { cartridgeMachine_.start(); }
+
+void DamageOracle::restoreTheParkedMachine() {
+    if (!cartridgeMachine_.atReset()) {
+        throw std::logic_error("the oracle's cartridge has not been started (DamageOracle::start)");
+    }
+    if (!machine_.restore(cartridgeMachine_.parkedState())) {
+        throw std::logic_error("the oracle's machine did not take back the state it was parked in");
+    }
+}
 
 void DamageOracle::call(const std::function<void()>& routine) {
     if (!cartridgeMachine_.atReset()) {

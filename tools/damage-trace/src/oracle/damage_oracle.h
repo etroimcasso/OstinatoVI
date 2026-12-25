@@ -339,7 +339,9 @@ public:
     // and the battle's time stopped. At the loop's first frame wait (BattleLoop's graphics command $01,
     // battle/battle_main.asm:72-73) the battle's cells are read, and the battle is then ended by the
     // cartridge's own end-of-battle event 4, "end the battle now" (:11892-11897, :11983-11985): the
-    // wrap-up, what the game keeps and the close run, and the call returns.
+    // wrap-up, what the game keeps and the close run, and the call returns. The start is laid over the machine as
+    // start() parked it (cartridge::Machine::parkedState()), so nothing a battle before it left in the machine's
+    // memory reaches it.
     [[nodiscard]] StartResult battleStart(const StartScenario& scenario);
 
     // The same from the cells as they stand: for a machine restored to the tick before a battle.
@@ -395,11 +397,13 @@ public:
     // timed out. With `facings` — the port's battle's (PortBattle::facings), a mask a frame — each frame
     // writes its mask to $2F50-$2F51 before the clock is called, as the graphics program writes its
     // sprites' facings on every frame wait (UpdateFacingDir btlgfx_main.asm:39958-39976, from BtlGfx_01
-    // :403 and WaitFrame :433); past the last mask, the last. Needs useMonsterSprites().
+    // :403 and WaitFrame :433); past the last mask, the last. The start is laid over the machine as start() parked
+    // it, as battleStart()'s is. Needs useMonsterSprites().
     [[nodiscard]] WholeBattleResult wholeBattle(const BattleScenario& scenario,
                                                 std::span<const std::uint16_t> facings = {});
 
-    // The same from the cells as they stand, for a machine restored to the tick before a battle.
+    // The same from the cells as they stand, for a machine restored to the tick before a battle: nothing is
+    // restored or laid first.
     [[nodiscard]] WholeBattleResult wholeBattleAsItStands(const PresentationModel& model, std::uint64_t frameCap);
 
     // The same battle as one call of the battle program's entry (Battle_ext), as the field makes it, with
@@ -997,6 +1001,13 @@ private:
     static constexpr std::size_t kStackPagesSize = 0x200;
     std::array<std::uint8_t, kStackPagesSize> stackPages_{};
     void keepTheStackPages();
+    // The machine put back as start() parked it, before a start is laid; the escapes, watches and routines are the
+    // host's and stay as they are.
+    void restoreTheParkedMachine();
+    // A whole battle whose model presses A from the hand-over on (PresentationModel::pressesAFromTheHandOver): at a
+    // menu opened for a party member after a jump past a table, the pressed A read off the machine's cells
+    // (pressedA()), handed to the battle at the loop's next frame wait.
+    void pressAAtAMenu(const GraphicsCall& call);
     std::vector<GraphicsCall> graphicsCalls_;
     // The graphics program's calls of the sound program, answered at its entry (kSoundKey).
     std::vector<SoundCall> soundCalls_;

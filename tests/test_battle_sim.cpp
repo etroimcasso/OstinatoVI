@@ -34,6 +34,8 @@
 
 #include "cartridge/battle.h"
 #include "cartridge/battle_run.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
 #include "cartridge/read/shown_battle.h"
 
 namespace ostinato::test {
@@ -1004,6 +1006,68 @@ TEST(BattleSimRun, AStepThatJumpsPastATableIsUndoneAndTheRunShown) {
     EXPECT_EQ(battle.run()->jumps().front().jump,
               (battle::JumpPastATable{.where = battle::PastATable::Command, .index = battle::kCommandTableRows}));
     EXPECT_TRUE(battle.handedCourse().has_value());
+}
+
+// A battle shown from the cartridge's run plays on with the player: an action the player finishes on a tick is laid
+// into the player's records from the record the battle program reads next as the run's next loop frame wait's frame
+// begins, and that frame's clock takes it in (GetPlayerAction battle_main.asm:12620-12634, the first thing
+// UpdateBattleTime does, :2668-2671) — so at the loop frame wait after it the record holds the action's seven bytes
+// after its first, which the intake marks taken ($FF), and where the next record is read has moved on by one.
+TEST(BattleSimRun, AShownRunTakesThePlayersFinishedActions) {
+    const IngestedCartridge cartridge = ingestVanilla();
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge);
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor(hooks, noNames(), noSprites());
+    battle::BattleStart start = againstLobo();
+    start.cartridgeImage = cartridge.content->image;
+    start.aiScriptPointers = cartridge.content->aiScriptPointers;
+    BattleSim battle(start, terraWithACommandPastTheTable(), {}, noNames(), noSprites(), executor);
+    ASSERT_NE(battle.run(), nullptr);
+    battle.showTheRunFromTheFirstTick();
+
+    constexpr std::uint32_t kRecords = cartridge::cells::kPlayerRecords - cartridge::cells::kWorkRam;
+    constexpr std::uint32_t kNext = cartridge::cells::kRecordsNext - cartridge::cells::kWorkRam;
+    constexpr std::uint8_t kRingPlaces = 0x18;
+    const battle::PlayerAction action{.character = BattlerSlot::character(0),
+                                      .command = BattleCommandId::FIGHT,
+                                      .targets = BattlerSet::of(BattlerSlot::monster(0))};
+    const std::array<std::uint8_t, cartridge::cells::kPlayerRecordSize - 1> after{
+        static_cast<std::uint8_t>(BattleCommandId::FIGHT), 0, 0, 0x01, 0, 0, 0};
+
+    FramesPlayed presentation;
+    std::vector<battle::PlayerAction> answers;
+    // Every loop frame wait the run reached, and the one the action is laid at: the wait the run is parked at when the
+    // action is handed, or the first it reaches after.
+    std::vector<cartridge::WaitReached> waits;
+    std::optional<std::size_t> laidAtWait;
+    for (int frame = 0; frame < 4000 && !(laidAtWait && waits.size() > *laidAtWait + 1); ++frame) {
+        for (const BattleRequest& request : battle.takeRequests()) {
+            presentation.play(request);
+            if (std::holds_alternative<battle::OpenBattleMenu>(request) && !laidAtWait) {
+                answers.push_back(action);
+            }
+        }
+        const bool handing = !answers.empty();
+        const bool atTheLoopsWait = battle.run()->parkedAnswer() == cartridge::Battle::Answer::TheLoopsWait;
+        if (handing) {
+            laidAtWait = atTheLoopsWait && !waits.empty() ? waits.size() - 1 : waits.size();
+        }
+        battle.tick(presentation.next(std::exchange(answers, {}), false).input);
+        for (cartridge::WaitReached& wait : battle.run()->takeWaitsReached()) {
+            waits.push_back(std::move(wait));
+        }
+    }
+    ASSERT_TRUE(laidAtWait) << "no menu was opened for the party";
+    ASSERT_GT(waits.size(), *laidAtWait + 1);
+    // Laid from where the wait reads the next record, and taken in on its frame: the wait after it finds it there.
+    const std::uint8_t laidAt = waits[*laidAtWait].cells[kNext];
+    const cartridge::WaitReached& taken = waits[*laidAtWait + 1];
+    const std::uint32_t record = kRecords + laidAt;
+    EXPECT_EQ(taken.cells[record], cartridge::cells::kNoRecordWaiting);
+    for (std::size_t k = 0; k < after.size(); ++k) {
+        EXPECT_EQ(taken.cells[record + 1 + k], after[k]) << "byte " << k + 1;
+    }
+    EXPECT_EQ(taken.cells[kNext], (laidAt + cartridge::cells::kPlayerRecordSize) & kRingPlaces);
 }
 
 }  // namespace

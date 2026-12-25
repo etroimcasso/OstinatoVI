@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -11,16 +12,28 @@
 
 #include "assets/cartridge.h"
 #include "assets/rom_reader.h"
+#include "battle/action_queue.h"
+#include "battle/battle_hooks.h"
+#include "battle/battle_sim.h"
+#include "battle/battle_start.h"
+#include "battle/battle_state.h"
+#include "battle/command_executor.h"
 #include "cartridge/battle.h"
 #include "cartridge/calls.h"
 #include "cartridge/cell_writer.h"
 #include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
 #include "cartridge/frame/field_stack.h"
 #include "cartridge/frame_source.h"
 #include "cartridge/graphics_commands.h"
+#include "cartridge/lay/script_places.h"
+#include "cartridge/lay/state_layer.h"
 #include "cartridge/machine.h"
+#include "cartridge/machine_cells.h"
 #include "cartridge/read/script.h"
 #include "cartridge/routines.h"
+#include "ostinato/formation_id.h"
+#include "party_test_support.h"
 #include "retropp/memory_region.h"
 #include "scenarios/battle/start.h"
 #include "vanilla_rom.h"
@@ -62,6 +75,7 @@ public:
     bool partyRuns(std::uint64_t frame, bool, bool, cartridge::Frame) const override { return partyRunsOn(frame); }
     std::optional<std::uint64_t> countdownRunsOutAt() const override { return kCountdownFrame; }
     std::optional<std::uint16_t> facingsOn(std::uint64_t frame) const override { return test::facingsOn(frame); }
+    std::vector<battle::PlayerAction> playerActionsAtTheLoopsWait() const override { return {}; }
 };
 
 // Writes straight into the machine.
@@ -268,6 +282,74 @@ TEST_F(CartridgeBattleTest, TakeSpendAndFinishWriteWhatAnswerWrites) {
         }
     }
     EXPECT_EQ(differing, 0u) << "first at $" << std::hex << (cartridge::cells::kWorkRam + first.value_or(0));
+}
+
+// A battle's state laid over a machine whose battle program holds its own action list keeps each action the list
+// holds in the slot the battle program gave it, and gives an action the list does not hold yet the highest slot no
+// list uses, as AddToQueue hands it out (:12815-12826): the first member's two turn actions in slots 125 and 123 stay
+// there, and a third follows them in slot 127.
+TEST_F(CartridgeBattleTest, ALayOverAMachinesOwnListsKeepsTheirSlots) {
+    constexpr std::uint8_t kFirstHeld = 125;
+    constexpr std::uint8_t kSecondHeld = 123;
+    constexpr std::uint8_t kHighestFree = 127;
+    constexpr std::uint32_t kBattlerHeads = 2 * battle::kBattlerSlots;
+    battle::BattleHooks battleHooks;
+    battle::CommandExecutor executor(battleHooks, content().text, content().monsterSprites);
+    battle::BattleStart start;
+    start.formation = FormationRef::of(FormationId::LOBO);
+    const battle::BattleSim sim(start, battleWithParty({CharacterPropId::TERRA, CharacterPropId::LOCKE}).party, {},
+                                content().text, content().monsterSprites, executor);
+    battle::BattleState state = sim.state();
+    state.immediateActions.clear();
+    for (battle::Battler& battler : state.battlers) {
+        battler.actions.clear();
+        battler.counterActions.clear();
+    }
+    state.topActionSlot.holder.reset();
+    const std::array<std::uint8_t, 3> attacks{1, 2, 3};
+    for (const std::uint8_t attack : attacks) {
+        state.at(battle::BattlerSlot::character(0)).actions.push_back(battle::CommandAction{.attack = AttackId{attack}});
+    }
+
+    std::vector<std::uint8_t> links;
+    std::vector<std::uint8_t> heads;
+    std::vector<std::uint8_t> commandWords;
+    trace::runOnLoop([&] {
+        Hooks hooks;
+        cartridge::Machine machine{image(), hooks};
+        machine.start();
+        retropp::Vm::SNES& vm = machine.vm();
+        const auto writeRun = [&](std::uint32_t at, std::uint32_t count, std::uint8_t byte) {
+            const std::vector<std::uint8_t> bytes(count, byte);
+            vm.write(retropp::MemoryRegion{.at = at, .size = count}, bytes);
+        };
+        // The battle program's own list: every slot free, every list empty, but the first member's two actions.
+        using namespace cartridge::cells;
+        writeRun(kActionNext, kActionSlots, kFreeSlot);
+        writeRun(kFirstAction, kBattlerHeads, kFreeSlot);
+        writeRun(kFirstImmediateAction, 1, kFreeSlot);
+        writeRun(kFirstAction, 1, kFirstHeld);
+        writeRun(kActionNext + kFirstHeld, 1, kSecondHeld);
+        writeRun(kActionNext + kSecondHeld, 1, kSecondHeld);
+
+        cartridge::MachineCells cells{machine};
+        const cartridge::ScriptPlaces places{content().aiScriptPointers};
+        cartridge::StateLayer layer{cells, places};
+        cells.beginALay();
+        layer.writeBattleState(state);
+        links = vm.read(retropp::MemoryRegion{.at = kActionNext, .size = kActionSlots});
+        heads = vm.read(retropp::MemoryRegion{.at = kFirstAction, .size = 1});
+        commandWords = vm.read(retropp::MemoryRegion{.at = kActionCommand, .size = 2 * kActionSlots});
+    });
+
+    ASSERT_EQ(heads.size(), 1u);
+    EXPECT_EQ(heads[0], kFirstHeld);
+    EXPECT_EQ(links[kFirstHeld], kSecondHeld);
+    EXPECT_EQ(links[kSecondHeld], kHighestFree);
+    EXPECT_EQ(links[kHighestFree], kHighestFree);
+    EXPECT_EQ(commandWords[2 * kFirstHeld + 1], attacks[0]);
+    EXPECT_EQ(commandWords[2 * kSecondHeld + 1], attacks[1]);
+    EXPECT_EQ(commandWords[2 * kHighestFree + 1], attacks[2]);
 }
 
 }  // namespace

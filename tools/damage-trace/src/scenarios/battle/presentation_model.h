@@ -30,10 +30,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
 #include "battle/battle_script.h"
+#include "battle/battler_set.h"
+#include "battle/player_intake.h"
 
 #include "cartridge/frame_source.h"
 
@@ -61,6 +64,10 @@ struct PresentationModel {
     // The frame, counted from the battle's first, from which the player holds the run buttons (L and R)
     // to the battle's end; none for a battle in which they are never held.
     std::optional<std::uint64_t> runButtonsHeldFrom;
+    // From the jump past a table on, the player presses A at every menu opened for a party member, as the console's
+    // battle was played through the battles a landing restarts: pressedA() answers it on the next frame, the same
+    // action on the port's side and the cartridge's. False for a battle no one plays.
+    bool pressesAFromTheHandOver = false;
 
     // Whether the party runs on `frame`, as the graphics program's interrupt sets $2F45
     // (btlgfx_main.asm:1603-1614) and BattleState::partyRunning stands for it: the run buttons are held,
@@ -140,11 +147,29 @@ public:
     }
     [[nodiscard]] std::optional<std::uint64_t> countdownRunsOutAt() const override { return model_.timerRunsOutAt; }
     [[nodiscard]] std::optional<std::uint16_t> facingsOn(std::uint64_t frame) const override;
+    // The actions the player finished (playerFinished()) since the loop's last frame wait asked, in order; none for a
+    // battle no one plays.
+    [[nodiscard]] std::vector<battle::PlayerAction> playerActionsAtTheLoopsWait() const override {
+        return std::exchange(finished_, {});
+    }
+    // The player finished `action`: handed to the battle at the loop's next frame wait.
+    void playerFinished(const battle::PlayerAction& action) { finished_.push_back(action); }
 
 private:
     PresentationModel model_;
     std::vector<std::uint16_t> facings_;
+    mutable std::vector<battle::PlayerAction> finished_;
 };
+
+// What the harness's player presses A to at `member`'s menu (PresentationModel::pressesAFromTheHandOver), read off
+// the battle program's cells `battleCells` ($7E:0000-3FFF, as a machine holds them): the member's first menu row that
+// holds a command — its byte below $80, so neither the start's fill (BattleCommandId::NONE) nor a removed row — its
+// attack the first place (0), aimed at the lowest monster slot in `monstersStanding` (none when none stands). None
+// when no row holds a command. It is the harness's player, not the graphics program's cursor: both sides of a check
+// lay the same action at the same wait.
+[[nodiscard]] std::optional<battle::PlayerAction> pressedA(battle::BattlerSlot member,
+                                                           std::span<const std::uint8_t> battleCells,
+                                                           battle::BattlerSet monstersStanding);
 
 // The opening as measured, scripts drawn from `seed`, the celebration's menus closed in one frame, and no
 // countdown.

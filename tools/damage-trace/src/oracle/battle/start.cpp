@@ -77,6 +77,7 @@ void DamageOracle::answerInBattle(const GraphicsCall& call) {
 }
 
 StartResult DamageOracle::battleStart(const StartScenario& scenario) {
+    restoreTheParkedMachine();
     writeStartScenario(scenario);
     return battleStartAsItStands();
 }

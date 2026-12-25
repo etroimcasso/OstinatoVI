@@ -41,6 +41,7 @@ constexpr std::array<const char*, 5> kJumpKeys{kLevelUpBonusIndexKey, kCommandIn
 }  // namespace
 
 WholeBattleResult DamageOracle::wholeBattle(const BattleScenario& scenario, std::span<const std::uint16_t> facings) {
+    restoreTheParkedMachine();
     writeStartScenario(scenario.start);
     return runWholeBattle(scenario.model, scenario.firstStep, scenario.frameCap, false, facings,
                           scenario.cartridgeWrites);
@@ -51,6 +52,7 @@ WholeBattleResult DamageOracle::wholeBattleAsItStands(const PresentationModel& m
 }
 
 WholeBattleResult DamageOracle::wholeBattleInOneCall(const BattleScenario& scenario) {
+    restoreTheParkedMachine();
     writeStartScenario(scenario.start);
     return runWholeBattle(scenario.model, scenario.firstStep, scenario.frameCap, true);
 }

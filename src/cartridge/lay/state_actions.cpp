@@ -4,13 +4,15 @@
 // actions' first slot ($340A), and each battler's first turn action ($32CC,x) and first counterattack
 // ($32CD,x).
 //
-// Where the slots go is the battle's history: AddToQueue hands out the highest free slot. In a
-// comparison each list is laid in the slots the cartridge's own list of it holds, in order, and a list
-// the port holds more of takes the highest slots no list uses, so a list longer or shorter than the
-// cartridge's shows in its links. Written into a machine, slot 127 goes to the action the port says
-// holds the top place (BattleState::topActionSlot) and to no other, and the rest take the slots from 126
-// down — the interrupting actions first, then each battler's turn actions and counterattacks, battler 0
-// first. A free slot 127 is written with the targets the port says it last held.
+// Where the slots go is the battle's history: AddToQueue hands out the highest free slot. Where the
+// writer's cells hold the lists — a comparison's cartridge cells, or a machine the battle program runs
+// on — each list is laid in the slots those cells' own list of it holds, in order, and an action they
+// do not hold takes the highest slot no list uses, as AddToQueue gives it; a list longer or shorter
+// than the cells' shows in its links, and a free slot keeps what the cells hold there. Laid into a
+// fresh machine, whose cells hold no list, slot 127 goes to the action the port says holds the top
+// place (BattleState::topActionSlot) and to no other, and the rest take the slots from 126 down — the
+// interrupting actions first, then each battler's turn actions and counterattacks, battler 0 first; a
+// free slot 127 is written there with the targets the port says it last held.
 //
 // What an action holds is what the routine that made it stored: its command and attack are
 // battle::storedWord()'s and its targets battle::storedTargets()'s. An action whose maker sets only its
@@ -111,13 +113,13 @@ void StateLayer::layActionsAsTheCartridgeHoldsIt(const battle::BattleState& stat
         lists.push_back({kFirstAction + at + 1, &state.battlers[i].counterActions, true});
     }
 
-    // Each list's slots: the cartridge's own list's, in a comparison.
-    const bool fromCartridge = cells_.positionsFrom() != nullptr;
+    // Each list's slots: the writer's cells' own list's, where they hold the lists.
+    const bool listsHeld = cells_.positionsFrom() != nullptr;
     std::vector<std::vector<std::uint8_t>> slots(lists.size());
     std::set<std::uint8_t> used;
-    if (fromCartridge) {
-        const BattleCells& cartridge = *cells_.positionsFrom();
-        const auto cell = [&](std::uint32_t at) { return cartridge[at - kWorkRam]; };
+    if (listsHeld) {
+        const BattleCells& held = *cells_.positionsFrom();
+        const auto cell = [&](std::uint32_t at) { return held[at - kWorkRam]; };
         for (std::size_t l = 0; l < lists.size(); ++l) {
             std::uint8_t slot = cell(lists[l].head);
             while (slot < kActionSlots && slots[l].size() < lists[l].actions->size() && !used.contains(slot)) {
@@ -131,13 +133,13 @@ void StateLayer::layActionsAsTheCartridgeHoldsIt(const battle::BattleState& stat
             }
         }
     }
-    // Written into a machine, slot 127 is the top place: the action holding it takes it, and no other.
+    // Laid into a fresh machine, slot 127 is the top place: the action holding it takes it, and no other.
     std::optional<std::size_t> holderList;
     const std::optional<battle::ActionPlace>& holder = state.topActionSlot.holder;
-    if (!fromCartridge) {
+    if (!listsHeld) {
         used.insert(static_cast<std::uint8_t>(kTopSlot));
     }
-    if (!fromCartridge && holder) {
+    if (!listsHeld && holder) {
         for (std::size_t l = 0; l < lists.size(); ++l) {
             const bool immediate = holder->list == battle::ActionList::Immediate;
             const bool counter = holder->list == battle::ActionList::Counterattack;
@@ -205,8 +207,9 @@ void StateLayer::layActionsAsTheCartridgeHoldsIt(const battle::BattleState& stat
     layByteAsTheCartridgeHoldsIt(kCommandBeingMade, static_cast<std::uint8_t>(state.commandBeingMade));
     layByteAsTheCartridgeHoldsIt(kAttackBeingMade, state.attackBeingMade);
     // A free top place keeps the targets it last held, which a Jump's ready stance reads: written into a
-    // machine from the port's, left out of a comparison with every free slot's.
-    if (!cells_.laysNothing() && links[kTopSlot] == kFreeSlot) {
+    // fresh machine from the port's; where the writer's cells hold the lists, left as they hold it with
+    // every free slot's.
+    if (!listsHeld && !cells_.laysNothing() && links[kTopSlot] == kFreeSlot) {
         layWordAsTheCartridgeHoldsIt(kActionTargets + kTopSlot * 2, maskOf(state.topActionSlot.targets));
     }
 }

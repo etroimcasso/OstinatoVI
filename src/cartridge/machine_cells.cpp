@@ -2,6 +2,7 @@
 
 #include "cartridge/machine_cells.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +11,17 @@
 
 #include "retropp/memory_region.h"
 
+#include "cartridge/cells/damage/per_target.h"
+
 namespace ostinato::cartridge {
+
+void MachineCells::beginALay() {
+    before_.clear();
+    const std::vector<std::uint8_t> cells = machine_.vm().read(
+        retropp::MemoryRegion{.at = cells::kWorkRam, .size = static_cast<std::uint32_t>(positions_.size())});
+    std::copy(cells.begin(), cells.end(), positions_.begin());
+    laying_ = true;
+}
 
 void MachineCells::write(std::uint32_t at, std::span<const std::uint8_t> bytes, CellWrite kind) {
     // What a routine has in flight is laid for a routine run alone on a laid state. A battle program kept running

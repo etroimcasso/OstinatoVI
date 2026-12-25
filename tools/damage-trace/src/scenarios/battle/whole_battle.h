@@ -263,6 +263,7 @@ struct PortBattle {
     std::vector<HandedWait> handedWaits;
     std::optional<cartridge::HandedCourse> handedCourse;
     bool handedStalledAtTheGuard = false;
+    // The machine frames the run had run when it settled (cartridge::BattleRun::framesRun()).
     std::uint64_t handedCourseFrame = 0;
     BattleCells cellsAtTheSettle{};
 };

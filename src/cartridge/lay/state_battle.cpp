@@ -3,16 +3,18 @@
 // the tools the party owns and the end-of-battle events.
 //
 // A line and the records are rings: where one starts is a position in the ring and nothing the battle
-// reads but the slots from it. Each is laid from the start the machine holds (in a comparison, the
-// cartridge's): the slots from there hold the battlers, or the records, in order, and the end of a
-// line is the start plus the battlers in it and, in a comparison, the cartridge's empty places among
-// them (layLine()). The start is held by what is laid from it.
+// reads but the slots from it. Each is laid from the start the writer's cells hold (a comparison's
+// cartridge cells, or the machine's own as the lay began): the slots from there hold the battlers, or
+// the records, in order, and the end of a line is the start plus the battlers in it and the empty
+// places those cells hold among them (layLine()). The start is held by what is laid from it.
 
 #include "cartridge/lay/state_layer.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
+#include <vector>
 
 #include "battle/action_queue.h"
 #include "battle/battle_state.h"
@@ -62,14 +64,14 @@ void StateLayer::layLine(std::uint32_t startCell, std::uint32_t ring, const batt
     // $FF (RemoveAllActions :1583-1591): no field determines them.
     leaveOut(ring, kRingPlaces);
     // A battler taken out of the line leaves its place holding $FF until the line's front passes it, and the
-    // loop passes over such a place (RemoveAllActions :1583-1591; BattleLoop :127-128, :141-142). In a
-    // comparison the cartridge's places of that kind, before its end, are laid as it holds them and the
-    // line's battlers go in the others, in order; written into a machine, a line has none.
-    const bool comparing = cells_.positionsFrom() != nullptr;
-    const std::uint8_t cartridgeEnd = positionByte(startCell + 1);
+    // loop passes over such a place (RemoveAllActions :1583-1591; BattleLoop :127-128, :141-142). Where
+    // the writer's cells hold the lines, their places of that kind before their end are laid as they hold
+    // them and the line's battlers go in the others, in order; laid into a fresh machine, a line has none.
+    const bool linesHeld = cells_.positionsFrom() != nullptr;
+    const std::uint8_t heldEnd = positionByte(startCell + 1);
     std::uint8_t place = start;
     const auto passEmptyPlaces = [&] {
-        while (comparing && place != cartridgeEnd && positionByte(ring + place) == kEmptyLinePlace) {
+        while (linesHeld && place != heldEnd && positionByte(ring + place) == kEmptyLinePlace) {
             layByteAsTheCartridgeHoldsIt(ring + place, kEmptyLinePlace);
             ++place;
         }
@@ -81,6 +83,29 @@ void StateLayer::layLine(std::uint32_t startCell, std::uint32_t ring, const batt
     }
     passEmptyPlaces();
     layByteAsTheCartridgeHoldsIt(startCell + 1, place);
+}
+
+void StateLayer::layChosenActions(std::span<const battle::PlayerAction> actions) {
+    // The player's records, from where the next one is read.
+    const std::uint8_t next = positionByte(kRecordsNext);
+    holdPosition(kRecordsNext, 2);
+    for (std::uint32_t k = 0; k < kPlayerRecordCount; ++k) {
+        const std::uint32_t at = kPlayerRecords + ((next + k * kPlayerRecordSize) & kRingMask);
+        if (k >= actions.size()) {
+            layByteAsTheCartridgeHoldsIt(at, kNoRecordWaiting);
+            leaveOut(at + 1, kPlayerRecordSize - 1);
+            continue;
+        }
+        const battle::PlayerAction& record = actions[k];
+        const std::uint16_t targets = maskOf(record.targets);
+        const std::uint16_t second = maskOf(record.secondTargets);
+        const std::array<std::uint8_t, kPlayerRecordSize> bytes{
+            static_cast<std::uint8_t>(record.character.position()), static_cast<std::uint8_t>(record.command),
+            static_cast<std::uint8_t>(record.attack),               static_cast<std::uint8_t>(targets & 0xFF),
+            static_cast<std::uint8_t>(targets >> 8),                static_cast<std::uint8_t>(record.secondAttack),
+            static_cast<std::uint8_t>(second & 0xFF),               static_cast<std::uint8_t>(second >> 8)};
+        layAsTheCartridgeHoldsIt(at, bytes);
+    }
 }
 
 void StateLayer::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& state) {
@@ -158,26 +183,8 @@ void StateLayer::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& state
     layLine(kActionLineStart, kActionLine, state.actionQueue);
     layLine(kCounterLineStart, kCounterLine, state.counterQueue);
 
-    // The player's records, from where the next one is read.
-    const std::uint8_t next = positionByte(kRecordsNext);
-    holdPosition(kRecordsNext, 2);
-    for (std::uint32_t k = 0; k < kPlayerRecordCount; ++k) {
-        const std::uint32_t at = kPlayerRecords + ((next + k * kPlayerRecordSize) & kRingMask);
-        if (k >= state.chosenActions.size()) {
-            layByteAsTheCartridgeHoldsIt(at, kNoRecordWaiting);
-            leaveOut(at + 1, kPlayerRecordSize - 1);
-            continue;
-        }
-        const battle::PlayerAction& record = state.chosenActions[k];
-        const std::uint16_t targets = maskOf(record.targets);
-        const std::uint16_t second = maskOf(record.secondTargets);
-        const std::array<std::uint8_t, kPlayerRecordSize> bytes{
-            static_cast<std::uint8_t>(record.character.position()), static_cast<std::uint8_t>(record.command),
-            static_cast<std::uint8_t>(record.attack),               static_cast<std::uint8_t>(targets & 0xFF),
-            static_cast<std::uint8_t>(targets >> 8),                static_cast<std::uint8_t>(record.secondAttack),
-            static_cast<std::uint8_t>(second & 0xFF),               static_cast<std::uint8_t>(second >> 8)};
-        layAsTheCartridgeHoldsIt(at, bytes);
-    }
+    const std::vector<battle::PlayerAction> chosen(state.chosenActions.begin(), state.chosenActions.end());
+    layChosenActions(chosen);
 
     layByteAsTheCartridgeHoldsIt(kPartyRelicEffects2, state.partyRelicEffects2.bits);
     // The last dance: the start's zero (Wind Song), then the byte of the menu's last Dance record — $FF for a

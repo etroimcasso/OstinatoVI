@@ -144,6 +144,10 @@ public:
 
     // Whether the machine is parked at its reset code.
     [[nodiscard]] bool atReset() const noexcept { return reset_; }
+    // The machine as start() parked it (Vm::state()), for a host that runs a battle from there again with
+    // Vm::restore(): what an earlier run left in the machine's memory, a landing that ran work RAM as code among it,
+    // is gone, and the declared escapes, watches and routines stay as they are. Empty before start().
+    [[nodiscard]] const std::vector<std::uint8_t>& parkedState() const noexcept { return parked_; }
 
     [[nodiscard]] retropp::Vm::SNES& vm() noexcept { return vm_; }
     [[nodiscard]] Routines& routines() noexcept { return routines_; }
@@ -155,6 +159,7 @@ private:
     retropp::Vm::SNES vm_;
     MachineHooks& hooks_;
     bool reset_ = false;
+    std::vector<std::uint8_t> parked_;
     Routines routines_;
 };
 

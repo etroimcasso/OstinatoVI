@@ -17,10 +17,12 @@
 //   - the opening: each frame the presentation is still busy spends one of the opening's frames, no look refreshed;
 //     the first frame it is idle ends the opening, the battle goes on to the loop's frame wait, and that frame is the
 //     wait's;
-//   - the loop's frame wait: the port's state as the frame began is laid first (layTheWait()); the frame is the
-//     wait's own, its look refresh and clock run on the loop's frame; while the presentation is busy after it (a
-//     fade), each frame is the graphics program's own; the first idle frame ends the wait, and the battle runs its
-//     step on to the next call that spends frames;
+//   - the loop's frame wait: until the run is shown, the port's state as the frame began is laid first
+//     (layTheWait()); once shown, the actions the player finished choosing since the run's last loop frame wait are
+//     laid into the player's records, and nothing else of the port's; the frame is the wait's own, its look refresh
+//     and clock run on the loop's frame; while the presentation is busy after it (a fade), each frame is the graphics
+//     program's own; the first idle frame ends the wait, and the battle runs its step on to the next call that spends
+//     frames;
 //   - a wrap-up's frame wait: one frame, and the battle goes on;
 //   - a script and the celebration: each frame is theirs, the first with a look refreshed the script's tail's first;
 //     the first idle frame ends them.
@@ -71,8 +73,9 @@ namespace ostinato::cartridge {
 
 // One host frame as the presentation played it: whether battle time ran, whether it refreshed a party member's look,
 // whether it is idle, what the graphics program's interrupt lays on the frame — the party running, a story countdown
-// run out, the battlers facing right (one mask, $2F50-$2F51's form) — and the byte the presentation's work left below
-// the first record (battle::BattleInput::actorLeftBelowTheRecords).
+// run out, the battlers facing right (one mask, $2F50-$2F51's form) — the byte the presentation's work left below
+// the first record (battle::BattleInput::actorLeftBelowTheRecords), and the actions the player finished choosing on
+// the frame (battle::BattleInput::playerActions).
 struct FrameShown {
     bool timeRunning = true;
     bool lookRefreshed = false;
@@ -81,6 +84,7 @@ struct FrameShown {
     bool countdownRunsOut = false;
     std::uint16_t facings = 0;
     std::optional<std::uint8_t> handedBelowTheRecords;
+    std::vector<battle::PlayerAction> playerActions;
 };
 
 // A jump past a table the run's battle program took, and the host frame it took it on, counted from the run's first.
@@ -119,8 +123,9 @@ public:
     [[nodiscard]] bool begun() const noexcept { return begun_; }
 
     // One host frame spent on the call the run is parked at, by the rules above; `asTheFrameBegan` is the port's
-    // state as the frame began, laid at the loop's frame wait before the wait's frame until the run is shown. Does
-    // nothing once the run has settled. Throws std::logic_error before begin().
+    // state as the frame began, laid at the loop's frame wait before the wait's frame until the run is shown. Once
+    // shown, `frame`'s player actions are kept until the next loop frame wait takes them. Does nothing once the run
+    // has settled. Throws std::logic_error before begin().
     void spend(const FrameShown& frame, const battle::BattleState& asTheFrameBegan);
     // The port's state laid into the cells at the loop's frame wait the run is parked at: the battle's cells, what
     // lies past the party's records, and the frame interrupt's frame with `handedBelowTheRecords` over $15DB.
@@ -247,6 +252,8 @@ private:
     std::size_t firstCallOfTheFrame_ = 0;
     std::vector<Made> calls_;
     std::size_t handedOn_ = 0;
+    // The player's actions handed since the run's last loop frame wait, once shown.
+    std::vector<battle::PlayerAction> playerActions_;
 };
 
 }  // namespace ostinato::cartridge

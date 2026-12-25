@@ -290,10 +290,12 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
     // The party's looks, kept as the presentation keeps them (battle::tickBattlePresentation): this run
     // stands in for it.
     battle::PartyLooks looks;
+    // The player's pressed A, handed to the battle on the next frame.
+    std::vector<battle::PlayerAction> pressed;
     const auto take = [&] {
         for (battle::BattleRequest& request : sim.takeRequests()) {
             if (std::holds_alternative<battle::OpenBattleScene>(request)) {
-                for (const Frame frame : scenario.model.openingFrames()) {
+                for (const Frame& frame : scenario.model.openingFrames()) {
                     playing.push_back(Playing{.frame = frame, .opening = true});
                 }
                 // The opening's looks: cleared, every sheet loaded, a fade turn and a look refresh for each
@@ -331,7 +333,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                     // model gives them; the battle's own is the wrap-up's, its own count, each frame a
                     // frame wait that refreshes a look.
                     if (!wait->theBattlesOwn) {
-                        for (const Frame frame : scenario.model.celebrationMenuFrames()) {
+                        for (const Frame& frame : scenario.model.celebrationMenuFrames()) {
                             playing.push_back(Playing{.frame = frame});
                         }
                     } else {
@@ -343,7 +345,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                     // A won battle's celebration with the fanfare: the fanfare's two frames, the clock
                     // called on each, before event 1's script.
                     if (celebrating && isVictoryEvent(request)) {
-                        for (const Frame frame : scenario.model.celebrationFanfareFrames()) {
+                        for (const Frame& frame : scenario.model.celebrationFanfareFrames()) {
                             playing.push_back(Playing{.frame = frame});
                         }
                     }
@@ -352,7 +354,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                                                                        : ScriptTime::Running;
                     const std::vector<Frame> frames = scenario.model.scriptFrames(scripts++, time);
                     const std::size_t before = playing.size();
-                    for (const Frame frame : frames) {
+                    for (const Frame& frame : frames) {
                         playing.push_back(Playing{.frame = frame});
                     }
                     const std::size_t own = frames.size() - static_cast<std::size_t>(battle::kScriptTailFrames);
@@ -363,7 +365,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                     if (scrolling) {
                         const auto stopped = static_cast<std::size_t>(
                             std::find_if(frames.begin(), frames.begin() + static_cast<std::ptrdiff_t>(own),
-                                         [](Frame frame) { return frame.clockCalled; }) -
+                                         [](const Frame& frame) { return frame.clockCalled; }) -
                             frames.begin());
                         if (stopped == 0) {
                             scrolling = false;
@@ -381,6 +383,17 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                             battle::loadPartySheets(looks, battle::shownBattleOf(sim.state()), sheets);
                         }
                     }
+                }
+            }
+            // From the hand-over on, the player presses A at a party member's menu: the action read off the run's
+            // cells and the battle shown.
+            const auto* menu = std::get_if<battle::OpenBattleMenu>(&request);
+            if (menu != nullptr && !menu->controllingMonster && scenario.model.pressesAFromTheHandOver &&
+                sim.shownFromTheCartridge()) {
+                const BattleCells cells = cellsOfTheRun();
+                if (const std::optional<battle::PlayerAction> action =
+                        pressedA(menu->character, cells, sim.shown().monstersStanding)) {
+                    pressed.push_back(*action);
                 }
             }
             port.requests.push_back(std::move(request));
@@ -428,7 +441,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         sim.tick({.timeRunning = played.clockCalled,
                   .presentationIdle = idle,
                   .lookRefreshed = played.refreshesALook,
-                  .playerActions = {},
+                  .playerActions = std::exchange(pressed, {}),
                   .pastTheRecords = std::exchange(looks.pastTheRecordsFromTheSheet, std::nullopt),
                   .actorLeftBelowTheRecords = std::exchange(looks.actorLeftBelowTheRecords, std::nullopt)});
         if (!hadItsOutcome && sim.state().outcome) {
@@ -537,7 +550,8 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         if (sim.shownFromTheCartridge() && !port.handedCourse && settled()) {
             port.handedCourse = sim.handedCourse();
             port.handedStalledAtTheGuard = sim.run()->stalledAtTheGuard();
-            port.handedCourseFrame = port.frames;
+            // The frames the run's machine ran, as the cartridge's side counts them: a host tick can run none.
+            port.handedCourseFrame = sim.run()->framesRun();
             port.cellsAtTheSettle = cellsOfTheRun();
         }
         if (endsTheScroll) {

@@ -204,8 +204,12 @@ void Battle::spendAFrame(const Frame& frame, const FrameSource* source) {
     switch (underWay_.answer) {
         case Answer::TheLoopsWait:
             // The wait's own frame, its look refresh and clock run on the loop's frame; a fade the presentation plays
-            // after it spends the graphics program's own frames.
+            // after it spends the graphics program's own frames. The actions the player finished since the last wait
+            // are in the records as the frame begins, and its clock takes them in.
             if (first) {
+                if (!frame.playerActions.empty()) {
+                    records_.layChosenActions(frame.playerActions);
+                }
                 runFrame(frame, FrameWait::TheLoops, source);
                 loopsWaitCall_.reset();
                 hooks_.afterTheLoopsFrame();
@@ -243,6 +247,7 @@ std::vector<Frame> Battle::framesTheSourceGives() const {
         case Answer::TheOpening:
             return frames_->openingFrames();
         case Answer::TheLoopsWait:
+            return {Frame{.clockCalled = true, .playerActions = frames_->playerActionsAtTheLoopsWait()}};
         case Answer::AWrapUpWait:
             return {Frame{.clockCalled = true}};
         case Answer::AScript:
