@@ -113,7 +113,8 @@ std::uint16_t DamageOracle::endTheStep(std::uint16_t stackPointer, bool closed) 
 }
 
 std::uint16_t DamageOracle::graphicsCalled(const GraphicsCall& call) {
-    if (whole_ && battle_.answering()) {
+    const bool madeInsideAnAnswer = battle_.answering();
+    if (whole_ && madeInsideAnAnswer) {
         whole_->result.callsMadeInsideAnAnswer.insert(graphicsCalls_.size());
     }
     // A battle's start runs with no battle answering its calls: the field's stack hears of them here.
@@ -122,12 +123,20 @@ std::uint16_t DamageOracle::graphicsCalled(const GraphicsCall& call) {
     }
     graphicsCalls_.push_back(call);
     pressAAtAMenu(call);
-    answerGraphics(call);
+    const cartridge::Battle::Answer answer = answerGraphics(call);
     // An answer that stalled the battle ends the step's call there: the battle goes no further.
     if (whole_ && battle_.course() == cartridge::HandedCourse::Stalled) {
         whole_->stepEnded = true;
         whole_->closed = true;
         return frames_.leaveByALongReturn();
+    }
+    // From a whole battle's first jump past a table, a call the battle program makes itself whose answer spent frames
+    // parks the battle there, as a battle kept running beside the port's parks at it (cartridge::BattleRun): each
+    // bound call runs from one park to the next, so the engine's guard counts the same stretches of the battle program
+    // on both sides. runWholeBattle() resumes it.
+    if (whole_ && !whole_->result.jumpsPastATable.empty() && !madeInsideAnAnswer &&
+        answer != cartridge::Battle::Answer::None) {
+        return frames_.parkAtTheCall(call);
     }
     return call.stackPointer;
 }
@@ -163,13 +172,14 @@ void DamageOracle::soundCalled(const SoundCall& call) {
     writeByte(kWorkRam | kSoundCommandCell, 0);
 }
 
-void DamageOracle::answerGraphics(const GraphicsCall& call) {
+cartridge::Battle::Answer DamageOracle::answerGraphics(const GraphicsCall& call) {
     answering_ = true;
     if (start_) {
         answerInBattle(call);
     }
+    cartridge::Battle::Answer answer = cartridge::Battle::Answer::None;
     if (whole_) {
-        battle_.answer(call);
+        answer = battle_.answer(call);
     }
     // A routine run on its callers' frame waits where they do: the interrupt leaves its byte at $15DB at each
     // frame wait (an ending's wrap-up).
@@ -183,6 +193,7 @@ void DamageOracle::answerGraphics(const GraphicsCall& call) {
         unansweredGraphics_ = call.command;
     }
     answering_ = false;
+    return answer;
 }
 
 void DamageOracle::registerGate() {

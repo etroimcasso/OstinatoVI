@@ -573,6 +573,14 @@ int runCheck(std::span<const std::uint8_t> image, const std::filesystem::path& d
                         ++unreached;
                     }
                 }
+                // What a draw reached that is no row of the table: a course no drawn battle is aimed at.
+                for (const auto& [row, count] : reachCounts) {
+                    const std::span<const std::string_view> rows = sweep.reach();
+                    if (count > 0 && std::find(rows.begin(), rows.end(), row) == rows.end()) {
+                        std::printf("  %6d  %s  (no row of the table)\n", count, std::string{row}.c_str());
+                        log << sweep.name << " reached " << row << ": " << count << '\n';
+                    }
+                }
                 for (const auto& [row, counts] : aimCounts) {
                     std::printf("  aimed at %s: %d, %d missed\n", std::string{row}.c_str(), counts.first, counts.second);
                     log << sweep.name << " aimed at " << row << ": " << counts.first << ", " << counts.second

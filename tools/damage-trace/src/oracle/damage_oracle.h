@@ -692,9 +692,12 @@ private:
     [[nodiscard]] RewardResult callReward(const std::function<void()>& routine);
     [[nodiscard]] RewardScenario readRewardScenario();
     [[nodiscard]] std::string replayRewardCall(const TracedCall& call, const TracedRoutine& routine);
-    void answerGraphics(const GraphicsCall& call);
+    // `call` answered, and the frames a whole battle's answer of it spent (cartridge::Battle::Answer::None outside
+    // a whole battle).
+    cartridge::Battle::Answer answerGraphics(const GraphicsCall& call);
     // The machine's finds (cartridge::MachineHooks): BattleMain begun, a step resumed at the loop's head, a step's
-    // end, a graphics call recorded and answered, a sound call recorded and its command cell
+    // end, a graphics call recorded and answered — after a whole battle's first jump past a table, parked where its
+    // answer spent frames, as a battle kept running beside the port's parks — a sound call recorded and its command cell
     // zeroed as the sound program's return zeroes it (Exit sound/sound_main.asm:290), and the reset vector's code
     // reached, which ends a whole battle's run in the console's reset.
     void battleProgramBegan() override;

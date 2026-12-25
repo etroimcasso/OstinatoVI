@@ -111,10 +111,10 @@ enum class BattleAim : std::uint8_t {
     // The first record of the party played Muddled, its first command row one of the commands past the command table
     // the random pick lets through, so the action it picks jumps past the table.
     PickOfACommandPastTheTable,
-    // The two above over a start the landings were measured on (measuredBattleOf()): a level up through the bonus of
-    // esper 87 or 91 on the first fight's start, and the random pick of command $78 on the second battle's.
+    // The level up above over the start its landings were measured on (measuredBattleOf()): through the bonus of esper
+    // 87 or 91 on the first fight's start, the player pressing A at every menu from the jump on
+    // (PresentationModel::pressesAFromTheHandOver).
     LevelUpThroughABonusPastTheTableOnTheFirstFight,
-    PickOfACommandPastTheTableOnTheSecondBattle,
 };
 
 // The battle whose measured start `aim` draws over, and nothing for an aim that draws its own start.
@@ -292,7 +292,8 @@ struct LoopStep {
 [[nodiscard]] std::vector<BattleCommandId> commandsPastTheTableThePickLetsThrough(const battle::BattleState& state);
 
 // How a battle handed to the cartridge's battle program went on from its jump past a table: the reach table's rows
-// past the two jump rows, in the order battleReachRows() gives them.
+// past the two jump rows, in the order battleReachRows() gives them, then the stack outside work RAM, a course no drawn
+// battle reaches and so no row of the table, named where a battle reaches it.
 enum class HandedCourseRow : std::uint8_t {
     ReturnedThroughTheDispatch,
     RanTheLoopNested,

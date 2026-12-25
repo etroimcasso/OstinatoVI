@@ -104,7 +104,8 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     bool abandoned = false;
     // The field's call of the battle, on the field's stack: in one call to BattleMain's last instruction, or a
     // loop step a call, each from the loop's head the last one ended at — until a jump past a table, from which the
-    // battle runs on inside the call it is in.
+    // battle runs on from one graphics call that spends frames to the next, each a call, parked at the one and
+    // resumed from it (graphicsCalled()).
     call([&] {
         runOnTheFieldsStack([&] {
             if (inOneCall) {
@@ -114,9 +115,16 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
                 return;
             }
             while (!whole_->closed) {
-                machine_.escapes()[kLoopHeadKey].armed(false);
                 whole_->stepEnded = false;
-                stepOnTheFieldsStack();
+                if (frames_.parked()) {
+                    frames_.resumeTheCall();
+                } else {
+                    machine_.escapes()[kLoopHeadKey].armed(false);
+                    stepOnTheFieldsStack();
+                }
+                if (frames_.parked()) {
+                    continue;
+                }
                 if (!whole_->stepEnded) {
                     if (!whole_->result.jumpsPastATable.empty()) {
                         if (battle_.course() == cartridge::HandedCourse::Running) {

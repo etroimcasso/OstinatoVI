@@ -74,7 +74,7 @@ void Battle::end() {
     frames_ = nullptr;
 }
 
-void Battle::answer(const GraphicsCall& call) {
+Battle::Answer Battle::answer(const GraphicsCall& call) {
     // A call made while another's answer runs — the clock's, from inside a frame — is answered whole, and the answer
     // it was made in goes on after it.
     const UnderWay outer = std::exchange(underWay_, UnderWay{});
@@ -83,8 +83,9 @@ void Battle::answer(const GraphicsCall& call) {
         const UnderWay& outer;
         ~PutBack() { underWay = outer; }
     } putBack{underWay_, outer};
-    if (take(call) == Answer::None) {
-        return;
+    const Answer taken = take(call);
+    if (taken == Answer::None) {
+        return taken;
     }
     if (frames_ == nullptr) {
         throw std::logic_error("an answer that spends frames runs inside the call only in a run begun with a "
@@ -94,6 +95,7 @@ void Battle::answer(const GraphicsCall& call) {
         spendAFrame(frame, frames_);
     }
     finish();
+    return taken;
 }
 
 Battle::Answer Battle::take(const GraphicsCall& call) {

@@ -111,6 +111,12 @@ protected:
                 return false;
             }
         }
+        return givenACommandRowPastTheTableNoOneReads(scenario);
+    }
+
+    // The same row laid with no look at the first step's statuses, for a party that cannot pick it whatever it is
+    // given; false where no seat holds a record.
+    static bool givenACommandRowPastTheTableNoOneReads(trace::BattleScenario& scenario) {
         const trace::PortBattle port = trace::portBattle(scenario, content().text, content().monsterSprites,
                                                          content().characterSheets);
         if (port.steps.empty()) {
@@ -263,6 +269,88 @@ TEST_F(HandedToTheCartridgeOracleTest, ACommandPastItsTableRunsOnTheCartridge) {
         EXPECT_EQ(check.differences, "") << trace::describe(*written);
         expectHandedAt(check, trace::PastATable::Command, kCommandPastTheTable);
         EXPECT_EQ(check.port.steps.size(), writtenAt + 1);
+    });
+}
+
+// On the second battle the console's landing of command $78 stalled with its stack in the register space. The party
+// there is in Magitek armor and picks no command at random (RandMagitekAction is taken first, battle_main.asm:536-546),
+// so no play of that battle reaches the landing but a command written at the dispatch: over the second battle's measured
+// start, every seat Berserk at the first step, the first step at which a seated member's first action is a command the
+// port runs before the next step has $78 written over that action on both sides. Both sides take the jump at $78 in that
+// step, agree from it to where they settle, and settle on a named course.
+//
+// The measured start alone keeps no run: no seat is empty, no esper byte lies past the espers and no command row past
+// the table. A seated record is given a command row past the table in its last row, so the battle keeps one, and no one
+// reads that row: every seated member is in Magitek armor, whose rows are built with every command but Fight, Magic,
+// Item and Mimic made empty on both sides (battle_main.asm:13710-13739), and whose automatic action is the Magitek beam,
+// taken before the random pick that reads the rows (:543-546).
+TEST_F(HandedToTheCartridgeOracleTest, ACommandWrittenAtTheDispatchOnTheSecondBattleRunsOnTheCartridge) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    constexpr std::uint8_t kCommandStallingOutsideWorkRam = 0x78;
+    trace::runOnLoop([&] {
+        DamageOracle oracle{image()};
+        ready(oracle);
+        trace::BattleScenario scenario{
+            .start = trace::measuredBattleStart(oracle.cartridge(), cells::MeasuredBattle::TheSecondBattle),
+            .model = trace::measuredPresentationModel(trace::kSweepSeed)};
+        for (StatusSet& added : scenario.firstStep.statusesAdded) {
+            added.set(StatusId::BERSERK);
+        }
+        ASSERT_TRUE(givenACommandRowPastTheTableNoOneReads(scenario)) << "no seat of the second battle holds a record";
+        const trace::BattleCheck plain = oracle.checkBattle(scenario);
+        ASSERT_EQ(plain.differences, "");
+        ASSERT_TRUE(plain.port.keptARun) << "the second battle's start keeps no run on the cartridge";
+        std::optional<trace::BattleScenario> written;
+        std::size_t writtenAt = 0;
+        const std::vector<battle::BattleState>& states = plain.port.steps;
+        for (std::size_t step = 1; step + 1 < plain.cartridge.steps.size() && step + 1 < states.size() && !written;
+             ++step) {
+            for (int position = 0; position < battle::kPartySlots; ++position) {
+                const battle::BattlerSlot member = battle::BattlerSlot::character(position);
+                if (!states[step].at(member).record) {
+                    continue;
+                }
+                const std::deque<battle::Action>& now = states[step].at(member).actions;
+                const std::deque<battle::Action>& next = states[step + 1].at(member).actions;
+                if (now.empty() || !std::holds_alternative<battle::CommandAction>(now.front()) ||
+                    next.size() >= now.size()) {
+                    continue;
+                }
+                const std::uint8_t slot =
+                    plain.cartridge.steps[step].cells[cells::kFirstAction + 2u * static_cast<std::uint32_t>(member.index()) -
+                                                      cells::kWorkRam];
+                if (slot == kNoActionSlot) {
+                    continue;
+                }
+                trace::BattleScenario tried = scenario;
+                tried.cartridgeWrites.push_back(trace::StepCellWrite{
+                    .step = step, .at = cells::kActionCommand + 2u * slot, .bytes = {kCommandStallingOutsideWorkRam}});
+                tried.portWrites.push_back(trace::StepCommandWrite{
+                    .step = step,
+                    .battler = member.index(),
+                    .command = static_cast<BattleCommandId>(kCommandStallingOutsideWorkRam)});
+                written = tried;
+                writtenAt = step;
+                break;
+            }
+        }
+        ASSERT_TRUE(written) << "no step of the second battle runs a party member's command from a slot";
+        const trace::BattleCheck check = oracle.checkBattle(*written);
+        EXPECT_EQ(check.differences, "") << trace::describe(*written);
+        expectHandedAt(check, trace::PastATable::Command, kCommandStallingOutsideWorkRam);
+        EXPECT_EQ(check.port.steps.size(), writtenAt + 1);
+        const std::vector<std::string_view> reached = trace::battleReached(*written, check);
+        std::string courses;
+        bool aCourseReached = false;
+        for (int row = 0; row <= static_cast<int>(trace::HandedCourseRow::StalledWithItsStackOutsideWorkRam); ++row) {
+            const std::string_view name = trace::handedCourseRow(static_cast<trace::HandedCourseRow>(row));
+            if (std::find(reached.begin(), reached.end(), name) != reached.end()) {
+                courses += std::string{name} + "; ";
+                aCourseReached = true;
+            }
+        }
+        std::printf("the course rows reached: %s\n", courses.c_str());
+        EXPECT_TRUE(aCourseReached);
     });
 }
 
@@ -511,14 +599,10 @@ TEST_P(MeasuredCourseOracleTest, TheAimOverAMeasuredStartReachesTheRow) {
     });
 }
 
-std::string courseName(const ::testing::TestParamInfo<trace::HandedCourseRow>& info) {
-    return info.param == trace::HandedCourseRow::StalledAtTheTrampolines ? "TheTrampolines" : "TheStackOutsideWorkRam";
-}
+std::string courseName(const ::testing::TestParamInfo<trace::HandedCourseRow>&) { return "TheTrampolines"; }
 
 INSTANTIATE_TEST_SUITE_P(TheMeasuredStartsRows, MeasuredCourseOracleTest,
-                         ::testing::Values(trace::HandedCourseRow::StalledAtTheTrampolines,
-                                           trace::HandedCourseRow::StalledWithItsStackOutsideWorkRam),
-                         courseName);
+                         ::testing::Values(trace::HandedCourseRow::StalledAtTheTrampolines), courseName);
 
 }  // namespace
 }  // namespace ostinato::test

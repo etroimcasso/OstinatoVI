@@ -127,9 +127,10 @@ public:
     // loop's frame wait, at whatever depth the loop runs, the frame interrupt's frame is laid with the loop's call's Y
     // and overflow; a loop frame wait the console crashes at on its next interrupt, or whose stack lies outside work
     // RAM, stalls the run there and is answered with nothing.
+    // Returns the frames the answer spent, as take() names them: Answer::None for a call that goes on at once.
     // Throws std::logic_error for an answer that spends frames in a run begun with no FrameSource. An answer taken
     // and not finished stands across a call made while it runs, which is answered whole.
-    void answer(const GraphicsCall& call);
+    Answer answer(const GraphicsCall& call);
     // `call`'s answer begun: what the call lays laid, as answer() lays it, and the frames the answer spends named.
     // Answer::None is an answer already ended. Throws std::logic_error while another answer is taken and not
     // finished.
