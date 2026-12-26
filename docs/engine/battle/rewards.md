@@ -73,6 +73,8 @@ for (int position = battle::kPartySlots - 1; position >= 0; --position) {
 }
 ```
 
+A record whose esper's bonus lies past the seventeen bonuses (`jumpsPastTheBonusTable()`) is leveled no further: `reachEarnedLevels()` records the jump in `BattleState::handedToTheCartridge` and returns, and the battle's end goes on as the cartridge's battle program takes it from that jump ([handed-to-the-cartridge.md](handed-to-the-cartridge.md)).
+
 "Gained a level" is told once per member, naming its party slot, however many levels it gains; it is told only while the fourth argument is set, and the call returns whether it still is. "Mastered a new technique!" and "Devised a new blitz!" are told once per win: `AbilityMessagesShown` records which have been. `learnLevelAbilities()` is the step on its own — `learnAbilitiesAtLevel()` and those two messages — and `learnAbilitiesAtLevel()` learns with no messages at all.
 
 | Actor | At a level |

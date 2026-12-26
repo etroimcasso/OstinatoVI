@@ -63,7 +63,7 @@ The two boost bits are the record's HP and MP boost from equipment (`notes/field
 
 ## D. The esper's bonus
 
-`GenjuBonusTbl` holds seventeen rows, one per bonus `$00`-`$10`; each handler is entered with X = the bonus × 2, Y = the record, `$fc/$fd` the HP gain and `$fe/$ff` the MP gain.
+`GenjuBonusTbl` holds seventeen rows, one per bonus `$00`-`$10`; each handler is entered with X = the bonus × 2, Y = the record, `$fc/$fd` the HP gain and `$fe/$ff` the MP gain. A bonus of `$11`-`$7f` jumps past the table's end (`:15786`), which nine of the esper bytes past the 27 espers read; the port levels nothing there and the battle is handed to the cartridge's battle program (`docs/contracts/battle_core.md` § A jump past a table).
 
 | Bonus (`EsperBonus`) | Handler | Rule |
 |---|---|---|

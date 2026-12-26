@@ -272,21 +272,28 @@ TEST_F(HandedToTheCartridgeOracleTest, ACommandPastItsTableRunsOnTheCartridge) {
     });
 }
 
-// On the second battle the console's landing of command $78 stalled with its stack in the register space. The party
-// there is in Magitek armor and picks no command at random (RandMagitekAction is taken first, battle_main.asm:536-546),
-// so no play of that battle reaches the landing but a command written at the dispatch: over the second battle's measured
-// start, every seat Berserk at the first step, the first step at which a seated member's first action is a command the
-// port runs before the next step has $78 written over that action on both sides. Both sides take the jump at $78 in that
-// step, agree from it to where they settle, and settle on a named course.
+// Two landings on the second battle that no drawn battle reaches. The console's landing of command $78 there stalled
+// with its stack in the register space: the party is in Magitek armor and picks no command at random (RandMagitekAction
+// is taken first, battle_main.asm:536-546). The landing of command $6A fell through InitParty's tail into the battle loop
+// at the loop's own depth and ran on without the dispatch's return: no random pick of any party lets $6A through, since
+// the confused test masks every member's rows and the berserk test a Berserk member's (RandCharAction :689-703), and no
+// command of the battle's own reaches the dispatch with it. Each is reached by the command written at the dispatch: over
+// the second battle's measured start, every seat Berserk at the first step, the first step at which a seated member's
+// first action is a command the port runs before the next step has the command written over that action on both sides.
+// Both sides take the jump at the command in that step, agree from it to where they settle, and settle on a named
+// course.
 //
 // The measured start alone keeps no run: no seat is empty, no esper byte lies past the espers and no command row past
 // the table. A seated record is given a command row past the table in its last row, so the battle keeps one, and no one
 // reads that row: every seated member is in Magitek armor, whose rows are built with every command but Fight, Magic,
 // Item and Mimic made empty on both sides (battle_main.asm:13710-13739), and whose automatic action is the Magitek beam,
 // taken before the random pick that reads the rows (:543-546).
-TEST_F(HandedToTheCartridgeOracleTest, ACommandWrittenAtTheDispatchOnTheSecondBattleRunsOnTheCartridge) {
+class CommandWrittenAtTheDispatchOracleTest : public HandedToTheCartridgeOracleTest,
+                                              public ::testing::WithParamInterface<std::uint8_t> {};
+
+TEST_P(CommandWrittenAtTheDispatchOracleTest, OnTheSecondBattleRunsOnTheCartridge) {
     OSTINATO_SKIP_WHEN_BRIEF();
-    constexpr std::uint8_t kCommandStallingOutsideWorkRam = 0x78;
+    const std::uint8_t command = GetParam();
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
         ready(oracle);
@@ -323,12 +330,10 @@ TEST_F(HandedToTheCartridgeOracleTest, ACommandWrittenAtTheDispatchOnTheSecondBa
                     continue;
                 }
                 trace::BattleScenario tried = scenario;
-                tried.cartridgeWrites.push_back(trace::StepCellWrite{
-                    .step = step, .at = cells::kActionCommand + 2u * slot, .bytes = {kCommandStallingOutsideWorkRam}});
+                tried.cartridgeWrites.push_back(
+                    trace::StepCellWrite{.step = step, .at = cells::kActionCommand + 2u * slot, .bytes = {command}});
                 tried.portWrites.push_back(trace::StepCommandWrite{
-                    .step = step,
-                    .battler = member.index(),
-                    .command = static_cast<BattleCommandId>(kCommandStallingOutsideWorkRam)});
+                    .step = step, .battler = member.index(), .command = static_cast<BattleCommandId>(command)});
                 written = tried;
                 writtenAt = step;
                 break;
@@ -337,7 +342,7 @@ TEST_F(HandedToTheCartridgeOracleTest, ACommandWrittenAtTheDispatchOnTheSecondBa
         ASSERT_TRUE(written) << "no step of the second battle runs a party member's command from a slot";
         const trace::BattleCheck check = oracle.checkBattle(*written);
         EXPECT_EQ(check.differences, "") << trace::describe(*written);
-        expectHandedAt(check, trace::PastATable::Command, kCommandStallingOutsideWorkRam);
+        expectHandedAt(check, trace::PastATable::Command, command);
         EXPECT_EQ(check.port.steps.size(), writtenAt + 1);
         const std::vector<std::string_view> reached = trace::battleReached(*written, check);
         std::string courses;
@@ -353,6 +358,15 @@ TEST_F(HandedToTheCartridgeOracleTest, ACommandWrittenAtTheDispatchOnTheSecondBa
         EXPECT_TRUE(aCourseReached);
     });
 }
+
+std::string commandName(const ::testing::TestParamInfo<std::uint8_t>& info) {
+    char name[16];
+    std::snprintf(name, sizeof name, "Command%02X", static_cast<unsigned>(info.param));
+    return name;
+}
+
+INSTANTIATE_TEST_SUITE_P(TheSecondBattlesLandingsNoDrawReaches, CommandWrittenAtTheDispatchOracleTest,
+                         ::testing::Values(std::uint8_t{0x78}, std::uint8_t{0x6A}), commandName);
 
 // The random pick of a Muddled party member (RandCharAction :656-745) lets a row of $41 through its confused test,
 // which reads it past the table's four bytes (:692-696), and queues it with attack 0 and no targets; the step that
@@ -542,7 +556,9 @@ std::string landingName(const ::testing::TestParamInfo<Landing>& info) {
 INSTANTIATE_TEST_SUITE_P(EveryLanding, HandedLandingOracleTest, ::testing::ValuesIn(kLandings), landingName);
 
 // The landings above are every one the two aims draw from: the esper bytes whose bonus lies past the bonus table and
-// the commands past the command table the random pick lets through, on the cartridge's own tables.
+// the commands past the command table the random pick lets through, on the cartridge's own tables. The aims at a course
+// draw from sets of those landings alone: the espers returning through the dispatch and stalling through a BRK are
+// espers of the bonus landings, and the command running the loop nested one of the command landings.
 TEST_F(HandedToTheCartridgeOracleTest, TheLandingCasesAreEveryLandingTheAimsDraw) {
     OSTINATO_SKIP_WHEN_BRIEF();
     battle::BattleState state;
@@ -558,6 +574,14 @@ TEST_F(HandedToTheCartridgeOracleTest, TheLandingCasesAreEveryLandingTheAimsDraw
         picked.push_back(static_cast<std::uint8_t>(command));
     }
     EXPECT_EQ(commands, picked);
+    const auto drawnFrom = [](std::span<const std::uint8_t> set, const std::vector<std::uint8_t>& landings) {
+        return std::all_of(set.begin(), set.end(), [&](std::uint8_t index) {
+            return std::find(landings.begin(), landings.end(), index) != landings.end();
+        });
+    };
+    EXPECT_TRUE(drawnFrom(trace::kEspersReturningThroughTheDispatch, espers));
+    EXPECT_TRUE(drawnFrom(trace::kEspersStallingThroughABreak, espers));
+    EXPECT_TRUE(drawnFrom(trace::kCommandsRunningTheLoopNested, commands));
 }
 
 // --- the course rows only the measured starts reach ---------------------------------------------------------

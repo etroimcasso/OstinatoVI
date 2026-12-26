@@ -449,7 +449,7 @@ A pick is queued with no targets (`QueueAction :489-490`). A pick of one of the 
 | `$26` | `Cmd_26 :13030-13034` | the spell from `$b8`, the battler from the offset in `$b6` | spell 0 on the first party slot, as its own |
 | `$30` | `Cmd_30 :5132-5137` | the effect from `$b6`, its target or status from `$b8` | effect 0: the picker's own timer back to 0 (`MiscAIEffect_00 :5142-5146`) |
 
-The port keeps the pick as a command action and runs the action `ownActionOf()` reads from its bytes through the body its own queued action runs through. A pick of `$34` to `$7f` reaches `ExecCmd`'s jump through `CmdTbl` past the table's end (`:3110-3113`).
+The port keeps the pick as a command action and runs the action `ownActionOf()` reads from its bytes through the body its own queued action runs through. A pick of `$34` to `$7f` reaches `ExecCmd`'s jump through `CmdTbl` past the table's end (`:3110-3113`): twenty such commands get through the two tests on the cartridge, and the battle is handed to the cartridge's battle program at the step that runs one (`docs/contracts/battle_core.md` § A jump past a table). No pick lets `$6a` through, whose bit the confused test reads clear.
 
 The choosers:
 

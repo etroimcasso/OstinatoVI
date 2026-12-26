@@ -69,6 +69,8 @@ The level goes up first, and the gains are the new level's: `levelUpHp(level)` a
 
 ## The esper's bonus
 
+A bonus byte names one of the seventeen bonuses; 128 or more is no bonus. A byte from 17 to 127, which nine of the esper bytes past the 27 espers read, is past the table (`jumpsPastTheBonusTable()`): the level up levels nothing, `applyEsperBonus()` throws for it, and the battle is handed to the cartridge's battle program at that jump ([handed-to-the-cartridge.md](handed-to-the-cartridge.md)).
+
 `applyEsperBonus()` applies one bonus to a level-up's gains or to the record:
 
 ```cpp

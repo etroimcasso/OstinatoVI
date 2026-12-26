@@ -128,7 +128,7 @@ constexpr unsigned kRageOrDanceOneIn = 3;
 constexpr unsigned kChainSawOneIn = 2;
 constexpr std::uint32_t kChainSawPlace = 2;
 
-constexpr std::array<std::string_view, 58> kReachRows{{
+constexpr std::array<std::string_view, 57> kReachRows{{
     "a Berserk member",
     "a Muddled member",
     "a dancing member",
@@ -184,16 +184,20 @@ constexpr std::array<std::string_view, 58> kReachRows{{
     "a command past its table taken",
     "a battle handed to the cartridge that returned through the dispatch",
     "a battle handed to the cartridge that ran the loop nested",
-    "a battle handed to the cartridge that ran on without the dispatch's return",
     "a battle handed to the cartridge that stalled through a BRK",
     "a battle handed to the cartridge that stalled at the interrupt's trampolines",
 }};
 
-// A course of a battle handed to the cartridge that no drawn battle reaches, and so no row of the table: on the second
-// battle the landing of command $78 stalls with its stack outside work RAM, and that battle's party, in Magitek armor,
-// picks no command at random, so only a command written at the dispatch reaches it. Named where a battle reaches it.
+// Two courses of a battle handed to the cartridge that no drawn battle reaches, and so no rows of the table, each
+// reached by a command written at the dispatch over the second battle's start alone, named where a battle reaches it.
+// The landing of command $78 there stalls with its stack outside work RAM; that battle's party, in Magitek armor, picks
+// no command at random. The landing of command $6A falls into the battle loop at the loop's own depth and runs on
+// without the dispatch's return; no random pick lets $6A through, the confused test masking every member's rows and
+// the berserk test a Berserk member's (RandCharAction battle_main.asm:689-703).
 constexpr std::string_view kStalledWithItsStackOutsideWorkRamCourse =
     "a battle handed to the cartridge that stalled with its stack outside work RAM";
+constexpr std::string_view kRanOnWithoutTheDispatchsReturnCourse =
+    "a battle handed to the cartridge that ran on without the dispatch's return";
 
 enum ReachRow : std::size_t {
     kBerserkRow,
@@ -253,7 +257,6 @@ enum ReachRow : std::size_t {
     kCommandPastTheTableRow,
     kReturnedThroughTheDispatchRow,
     kRanTheLoopNestedRow,
-    kRanOnWithoutTheDispatchsReturnRow,
     kStalledThroughABreakRow,
     kStalledAtTheTrampolinesRow,
 };
@@ -621,7 +624,7 @@ constexpr int kLoadAndOpeningFirstSlot = 1;
 constexpr int kLoadAndOpeningSecondSlot = 2;
 
 // How the cartridge's battle program went on from its first jump past a table, by the courses' names (the reach
-// table's rows, and the stack outside work RAM, which is none of them): the dispatch returned through; a loop frame
+// table's rows, and the two courses that are none of them): the dispatch returned through; a loop frame
 // wait reached below the loop's own, where the jump's step waited; one reached at the loop's own depth before any
 // return through the dispatch; and a stall at the engine's guard after a BRK or a COP, or by rule at a loop frame wait
 // the console's next interrupt crashes at or whose stack lies outside work RAM.
@@ -650,7 +653,7 @@ std::vector<std::string_view> handedCourseRows(const WholeBattleResult& cartridg
         rows.push_back(kReachRows[kRanTheLoopNestedRow]);
     }
     if (ranOn) {
-        rows.push_back(kReachRows[kRanOnWithoutTheDispatchsReturnRow]);
+        rows.push_back(kRanOnWithoutTheDispatchsReturnCourse);
     }
     if (cartridge.course == cartridge::HandedCourse::Stalled) {
         if (cartridge.stalledAtTheGuard && cartridge.breakTaken) {
@@ -670,12 +673,43 @@ std::vector<std::string_view> handedCourseRows(const WholeBattleResult& cartridg
 // until the console's interrupt reached its trampolines.
 constexpr std::array<std::uint8_t, 2> kEspersRestartingToTheTrampolines{87, 91};
 
-// The aim a battle over a measured start is drawn as over a start of its own; any other aim itself.
+// The aim a battle is drawn as: an aim over a measured start, or at a course, its plain aim at the jump; any other aim
+// itself.
 BattleAim drawnAs(BattleAim aim) {
     switch (aim) {
-        case BattleAim::LevelUpThroughABonusPastTheTableOnTheFirstFight: return BattleAim::LevelUpThroughABonusPastTheTable;
+        case BattleAim::LevelUpThroughABonusPastTheTableOnTheFirstFight:
+        case BattleAim::LevelUpThroughABonusReturningThroughTheDispatch:
+        case BattleAim::LevelUpThroughABonusStallingThroughABreak: return BattleAim::LevelUpThroughABonusPastTheTable;
+        case BattleAim::PickOfACommandRunningTheLoopNested: return BattleAim::PickOfACommandPastTheTable;
         default: return aim;
     }
+}
+
+// The espers a level up through a bonus past its table is drawn from, by the aim as it was given: the set of its
+// course, the two restarting to the trampolines over a measured start, or every esper whose bonus lies past the table.
+std::vector<std::uint8_t> espersDrawnFor(BattleAim aimed, const battle::BattleState& seating) {
+    switch (aimed) {
+        case BattleAim::LevelUpThroughABonusPastTheTableOnTheFirstFight:
+            return {kEspersRestartingToTheTrampolines.begin(), kEspersRestartingToTheTrampolines.end()};
+        case BattleAim::LevelUpThroughABonusReturningThroughTheDispatch:
+            return {kEspersReturningThroughTheDispatch.begin(), kEspersReturningThroughTheDispatch.end()};
+        case BattleAim::LevelUpThroughABonusStallingThroughABreak:
+            return {kEspersStallingThroughABreak.begin(), kEspersStallingThroughABreak.end()};
+        default: return espersWithABonusPastTheTable(seating);
+    }
+}
+
+// The commands the random pick of a command past its table is drawn from, by the aim as it was given: the set of its
+// course, or every command past the table the pick lets through.
+std::vector<BattleCommandId> commandsDrawnFor(BattleAim aimed, const battle::BattleState& seating) {
+    if (aimed == BattleAim::PickOfACommandRunningTheLoopNested) {
+        std::vector<BattleCommandId> commands;
+        for (const std::uint8_t command : kCommandsRunningTheLoopNested) {
+            commands.push_back(static_cast<BattleCommandId>(command));
+        }
+        return commands;
+    }
+    return commandsPastTheTableThePickLetsThrough(seating);
 }
 
 BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
@@ -683,6 +717,7 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
                         const std::optional<StartScenario>& measuredStart) {
     // A battle over a measured start is drawn as its aim is over a start of its own, its landing the measured one.
     const bool overAMeasuredStart = measuredBattleOf(aim).has_value();
+    const BattleAim aimed = aim;
     aim = drawnAs(aim);
     BattleScenario scenario{.start = overAMeasuredStart ? *measuredStart
                                                         : drawStartScenario(rng, text, sprites, noDanceBackground, cartridge),
@@ -823,8 +858,7 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
     // The record a dance, the random pick or Terra's event is aimed through.
     std::optional<std::array<BattleCommandId, 4>> aimedRows = pickRows(aim);
     if (aim == BattleAim::PickOfACommandPastTheTable) {
-        const std::vector<BattleCommandId> commands =
-            commandsPastTheTableThePickLetsThrough(portStart(scenario.start, text, sprites));
+        const std::vector<BattleCommandId> commands = commandsDrawnFor(aimed, portStart(scenario.start, text, sprites));
         aimedRows = rowsOf(commands[rng() % commands.size()]);
     }
     std::optional<std::size_t> aimedRecord;
@@ -899,10 +933,7 @@ BattleScenario drawOnce(std::mt19937& rng, const TextCorpus& text, const Monster
             leveled = seating.at(battle::BattlerSlot::character(position)).record;
         }
         if (leveled) {
-            const std::vector<std::uint8_t> espers =
-                overAMeasuredStart ? std::vector<std::uint8_t>(kEspersRestartingToTheTrampolines.begin(),
-                                                               kEspersRestartingToTheTrampolines.end())
-                                   : espersWithABonusPastTheTable(seating);
+            const std::vector<std::uint8_t> espers = espersDrawnFor(aimed, seating);
             game::CharacterRecord& record = party.characters[*leveled];
             record.esper = EquippedEsper::fromByte(espers[rng() % espers.size()]);
             record.level = kFirstLevel;
@@ -1089,8 +1120,9 @@ bool portReaches(const BattleScenario& scenario, BattleAim aim, const TextCorpus
                    });
         });
     }
+    // An aim at a course is reached at its jump, which is the row of the aim it is drawn as.
     const std::vector<std::string_view> reached = battleReached(scenario, check);
-    return std::find(reached.begin(), reached.end(), aimName(aim)) != reached.end();
+    return std::find(reached.begin(), reached.end(), aimName(drawnAs(aim))) != reached.end();
 }
 
 }  // namespace
@@ -1124,10 +1156,15 @@ std::optional<cartridge::cells::MeasuredBattle> measuredBattleOf(BattleAim aim) 
 }
 
 std::string_view handedCourseRow(HandedCourseRow row) {
-    if (row == HandedCourseRow::StalledWithItsStackOutsideWorkRam) {
-        return kStalledWithItsStackOutsideWorkRamCourse;
+    switch (row) {
+        case HandedCourseRow::ReturnedThroughTheDispatch: return kReachRows[kReturnedThroughTheDispatchRow];
+        case HandedCourseRow::RanTheLoopNested: return kReachRows[kRanTheLoopNestedRow];
+        case HandedCourseRow::RanOnWithoutTheDispatchsReturn: return kRanOnWithoutTheDispatchsReturnCourse;
+        case HandedCourseRow::StalledThroughABreak: return kReachRows[kStalledThroughABreakRow];
+        case HandedCourseRow::StalledAtTheTrampolines: return kReachRows[kStalledAtTheTrampolinesRow];
+        case HandedCourseRow::StalledWithItsStackOutsideWorkRam: return kStalledWithItsStackOutsideWorkRamCourse;
     }
-    return kReachRows[kReturnedThroughTheDispatchRow + static_cast<std::size_t>(row)];
+    return kStalledWithItsStackOutsideWorkRamCourse;
 }
 
 AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
@@ -1221,6 +1258,10 @@ std::string_view aimName(BattleAim aim) {
         case BattleAim::LevelUpThroughABonusPastTheTable: return kReachRows[kLevelUpBonusPastTheTableRow];
         case BattleAim::PickOfACommandPastTheTable: return kReachRows[kCommandPastTheTableRow];
         case BattleAim::LevelUpThroughABonusPastTheTableOnTheFirstFight: return kReachRows[kLevelUpBonusPastTheTableRow];
+        case BattleAim::LevelUpThroughABonusReturningThroughTheDispatch:
+            return kReachRows[kReturnedThroughTheDispatchRow];
+        case BattleAim::LevelUpThroughABonusStallingThroughABreak: return kReachRows[kStalledThroughABreakRow];
+        case BattleAim::PickOfACommandRunningTheLoopNested: return kReachRows[kRanTheLoopNestedRow];
     }
     return "nothing";
 }
@@ -1253,16 +1294,15 @@ std::optional<BattleAim> aimFor(std::string_view row) {
             return aim;
         }
     }
-    // How a battle handed to the cartridge went on, by the jump whose landings went that way on the measured starts:
-    // espers 66 and 77 return through the dispatch and five stall through a BRK; the commands $52 and $6A run the loop
-    // nested and run on without the dispatch's return; espers 87 and 91 restart the battle program until the
-    // interrupt's trampolines on the first fight's start, the player pressing A through the battles they restart.
+    // How a battle handed to the cartridge went on, by the landings that went that way on the measured starts: espers
+    // 66 and 77 return through the dispatch, five espers stall through a BRK and the command $52 runs the loop nested;
+    // espers 87 and 91 restart the battle program until the interrupt's trampolines on the first fight's start, the
+    // player pressing A through the battles they restart.
     for (const auto [course, aim] :
-         {std::pair{kReturnedThroughTheDispatchRow, BattleAim::LevelUpThroughABonusPastTheTable},
-          std::pair{kStalledThroughABreakRow, BattleAim::LevelUpThroughABonusPastTheTable},
+         {std::pair{kReturnedThroughTheDispatchRow, BattleAim::LevelUpThroughABonusReturningThroughTheDispatch},
+          std::pair{kStalledThroughABreakRow, BattleAim::LevelUpThroughABonusStallingThroughABreak},
           std::pair{kStalledAtTheTrampolinesRow, BattleAim::LevelUpThroughABonusPastTheTableOnTheFirstFight},
-          std::pair{kRanTheLoopNestedRow, BattleAim::PickOfACommandPastTheTable},
-          std::pair{kRanOnWithoutTheDispatchsReturnRow, BattleAim::PickOfACommandPastTheTable}}) {
+          std::pair{kRanTheLoopNestedRow, BattleAim::PickOfACommandRunningTheLoopNested}}) {
         if (kReachRows[course] == row) {
             return aim;
         }

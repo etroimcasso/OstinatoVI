@@ -1009,8 +1009,13 @@ private:
     void restoreTheParkedMachine();
     // A whole battle whose model presses A from the hand-over on (PresentationModel::pressesAFromTheHandOver): at a
     // menu opened for a party member after a jump past a table, the pressed A read off the machine's cells
-    // (pressedA()), handed to the battle at the loop's next frame wait.
+    // (pressedA()), handed to the battle at the loop's next frame wait. A menu opened in the step that jumps, before
+    // its jump, is kept and pressed at the jump, as the port presses at every menu of the frame a battle kept running
+    // on the cartridge is shown from; a step that ends with no jump drops what it kept.
     void pressAAtAMenu(const GraphicsCall& call);
+    void pressAAtTheMenusKeptForTheJump();
+    void pressAAtTheMenuOf(std::uint8_t slot);
+    std::vector<std::uint8_t> menusKeptForTheJump_;
     std::vector<GraphicsCall> graphicsCalls_;
     // The graphics program's calls of the sound program, answered at its entry (kSoundKey).
     std::vector<SoundCall> soundCalls_;

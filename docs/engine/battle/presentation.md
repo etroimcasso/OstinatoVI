@@ -30,11 +30,11 @@ const battle::BattlePresentationContext context{
 
 while (!shown.sceneClosed) {
     const std::vector<battle::BattleRequest> requests = sim.takeRequests();
-    battle::tickBattlePresentation(shown, sim.state(), requests, context, confirmPressed);
-    battle::BattleInput input = battle::battleInput(shown);  // time runs; idle or not; the bytes past the records
+    battle::tickBattlePresentation(shown, sim.shown(), requests, context, confirmPressed);
+    battle::BattleInput input = battle::battleInput(shown);  // time runs; idle or not; a look refreshed; the bytes past the records
     input.playerActions = menu.finishedActions();
     sim.tick(input);
-    // draw from sim.state() and shown
+    // draw from sim.shown() and shown
 }
 ```
 
@@ -47,7 +47,9 @@ The presentation's tick comes first in a frame. The battle is built with its fir
 - If a script is playing or queued, it plays: commands that take no frames run straight through in this frame, and the frame ends on the first command that takes frames. Once a script's last command has finished, its tail follows: `kScriptTailFrames` (4) frames the battle waits on, counted down in `shown.tailLeft`, before the next script starts and the battle goes on. A script that is one `Wait` or one `BattleWait` and nothing else has no tail.
 - Otherwise the frame is one the battle waits on — between the loop's steps, or one of a script's tail: one party member's look is refreshed (below), then the monsters that have fallen fade out, and a monster back on the field is shown again. A fade's own frames lie inside the frame that began it: they refresh no look and count no frame of a tail.
 
-`battleInput(shown).presentationIdle` is false while anything is playing — a command, a queued script, a script's tail, a fade — so the battle loop waits for it. Battle time runs on every frame: what stops it — the opening, a battle event, the final battle's scroll — takes no frames here.
+`battleInput(shown).presentationIdle` is false while anything is playing — a command, a queued script, a script's tail, a fade — so the battle loop waits for it. Battle time runs on every frame: what stops it — the opening, a battle event, the final battle's scroll — takes no frames here. `battleInput(shown).lookRefreshed` is true on a frame that refreshed a party member's look — a frame the battle waits on, or one of a script's tail — and false on a script's own frames and a fade's; a battle running the cartridge's battle program beside its own spends each frame by it ([handed-to-the-cartridge.md](handed-to-the-cartridge.md)).
+
+The presentation reads the battle through `ShownBattle` (`src/battle/shown_battle.h`), the view `BattleSim::shown()` answers with: the port's own battle, or the cartridge's battle program once the battle has been handed to it. Every field the presentation, the battle screen's components and the previews read is there, and nothing else.
 
 `confirmPressed` is the player confirming a message that waits for a key; `awaitingKey(shown)` says whether one is waiting.
 

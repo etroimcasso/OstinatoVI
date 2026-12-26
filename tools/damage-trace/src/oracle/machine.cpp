@@ -152,17 +152,31 @@ std::uint16_t DamageOracle::resetVectorReached(std::uint16_t) {
 }
 
 void DamageOracle::pressAAtAMenu(const GraphicsCall& call) {
-    if (!whole_ || !whole_->frames.model().pressesAFromTheHandOver || whole_->result.jumpsPastATable.empty() ||
+    if (!whole_ || !whole_->frames.model().pressesAFromTheHandOver ||
         cartridge::graphics::slotOf(call.command) != cartridge::graphics::kOpenMenu ||
         (call.slot & cartridge::graphics::kControllingMonsterBit) != 0) {
         return;
     }
+    if (whole_->result.jumpsPastATable.empty()) {
+        menusKeptForTheJump_.push_back(call.slot);
+        return;
+    }
+    pressAAtTheMenuOf(call.slot);
+}
+
+void DamageOracle::pressAAtTheMenusKeptForTheJump() {
+    for (const std::uint8_t slot : std::exchange(menusKeptForTheJump_, {})) {
+        pressAAtTheMenuOf(slot);
+    }
+}
+
+void DamageOracle::pressAAtTheMenuOf(std::uint8_t slot) {
     const std::vector<std::uint8_t> cells =
         machine_.read(retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(BattleCells{}.size())});
     const battle::BattlerSet monstersStanding =
         cartridge::detail::setOf(static_cast<std::uint16_t>((readByte(kMonstersStanding) & kMonsterSlotBits) << 8));
     if (const std::optional<battle::PlayerAction> action =
-            pressedA(battle::BattlerSlot::character(call.slot), cells, monstersStanding)) {
+            pressedA(battle::BattlerSlot::character(slot), cells, monstersStanding)) {
         whole_->frames.playerFinished(*action);
     }
 }

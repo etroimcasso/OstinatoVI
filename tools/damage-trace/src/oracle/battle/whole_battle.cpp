@@ -65,7 +65,8 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
         throw std::logic_error("a whole battle needs the monsters' sprites (DamageOracle::useMonsterSprites)");
     }
     whole_.emplace();
-    whole_->frames = ModelFrames{model, std::vector<std::uint16_t>(facings.begin(), facings.end())};
+    menusKeptForTheJump_.clear();
+    whole_->frames =ModelFrames{model, std::vector<std::uint16_t>(facings.begin(), facings.end())};
     battle_.begin(whole_->frames);
     whole_->cartridgeWrites.assign(cartridgeWrites.begin(), cartridgeWrites.end());
     whole_->firstStep = firstStep;
@@ -193,6 +194,10 @@ void DamageOracle::atTheLoopsFrameWait(const GraphicsCall&) {
         run.result.unwrittenReads = unwrittenReads();
         battle_.layTheFirstStep(run.firstStep);
     }
+    // A step that ended with no jump drops the menus it kept for one.
+    if (run.result.jumpsPastATable.empty()) {
+        menusKeptForTheJump_.clear();
+    }
     CartridgeStep step = std::move(run.pending);
     run.pending = CartridgeStep{};
     const std::vector<std::uint8_t> cells =
@@ -295,6 +300,10 @@ void DamageOracle::indexAboutToBeTaken(PastATable where, bool pushesAReturn) {
     const std::size_t step = run.result.steps.empty() ? 0 : run.result.steps.size() - 1;
     run.result.jumpsPastATable.push_back(
         JumpTaken{.jump = battle::JumpPastATable{.where = where, .index = *past}, .step = step});
+    // The menus this step opened before its jump are pressed now, with the cells as the jump finds them.
+    if (run.result.jumpsPastATable.size() == 1) {
+        pressAAtTheMenusKeptForTheJump();
+    }
     // From the jump the battle runs on inside this step's call: no step ends at the loop's head.
     machine_.escapes()[kLoopHeadKey].armed(false);
 }

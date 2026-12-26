@@ -115,7 +115,22 @@ enum class BattleAim : std::uint8_t {
     // 87 or 91 on the first fight's start, the player pressing A at every menu from the jump on
     // (PresentationModel::pressesAFromTheHandOver).
     LevelUpThroughABonusPastTheTableOnTheFirstFight,
+    // The level up above through the bonus of an esper whose landing returned through the dispatch on the measured
+    // starts (kEspersReturningThroughTheDispatch), or stalled through a BRK (kEspersStallingThroughABreak); and the random
+    // pick above of a command whose landing ran the battle loop nested (kCommandsRunningTheLoopNested). Each is drawn as
+    // its plain aim with its esper or command drawn from its set, and named by the course its landings took.
+    LevelUpThroughABonusReturningThroughTheDispatch,
+    LevelUpThroughABonusStallingThroughABreak,
+    PickOfACommandRunningTheLoopNested,
 };
+
+// The landings past the two tables, by the course the cartridge's battle program took from them on the first fight and
+// the second battle: the espers whose level-up bonus returned through the dispatch, the espers whose bonus stalled
+// through a BRK, and the command past the command table, of those the random pick lets through, that ran the battle
+// loop nested.
+inline constexpr std::array<std::uint8_t, 2> kEspersReturningThroughTheDispatch{66, 77};
+inline constexpr std::array<std::uint8_t, 5> kEspersStallingThroughABreak{59, 71, 78, 86, 125};
+inline constexpr std::array<std::uint8_t, 1> kCommandsRunningTheLoopNested{0x52};
 
 // The battle whose measured start `aim` draws over, and nothing for an aim that draws its own start.
 [[nodiscard]] std::optional<cartridge::cells::MeasuredBattle> measuredBattleOf(BattleAim aim);
@@ -244,8 +259,14 @@ struct AimedBattle {
 //   - the random pick of a command past its table: the first record of the party played Muddled, as for the random
 //     pick's rows, its rows rowsOf() one of the commands past the command table the pick's confused test lets
 //     through, drawn;
-//   - the same two over a measured start: `measuredStart` in place of the start drawn, a level up through the bonus of
-//     esper 87 or 91, drawn, and the random pick of command $78; std::invalid_argument when `measuredStart` is empty.
+//   - the level up over a measured start: `measuredStart` in place of the start drawn and the bonus of esper 87 or 91,
+//     drawn, with A pressed at every menu from the jump on; std::invalid_argument when `measuredStart` is empty;
+//   - a level up through a bonus returning through the dispatch, or stalling through a BRK: as a level up through a
+//     bonus past its table, the esper drawn from kEspersReturningThroughTheDispatch or kEspersStallingThroughABreak;
+//   - the random pick of a command running the loop nested: as the random pick of a command past its table, the
+//     command drawn from kCommandsRunningTheLoopNested.
+// An aim at a course is reached when the port's battle takes its jump: where the cartridge's battle program goes from
+// there is the cartridge's own.
 // Every seat Berserk is every party member the start seats but Umaro, outside a colosseum match, a seat no record
 // holds and a cast member seated through a record not played among them, so no seat stands still until the
 // countdown ends the battle. BattleAim::None draws once.
@@ -292,8 +313,9 @@ struct LoopStep {
 [[nodiscard]] std::vector<BattleCommandId> commandsPastTheTableThePickLetsThrough(const battle::BattleState& state);
 
 // How a battle handed to the cartridge's battle program went on from its jump past a table: the reach table's rows
-// past the two jump rows, in the order battleReachRows() gives them, then the stack outside work RAM, a course no drawn
-// battle reaches and so no row of the table, named where a battle reaches it.
+// past the two jump rows, in the order battleReachRows() gives them, with running on without the dispatch's return among
+// them, and then the stack outside work RAM. Those two are courses no drawn battle reaches and so no rows of the table,
+// named where a battle reaches them.
 enum class HandedCourseRow : std::uint8_t {
     ReturnedThroughTheDispatch,
     RanTheLoopNested,
@@ -336,10 +358,11 @@ enum class HandedCourseRow : std::uint8_t {
 // page, the data bank a look's load saves, and a look's load and a menu opening on a step's own frame, the opening's
 // byte standing. A drawn battle has no player, so no step of one takes a command in. Last, a battle that jumped through
 // a table past its end on both sides, one row per place (battleJumpRows()), and how the cartridge's battle program the
-// battle was handed to went on from the jump: it returned through the dispatch, ran the loop nested, ran on at the
-// loop's own depth without the dispatch's return, or stalled — at the engine's guard after a BRK or a COP, or by rule
-// at a loop frame wait the console's next interrupt crashes at, its handler reaching the interrupt's trampolines, or
-// whose stack lies outside work RAM.
+// battle was handed to went on from the jump: it returned through the dispatch, ran the loop nested, or stalled — at
+// the engine's guard after a BRK or a COP, or by rule at a loop frame wait the console's next interrupt crashes at, its
+// handler reaching the interrupt's trampolines. Running on at the loop's own depth without the dispatch's return, and
+// stalling by rule at a loop frame wait whose stack lies outside work RAM, are courses no drawn battle reaches and no
+// rows of the table (handedCourseRow()).
 [[nodiscard]] std::span<const std::string_view> battleReachRows();
 
 // The reach table's rows of a battle that jumped through a table past its end on both sides and was handed to the
