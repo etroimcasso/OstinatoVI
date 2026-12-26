@@ -340,6 +340,7 @@ add_library(ostinato-battle-scenarios STATIC
     tools/damage-trace/src/scenarios/battle/stance.cpp
     tools/damage-trace/src/scenarios/battle/equipment_change.cpp
     tools/damage-trace/src/scenarios/battle/intake.cpp
+    tools/damage-trace/src/scenarios/battle/played.cpp
     tools/damage-trace/src/scenarios/battle/presentation_model.cpp
     tools/damage-trace/src/scenarios/battle/records.cpp
     tools/damage-trace/src/scenarios/battle/script_shown.cpp

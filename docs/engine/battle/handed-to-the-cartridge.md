@@ -65,7 +65,7 @@ Where the port's step jumps, or a win's level-up will (found by playing the end 
 
 - `shown()` is the run's battle, read off the machine's cells after every frame (`cartridge::shownBattleFrom()`), in the same `ShownBattle` the port's own fills, so the battle screen draws the same way whichever battle program plays;
 - `takeRequests()` hands on the requests of the run's graphics calls from the start of the frame it was shown on (`cartridge::requestsOf()`, [reading.md](../cartridge/reading.md));
-- `tick()` spends each frame on the run, and the player's finished actions are laid into the run's player records at its next loop frame wait;
+- `tick()` spends each frame on the run, and the player's finished actions are laid into the run's player records as that frame begins;
 - `state()` stays the port's as the jumping step began;
 - `shownFromTheCartridge()` is true, and `handedCourse()` names how the run goes.
 

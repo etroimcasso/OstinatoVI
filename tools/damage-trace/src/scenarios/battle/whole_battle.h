@@ -75,9 +75,33 @@ struct StepCommandWrite {
     BattleCommandId command{};
 };
 
+// One party slot's menus in a battle with a player: whether the member's menus are answered, and how. Each menu the
+// member's turn opens is answered `answerAfterFrames` frames after the frame it opened on, with a record the port's run
+// draws from its state then (drawPlayerRecord()); a member whose rows let it choose nothing leaves the menu open. For a
+// member who trades in the Item menu, each answer comes after a trade on a frame drawn between the opening and it.
+struct PlayedMember {
+    bool played = false;
+    int answerAfterFrames = 0;
+    // The frames before the answer on which a sub-menu stops battle time under wait mode.
+    int subMenuFrames = 0;
+    bool itemMenuTrade = false;
+};
+
+// The menus of a battle with a player, for each party slot, and the seed of the generator the port's run draws each
+// record and each trade from, in the order it comes to them, so a battle drawn twice is answered twice alike.
+struct PlayedMenus {
+    std::array<PlayedMember, battle::kPartySlots> members{};
+    std::uint32_t seed = 0;
+};
+
+// The frames the battle menu's window takes to open before anything can be chosen in it.
+inline constexpr int kMenuOpeningFrames = 10;
+
 struct BattleScenario {
     StartScenario start;
     PresentationModel model;
+    // No member played: every menu that opens is never answered.
+    PlayedMenus played{};
     FirstStepLaid firstStep{};
     std::uint64_t frameCap = kBattleFrameCap;
     // Written into the cartridge's side only (DamageOracle::wholeBattle()); the port's side never sees them.
@@ -249,6 +273,9 @@ struct PortBattle {
     std::vector<std::uint16_t> facings;
     // Whether a battler was in Morph as each frame began, one a frame.
     std::vector<bool> morphed;
+    // What the player of a battle with a player did, by frame: the records handed to the battle, the frames a sub-menu
+    // stopped battle time on, and the Item menu's trades, each as the port's run made it.
+    PlayedAnswers played;
     // The frame the wrap-up's wait begins on, once it has been asked for.
     std::optional<std::uint64_t> wrapUpWaitFrom;
     // The battle kept the cartridge's battle program running beside it (battle::jumpsArePossible()).

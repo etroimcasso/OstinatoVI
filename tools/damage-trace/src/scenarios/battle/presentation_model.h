@@ -29,7 +29,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <utility>
 #include <vector>
@@ -124,12 +127,22 @@ inline constexpr int kMeasuredFramesBeforeClock = 37;
 inline constexpr int kMeasuredClockCalls = 36;
 inline constexpr int kMeasuredWaitsMissed = 2;
 
-// A model's frames, with the facings handed on each frame, as the cartridge's side of a whole battle spends them:
-// the facings of frame n are facings[n], the last of them on every frame after; none when there are none.
+// What the player of a battle with a player did on the port's side, by frame: the records finished on each frame, the
+// frames a sub-menu stops battle time on, and the Item menu's trades. The cartridge's side is handed each on the same
+// frame.
+struct PlayedAnswers {
+    std::map<std::uint64_t, std::vector<battle::PlayerAction>> records;
+    std::set<std::uint64_t> timeStops;
+    std::map<std::uint64_t, cartridge::ItemMenuChange> trades;
+};
+
+// A model's frames, with the facings handed on each frame and the player's answers, as the cartridge's side of a whole
+// battle spends them: the facings of frame n are facings[n], the last of them on every frame after; none when there
+// are none.
 class ModelFrames final : public cartridge::FrameSource {
 public:
-    ModelFrames(PresentationModel model, std::vector<std::uint16_t> facings)
-        : model_(std::move(model)), facings_(std::move(facings)) {}
+    ModelFrames(PresentationModel model, std::vector<std::uint16_t> facings, PlayedAnswers played = {})
+        : model_(std::move(model)), facings_(std::move(facings)), played_(std::move(played)) {}
 
     [[nodiscard]] const PresentationModel& model() const { return model_; }
 
@@ -147,18 +160,42 @@ public:
     }
     [[nodiscard]] std::optional<std::uint64_t> countdownRunsOutAt() const override { return model_.timerRunsOutAt; }
     [[nodiscard]] std::optional<std::uint16_t> facingsOn(std::uint64_t frame) const override;
-    // The actions the player finished (playerFinished()) since the loop's last frame wait asked, in order; none for a
-    // battle no one plays.
-    [[nodiscard]] std::vector<battle::PlayerAction> playerActionsAtTheLoopsWait() const override {
-        return std::exchange(finished_, {});
+    // The actions the player finished on frame `frame`, in order: the played answers', then each press of A made on the
+    // frame before (pressedAOn()), read as the frame begins; none for a battle no one plays.
+    [[nodiscard]] std::vector<battle::PlayerAction> playerActionsFinishedOn(std::uint64_t frame) const override {
+        const auto found = played_.records.find(frame);
+        std::vector<battle::PlayerAction> actions =
+            found == played_.records.end() ? std::vector<battle::PlayerAction>{} : found->second;
+        if (const auto pressed = presses_.find(frame); pressed != presses_.end() && readPress_) {
+            for (const std::uint8_t slot : pressed->second) {
+                if (const std::optional<battle::PlayerAction> action = readPress_(slot)) {
+                    actions.push_back(*action);
+                }
+            }
+        }
+        return actions;
     }
-    // The player finished `action`: handed to the battle at the loop's next frame wait.
-    void playerFinished(const battle::PlayerAction& action) { finished_.push_back(action); }
+    [[nodiscard]] bool timeStoppedByMenuOn(std::uint64_t frame) const override {
+        return played_.timeStops.contains(frame);
+    }
+    [[nodiscard]] std::optional<cartridge::ItemMenuChange> itemMenuChangeOn(std::uint64_t frame) const override {
+        const auto found = played_.trades.find(frame);
+        return found == played_.trades.end() ? std::nullopt : std::optional{found->second};
+    }
+    // The harness's player pressed A at the menu of party slot `slot` before frame `frame` began: the action is read off
+    // the battle as that frame begins (readPressesWith()), the moment the port's side reads its own, and laid then.
+    void pressedAOn(std::uint64_t frame, std::uint8_t slot) { presses_[frame].push_back(slot); }
+    // How a press of A is read: the action at the menu of a party slot, off the battle as it stands, or none.
+    void readPressesWith(std::function<std::optional<battle::PlayerAction>(std::uint8_t)> read) {
+        readPress_ = std::move(read);
+    }
 
 private:
     PresentationModel model_;
     std::vector<std::uint16_t> facings_;
-    mutable std::vector<battle::PlayerAction> finished_;
+    PlayedAnswers played_;
+    std::map<std::uint64_t, std::vector<std::uint8_t>> presses_;
+    std::function<std::optional<battle::PlayerAction>(std::uint8_t)> readPress_;
 };
 
 // What the harness's player presses A to at `member`'s menu (PresentationModel::pressesAFromTheHandOver), read off

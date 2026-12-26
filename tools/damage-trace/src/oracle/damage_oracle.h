@@ -399,8 +399,11 @@ public:
     // sprites' facings on every frame wait (UpdateFacingDir btlgfx_main.asm:39958-39976, from BtlGfx_01
     // :403 and WaitFrame :433); past the last mask, the last. The start is laid over the machine as start() parked
     // it, as battleStart()'s is. Needs useMonsterSprites().
+    // With `played`, the port's battle's answers (PortBattle::played), each record is laid into the player's records,
+    // each time stop into $2F41 and each trade into the hands, the inventory and the member's flag as its frame begins.
     [[nodiscard]] WholeBattleResult wholeBattle(const BattleScenario& scenario,
-                                                std::span<const std::uint16_t> facings = {});
+                                                std::span<const std::uint16_t> facings = {},
+                                                const PlayedAnswers& played = {});
 
     // The same from the cells as they stand, for a machine restored to the tick before a battle: nothing is
     // restored or laid first.
@@ -786,7 +789,8 @@ private:
     [[nodiscard]] WholeBattleResult runWholeBattle(const PresentationModel& model, const FirstStepLaid& firstStep,
                                                    std::uint64_t frameCap, bool inOneCall,
                                                    std::span<const std::uint16_t> facings = {},
-                                                   std::span<const StepCellWrite> cartridgeWrites = {});
+                                                   std::span<const StepCellWrite> cartridgeWrites = {},
+                                                   const PlayedAnswers& played = {});
     // The loop's head reached, or TerminateBattle's return, with the stack pointer found there.
     void stepEnded(std::uint16_t stackPointer, bool closed);
     // An index about to be taken for a jump through a table, or the random pick about to test its rows: where the
@@ -1015,6 +1019,8 @@ private:
     void pressAAtAMenu(const GraphicsCall& call);
     void pressAAtTheMenusKeptForTheJump();
     void pressAAtTheMenuOf(std::uint8_t slot);
+    // The action the harness's player presses A to at the menu of party slot `slot`, off the cells as they stand.
+    [[nodiscard]] std::optional<battle::PlayerAction> pressedAAtTheMenuOf(std::uint8_t slot);
     std::vector<std::uint8_t> menusKeptForTheJump_;
     std::vector<GraphicsCall> graphicsCalls_;
     // The graphics program's calls of the sound program, answered at its entry (kSoundKey).

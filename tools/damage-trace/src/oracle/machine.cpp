@@ -171,14 +171,17 @@ void DamageOracle::pressAAtTheMenusKeptForTheJump() {
 }
 
 void DamageOracle::pressAAtTheMenuOf(std::uint8_t slot) {
+    // The frames run count the frame the press comes in; the action is read and laid as the next begins, as the port's
+    // side reads its pressed A off the run's cells after its tick and hands it to the next.
+    whole_->frames.pressedAOn(battle_.framesRun(), slot);
+}
+
+std::optional<battle::PlayerAction> DamageOracle::pressedAAtTheMenuOf(std::uint8_t slot) {
     const std::vector<std::uint8_t> cells =
         machine_.read(retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(BattleCells{}.size())});
     const battle::BattlerSet monstersStanding =
         cartridge::detail::setOf(static_cast<std::uint16_t>((readByte(kMonstersStanding) & kMonsterSlotBits) << 8));
-    if (const std::optional<battle::PlayerAction> action =
-            pressedA(battle::BattlerSlot::character(slot), cells, monstersStanding)) {
-        whole_->frames.playerFinished(*action);
-    }
+    return pressedA(battle::BattlerSlot::character(slot), cells, monstersStanding);
 }
 
 void DamageOracle::soundCalled(const SoundCall& call) {

@@ -3,11 +3,15 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <set>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "assets/cartridge.h"
@@ -17,12 +21,18 @@
 #include "battle/battle_sim.h"
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
+#include "battle/battler_set.h"
 #include "battle/command_executor.h"
+#include "battle/items_obtained.h"
+#include "battle/player_intake.h"
 #include "cartridge/battle.h"
 #include "cartridge/calls.h"
 #include "cartridge/cell_writer.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/ending/ending.h"
 #include "cartridge/cells/damage/per_target.h"
 #include "cartridge/cells/status/effects.h"
+#include "cartridge/cells/status/status.h"
 #include "cartridge/frame/field_stack.h"
 #include "cartridge/frame_source.h"
 #include "cartridge/graphics_commands.h"
@@ -32,6 +42,7 @@
 #include "cartridge/machine_cells.h"
 #include "cartridge/read/script.h"
 #include "cartridge/routines.h"
+#include "ostinato/battle_command_id.h"
 #include "ostinato/formation_id.h"
 #include "party_test_support.h"
 #include "retropp/memory_region.h"
@@ -75,7 +86,9 @@ public:
     bool partyRuns(std::uint64_t frame, bool, bool, cartridge::Frame) const override { return partyRunsOn(frame); }
     std::optional<std::uint64_t> countdownRunsOutAt() const override { return kCountdownFrame; }
     std::optional<std::uint16_t> facingsOn(std::uint64_t frame) const override { return test::facingsOn(frame); }
-    std::vector<battle::PlayerAction> playerActionsAtTheLoopsWait() const override { return {}; }
+    std::vector<battle::PlayerAction> playerActionsFinishedOn(std::uint64_t) const override { return {}; }
+    bool timeStoppedByMenuOn(std::uint64_t) const override { return false; }
+    std::optional<cartridge::ItemMenuChange> itemMenuChangeOn(std::uint64_t) const override { return std::nullopt; }
 };
 
 // Writes straight into the machine.
@@ -350,6 +363,290 @@ TEST_F(CartridgeBattleTest, ALayOverAMachinesOwnListsKeepsTheirSlots) {
     EXPECT_EQ(commandWords[2 * kFirstHeld + 1], attacks[0]);
     EXPECT_EQ(commandWords[2 * kSecondHeld + 1], attacks[1]);
     EXPECT_EQ(commandWords[2 * kHighestFree + 1], attacks[2]);
+}
+
+
+// The actions the player finishes, by the frame they are finished on.
+using ActionsByFrame = std::map<std::uint64_t, std::vector<battle::PlayerAction>>;
+
+// Frames as Frames gives them, with the player's actions by frame.
+class PlayedFrames final : public cartridge::FrameSource {
+public:
+    explicit PlayedFrames(ActionsByFrame finished) : finished_(std::move(finished)) {}
+    std::vector<cartridge::Frame> openingFrames() const override { return {}; }
+    std::vector<cartridge::Frame> scriptFrames(std::size_t, cartridge::ScriptTime time) const override {
+        return scriptFramesFor(time);
+    }
+    std::vector<cartridge::Frame> celebrationMenuFrames() const override { return {}; }
+    std::vector<cartridge::Frame> celebrationFanfareFrames() const override { return {}; }
+    bool partyRuns(std::uint64_t frame, bool, bool, cartridge::Frame) const override { return partyRunsOn(frame); }
+    std::optional<std::uint64_t> countdownRunsOutAt() const override { return std::nullopt; }
+    std::optional<std::uint16_t> facingsOn(std::uint64_t frame) const override { return test::facingsOn(frame); }
+    std::vector<battle::PlayerAction> playerActionsFinishedOn(std::uint64_t frame) const override {
+        const auto found = finished_.find(frame);
+        return found == finished_.end() ? std::vector<battle::PlayerAction>{} : found->second;
+    }
+    bool timeStoppedByMenuOn(std::uint64_t) const override { return false; }
+    std::optional<cartridge::ItemMenuChange> itemMenuChangeOn(std::uint64_t) const override { return std::nullopt; }
+
+private:
+    ActionsByFrame finished_;
+};
+
+// The player's records ($2BAE-$2BCD) and the one the battle program reads next ($3A6A) as a clock is about to run, and
+// the frame it runs on.
+struct RecordsAtAClock {
+    std::uint64_t frame = 0;
+    std::vector<std::uint8_t> records;
+    std::uint8_t next = 0;
+    // The menus' time stop ($2F41), the four equipment-change flags ($2F30-$2F33), the eight hands' records ($2B86-$2BAD)
+    // and the inventory's first record ($2686).
+    std::uint8_t timeStopped = 0;
+    std::vector<std::uint8_t> equipmentChanged;
+    std::vector<std::uint8_t> hands;
+    std::vector<std::uint8_t> firstInventoryRecord;
+};
+
+class RecordsHooks final : public cartridge::BattleHooks {
+public:
+    void atTheLoopsFrameWait(const cartridge::GraphicsCall&) override {}
+    void afterTheLoopsFrame() override {}
+    void scriptRead(const std::vector<cartridge::ScriptCommandRead>&) override {}
+    void clockRuns(bool running) override {
+        if (!running) {
+            return;
+        }
+        using namespace cartridge::cells;
+        constexpr std::uint32_t kRecordsSize = kPlayerRecordCount * kPlayerRecordSize;
+        // The frame is counted run as its clock comes.
+        retropp::Vm::SNES& vm = machine->vm();
+        constexpr std::uint32_t kHandsSize = 2 * battle::kPartySlots * kHandItemSize;
+        clocks.push_back({.frame = battle->framesRun() - 1,
+                          .records = vm.read(retropp::MemoryRegion{.at = kPlayerRecords, .size = kRecordsSize}),
+                          .next = vm.read(retropp::MemoryRegion{.at = kRecordsNext, .size = 1})[0],
+                          .timeStopped = vm.read(retropp::MemoryRegion{.at = kTimeStoppedByMenu, .size = 1})[0],
+                          .equipmentChanged = vm.read(retropp::MemoryRegion{.at = kEquipmentChanged,
+                                                                             .size = battle::kPartySlots}),
+                          .hands = vm.read(retropp::MemoryRegion{.at = kWeaponHands, .size = kHandsSize}),
+                          .firstInventoryRecord = vm.read(retropp::MemoryRegion{.at = kInventoryRecords,
+                                                                                 .size = battle::kItemRecordBytes})});
+    }
+    cartridge::Machine* machine = nullptr;
+    cartridge::Battle* battle = nullptr;
+    std::vector<RecordsAtAClock> clocks;
+};
+
+// No record waits, and the battle program reads the first place next.
+std::vector<std::uint8_t> noRecordWaiting() {
+    std::vector<std::uint8_t> records(cartridge::cells::kPlayerRecordCount * cartridge::cells::kPlayerRecordSize, 0xFF);
+    return records;
+}
+
+// The records as each clock was about to run, after a machine started from power-on, with `records` laid into the
+// player's records and the place `next` ($3A6A's offset) read next, answers `answered` through `driver` with the
+// player finishing `finished`.
+std::vector<RecordsAtAClock> recordsAtTheClocks(std::span<const std::uint8_t> image, const assets::IngestedContent& content,
+                                                std::span<const Call> answered, Driver driver,
+                                                const ActionsByFrame& finished, std::span<const std::uint8_t> records,
+                                                std::uint8_t next = 0, const std::set<std::uint64_t>& timeStops = {},
+                                                const std::map<std::uint64_t, cartridge::ItemMenuChange>& trades = {}) {
+    std::vector<RecordsAtAClock> clocks;
+    trace::runOnLoop([&] {
+        Hooks hooks;
+        cartridge::Machine machine{image, hooks};
+        machine.start();
+        Cells cells{machine.vm()};
+        cartridge::FieldStack stack{machine, cells, [](std::uint16_t) {}};
+        RecordsHooks battleHooks;
+        cartridge::Battle battle{machine, cells, stack, battleHooks, trace::danceKeptRunOf(assets::HiRomImage{image})};
+        battle.useMonsterSprites(content.monsterSprites);
+        hooks.machine = &machine;
+        hooks.stack = &stack;
+        hooks.battle = &battle;
+        battleHooks.machine = &machine;
+        battleHooks.battle = &battle;
+        cells.write(cartridge::cells::kPlayerRecords, records, cartridge::CellWrite::State);
+        const std::array<std::uint8_t, 1> readNext{next};
+        cells.write(cartridge::cells::kRecordsNext, readNext, cartridge::CellWrite::State);
+        const PlayedFrames frames{finished};
+        if (driver == Driver::InsideTheCall) {
+            battle.begin(frames);
+        } else {
+            battle.begin();
+        }
+        machine.vm().escapes()[cartridge::routines::kGraphicsKey].armed(true);
+        machine.vm().escapes()[cartridge::routines::kSoundKey].armed(true);
+        stack.runOnTheFieldsStack([&] {
+            for (const Call& c : answered) {
+                if (!c.queue.empty()) {
+                    cells.write(cartridge::cells::kQueue, c.queue, cartridge::CellWrite::State);
+                }
+                if (c.theLoopsWait) {
+                    battle.reachedTheLoopsFrameWait();
+                }
+                if (driver == Driver::InsideTheCall) {
+                    battle.answer(c.call);
+                    continue;
+                }
+                const cartridge::Battle::Answer answer = battle.take(c.call);
+                std::vector<cartridge::Frame> spent;
+                if (answer == cartridge::Battle::Answer::TheLoopsWait) {
+                    spent = {cartridge::Frame{.clockCalled = true}};
+                } else if (answer == cartridge::Battle::Answer::AScript) {
+                    spent = scriptFramesFor(c.time);
+                }
+                for (cartridge::Frame frame : spent) {
+                    if (const auto found = finished.find(battle.framesRun()); found != finished.end()) {
+                        frame.playerActions = found->second;
+                    }
+                    frame.timeStoppedByMenu = timeStops.contains(battle.framesRun());
+                    if (const auto found = trades.find(battle.framesRun()); found != trades.end()) {
+                        frame.itemMenuChange = found->second;
+                    }
+                    battle.spend(frame);
+                }
+                battle.finish();
+            }
+        });
+        machine.vm().escapes()[cartridge::routines::kSoundKey].armed(false);
+        machine.vm().escapes()[cartridge::routines::kGraphicsKey].armed(false);
+        battle.end();
+        clocks = battleHooks.clocks;
+    });
+    return clocks;
+}
+
+// The second member fights the first monster: the record the battle menus write for it (btlgfx_main.asm:17247-17253),
+// its slot, command, attack, the party's and the monsters' targets, and X-Magic's second attack and targets.
+battle::PlayerAction secondMemberFights() {
+    return battle::PlayerAction{.character = battle::BattlerSlot::character(1),
+                                .command = BattleCommandId::FIGHT,
+                                .targets = battle::BattlerSet::of(battle::BattlerSlot::monster(0))};
+}
+constexpr std::array<std::uint8_t, cartridge::cells::kPlayerRecordSize> kSecondMemberFightsRecord{1, 0x00, 0x00, 0x00,
+                                                                                                  0x01, 0x00, 0x00, 0x00};
+
+// The record at the `place`th place of the records read at a clock.
+std::vector<std::uint8_t> recordAt(const RecordsAtAClock& clock, std::size_t place) {
+    const auto at = clock.records.begin() + static_cast<std::ptrdiff_t>(place * cartridge::cells::kPlayerRecordSize);
+    return {at, at + cartridge::cells::kPlayerRecordSize};
+}
+
+// A record the player finishes on one of a script's own frames is in the player's records as that frame begins, where
+// the battle program reads next, before the frame's clock takes it in (UpdateBattleTime battle_main.asm:2671): the
+// battle menus write it inside that frame's interrupt, whatever call the battle is in. The frame source hands it.
+TEST_F(CartridgeBattleTest, ARecordFinishedOnAScriptsFrameIsTakenInByThatFramesClock) {
+    const std::vector<Call> script{calls()[1]};
+    const ActionsByFrame finished{{0, {secondMemberFights()}}};
+    const std::vector<RecordsAtAClock> clocks =
+        recordsAtTheClocks(image(), content(), script, Driver::InsideTheCall, finished, noRecordWaiting());
+    ASSERT_FALSE(clocks.empty());
+    EXPECT_EQ(clocks.front().frame, 0u);
+    EXPECT_EQ(clocks.front().next, 0u);
+    const std::vector<std::uint8_t> expected(kSecondMemberFightsRecord.begin(), kSecondMemberFightsRecord.end());
+    EXPECT_EQ(recordAt(clocks.front(), 0), expected);
+}
+
+// A record the player finishes on the loop's frame wait's frame is in the player's records before that frame's clock.
+// The host spending the frame hands it.
+TEST_F(CartridgeBattleTest, ARecordFinishedOnTheLoopsWaitIsTakenInByItsClock) {
+    const std::vector<Call> wait{calls()[0]};
+    const ActionsByFrame finished{{0, {secondMemberFights()}}};
+    const std::vector<RecordsAtAClock> clocks =
+        recordsAtTheClocks(image(), content(), wait, Driver::AFrameAtATime, finished, noRecordWaiting());
+    ASSERT_EQ(clocks.size(), 1u);
+    EXPECT_EQ(clocks.front().frame, 0u);
+    const std::vector<std::uint8_t> expected(kSecondMemberFightsRecord.begin(), kSecondMemberFightsRecord.end());
+    EXPECT_EQ(recordAt(clocks.front(), 0), expected);
+}
+
+// With four records waiting — a script's own frames with time stopped call no clock — a fifth the player finishes goes
+// in after them, the ring wrapping, so into the place read next, over the oldest; the three after it stand.
+TEST_F(CartridgeBattleTest, ARecordFinishedWithFourWaitingGoesOverTheOldest) {
+    Call script = calls()[1];
+    script.time = cartridge::ScriptTime::Stopped;
+    const std::vector<Call> answered{script};
+    std::vector<std::uint8_t> waiting;
+    for (std::uint8_t member = 0; member < cartridge::cells::kPlayerRecordCount; ++member) {
+        const std::array<std::uint8_t, cartridge::cells::kPlayerRecordSize> record{member, 0x02, member, 0x00,
+                                                                                   0x02,   0x00, 0x00,   0x00};
+        waiting.insert(waiting.end(), record.begin(), record.end());
+    }
+    const ActionsByFrame finished{{0, {secondMemberFights()}}};
+    const std::vector<RecordsAtAClock> clocks =
+        recordsAtTheClocks(image(), content(), answered, Driver::AFrameAtATime, finished, waiting);
+    ASSERT_FALSE(clocks.empty());
+    // The tail's first frame is the first with a clock.
+    EXPECT_EQ(clocks.front().frame, kOwnFrames);
+    EXPECT_EQ(clocks.front().next, 0u);
+    const std::vector<std::uint8_t> expected(kSecondMemberFightsRecord.begin(), kSecondMemberFightsRecord.end());
+    EXPECT_EQ(recordAt(clocks.front(), 0), expected);
+    for (std::size_t place = 1; place < cartridge::cells::kPlayerRecordCount; ++place) {
+        const auto at = waiting.begin() + static_cast<std::ptrdiff_t>(place * cartridge::cells::kPlayerRecordSize);
+        EXPECT_EQ(recordAt(clocks.front(), place), std::vector<std::uint8_t>(at, at + cartridge::cells::kPlayerRecordSize))
+            << "place " << place;
+    }
+}
+
+// With one record waiting in the last place, which the battle program reads next, a record the player finishes goes in
+// after it, the ring wrapping to the first place; the waiting record stands.
+TEST_F(CartridgeBattleTest, ARecordFinishedAfterOneWaitingGoesAfterIt) {
+    constexpr std::size_t kLastPlace = cartridge::cells::kPlayerRecordCount - 1;
+    constexpr auto kLastPlaceOffset = static_cast<std::uint8_t>(kLastPlace * cartridge::cells::kPlayerRecordSize);
+    Call script = calls()[1];
+    script.time = cartridge::ScriptTime::Stopped;
+    const std::vector<Call> answered{script};
+    std::vector<std::uint8_t> records = noRecordWaiting();
+    const std::array<std::uint8_t, cartridge::cells::kPlayerRecordSize> waiting{0, 0x02, 0x05, 0x00, 0x02, 0x00, 0x00, 0x00};
+    std::copy(waiting.begin(), waiting.end(), records.begin() + kLastPlaceOffset);
+    const ActionsByFrame finished{{0, {secondMemberFights()}}};
+    const std::vector<RecordsAtAClock> clocks = recordsAtTheClocks(image(), content(), answered, Driver::AFrameAtATime,
+                                                                   finished, records, kLastPlaceOffset);
+    ASSERT_FALSE(clocks.empty());
+    EXPECT_EQ(clocks.front().next, kLastPlaceOffset);
+    EXPECT_EQ(recordAt(clocks.front(), kLastPlace), std::vector<std::uint8_t>(waiting.begin(), waiting.end()));
+    const std::vector<std::uint8_t> expected(kSecondMemberFightsRecord.begin(), kSecondMemberFightsRecord.end());
+    EXPECT_EQ(recordAt(clocks.front(), 0), expected);
+}
+
+// A battle menu's time stop under wait mode is in $2F41 as its frame begins, before the frame's clock tests it, and is
+// cleared as the first frame after it begins.
+TEST_F(CartridgeBattleTest, AMenusTimeStopIsLaidOnItsFramesAndClearedAfter) {
+    const std::vector<Call> script{calls()[1]};
+    const std::set<std::uint64_t> stops{0};
+    const std::vector<RecordsAtAClock> clocks = recordsAtTheClocks(image(), content(), script, Driver::AFrameAtATime, {},
+                                                                   noRecordWaiting(), 0, stops);
+    ASSERT_GE(clocks.size(), 2u);
+    EXPECT_EQ(clocks[0].frame, 0u);
+    EXPECT_EQ(clocks[0].timeStopped, 1u);
+    EXPECT_EQ(clocks[1].frame, 1u);
+    EXPECT_EQ(clocks[1].timeStopped, 0u);
+}
+
+// A trade the Item menu makes is in the cells as its frame begins: the member's two hands' records, the inventory's
+// records and the member's equipment-change flag at 1, which the loop's next step reads.
+TEST_F(CartridgeBattleTest, AnItemMenuTradeIsLaidAsItsFrameBegins) {
+    constexpr int kTrader = 2;
+    const std::vector<Call> script{calls()[1]};
+    cartridge::ItemMenuChange trade{.slot = kTrader,
+                                    .weaponHand = {0x11, 0x12, 0x13, 0x14, 0x15},
+                                    .shieldHand = {0x21, 0x22, 0x23, 0x24, 0x25}};
+    trade.inventory.fill(battle::ItemRecord{0xFF, 0x00, 0x00, 0x00, 0x00});
+    trade.inventory[0] = battle::ItemRecord{0x31, 0x32, 0x33, 0x34, 0x35};
+    const std::map<std::uint64_t, cartridge::ItemMenuChange> trades{{0, trade}};
+    const std::vector<RecordsAtAClock> clocks = recordsAtTheClocks(image(), content(), script, Driver::AFrameAtATime, {},
+                                                                   noRecordWaiting(), 0, {}, trades);
+    ASSERT_FALSE(clocks.empty());
+    const RecordsAtAClock& first = clocks.front();
+    EXPECT_EQ(first.frame, 0u);
+    EXPECT_EQ(first.equipmentChanged[kTrader], cartridge::kEquipmentChangedByTheItemMenu);
+    const std::size_t place = kTrader * cartridge::cells::kHandItemSize;
+    const std::size_t shieldPlace = battle::kPartySlots * cartridge::cells::kHandItemSize + place;
+    EXPECT_EQ(std::vector<std::uint8_t>(first.hands.begin() + place, first.hands.begin() + place + battle::kItemRecordBytes),
+              std::vector<std::uint8_t>(trade.weaponHand.begin(), trade.weaponHand.end()));
+    EXPECT_EQ(std::vector<std::uint8_t>(first.hands.begin() + shieldPlace, first.hands.begin() + shieldPlace + battle::kItemRecordBytes),
+              std::vector<std::uint8_t>(trade.shieldHand.begin(), trade.shieldHand.end()));
+    EXPECT_EQ(first.firstInventoryRecord, std::vector<std::uint8_t>(trade.inventory[0].begin(), trade.inventory[0].end()));
 }
 
 }  // namespace

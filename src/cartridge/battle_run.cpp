@@ -189,14 +189,21 @@ void BattleRun::spendTheFrame(const FrameShown& frame, const battle::BattleState
         handedOn_ = 0;
     }
     firstCallOfTheFrame_ = calls_.size();
-    if (shown_) {
-        playerActions_.insert(playerActions_.end(), frame.playerActions.begin(), frame.playerActions.end());
-    }
+    // The frame as the run spends it: once shown, with the actions the player finished on it, which the battle lays as
+    // the frame begins over the machine's records as they stand.
+    const auto spent = [&](bool refreshesALook) {
+        Frame played = frameOf(frame, refreshesALook);
+        if (shown_ && !frame.playerActions.empty()) {
+            cells_.beginALay();
+            played.playerActions = frame.playerActions;
+        }
+        return played;
+    };
     for (;;) {
         switch (battle_.answerUnderWay()) {
             case Battle::Answer::TheOpening:
                 if (!frame.presentationIdle) {
-                    battle_.spend(frameOf(frame, false));
+                    battle_.spend(spent(false));
                     ++spentOnTheCall_;
                     return;
                 }
@@ -212,12 +219,7 @@ void BattleRun::spendTheFrame(const FrameShown& frame, const battle::BattleState
                 if (spentOnTheCall_ == 0 && !shown_) {
                     layTheWait(asTheFrameBegan, frame.handedBelowTheRecords);
                 }
-                Frame spent = frameOf(frame, frame.lookRefreshed);
-                if (spentOnTheCall_ == 0 && shown_) {
-                    cells_.beginALay();
-                    spent.playerActions = std::exchange(playerActions_, {});
-                }
-                battle_.spend(spent);
+                battle_.spend(spent(frame.lookRefreshed));
                 ++spentOnTheCall_;
                 if (frame.presentationIdle) {
                     battle_.finish();
@@ -226,13 +228,13 @@ void BattleRun::spendTheFrame(const FrameShown& frame, const battle::BattleState
                 return;
             }
             case Battle::Answer::AWrapUpWait:
-                battle_.spend(frameOf(frame, frame.lookRefreshed));
+                battle_.spend(spent(frame.lookRefreshed));
                 battle_.finish();
                 resume();
                 return;
             case Battle::Answer::AScript:
             case Battle::Answer::TheCelebration:
-                battle_.spend(frameOf(frame, frame.lookRefreshed));
+                battle_.spend(spent(frame.lookRefreshed));
                 ++spentOnTheCall_;
                 if (frame.presentationIdle) {
                     battle_.finish();

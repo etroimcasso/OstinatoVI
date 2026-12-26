@@ -124,8 +124,9 @@ public:
 
     // One host frame spent on the call the run is parked at, by the rules above; `asTheFrameBegan` is the port's
     // state as the frame began, laid at the loop's frame wait before the wait's frame until the run is shown. Once
-    // shown, `frame`'s player actions are kept until the next loop frame wait takes them. Does nothing once the run
-    // has settled. Throws std::logic_error before begin().
+    // shown, `frame`'s player actions are laid into the player's records as the frame begins, whatever call the run is
+    // parked at, and the frame's clock takes them in. Does nothing once the run has settled. Throws std::logic_error
+    // before begin().
     void spend(const FrameShown& frame, const battle::BattleState& asTheFrameBegan);
     // The port's state laid into the cells at the loop's frame wait the run is parked at: the battle's cells, what
     // lies past the party's records, and the frame interrupt's frame with `handedBelowTheRecords` over $15DB.
@@ -252,8 +253,6 @@ private:
     std::size_t firstCallOfTheFrame_ = 0;
     std::vector<Made> calls_;
     std::size_t handedOn_ = 0;
-    // The player's actions handed since the run's last loop frame wait, once shown.
-    std::vector<battle::PlayerAction> playerActions_;
 };
 
 }  // namespace ostinato::cartridge

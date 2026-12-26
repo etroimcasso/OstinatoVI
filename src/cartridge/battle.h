@@ -140,8 +140,8 @@ public:
     // the clock or a look refresh when the final battle's scroll was asked for before the script, and a formation
     // change (with the next stage, when no scroll was) before the first frame with a look refresh, the tail's first.
     // The loop's frame wait's first frame runs on the loop's frame, its look refresh and clock below the loop's
-    // (FrameWait::TheLoops), with the frame's player actions laid into the player's records before it; a wrap-up's
-    // runs on the battle's; every frame after either is the graphics program's own.
+    // (FrameWait::TheLoops); a wrap-up's runs on the battle's; every frame after either is the graphics program's own.
+    // Every frame's player actions are laid into the player's records as it begins, after those still waiting.
     // Throws std::logic_error with no answer taken.
     void spend(const Frame& frame);
     // The answer taken ends. Throws std::logic_error when a frame wait's answer has spent no frame, or a script's has
@@ -292,6 +292,8 @@ private:
     std::size_t scripts_ = 0;
     // The next one-frame call is the loop's frame wait.
     bool atTheLoopsFrameWait_ = false;
+    // A battle menu has stopped battle time ($2F41), which the battle's start cleared (InitBattle battle_main.asm:6124).
+    bool timeStoppedByMenu_ = false;
     // The graphics program has stopped the party's running (w7e629a): from the celebration ($08) to the battle's
     // close, and from the final battle's scroll ($0C) to the next stage's first frame wait.
     bool runningStopped_ = false;

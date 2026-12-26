@@ -23,6 +23,7 @@
 #include "cartridge/cells/damage/frame.h"
 #include "cartridge/cells/damage/per_target.h"
 #include "cartridge/cells/status/effects.h"
+#include "cartridge/cells/status/status.h"
 #include "cartridge/frame/interrupt_frame.h"
 #include "cartridge/graphics_commands.h"
 #include "cartridge/routines.h"
@@ -38,6 +39,8 @@ namespace {
 // The play clock's frames run 1 to 60: a frame that finds 60 sets 0, then steps (IncGameTime
 // menu/menu_common.asm:3488-3519).
 constexpr std::uint8_t kPlayClockFramesPerSecond = 60;
+// What a battle menu's sub-menu leaves in the time stop as it opens (`inc $2f41`, btlgfx_main.asm:18875, :18912).
+constexpr std::uint8_t kTimeStoppedByMenuByte = 1;
 
 }  // namespace
 
@@ -67,6 +70,7 @@ void Battle::begin() {
     scrolling_ = false;
     clockOnTheLoopsFrame_ = false;
     answersUnderWay_ = 0;
+    timeStoppedByMenu_ = false;
 }
 
 void Battle::end() {
@@ -203,15 +207,33 @@ void Battle::spendAFrame(const Frame& frame, const FrameSource* source) {
     } answered{answersUnderWay_};
     const bool first = underWay_.framesSpent == 0;
     ++underWay_.framesSpent;
+    // The actions the player finished on this frame: the battle menus write their records inside the frame interrupt,
+    // so they are in the records as the frame begins, whichever answer it belongs to, and its clock takes them in.
+    const std::vector<battle::PlayerAction> finished = !frame.playerActions.empty() || source == nullptr
+                                                           ? frame.playerActions
+                                                           : source->playerActionsFinishedOn(framesRun_);
+    if (!finished.empty()) {
+        records_.layFinishedActions(finished);
+    }
+    // A menu's time stop under wait mode, as the menu sets and clears it inside the interrupt.
+    const bool stopped = frame.timeStoppedByMenu || (source != nullptr && source->timeStoppedByMenuOn(framesRun_));
+    if (stopped != timeStoppedByMenu_) {
+        writeByte(kTimeStoppedByMenu, stopped ? kTimeStoppedByMenuByte : 0);
+        timeStoppedByMenu_ = stopped;
+    }
+    // A trade the Item menu makes on this frame: the member's hands, the inventory and the member's flag.
+    const std::optional<ItemMenuChange> trade =
+        frame.itemMenuChange || source == nullptr ? frame.itemMenuChange : source->itemMenuChangeOn(framesRun_);
+    if (trade) {
+        records_.writeInventory(trade->inventory);
+        records_.writeHands(trade->slot, trade->weaponHand, trade->shieldHand);
+        writeByte(kEquipmentChanged + static_cast<std::uint32_t>(trade->slot), kEquipmentChangedByTheItemMenu);
+    }
     switch (underWay_.answer) {
         case Answer::TheLoopsWait:
             // The wait's own frame, its look refresh and clock run on the loop's frame; a fade the presentation plays
-            // after it spends the graphics program's own frames. The actions the player finished since the last wait
-            // are in the records as the frame begins, and its clock takes them in.
+            // after it spends the graphics program's own frames.
             if (first) {
-                if (!frame.playerActions.empty()) {
-                    records_.layChosenActions(frame.playerActions);
-                }
                 runFrame(frame, FrameWait::TheLoops, source);
                 loopsWaitCall_.reset();
                 hooks_.afterTheLoopsFrame();
@@ -249,7 +271,7 @@ std::vector<Frame> Battle::framesTheSourceGives() const {
         case Answer::TheOpening:
             return frames_->openingFrames();
         case Answer::TheLoopsWait:
-            return {Frame{.clockCalled = true, .playerActions = frames_->playerActionsAtTheLoopsWait()}};
+            return {Frame{.clockCalled = true}};
         case Answer::AWrapUpWait:
             return {Frame{.clockCalled = true}};
         case Answer::AScript:

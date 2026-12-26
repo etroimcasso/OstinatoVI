@@ -12,6 +12,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "retropp/memory_region.h"
@@ -74,6 +75,18 @@ void StateLayer::writeItemsObtained(const battle::ItemsObtained& list) {
 void StateLayer::writeInventory(const std::array<battle::BattleItem, game::kInventorySlots>& inventory) {
     const std::vector<std::uint8_t> bytes = recordsOf(inventory);
     writeBytes(retropp::MemoryRegion{.at = kInventoryRecords, .size = static_cast<std::uint32_t>(bytes.size())}, bytes);
+}
+
+void StateLayer::writeInventory(const std::array<battle::ItemRecord, game::kInventorySlots>& records) {
+    const std::vector<std::uint8_t> bytes = recordsOf(records);
+    writeBytes(retropp::MemoryRegion{.at = kInventoryRecords, .size = static_cast<std::uint32_t>(bytes.size())}, bytes);
+}
+
+void StateLayer::writeHands(int position, const battle::ItemRecord& weaponHand, const battle::ItemRecord& shieldHand) {
+    const auto place = static_cast<std::uint32_t>(position) * kHandItemSize;
+    for (const auto& [at, hand] : {std::pair{kWeaponHands, &weaponHand}, std::pair{kShieldHands, &shieldHand}}) {
+        writeBytes(retropp::MemoryRegion{.at = at + place, .size = static_cast<std::uint32_t>(hand->size())}, *hand);
+    }
 }
 
 void StateLayer::writeItemsObtainedTail(const battle::ItemsObtainedTail& tail) {

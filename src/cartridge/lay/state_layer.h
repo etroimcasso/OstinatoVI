@@ -62,6 +62,12 @@ public:
     // records after them marked as waiting for none: the actions the battle's menus hand the battle program, which its
     // clock takes in (GetPlayerAction battle_main.asm:12620-12634). writeBattleState() lays the state's actions so.
     void layChosenActions(std::span<const battle::PlayerAction> actions);
+    // `actions` laid into the player's records after those still waiting, in order: the records the battle menus write
+    // on a frame (_c16d56 btlgfx_main.asm:16724-16730, the menu's own count of records written, four places round),
+    // which the battle program has not reached yet. A record waits from the one the battle program reads next ($3A6A)
+    // while its slot byte has bit 7 clear (GetPlayerAction battle_main.asm:12621-12623); the ring wraps, so a record
+    // laid with four waiting goes into the place read next, over the oldest.
+    void layFinishedActions(std::span<const battle::PlayerAction> actions);
 
     // The field's cells a battle's start reads, from `scenario`.
     void writeStartScenario(const StartScenario& scenario);
@@ -89,6 +95,10 @@ public:
     // The items-obtained list's last three places, which a battle's start leaves as they are.
     void writeItemsObtainedTail(const battle::ItemsObtainedTail& tail);
     void writeInventory(const std::array<battle::BattleItem, game::kInventorySlots>& inventory);
+    // The inventory as its item records, byte for byte.
+    void writeInventory(const std::array<battle::ItemRecord, game::kInventorySlots>& records);
+    // The two hands' records of the party member in party slot `position` ($2B86 and $2B9A on, five bytes a hand).
+    void writeHands(int position, const battle::ItemRecord& weaponHand, const battle::ItemRecord& shieldHand);
 
     // One cell, a word or a run written as the state.
     void writeByte(std::uint32_t at, std::uint8_t value);

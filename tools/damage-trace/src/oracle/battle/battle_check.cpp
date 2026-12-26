@@ -202,9 +202,9 @@ std::string DamageOracle::carriedTargetsCompared(const battle::BattleState& stat
 
 BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
     const TextCorpus& corpus = text();
-    // The port's battle first: its facings are what the cartridge's frames are handed.
+    // The port's battle first: its facings and its player's answers are what the cartridge's frames are handed.
     PortBattle portRun = portBattle(scenario, corpus, monsterSprites(), characterSheetsOf(cartridge_));
-    WholeBattleResult cartridgeRun = wholeBattle(scenario, portRun.facings);
+    WholeBattleResult cartridgeRun = wholeBattle(scenario, portRun.facings, portRun.played);
     BattleCheck check{.differences = {},
                       .cartridge = std::move(cartridgeRun),
                       .port = std::move(portRun),

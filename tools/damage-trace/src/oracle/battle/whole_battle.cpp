@@ -40,11 +40,12 @@ constexpr std::array<const char*, 5> kJumpKeys{kLevelUpBonusIndexKey, kCommandIn
 
 }  // namespace
 
-WholeBattleResult DamageOracle::wholeBattle(const BattleScenario& scenario, std::span<const std::uint16_t> facings) {
+WholeBattleResult DamageOracle::wholeBattle(const BattleScenario& scenario, std::span<const std::uint16_t> facings,
+                                            const PlayedAnswers& played) {
     restoreTheParkedMachine();
     writeStartScenario(scenario.start);
     return runWholeBattle(scenario.model, scenario.firstStep, scenario.frameCap, false, facings,
-                          scenario.cartridgeWrites);
+                          scenario.cartridgeWrites, played);
 }
 
 WholeBattleResult DamageOracle::wholeBattleAsItStands(const PresentationModel& model, std::uint64_t frameCap) {
@@ -60,13 +61,15 @@ WholeBattleResult DamageOracle::wholeBattleInOneCall(const BattleScenario& scena
 WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, const FirstStepLaid& firstStep,
                                                std::uint64_t frameCap, bool inOneCall,
                                                std::span<const std::uint16_t> facings,
-                                               std::span<const StepCellWrite> cartridgeWrites) {
+                                               std::span<const StepCellWrite> cartridgeWrites,
+                                               const PlayedAnswers& played) {
     if (monsterSprites_ == nullptr) {
         throw std::logic_error("a whole battle needs the monsters' sprites (DamageOracle::useMonsterSprites)");
     }
     whole_.emplace();
     menusKeptForTheJump_.clear();
-    whole_->frames =ModelFrames{model, std::vector<std::uint16_t>(facings.begin(), facings.end())};
+    whole_->frames = ModelFrames{model, std::vector<std::uint16_t>(facings.begin(), facings.end()), played};
+    whole_->frames.readPressesWith([this](std::uint8_t slot) { return pressedAAtTheMenuOf(slot); });
     battle_.begin(whole_->frames);
     whole_->cartridgeWrites.assign(cartridgeWrites.begin(), cartridgeWrites.end());
     whole_->firstStep = firstStep;

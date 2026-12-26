@@ -35,6 +35,19 @@ using namespace detail;
 namespace {
 constexpr std::uint16_t kNoBattlers = 0xFFFF;
 constexpr std::uint8_t kRingMask = 0x18;  // the records' ring: four records, eight bytes apart
+// A record's slot byte with this bit set waits for nothing (GetPlayerAction battle_main.asm:12622, `bmi`).
+constexpr std::uint8_t kNoRecordBit = 0x80;
+
+// A player's record as the battle menus write it (btlgfx_main.asm:17247-17253): the member's slot, the command, the
+// attack, the targets, and X-Magic's second attack and targets.
+std::array<std::uint8_t, kPlayerRecordSize> recordBytes(const battle::PlayerAction& record) {
+    const std::uint16_t targets = maskOf(record.targets);
+    const std::uint16_t second = maskOf(record.secondTargets);
+    return {static_cast<std::uint8_t>(record.character.position()), static_cast<std::uint8_t>(record.command),
+            static_cast<std::uint8_t>(record.attack),               static_cast<std::uint8_t>(targets & 0xFF),
+            static_cast<std::uint8_t>(targets >> 8),                static_cast<std::uint8_t>(record.secondAttack),
+            static_cast<std::uint8_t>(second & 0xFF),               static_cast<std::uint8_t>(second >> 8)};
+}
 constexpr std::uint32_t kMimicRecordSize = 2;
 // A line's ring: 256 places, its start and end a byte each; a place no battler holds is $FF.
 constexpr std::uint32_t kRingPlaces = 256;
@@ -96,15 +109,21 @@ void StateLayer::layChosenActions(std::span<const battle::PlayerAction> actions)
             leaveOut(at + 1, kPlayerRecordSize - 1);
             continue;
         }
-        const battle::PlayerAction& record = actions[k];
-        const std::uint16_t targets = maskOf(record.targets);
-        const std::uint16_t second = maskOf(record.secondTargets);
-        const std::array<std::uint8_t, kPlayerRecordSize> bytes{
-            static_cast<std::uint8_t>(record.character.position()), static_cast<std::uint8_t>(record.command),
-            static_cast<std::uint8_t>(record.attack),               static_cast<std::uint8_t>(targets & 0xFF),
-            static_cast<std::uint8_t>(targets >> 8),                static_cast<std::uint8_t>(record.secondAttack),
-            static_cast<std::uint8_t>(second & 0xFF),               static_cast<std::uint8_t>(second >> 8)};
-        layAsTheCartridgeHoldsIt(at, bytes);
+        layAsTheCartridgeHoldsIt(at, recordBytes(actions[k]));
+    }
+}
+
+void StateLayer::layFinishedActions(std::span<const battle::PlayerAction> actions) {
+    const std::uint8_t next = positionByte(kRecordsNext);
+    const auto placeOf = [next](std::size_t k) {
+        return kPlayerRecords + ((next + static_cast<std::uint32_t>(k) * kPlayerRecordSize) & kRingMask);
+    };
+    std::size_t waiting = 0;
+    while (waiting < kPlayerRecordCount && (readByte(placeOf(waiting)) & kNoRecordBit) == 0) {
+        ++waiting;
+    }
+    for (std::size_t k = 0; k < actions.size(); ++k) {
+        layAsTheCartridgeHoldsIt(placeOf(waiting + k), recordBytes(actions[k]));
     }
 }
 

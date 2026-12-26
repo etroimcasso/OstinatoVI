@@ -30,6 +30,7 @@
 #include "oracle/battle/measured_start.h"
 #include "oracle/damage_oracle.h"
 #include "scenarios/battle/battle_draw.h"
+#include "scenarios/battle/played.h"
 #include "scenarios/battle/commands.h"
 #include "scenarios/battle/intake.h"
 #include "scenarios/battle/start.h"
@@ -80,8 +81,18 @@ DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& 
                                                                    : "running") +
                      "; " + trace::landingReadsByHolderLine(check.landingReadsByHolder);
     }
+    // A battle with a player: the records its menus handed and the Item menu's trades.
+    std::string answers = " in " + std::to_string(check.cartridge.frames) + " frames";
+    std::size_t records = 0;
+    for (const auto& [frame, handed] : check.port.played.records) {
+        records += handed.size();
+    }
+    if (records > 0 || !check.port.played.trades.empty()) {
+        answers += ", " + std::to_string(records) + " records and " + std::to_string(check.port.played.trades.size()) +
+                   " trades handed";
+    }
     return DrawResult{.described = std::move(described),
-                      .answers = " in " + std::to_string(check.cartridge.frames) + " frames",
+                      .answers = std::move(answers),
                       .differences = std::move(check.differences),
                       .reached = std::move(reached),
                       .aimedAt = aimed ? std::optional(trace::aimName(drawn.aim)) : std::nullopt,
@@ -113,7 +124,7 @@ std::string numberAnswers(long port, long cartridge) {
 
 }  // namespace
 
-constexpr std::array<Sweep, 41> kSweeps{{
+constexpr std::array<Sweep, 42> kSweeps{{
     {.name = "base-damage",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const trace::DamageScenario s = trace::drawScenario(rng);
@@ -386,6 +397,12 @@ constexpr std::array<Sweep, 41> kSweeps{{
                                                                      *aim, trace::measuredStartFor(*aim, oracle.cartridge())));
      },
 },
+    {.name = "battle-played",
+     .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
+         return checkedBattle(oracle, trace::drawPlayedBattle(rng, oracle.text(), oracle.monsterSprites(),
+                                                              oracle.noDanceBackground(), oracle.cartridge()));
+     },
+     .briefDraws = 2},
     {.name = "intake",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const trace::IntakeCase c = trace::drawIntakeCase(rng, oracle.text(), oracle.monsterSprites(),

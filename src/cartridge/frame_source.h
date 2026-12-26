@@ -13,19 +13,36 @@
 // ($021E) step, and the battle program's clock (UpdateBattleTime) is called unless battle time is stopped.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
 
+#include "battle/battle_inventory.h"
+#include "battle/items_obtained.h"
 #include "battle/player_intake.h"
 
 namespace ostinato::cartridge {
 
+// A trade in the battle's Item menu — its weapon and shield select (btlgfx_main.asm:21378-21436) or an item chosen for a
+// hand (:21494-21543): the party member in party slot `slot`, its two hands and the battle's inventory as the menu
+// leaves them, with the slot's equipment-change flag ($2F30) set to kEquipmentChangedByTheItemMenu, which the loop's
+// next step reads. The hands and the inventory are the item records the menu writes (battle::recordOf()).
+struct ItemMenuChange {
+    int slot = 0;
+    battle::ItemRecord weaponHand{};
+    battle::ItemRecord shieldHand{};
+    std::array<battle::ItemRecord, game::kInventorySlots> inventory{};
+    friend bool operator==(const ItemMenuChange&, const ItemMenuChange&) = default;
+};
+inline constexpr std::uint8_t kEquipmentChangedByTheItemMenu = 1;
+
 // One run of the interrupt's body, whether the battle program's clock is called in it, whether a party member's look
-// is refreshed in it, what the interrupt's body lays on it, and the actions the player finished choosing that its
-// battle menus hand the battle program. A FrameSource answers the interrupt's three for Battle::answer() as each
-// frame runs, and the frames it gives leave them unset; a host spending frames one at a time sets them.
+// is refreshed in it, what the interrupt's body lays on it, and the actions the player finished choosing on it. A
+// FrameSource answers the interrupt's three, the actions, the menus' time stop and the Item menu's trade for
+// Battle::answer() as each frame runs, and the frames it gives leave them unset; a host spending frames one at a time
+// sets them.
 struct Frame {
     bool clockCalled = true;
     // A whole frame of the graphics program (BtlGfx_01 btlgfx_main.asm:392-409): one party member's look is
@@ -38,10 +55,18 @@ struct Frame {
     // The battlers facing right as the frame begins, one mask ($2F50-$2F51's form); none where no facings are
     // handed.
     std::optional<std::uint16_t> facings;
-    // The actions the player finished choosing since the loop's last frame wait, in the order they were chosen: laid
-    // into the player's records from where the battle program reads the next (StateLayer::layChosenActions()) as the
-    // loop's frame wait's frame begins, which its clock then takes in. Laid on that frame alone; none on every other.
+    // The actions the player finished choosing on the frame, in the order they were chosen. The battle menus write
+    // a finished action's record inside the frame interrupt, so whatever answer the frame belongs to — the loop's
+    // frame wait, a script's own frame, its tail, the opening or the celebration — the record is in the player's
+    // records as the frame begins, after any still waiting (StateLayer::layFinishedActions()), and the frame's clock
+    // takes it in (UpdateBattleTime battle_main.asm:2671).
     std::vector<battle::PlayerAction> playerActions;
+    // A battle menu stops battle time on the frame under wait mode ($2F41, which the clock tests after taking the
+    // records in, UpdateBattleTime battle_main.asm:2671-2674): laid as the frame begins, and cleared as the first frame
+    // after a stopped one begins.
+    bool timeStoppedByMenu = false;
+    // A trade the Item menu makes on the frame, laid as the frame begins.
+    std::optional<ItemMenuChange> itemMenuChange;
     friend bool operator==(const Frame&, const Frame&) = default;
 };
 
@@ -72,9 +97,14 @@ public:
     // The battlers facing right as frame `frame` begins, one mask ($2F50-$2F51's form), which the graphics program
     // hands the battle program on every frame wait; none where no facings are handed.
     [[nodiscard]] virtual std::optional<std::uint16_t> facingsOn(std::uint64_t frame) const = 0;
-    // The actions the player finished choosing since the loop's last frame wait, in order, put on the loop's frame
-    // wait's frame (Frame::playerActions); none for a battle no one plays.
-    [[nodiscard]] virtual std::vector<battle::PlayerAction> playerActionsAtTheLoopsWait() const = 0;
+    // The actions the player finished choosing on frame `frame` (counted from the battle's first), in order, laid as
+    // that frame begins (Frame::playerActions); none for a battle no one plays.
+    [[nodiscard]] virtual std::vector<battle::PlayerAction> playerActionsFinishedOn(std::uint64_t frame) const = 0;
+    // Whether a battle menu stops battle time on frame `frame` (Frame::timeStoppedByMenu); never for a battle no one
+    // plays.
+    [[nodiscard]] virtual bool timeStoppedByMenuOn(std::uint64_t frame) const = 0;
+    // The Item menu's trade on frame `frame` (Frame::itemMenuChange); none for a battle no one plays.
+    [[nodiscard]] virtual std::optional<ItemMenuChange> itemMenuChangeOn(std::uint64_t frame) const = 0;
 };
 
 }  // namespace ostinato::cartridge
