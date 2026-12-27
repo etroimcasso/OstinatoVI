@@ -59,9 +59,10 @@ void StateLayer::writeStartScenario(const StartScenario& scenario) {
     cells_.forgetWhatWasLaidPastTheBattlesCells();
     writeParty(scenario.cells);
     // What the field leaves the battle besides the party: the z-level ExecBattle loads, the byte below the first
-    // record, and what lies past the party's records.
+    // record, the monsters' byte of the targets being made, and what lies past the party's records.
     writeByte(kPartyZLevel, start.partyZLevel);
     writeByte(kBelowTheRecordsActor, start.actorBelowTheRecords);
+    writeByte(kTargets + 1, start.targetsMonstersByteAtEntry);
     writePastTheRecords(start.pastTheRecords);
     writeByte(kPartyPlayed, party.currentParty);
     for (std::size_t slot = 0; slot < game::kInventorySlots; ++slot) {

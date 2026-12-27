@@ -202,15 +202,14 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
             dispatchPushNext_ = false;
         }
         CartridgeStep& pending = whole_->pending;
-        const bool copiedCarried = !answering_ && noteTargetsCopy(cell, value, write);
         // Magic's tsb into $11A4 after its battle event: its read, carried or not, reaches nothing.
         const bool magicEventUndodgeable =
             !answering_ && !write && magicEventUndodgeablePending_ && cell == cartridge::cells::kAttackRecordFlags3;
         if (magicEventUndodgeable) {
             magicEventUndodgeablePending_ = false;
         }
-        if (copiedCarried || magicEventUndodgeable) {
-            // The copy's read of a carried byte, held by the copy rule; or Magic's tsb's, passed by its rule.
+        if (magicEventUndodgeable) {
+            // Magic's tsb's read, passed by its rule.
         } else if (write) {
             writtenSincePoint_.insert(cell);
             if (!answering_) {
@@ -259,48 +258,6 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
             whole_->result.readsAfterTheJump.push_back(UnwrittenRead{.at = cell, .value = value});
         }
     }
-}
-
-bool DamageOracle::noteTargetsCopy(std::uint32_t cell, std::uint8_t value, bool write) {
-    CartridgeStep& pending = whole_->pending;
-    const bool inTargets = cell >= cartridge::cells::kActionTargets && cell < cartridge::cells::kActionTargets + cartridge::cells::kActionSlots * 2;
-    // Each byte of the copy goes on its own: $B8 into a slot's low byte, $B9 into its high.
-    const auto byteOfTargets = static_cast<std::size_t>((cell - cartridge::cells::kActionTargets) % 2);
-    switch (targetsCopy_.stage) {
-    case TargetsCopy::Stage::Reading:
-        if (!write && (cell == cartridge::cells::kTargets || cell == cartridge::cells::kTargets + 1)) {
-            const bool carried = !whole_->result.steps.empty() && !writtenSincePoint_.contains(cell);
-            if (++targetsCopy_.accesses == 2) {
-                targetsCopy_.stage = TargetsCopy::Stage::Storing;
-                targetsCopy_.accesses = 0;
-            }
-            if (carried) {
-                targetsCopy_.carried[cell - cartridge::cells::kTargets] = true;
-                pending.carriedTargetCopies.push_back(UnwrittenRead{.at = cell, .value = value});
-                return true;
-            }
-        }
-        return false;
-    case TargetsCopy::Stage::Storing:
-        if (write && inTargets) {
-            if (targetsCopy_.carried[byteOfTargets]) {
-                pending.cellsHoldingCarriedTargets.insert(cell);
-            } else {
-                pending.cellsHoldingCarriedTargets.erase(cell);
-            }
-            if (++targetsCopy_.accesses == 2) {
-                targetsCopy_ = TargetsCopy{};
-            }
-        }
-        return false;
-    case TargetsCopy::Stage::None:
-        // Anything else that writes a slot's targets replaces what a copy left there.
-        if (write && inTargets) {
-            pending.cellsHoldingCarriedTargets.erase(cell);
-        }
-        return false;
-    }
-    return false;
 }
 
 std::vector<UnwrittenRead> DamageOracle::unwrittenReads() const {

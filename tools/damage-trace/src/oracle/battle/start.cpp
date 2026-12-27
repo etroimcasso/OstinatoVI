@@ -156,6 +156,7 @@ StartScenario DamageOracle::readStartScenario() {
     start.frameCount = readByte(kFrameCounter);
     start.partyZLevel = readByte(kPartyZLevel);
     start.actorBelowTheRecords = readByte(kBelowTheRecordsActor);
+    start.targetsMonstersByteAtEntry = readByte(kTargets + 1);
     takeTheCartridgesTables(start, cartridge_);
     start.pastTheRecords = readPastTheRecords();
     setByteAboveRngPosition(s, cartridge_, readByte(kAboveRngPosition));

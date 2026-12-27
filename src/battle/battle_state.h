@@ -767,6 +767,12 @@ struct BattleState {
     // A battle starts with both at 0, and so does every later stage of the final battle.
     BattleCommandId commandBeingMade = BattleCommandId::FIGHT;
     std::uint8_t attackBeingMade = 0;
+    // The targets of the action being made (actions.h, storedTargets()). Every action made stores them as its
+    // targets, so the makers that know none of their own — a battle message, a pose reset, Scan, a story event, a
+    // morph running out's Revert, damage over time, the party's escape, and the monsters' byte of a spell no one
+    // cast and of status timers running out — store what the battle last aimed with. The start leaves the setup's
+    // seated slots over BattleStart::targetsMonstersByteAtEntry for its message, then both bytes at 0.
+    TargetsBeingMade targetsBeingMade;
 
     std::optional<BattlerSlot> actingBattler;     // mid-turn with more actions to take
     std::optional<BattlerSlot> counteringBattler; // mid-counterattack with more to make

@@ -110,6 +110,10 @@ StoredTargets both(BattlerSet targets) {
     return StoredTargets{.characters = targets.characters.bits, .monsters = targets.monsters.bits};
 }
 
+StoredTargets both(TargetsBeingMade targets) {
+    return StoredTargets{.characters = targets.characters, .monsters = targets.monsters};
+}
+
 std::deque<Action>& listAt(BattleState& state, ActionList list, std::optional<BattlerSlot> battler) {
     switch (list) {
     case ActionList::Turn: return state.at(*battler).actions;
@@ -127,13 +131,9 @@ void storeTargets(BattleState& state, const ActionPlace& place) {
         return;
     }
     const Action& action = listAt(state, place.list, place.battler)[place.position];
-    const StoredTargets stored = storedTargets(action, place.list == ActionList::Counterattack);
-    if (stored.characters) {
-        top.targets.characters.bits = *stored.characters;
-    }
-    if (stored.monsters) {
-        top.targets.monsters.bits = *stored.monsters;
-    }
+    const StoredTargets stored = storedTargets(action);
+    top.targets.characters.bits = stored.characters;
+    top.targets.monsters.bits = stored.monsters;
 }
 
 // An action was added at `place`: it takes the top place when no waiting action holds it.
@@ -159,33 +159,44 @@ void frontTakenOff(BattleState& state, ActionList list, std::optional<BattlerSlo
     }
 }
 
-// An action was made: the battle's word being made holds its command and attack, as the routine
-// that made it wrote them before storing them in its place.
-void noteMade(BattleState& state, const Action& action) {
+// An action was made. One that knows no targets of its own keeps the targets being made as they
+// stand, since its maker stores them unwritten (CreateAction :12960-12961); then the battle's words
+// being made hold its command, attack and targets, as the routine that made it wrote them before
+// storing them in its place.
+void noteMade(BattleState& state, Action& action) {
+    std::visit(
+        [&state](auto& a) {
+            if constexpr (requires { a.targetsStored; }) {
+                a.targetsStored = state.targetsBeingMade;
+            } else if constexpr (requires { a.monstersByteStored; }) {
+                a.monstersByteStored = state.targetsBeingMade.monsters;
+            }
+        },
+        action);
     const StoredWord word = storedWord(action);
     state.commandBeingMade = word.command;
     state.attackBeingMade = word.attack;
+    const StoredTargets targets = storedTargets(action);
+    state.targetsBeingMade = TargetsBeingMade{.characters = targets.characters, .monsters = targets.monsters};
 }
 
 }  // namespace
 
-StoredTargets storedTargets(const Action& action, bool counterattack) {
+StoredTargets storedTargets(const Action& action) {
     return std::visit(
-        [counterattack](const auto& a) -> StoredTargets {
+        [](const auto& a) -> StoredTargets {
             using T = std::decay_t<decltype(a)>;
             if constexpr (std::is_same_v<T, CommandAction>) {
-                if (counterattack && a.command == BattleCommandId::REVERT) {
-                    return {};
-                }
                 return both(a.targets);
             } else if constexpr (std::is_same_v<T, AiTurn>) {
                 return both(a.answering);
             } else if constexpr (std::is_same_v<T, SpellWithoutCaster>) {
-                return StoredTargets{.characters = static_cast<std::uint8_t>(a.spell)};
+                return StoredTargets{.characters = static_cast<std::uint8_t>(a.spell), .monsters = a.monstersByteStored};
             } else if constexpr (std::is_same_v<T, StatusTimersExpired>) {
                 return StoredTargets{.characters = static_cast<std::uint8_t>(
                                          (a.stop ? kStopRanOutBit : 0) | (a.reflect ? kReflectRanOutBit : 0) |
-                                         (a.freeze ? kFreezeRanOutBit : 0) | (a.sleep ? kSleepRanOutBit : 0))};
+                                         (a.freeze ? kFreezeRanOutBit : 0) | (a.sleep ? kSleepRanOutBit : 0)),
+                                     .monsters = a.monstersByteStored};
             } else if constexpr (std::is_same_v<T, SeizeDrain>) {
                 return both(BattlerSet::of(a.seized));
             } else if constexpr (std::is_same_v<T, MonsterVisibilityAction>) {
@@ -202,7 +213,10 @@ StoredTargets storedTargets(const Action& action, bool counterattack) {
                 return StoredTargets{.characters = static_cast<std::uint8_t>(a.dialog >> 8), .monsters = a.nextStepByte};
             } else if constexpr (std::is_same_v<T, BattleVariableAction> || std::is_same_v<T, AiEffectAction>) {
                 return StoredTargets{.characters = stepBytesOf(a)[kStepTargetsLow], .monsters = a.nextStepByte};
+            } else if constexpr (requires { a.targetsStored; }) {
+                return both(a.targetsStored);
             } else {
+                static_assert(std::is_same_v<T, NoAction>, "every kind of action stores its targets");
                 return {};
             }
         },
@@ -354,6 +368,10 @@ void retimeChosenActions(BattleState& state, ActionExecutor& executor, BattlerSl
             addAdvanceWait(state, executor, slot, *command);
             storeTargets(state, ActionPlace{.list = ActionList::Turn, .battler = slot, .position = position});
         }
+        // Each action's targets are loaded as the ones being made, aimed and stored back (QueueAction
+        // :517-526), so the last action's are left.
+        const StoredTargets stored = storedTargets(actions[position]);
+        state.targetsBeingMade = TargetsBeingMade{.characters = stored.characters, .monsters = stored.monsters};
     }
 }
 

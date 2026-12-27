@@ -991,6 +991,40 @@ TEST(StartBattle, TheOpeningMessageNamesTheBattleType) {
     EXPECT_TRUE(seenPreemptive);
 }
 
+// The opening message's action stores the targets being made as its own (CreateAction :12960-12961): the slots the
+// setup in force seats (InitParty :7720-7830; Gau coming back takes the first empty slot) over the byte the field
+// left above them. The start then clears both bytes (InitBattle :6164-6165).
+TEST(StartBattle, TheOpeningMessageStoresTheSetupsSlotsOverTheByteTheFieldLeft) {
+    constexpr std::uint8_t kFieldsByte = 0x8F;
+    const FormationId roomForGau = findFormation([](FormationId id, const Formation& record, const FormationAux& aux) {
+        return record.slotEmpty(battle::kMonsterSlots - 1) && ordinary(id, record, aux) && !aux.preemptiveDisabled() &&
+               (aux.backPossible() || aux.pincerPossible());
+    });
+    game::Party party = threeMembers();
+    party.characters[7] = startingRecord(CharacterPropId::GAU);
+    battle::NullExecutor executor;
+    bool seenAMessage = false;
+    for (std::uint8_t frames = 0; frames < 60 && !seenAMessage; ++frames) {
+        battle::BattleStart start = startFor(roomForGau);
+        start.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, /*onTheVeldt=*/true, false);
+        start.targetsMonstersByteAtEntry = kFieldsByte;
+        start.playTimeFrames = frames;
+        const BattleState state = battle::startBattle(start, party, {}, noNames(), noSprites(), executor);
+        if (state.immediateActions.empty()) {
+            continue;
+        }
+        seenAMessage = true;
+        ASSERT_EQ(state.at(BattlerSlot::character(3)).actor, CharacterPropId::GAU);
+        const auto& message = std::get<battle::BattleMessageAction>(state.immediateActions[0]);
+        const battle::TargetsBeingMade gausSlotOverTheFieldsByte{.characters = 0x08, .monsters = kFieldsByte};
+        EXPECT_EQ(message.targetsStored, gausSlotOverTheFieldsByte);
+        EXPECT_EQ(state.topActionSlot.targets.characters.bits, 0x08);
+        EXPECT_EQ(state.topActionSlot.targets.monsters.bits, kFieldsByte);
+        EXPECT_EQ(state.targetsBeingMade, battle::TargetsBeingMade{});
+    }
+    EXPECT_TRUE(seenAMessage);
+}
+
 TEST(StartBattle, AFormationThatForbidsPreemptiveStrikesOpensSilently) {
     const FormationId formation = findFormation([](FormationId id, const Formation& record, const FormationAux& aux) {
         return ordinary(id, record, aux) && aux.preemptiveDisabled() && !aux.frontPossible();

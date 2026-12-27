@@ -227,6 +227,9 @@ TEST(MorphRunDown, RunningOutUsesUpTheSupplyAndQueuesARevertAsACounterattack) {
     BattleState state = morphedTerra(16);
     ASSERT_EQ(state.morphCounterSpeed, 512);
     state.morphCounter = 300;
+    // DecMorphCounter :2815-2829 writes no targets: the Revert stores the ones being made as they stand.
+    const battle::TargetsBeingMade standing{.characters = 0x05, .monsters = 0x21};
+    state.targetsBeingMade = standing;
     battle::runDownMorph(state, kTerra);
     EXPECT_EQ(state.party.morphSupply, 0);
     EXPECT_FALSE(state.morphedBattler.has_value());
@@ -235,7 +238,9 @@ TEST(MorphRunDown, RunningOutUsesUpTheSupplyAndQueuesARevertAsACounterattack) {
     const auto* revert = std::get_if<battle::CommandAction>(&state.at(kTerra).counterActions.front());
     ASSERT_NE(revert, nullptr);
     EXPECT_EQ(revert->command, BattleCommandId::REVERT);
-    EXPECT_EQ(revert->targets, battle::BattlerSet::of(kTerra));
+    EXPECT_EQ(revert->targets.characters.bits, standing.characters);
+    EXPECT_EQ(revert->targets.monsters.bits, standing.monsters);
+    EXPECT_EQ(state.targetsBeingMade, standing);
     EXPECT_TRUE(state.counterQueue.contains(kTerra));
 }
 

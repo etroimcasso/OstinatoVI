@@ -96,16 +96,6 @@ std::uint8_t DamageOracle::comparedBits(const LaidState& laid, std::uint32_t cel
     return static_cast<std::uint8_t>(meaningBits(cell) & ~(leftOut == laid.bitsLeftOut.end() ? 0 : leftOut->second));
 }
 
-void DamageOracle::leaveOutAsCarriedToNothing(std::uint32_t at, std::uint32_t count) {
-    leaveOut(at, count);
-    if (capture_ == nullptr) {
-        return;
-    }
-    for (std::uint32_t cell = at; cell < at + count; ++cell) {
-        capture_->carriedToNothing.insert(cell);
-    }
-}
-
 DamageOracle::LaidState DamageOracle::layState(const battle::BattleState& state,
                                                const BattleCells* cartridge) {
     LaidState laid;
@@ -185,7 +175,7 @@ std::string DamageOracle::carriedReads(const battle::BattleState& state,
         // A cell compared in part is held by the bits compared: its row on kCellsNotCompared names
         // every reader of the rest. A return reads what its own call pushed.
         const bool held = (laid.cells.contains(read.at) && comparedBits(laid, read.at) != 0) ||
-                          laid.positions.contains(read.at) || laid.carriedToNothing.contains(read.at);
+                          laid.positions.contains(read.at);
         const bool leftAsItIs =
             from == CarriedFrom::AStep ? leftAsTheMachineHasItInAStep(read.at) : leftAsTheMachineHasIt(read.at);
         if (held || onTheStack(read.at) || leftAsItIs || named.contains(read.at)) {

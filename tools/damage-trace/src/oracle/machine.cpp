@@ -59,10 +59,6 @@ DamageOracle::DamageOracle(std::span<const std::uint8_t> image)
     registerGate();
 
     machine_.registerEscapes(retropp::escapes(
-        retropp::GuestEscape{.key = kTargetsCopyKey,
-                             .at = kCreateActionTargetsCopy,
-                             .handler = [this](retropp::Vm&, std::uint32_t) { targetsCopyNext(); },
-                             .armed = false},
         retropp::GuestEscape{.key = kMagicEventUndodgeableKey,
                              .at = kMagicEventUndodgeable,
                              .handler = [this](retropp::Vm&, std::uint32_t) { magicEventUndodgeableNext(); },

@@ -133,7 +133,9 @@ static_assert(rulesInOrder(), "one rule per selector from SELF on, in the select
 
 }  // namespace
 
-BattlerSet aiTargets(BattleState& state, BattlerSlot actor, AiTarget target, bool reachableOnly) {
+namespace {
+
+BattlerSet targetsNamed(BattleState& state, BattlerSlot actor, AiTarget target, bool reachableOnly) {
     BattlerSet battlers = battlersInTheBattle(state);
     if (reachableOnly) {
         battlers = removeAbsentTargets(state, battlers);
@@ -157,6 +159,16 @@ BattlerSet aiTargets(BattleState& state, BattlerSlot actor, AiTarget target, boo
     Aim aim{state, actor, battlers};
     const std::size_t row = static_cast<std::size_t>(selector) - static_cast<std::size_t>(AiTargetSelector::SELF);
     return kSelectorRules[row].rule(aim);
+}
+
+}  // namespace
+
+BattlerSet aiTargets(BattleState& state, BattlerSlot actor, AiTarget target, bool reachableOnly) {
+    const BattlerSet named = targetsNamed(state, actor, target, reachableOnly);
+    // The battlers named are left as the targets being made, whether or not any is named (CheckAITarget
+    // :5318-5398).
+    state.targetsBeingMade = TargetsBeingMade{.characters = named.characters.bits, .monsters = named.monsters.bits};
+    return named;
 }
 
 }  // namespace ostinato::battle

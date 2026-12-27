@@ -24,23 +24,14 @@
 // :4255-4265), the next step's first byte among them after a three-byte step. Nothing of a slot's
 // command and attack is left out; the cost's high byte, which CreateAction never stores, is.
 //
-// Two readers read a slot's targets. The action's own run loads them into $B8 (InitPlayerAction
-// :392-393), and a Jump's ready stance reads slot 127's whatever holds it (_gaugefull :5773-5779). Targets
-// a maker stored as $B8 held them reach neither: no such command reads $B8 before setting it — the pose
-// reset, the battle message, Scan and the story event never read it (Cmd_2c :13373-13379, Cmd_25 :13250,
-// Cmd_27 :13274, Cmd_23 :13019-13024), damage over time sets it through ExecSelfAttack (Cmd_22 :13198,
-// :8006-8007), the escape sets it from $3A38 (:5650). After the command, CheckRetal clears $B8 for each
-// battler it considers before it tests it (:12532-12533, read at :12554-12555 and :12584), and for a
-// battler it skips (:12527-12531) neither reads nor writes it. The actions made with $B8 as a step left
-// it — the Gau and Shadow events (_48c4 :12003-12006), the timer's Revert (DecMorphCounter :2827-2829),
-// damage over time (:15015-15018), the party's escape (:15093-15094), the pose reset (:1595-1600) — have
-// their targets left out; the timer's Revert is the one in a battler's counterattacks (CreateRetalAction),
-// and Cmd_04 reaches ExecSelfAttack, which sets $B8 to the member, or queues a script command, without
-// reading them (:4031-4058, :8005-8007). No Jump stance reads slot 127 while one of these holds it: a
-// member's Jump is made in its stance's step, and none of them is made between the step's interrupting
-// actions and the stance. A slot whose low byte alone is known was stored a byte wide over the high byte
-// a step left: a spell with no caster, timers run out (:13032, :13343-13355); the high byte reaches
-// nothing (ExecSelfAttack's wide store replaces it, or the command returns).
+// Two readers read a slot's targets. The action's own run loads them as the targets being made
+// (InitPlayerAction :392-393), and a Jump's ready stance reads slot 127's whatever holds it, held or freed
+// (_gaugefull :5773-5779). An action that knows no targets of its own — the battle message the start makes,
+// a pose reset, Scan, a story event, damage over time, the party's escape — stores the targets being made
+// as it was made, and a spell with no caster and status timers running out store that word's high byte
+// under their own low byte (:13032, :13343-13355), so every slot's two bytes are what the port holds. The
+// targets being made ($B8-$B9, BattleState::targetsBeingMade) are laid beside the command and attack being
+// made.
 
 #include "cartridge/lay/state_layer.h"
 
@@ -73,27 +64,22 @@ constexpr std::uint32_t kTopSlot = kActionSlots - 1;
 // The list's cells: the links, then the commands, targets and costs, a word a slot.
 constexpr std::uint32_t kWordCells = kActionSlots * 2;
 
-// One action as its slot holds it, with which of its targets' bytes the action determines.
+// One action as its slot holds it.
 struct SlotContents {
     std::uint8_t command = 0;
     std::uint8_t attack = 0;
     std::uint16_t targets = 0;
-    bool targetsKnown = true;
-    bool targetsHighKnown = true;
     std::uint8_t mpCost = 0;
 };
 
-// `counterattack`: the action is in a battler's counterattacks.
-SlotContents contentsOf(const battle::Action& action, bool counterattack) {
+SlotContents contentsOf(const battle::Action& action) {
     const battle::StoredWord word = battle::storedWord(action);
     SlotContents contents{.command = static_cast<std::uint8_t>(word.command), .attack = word.attack};
     if (const auto* command = std::get_if<battle::CommandAction>(&action)) {
         contents.mpCost = command->mpCost;
     }
-    const battle::StoredTargets stored = battle::storedTargets(action, counterattack);
-    contents.targets = static_cast<std::uint16_t>(stored.characters.value_or(0) | stored.monsters.value_or(0) << 8);
-    contents.targetsKnown = stored.characters.has_value();
-    contents.targetsHighKnown = stored.monsters.has_value();
+    const battle::StoredTargets stored = battle::storedTargets(action);
+    contents.targets = static_cast<std::uint16_t>(stored.characters | stored.monsters << 8);
     return contents;
 }
 
@@ -181,31 +167,20 @@ void StateLayer::layActionsAsTheCartridgeHoldsIt(const battle::BattleState& stat
         for (std::size_t k = 0; k < list.size(); ++k) {
             const std::uint8_t slot = list[k];
             links[slot] = k + 1 < list.size() ? list[k + 1] : slot;
-            const SlotContents contents = contentsOf((*lists[l].actions)[k], lists[l].counterattacks);
+            const SlotContents contents = contentsOf((*lists[l].actions)[k]);
             const std::uint32_t word = static_cast<std::uint32_t>(slot) * 2;
             layByteAsTheCartridgeHoldsIt(kActionCommand + word, contents.command);
             layByteAsTheCartridgeHoldsIt(kActionCommand + word + 1, contents.attack);
-            if (contents.targetsKnown) {
-                layByteAsTheCartridgeHoldsIt(kActionTargets + word, static_cast<std::uint8_t>(contents.targets & 0xFF));
-                if (contents.targetsHighKnown) {
-                    layByteAsTheCartridgeHoldsIt(kActionTargets + word + 1, static_cast<std::uint8_t>(contents.targets >> 8));
-                } else {
-                    // The high byte the maker's byte-wide store left as it was (see the file's head).
-                    leaveOutAsCarriedToNothing(kActionTargets + word + 1, 1);
-                }
-            } else {
-                // Targets the maker stored as $B8 held them: the action's run loads them into $B8
-                // (InitPlayerAction :392-393), and neither its command nor anything ExecCmd runs after it
-                // reads $B8 before setting it (see the file's head).
-                leaveOutAsCarriedToNothing(kActionTargets + word, 2);
-            }
+            layWordAsTheCartridgeHoldsIt(kActionTargets + word, contents.targets);
             layByteAsTheCartridgeHoldsIt(kActionMp + word, contents.mpCost);
         }
     }
     layAsTheCartridgeHoldsIt(kActionNext, links);
-    // The word being made, which the four makers that set only their command store as their attack.
+    // The word being made, which the four makers that set only their command store as their attack, and the
+    // targets being made, which every maker stores as its targets.
     layByteAsTheCartridgeHoldsIt(kCommandBeingMade, static_cast<std::uint8_t>(state.commandBeingMade));
     layByteAsTheCartridgeHoldsIt(kAttackBeingMade, state.attackBeingMade);
+    layWordAsTheCartridgeHoldsIt(kTargets, state.targetsBeingMade.word());
     // A free top place keeps the targets it last held, which a Jump's ready stance reads: written into a
     // fresh machine from the port's; where the writer's cells hold the lists, left as they hold it with
     // every free slot's.

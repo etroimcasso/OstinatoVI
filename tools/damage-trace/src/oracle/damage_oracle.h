@@ -739,20 +739,6 @@ private:
     // The clock run inside an answer: its reads and writes are the battle program's.
     void clockRuns(bool running) override;
     bool answeringBeforeTheClock_ = false;
-    // CreateAction's copy of the targets is next (kCreateActionTargetsCopy): its reads of $B8-$B9 and its
-    // store into the new action's slot follow.
-    void targetsCopyNext();
-    // CreateAction's copy as it runs: its two reads of $B8-$B9, then its two writes into the slot's targets.
-    struct TargetsCopy {
-        enum class Stage { None, Reading, Storing };
-        Stage stage = Stage::None;
-        int accesses = 0;                 // the reads, then the writes, of this stage made so far
-        std::array<bool, 2> carried{};    // $B8 and $B9: which read found its byte carried into the step
-    };
-    TargetsCopy targetsCopy_;
-    // The copy's part in an access the battle program makes: true where the access is the copy's read of a
-    // carried byte, which the carried-read gate leaves to the copy rule.
-    bool noteTargetsCopy(std::uint32_t cell, std::uint8_t value, bool write);
     // Magic's `tsb $11a4` after it queues the battle event $06 is next (kMagicEventUndodgeable): its read of
     // $11A4 sets a bit in what the last record left, which the spell's own record then replaces before any
     // read, so a carried byte read there reaches nothing (Cmd_02 :3671-3672; InitCmdTarget :4150-4152;
@@ -761,10 +747,6 @@ private:
     bool magicEventUndodgeablePending_ = false;
     // While equipmentChange() runs the command after the refresh, on the cells the refresh left.
     bool commandAfterARefresh_ = false;
-    // The copy rule at a step: a targets byte a copy of a carried $B8 or $B9 filled must be one `state`
-    // leaves out. A line per byte that is compared, naming its slot and command.
-    [[nodiscard]] std::string carriedTargetsCompared(const battle::BattleState& state,
-                                                     const CartridgeStep& step);
     // `routine` called on `step` laid into the cells, with `inFlight` writing what the routine's caller leaves
     // for it once the step is laid; the guest's writes kept while it runs.
     [[nodiscard]] RoutineOnAStep runOnALaidStep(const LoopStep& step, const std::function<void()>& inFlight,
@@ -878,9 +860,6 @@ private:
         // The rings' positions: where a line starts and where the next record is read. Each is the
         // machine's own, and what follows it is laid from it, so the comparison holds it.
         std::set<std::uint32_t> positions;
-        // Cells left out whose value a later read carries to nothing the battle holds, for the state laid:
-        // the carried-read gate passes a read of one.
-        std::set<std::uint32_t> carriedToNothing;
         // Bits of laid cells that have no meaning in the state laid, left out of the comparison and the
         // write-set gate for it.
         std::map<std::uint32_t, std::uint8_t> bitsLeftOut;
@@ -895,9 +874,6 @@ private:
     void leaveOutBits(std::uint32_t at, std::uint8_t bits) override;
     // Hold `count` cells from `at` as a ring's position (LaidState::positions).
     void holdPosition(std::uint32_t at, std::uint32_t count) override;
-    // Leave `count` cells from `at` out, as cells a later read carries to nothing
-    // (LaidState::carriedToNothing).
-    void leaveOutAsCarriedToNothing(std::uint32_t at, std::uint32_t count) override;
     // `cartridge`, where given, holds the ring positions the lines and records are laid from.
     [[nodiscard]] LaidState layState(const battle::BattleState& state,
                                      const BattleCells* cartridge = nullptr);

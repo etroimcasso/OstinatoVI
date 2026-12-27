@@ -55,7 +55,6 @@ void MachineCells::leaveOut(std::uint32_t at, std::uint32_t count) {
 
 void MachineCells::leaveOutBits(std::uint32_t at, std::uint8_t bits) { putBack(at, bits); }
 
-void MachineCells::leaveOutAsCarriedToNothing(std::uint32_t at, std::uint32_t count) { leaveOut(at, count); }
 
 std::uint8_t MachineCells::read(std::uint32_t at) {
     return machine_.vm().read(retropp::MemoryRegion{.at = at, .size = 1})[0];

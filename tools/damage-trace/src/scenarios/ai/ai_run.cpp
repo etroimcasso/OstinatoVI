@@ -107,9 +107,8 @@ namespace {
 // storedTargets() gives in the targets word: the next two bytes the cartridge read, the first of
 // them the next step's for a three-byte step.
 ActionCells stepCells(std::uint8_t command, const std::vector<std::uint8_t>& bytes, const battle::Action& action) {
-    const battle::StoredTargets stored = battle::storedTargets(action, false);
-    return readCells(command, bytes.at(1),
-                     static_cast<std::uint16_t>(stored.characters.value_or(0) | stored.monsters.value_or(0) << 8), 0);
+    const battle::StoredTargets stored = battle::storedTargets(action);
+    return readCells(command, bytes.at(1), static_cast<std::uint16_t>(stored.characters | stored.monsters << 8), 0);
 }
 
 AiRunResult portRunResult(const battle::BattleState& state, battle::BattlerSlot actor,

@@ -87,8 +87,6 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     machine_.escapes()[kGraphicsKey].armed(true);
     machine_.escapes()[kSoundKey].armed(true);
     machine_.escapes()[kLoopFrameWaitKey].armed(true);
-    machine_.escapes()[kTargetsCopyKey].armed(true);
-    targetsCopy_ = TargetsCopy{};
     dispatchReturn_.reset();
     dispatchPushNext_ = false;
     dispatchPushedAt_.reset();
@@ -147,7 +145,6 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     machine_.escapes()[kSoundKey].armed(false);
     machine_.escapes()[kLoopFrameWaitKey].armed(false);
     machine_.escapes()[kLoopHeadKey].armed(false);
-    machine_.escapes()[kTargetsCopyKey].armed(false);
     machine_.escapes()[kMagicEventUndodgeableKey].armed(false);
     machine_.escapes()[kJmpResetKey].armed(false);
     for (const char* key : kJumpKeys) {
@@ -246,12 +243,6 @@ void DamageOracle::clockRuns(bool running) {
         answeringBeforeTheClock_ = std::exchange(answering_, false);
     } else {
         answering_ = answeringBeforeTheClock_;
-    }
-}
-
-void DamageOracle::targetsCopyNext() {
-    if (whole_ && !answering_) {
-        targetsCopy_ = TargetsCopy{.stage = TargetsCopy::Stage::Reading};
     }
 }
 

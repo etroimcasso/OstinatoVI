@@ -641,6 +641,12 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
 
     const PartyLineup lineup = lineupFor(state, start, aux, carry != nullptr ? carry->standing : FinalBattleStage{});
     const BattlerSet fromSetup = placeParty(state, lineup);
+    // The targets being made, which the opening message stores as its own: the slots the setup seats
+    // (InitParty :7720-7830) over the byte the field left above them. A later final-battle stage makes no
+    // message (every stage is front-only with preemptive strikes disabled), so nothing stores its byte.
+    state.targetsBeingMade = TargetsBeingMade{.characters = fromSetup.characters.bits,
+                                              .monsters = carry == nullptr ? start.targetsMonstersByteAtEntry
+                                                                           : std::uint8_t{0}};
     // The setup in force as the party is seated: the formation's, or Gau's coming back, which InitParty writes
     // over the formation's bytes (LoadBattleProp :7973-7977, InitParty :7786-7792) before the battle type can
     // keep Gau away.
@@ -713,6 +719,8 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     if (const auto message = openingMessage(state, aux)) {
         addImmediateAction(state, BattleMessageAction{.message = *message});
     }
+    // Then the start clears the targets being made (InitBattle :6164-6165), which a stage start's Jump stores.
+    state.targetsBeingMade = TargetsBeingMade{};
     // LEGACY VERBATIM (docs/Bugs.md): the run check comes before the battle is laid out, so it
     // reads every monster as standing on both sides of a pincer.
     state.pincerSides = {BattlerSet::allMonsters().monsters, BattlerSet::allMonsters().monsters};

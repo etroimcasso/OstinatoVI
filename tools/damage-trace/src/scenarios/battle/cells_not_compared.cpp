@@ -71,12 +71,6 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
             "DoMonsterAnim :45513-45514, get_mode_bit :45535, AnimType_2f :47873-47874) and the comparison decodes "
             "at every one (cartridge/read/script_attack.cpp, script_monsters.cpp); the first fight on the real machine "
             "reaches the $13, $0B and weapon-attack readers; $00B7 is on kCellsLeftAsTheMachineHasThem"},
-    {.at = kWorkRam + 0x00B8, .count = 2,
-     .why = "the targets of the action being made: an action that runs loads its own (InitPlayerAction :392-393), a "
-            "battler joining the line clears them (:489-490), a player's record sets them (:12662-12663), and "
-            "CheckRetal clears them for each battler it considers (:12532-12533); the one read of them carried into "
-            "a step is CreateAction's copy into the new action's slot (:12960-12961), held by the copy rule "
-            "(carriedTargetsCompared())"},
     {.at = kWorkRam + 0x00BA, .count = 4,
      .why = "the aiming rules and the damage multipliers of the attack being made, the attack's: each attack sets its "
             "rules and multiplier, and every command clears the extra multiplier (ExecCmd :3098)"},

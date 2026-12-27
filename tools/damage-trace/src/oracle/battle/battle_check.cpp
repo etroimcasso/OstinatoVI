@@ -178,29 +178,6 @@ bool aStageStartsBefore(const PortBattle& port, std::size_t step) {
 
 }  // namespace
 
-std::string DamageOracle::carriedTargetsCompared(const battle::BattleState& state,
-                                                 const CartridgeStep& step) {
-    if (step.cellsHoldingCarriedTargets.empty()) {
-        return {};
-    }
-    const LaidState laid = layState(state, &step.cells);
-    std::string lines;
-    for (const std::uint32_t cell : step.cellsHoldingCarriedTargets) {
-        if (!laid.cells.contains(cell) || comparedBits(laid, cell) == 0) {
-            continue;
-        }
-        const std::uint32_t offset = cell - cartridge::cells::kActionTargets;
-        const std::uint32_t word = offset & ~1u;
-        char text[192];
-        std::snprintf(text, sizeof text,
-                      "slot %u, command $%02X: its targets' %s byte came from $B8 carried into the step "
-                      "(CreateAction :12960-12961) and is compared\n",
-                      word / 2, step.cells[cartridge::cells::kActionCommand + word - kWorkRam], (offset & 1u) != 0 ? "high" : "low");
-        lines += text;
-    }
-    return lines;
-}
-
 BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario,
                                       const std::function<PlayedAnswers(PlayedAnswers)>& handedToTheCartridge) {
     const TextCorpus& corpus = text();
@@ -275,7 +252,6 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario,
                 carriedReads(port.steps[step - 1], theirs.carriedReads, &cartridge.steps[step - 1].cells,
                              aStageStartsBefore(port, step) ? CarriedFrom::TheStart : CarriedFrom::AStep);
             lines += named(at + ", carried-read gate", carried);
-            lines += named(at + ", the copy rule", carriedTargetsCompared(ours, theirs));
             if (!carried.empty() && !theirs.stackAtFirstCarriedRead.empty()) {
                 lines += "the stack's top at the first such read, each page from $E0: " +
                          stackTops(theirs.stackAtFirstCarriedRead) + "\n";

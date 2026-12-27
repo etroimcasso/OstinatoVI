@@ -215,6 +215,41 @@ TEST(AttackBeingMade, PalidorsJumpAtTheFrontWritesNothing) {
     EXPECT_EQ(state.attackBeingMade, 0x33);
 }
 
+// --- the targets being made -------------------------------------------------------------------------
+
+TEST(TargetsBeingMade, AnActionThatKnowsNoTargetsStoresTheOnesBeingMadeAndLeavesThem) {
+    // A pose reset writes no $B8 (Cmd_2c :13373-13379): CreateAction stores the word as it stands (:12960-12961).
+    BattleState state = makeBattle();
+    const battle::TargetsBeingMade standing{.characters = 0x05, .monsters = 0x21};
+    state.targetsBeingMade = standing;
+    battle::addImmediateAction(state, battle::ResetBattlePose{.character = BattlerSlot::character(1)});
+    EXPECT_EQ(std::get<battle::ResetBattlePose>(state.immediateActions[0]).targetsStored, standing);
+    EXPECT_EQ(state.topActionSlot.targets.characters.bits, 0x05);
+    EXPECT_EQ(state.topActionSlot.targets.monsters.bits, 0x21);
+    EXPECT_EQ(state.targetsBeingMade, standing);
+}
+
+TEST(TargetsBeingMade, AnAddedCommandWritesItsTargetsAsTheOnesBeingMade) {
+    // A command's maker writes its targets to $B8-$B9 before CreateAction stores them.
+    BattleState state = makeBattle();
+    state.targetsBeingMade = {.characters = 0x05, .monsters = 0x21};
+    battle::addAction(state, kHero,
+                      CommandAction{.command = BattleCommandId::FIGHT, .targets = battle::BattlerSet::of(BattlerSlot::monster(2))});
+    EXPECT_EQ(state.targetsBeingMade, (battle::TargetsBeingMade{.characters = 0x00, .monsters = 0x04}));
+}
+
+TEST(TargetsBeingMade, ASpellNoOneCastStoresItsSpellOverTheMonstersByteBeingMade) {
+    // CondemnDeath :15058-15060 writes the low byte alone; the high byte is the word's as it stood.
+    BattleState state = makeBattle();
+    state.targetsBeingMade = {.characters = 0x05, .monsters = 0x21};
+    battle::addImmediateAction(state, battle::SpellWithoutCaster{.spell = AttackId::DOOM, .target = kHero});
+    const auto& spell = std::get<battle::SpellWithoutCaster>(state.immediateActions[0]);
+    EXPECT_EQ(spell.monstersByteStored, 0x21);
+    EXPECT_EQ(state.targetsBeingMade,
+              (battle::TargetsBeingMade{.characters = static_cast<std::uint8_t>(AttackId::DOOM), .monsters = 0x21}));
+    EXPECT_EQ(state.topActionSlot.targets.monsters.bits, 0x21);
+}
+
 // --- what each action's place stores ----------------------------------------------------------------
 
 TEST(StoredWord, ACommandStoresItsCommandAndAttack) {

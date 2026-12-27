@@ -1734,14 +1734,14 @@ TEST_F(BattleWholeOracleTest, AJumpsReadyStanceAimsAtTheTopSlotsTargets) {
     });
 }
 
-// The sweep's draw whose spell with no caster (command $26) leaves a carried byte in its slot's targets: the
-// spell is stored a byte wide over the high byte the step before left in $B9 (ReraiseEffect :1222-1225,
-// NearFatalEffect :1630-1653, CreateAction :12960-12961), and the comparison leaves that byte out and
-// compares the low one. It runs to its end with the cartridge and the port alike.
+// The sweep's draw whose spell with no caster (command $26) stores its spell a byte wide over the high byte of the
+// targets being made as the step before left it (ReraiseEffect :1222-1225, NearFatalEffect :1630-1653, CreateAction
+// :12960-12961). The port holds that byte (BattleState::targetsBeingMade), and the comparison takes both bytes of
+// the slot's targets. It runs to its end with the cartridge and the port alike.
 constexpr std::array<int, 1> kCarriedHighByteDraws = {96};
 constexpr std::uint8_t kSpellWithNoCasterCommand = 0x26;
 
-TEST_F(BattleWholeOracleTest, ASpellWithNoCastersCarriedHighByteIsTheOneByteLeftOut) {
+TEST_F(BattleWholeOracleTest, ASpellWithNoCastersCarriedHighByteIsCompared) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
@@ -1751,14 +1751,14 @@ TEST_F(BattleWholeOracleTest, ASpellWithNoCastersCarriedHighByteIsTheOneByteLeft
             const trace::BattleCheck check = oracle.checkBattle(drawn);
             EXPECT_EQ(check.differences, "") << "draw " << draw << ": " << trace::describe(drawn);
             EXPECT_TRUE(check.cartridge.ended) << "draw " << draw;
-            bool carried = false;
+            bool stored = false;
             for (const trace::CartridgeStep& step : check.cartridge.steps) {
-                for (const std::uint32_t cell : step.cellsHoldingCarriedTargets) {
-                    const auto slot = static_cast<std::uint8_t>((cell - actionTargets(0)) / 2);
-                    carried = carried || commandIn(step, slot) == kSpellWithNoCasterCommand;
+                for (std::uint8_t slot = 0; slot < cartridge::cells::kActionSlots; ++slot) {
+                    stored = stored || (cellAt(step, cartridge::cells::kActionNext + slot) != cartridge::cells::kFreeSlot &&
+                                        commandIn(step, slot) == kSpellWithNoCasterCommand);
                 }
             }
-            EXPECT_TRUE(carried) << "draw " << draw << " copies no carried byte into a spell with no caster's targets";
+            EXPECT_TRUE(stored) << "draw " << draw << " holds no spell with no caster at a step";
         }
     });
 }

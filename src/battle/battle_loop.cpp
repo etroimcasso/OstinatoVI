@@ -97,11 +97,23 @@ void replaceMimic(BattleState& state, BattlerSlot slot, CommandAction& entry) {
     }
 }
 
-// The command as it will run. A command whose user's statuses changed since it was chosen loses
-// its targets, to be aimed again. An Imp using a command an Imp cannot use fights instead, for no
-// MP, at one target chosen at random from those it had, never one on its own side unless that one
-// fights for the other side.
+// An action about to run: the targets it stores are loaded as the ones being made (InitPlayerAction
+// :390-393).
+void loadTargetsBeingMade(BattleState& state, const Action& action) {
+    const StoredTargets stored = storedTargets(action);
+    state.targetsBeingMade = TargetsBeingMade{.characters = stored.characters, .monsters = stored.monsters};
+}
+
+void loadTargetsBeingMade(BattleState& state, BattlerSet targets) {
+    state.targetsBeingMade = TargetsBeingMade{.characters = targets.characters.bits, .monsters = targets.monsters.bits};
+}
+
+// The command as it will run, its targets loaded as the ones being made. A command whose user's
+// statuses changed since it was chosen loses its targets, to be aimed again. An Imp using a command an
+// Imp cannot use fights instead, for no MP, at one target chosen at random from those it had, never one
+// on its own side unless that one fights for the other side.
 Action prepareAction(BattleState& state, std::optional<BattlerSlot> actor, Action action, bool reaimIfChanged) {
+    loadTargetsBeingMade(state, action);
     auto* command = std::get_if<CommandAction>(&action);
     if (command == nullptr || !actor) {
         return action;
@@ -109,6 +121,7 @@ Action prepareAction(BattleState& state, std::optional<BattlerSlot> actor, Actio
     if (reaimIfChanged && command->command != BattleCommandId::MAGITEK && state.statusChanged.has(*actor)) {
         state.statusChanged.remove(*actor);
         command->targets = {};
+        loadTargetsBeingMade(state, command->targets);
     }
     // An Imp's command past the menu's, or one an Imp can use, keeps its MP cost and its aim (:410-420).
     if (!state.at(*actor).status.has(StatusId::IMP) || !isMenuCommand(command->command)) {
@@ -131,6 +144,7 @@ Action prepareAction(BattleState& state, std::optional<BattlerSlot> actor, Actio
     command->attack = AttackId{};
     const auto target = state.rng.pickFrom(targets);
     command->targets = target ? BattlerSet::of(*target) : BattlerSet{};
+    loadTargetsBeingMade(state, command->targets);
     return action;
 }
 
@@ -215,6 +229,8 @@ void checkCounterattacks(BattleState& state) {
             answerTo = BattlerSet::of(*battler.lastAttacker);
             state.attackedThisStep.add(slot);
         }
+        // The battler it would answer, or none, is left as the targets being made (CheckRetal :12532-12543).
+        loadTargetsBeingMade(state, answerTo);
         if (!state.diedAwaitingCounter.has(slot) && (state.counterattackRunning || answerTo.empty())) {
             return;
         }
@@ -605,6 +621,7 @@ void counterattack(BattleState& state, ActionExecutor& executor, BattlerSlot slo
 // The first action of the line that runs before anything else.
 void runImmediate(BattleState& state, ActionExecutor& executor) {
     Action action = takeImmediateAction(state);
+    loadTargetsBeingMade(state, action);
     state.counterattackRunning = true;
     runCommand(state, executor, std::nullopt, action, ScriptResume::FinishImmediate);
 }
@@ -613,6 +630,8 @@ void runImmediate(BattleState& state, ActionExecutor& executor) {
 // what it already chose, or its AI's turn.
 void prepareTurn(BattleState& state, ActionExecutor& executor, BattlerSlot slot) {
     Battler& battler = state.at(slot);
+    // The pass starts with no targets being made (QueueAction :489-490).
+    state.targetsBeingMade = TargetsBeingMade{};
     if (!battler.advanceWait) {
         battler.advanceWait = 0;
     }
@@ -680,6 +699,8 @@ void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot 
     // LEGACY VERBATIM (docs/Bugs.md): a Jump's stance faces whatever the top place of the waiting
     // actions holds (_gaugefull :5773-5779), which is the Jump's own targets only when the Jump holds it.
     const BattlerSet faced = command->command == BattleCommandId::JUMP ? state.topActionSlot.targets : command->targets;
+    // The stance loads what it faces as the targets being made (:5779-5780).
+    state.targetsBeingMade = TargetsBeingMade{.characters = faced.characters.bits, .monsters = faced.monsters.bits};
     waitForScript(state, {ReadyStance{.actor = slot, .command = command->command, .targets = faced}},
                   ScriptWait{.resume = ScriptResume::NextStep});
 }

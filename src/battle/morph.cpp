@@ -81,12 +81,13 @@ void runDownMorph(BattleState& state, BattlerSlot slot) {
         state.morphCounter = 0;
         saveMorphSupply(state);
         state.morphedBattler.reset();
-        // The Revert is made knowing only its command: its attack is the one last made
-        // (DecMorphCounter :2827-2828).
+        // The Revert is made knowing only its command: its attack and targets are the ones last made
+        // (DecMorphCounter :2827-2829).
         addCounterAction(state, slot,
                          CommandAction{.command = BattleCommandId::REVERT,
                                        .attack = static_cast<AttackId>(state.attackBeingMade),
-                                       .targets = BattlerSet::of(slot)});
+                                       .targets = BattlerSet{BattleSlotMask(state.targetsBeingMade.characters),
+                                                             BattleSlotMask(state.targetsBeingMade.monsters)}});
     }
     state.at(slot).morphGauge = static_cast<std::uint8_t>(state.morphCounter >> 8);
 }

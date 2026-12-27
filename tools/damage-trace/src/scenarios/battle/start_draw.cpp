@@ -489,13 +489,14 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
     game::Party& party = s.cells.party;
     battle::BattleStart& start = s.start;
     // What the field leaves the battle besides the party, from a generator of its own so every other draw is
-    // what it would be without it: the party's z-level and the byte below the first record, any byte, and the
-    // saved play time's seconds.
+    // what it would be without it: the party's z-level and the byte below the first record, any byte, the
+    // saved play time's seconds, and the monsters' byte of the targets being made, any byte.
     takeTheCartridgesTables(start, cartridge);
     std::mt19937 field = generatorOfItsOwn(rng, kFieldLeavingsPlace);
     start.partyZLevel = byte(field);
     start.actorBelowTheRecords = byte(field);
     party.playTimeAtLastSave.seconds = static_cast<std::uint8_t>(upTo(field, kSaveSecondsMost));
+    start.targetsMonstersByteAtEntry = byte(field);
     std::mt19937 past = generatorOfItsOwn(rng, kPastTheRecordsPlace);
     std::array<std::uint8_t, kRecordSize> recordPastTheRecords{};
     for (std::uint8_t& recordByte : recordPastTheRecords) {

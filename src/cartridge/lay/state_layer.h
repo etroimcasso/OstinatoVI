@@ -137,9 +137,6 @@ private:
     void layByteTheGraphicsProgramKeeps(std::uint32_t at, std::uint8_t value);
     void leaveOut(std::uint32_t at, std::uint32_t count) { cells_.leaveOut(at, count); }
     void leaveOutBits(std::uint32_t at, std::uint8_t bits) { cells_.leaveOutBits(at, bits); }
-    void leaveOutAsCarriedToNothing(std::uint32_t at, std::uint32_t count) {
-        cells_.leaveOutAsCarriedToNothing(at, count);
-    }
     void holdPosition(std::uint32_t at, std::uint32_t count) { cells_.holdPosition(at, count); }
 
     CellWriter& cells_;

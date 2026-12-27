@@ -143,6 +143,13 @@ struct BattleStart {
     std::uint8_t partyZLevel = 0;
     std::uint8_t actorBelowTheRecords = 0;
 
+    // The monsters' byte of the targets being made as the field leaves it: the property byte of the upper
+    // tile under the party, which the field writes there on every step (the world map leaves a byte of its
+    // own). The battle message the start makes for a back, pincer, side or preemptive attack stores it as
+    // the monsters' byte of its targets (BattleState::targetsBeingMade), and a Jump's ready stance can face
+    // it while that message holds the top place. 0 by default.
+    std::uint8_t targetsMonstersByteAtEntry = 0;
+
     // The character properties the battle reads for every actor byte (data/character.h): the table's own and
     // zeros past it by default. A battle started from the cartridge takes
     // assets::IngestedContent::characterProperties.

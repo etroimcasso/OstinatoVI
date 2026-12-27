@@ -34,7 +34,8 @@ struct AiRun {
 };
 
 // The battlers `target` names for `actor`'s script. `reachableOnly` drops from the sides the
-// battlers an attack cannot reach. Reading TARGETTING_TARGET uses up the mark it reads.
+// battlers an attack cannot reach. Reading TARGETTING_TARGET uses up the mark it reads. The battlers
+// named, none included, become BattleState::targetsBeingMade.
 BattlerSet aiTargets(BattleState& state, BattlerSlot actor, AiTarget target, bool reachableOnly);
 
 }  // namespace ostinato::battle

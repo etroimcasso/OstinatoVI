@@ -40,7 +40,6 @@ public:
     // The cells, or the bits, put back as the machine held them before the lay's first write of each.
     void leaveOut(std::uint32_t at, std::uint32_t count) override;
     void leaveOutBits(std::uint32_t at, std::uint8_t bits) override;
-    void leaveOutAsCarriedToNothing(std::uint32_t at, std::uint32_t count) override;
     // The machine's battle cells as the lay began; none before a lay has begun.
     [[nodiscard]] const BattleCells* positionsFrom() const override { return laying_ ? &positions_ : nullptr; }
 

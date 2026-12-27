@@ -846,7 +846,11 @@ void attackOnce(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& scr
             if (!attack.record.traits.has(AttackTrait::PHYSICAL) && !attack.params.reflectedOff.empty()) {
                 resolveReflectedAttack(state, hooks, script, attack, maker);
             }
+            // The attack's targets go back to the ones it was made at, which become the targets being made
+            // (ExecAttack :8106-8107).
             attack.targets = attack.scratch.currentTargets;
+            state.targetsBeingMade = TargetsBeingMade{.characters = attack.targets.characters.bits,
+                                                      .monsters = attack.targets.monsters.bits};
             hooks.applyPendingStatuses(state);
             weaponSpellcast(state, attack);
             if (attack.scratch.message) {

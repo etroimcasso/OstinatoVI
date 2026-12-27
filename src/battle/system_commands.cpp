@@ -39,6 +39,15 @@ constexpr std::uint8_t kSeizePower = 16;
 
 constexpr int kElementBits = 8;
 
+// The timers that ran out are four flags in the party's byte of the targets being made, read off its low
+// end one at a time.
+constexpr int kTimerBitsRead = 4;
+
+// A script's change of a variable, in the party's byte of the targets being made: the top bit set for an
+// add or a take-away, the next bit set for a take-away (Cmd_2e :5053-5062).
+constexpr std::uint8_t kVariableChangeAddsOrTakesAwayBit = 0x80;
+constexpr std::uint8_t kVariableChangeTakesAwayBit = 0x40;
+
 // The plain hit a battle's own action makes: no command's rules, aimed at enemies by default.
 void startOwnAttack(AttackInFlight& attack) {
     plainCommandAttack(attack, BattleCommandId::NONE, attack.attack);
@@ -288,6 +297,9 @@ void spellWithoutCaster(BattleState& state, AttackHooks& hooks, BattleScriptBuil
 
 void statusTimersExpire(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                         const StatusTimersExpired& expired) {
+    // Which ran out is read off the party's byte of the targets being made, one bit at a time, shifting
+    // all four out (Cmd_29 :13343-13355).
+    state.targetsBeingMade.characters = static_cast<std::uint8_t>(state.targetsBeingMade.characters >> kTimerBitsRead);
     startOwnAttack(attack);
     attack.command = kNothingShown;
     attack.castingSwirlSuppressed = false;
@@ -375,6 +387,8 @@ void formationChange(BattleState& state, ActionExecutor& executor, BattleScriptB
 }
 
 void setMonsterVisibility(BattleState& state, BattleScriptBuilder& script, const MonsterVisibilityAction& action) {
+    // The monsters' byte of the targets being made keeps only the slots a monster is loaded in (Cmd_24 :13068).
+    state.targetsBeingMade.monsters = static_cast<std::uint8_t>(state.targetsBeingMade.monsters & state.monsterSlotsLoaded);
     BattlerSet hidden;
     BattlerSet revived;
     for (int position = kMonsterSlots - 1; position >= 0; --position) {
@@ -446,6 +460,14 @@ void scan(BattleState& state, BattlerSlot target) {
 }
 
 void changeBattleVariable(BattleState& state, BattlerSlot actor, const BattleVariableAction& action) {
+    // The change is read off the party's byte of the targets being made, which loses its top bit, and the
+    // next bit too where the top bit was clear (a value set rather than added or taken away; Cmd_2e :5053-5058).
+    std::uint8_t& changeByte = state.targetsBeingMade.characters;
+    const bool addsOrTakesAway = (changeByte & kVariableChangeAddsOrTakesAwayBit) != 0;
+    changeByte = static_cast<std::uint8_t>(changeByte & ~kVariableChangeAddsOrTakesAwayBit);
+    if (!addsOrTakesAway) {
+        changeByte = static_cast<std::uint8_t>(changeByte & ~kVariableChangeTakesAwayBit);
+    }
     std::uint8_t& variable = variableOf(state, actor, action.variable);
     switch (action.change) {
     case AiVariableChange::Set:

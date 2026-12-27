@@ -286,6 +286,66 @@ TEST(BattleSim, ARandomRageTakenInOnAnOpeningFramePicksFromTheStartsPosition) {
     EXPECT_EQ(battle.state().rng.position(), static_cast<std::uint8_t>(startsPosition + 4));
 }
 
+TEST(BattleSim, AJumpAnsweredInTheOpeningFacesTheBattleMessagesTargets) {
+    // A Jump's ready stance faces the targets the top place holds (_gaugefull :5773-5780). Through the opening the
+    // start's battle message holds it (InitBattle :6158-6161), storing the slots the setup in force seats — Gau
+    // coming back takes the first empty one (InitParty :7812-7830) — over the byte the field left above them.
+    constexpr std::uint8_t kFieldsByte = 0x8F;
+    std::optional<FormationId> roomForGau;
+    for (const FormationEntry& entry : formations()) {
+        const FormationAux& aux = getFormationAux(entry.id);
+        if (entry.id < FormationId::UNUSED_574 && entry.record.slotEmpty(battle::kMonsterSlots - 1) &&
+            !entry.record.slotEmpty(0) && static_cast<int>(entry.record.monsterId(0)) < 256 &&
+            !aux.characterAiEnabled() && !aux.preemptiveDisabled() && (aux.backPossible() || aux.pincerPossible())) {
+            roomForGau = entry.id;
+            break;
+        }
+    }
+    ASSERT_TRUE(roomForGau.has_value());
+    game::Party party = threeMembers();
+    party.characters[7] = startingRecord(CharacterPropId::GAU);
+    const BattlerSlot terra = BattlerSlot::character(0);
+    battle::NullExecutor executor;
+    for (std::uint8_t frames = 0; frames < 60; ++frames) {
+        battle::BattleStart start = startFor(*roomForGau);
+        start.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, /*onTheVeldt=*/true, false);
+        start.targetsMonstersByteAtEntry = kFieldsByte;
+        start.playTimeFrames = frames;
+        BattleSim battle(start, party, {}, noNames(), noSprites(), executor);
+        if (battle.state().immediateActions.empty()) {
+            continue;
+        }
+        battle.takeRequests();
+        battle.state().at(terra).gauge.setNearlyFull();
+        battle.tick(BattleInput{.timeRunning = true,
+                                .presentationIdle = false,
+                                .playerActions = {{.character = terra,
+                                                   .command = BattleCommandId::JUMP,
+                                                   .targets = BattlerSet::of(BattlerSlot::monster(0))}}});
+        std::optional<BattlerSet> faced;
+        for (int frame = 0; frame < 200 && !faced; ++frame) {
+            battle.tick(BattleInput{.timeRunning = true, .presentationIdle = true});
+            for (const BattleRequest& request : battle.takeRequests()) {
+                const auto* script = std::get_if<battle::RunBattleScript>(&request);
+                if (script == nullptr) {
+                    continue;
+                }
+                for (const battle::BattleScriptCommand& command : script->commands) {
+                    const auto* stance = std::get_if<battle::ReadyStance>(&command);
+                    if (stance != nullptr && stance->actor == terra && stance->command == BattleCommandId::JUMP) {
+                        faced = stance->targets;
+                    }
+                }
+            }
+        }
+        ASSERT_TRUE(faced.has_value());
+        EXPECT_EQ(faced->characters.bits, 0x08);  // Gau's slot
+        EXPECT_EQ(faced->monsters.bits, kFieldsByte);
+        return;
+    }
+    FAIL() << "no start made a battle message";
+}
+
 TEST(BattleSim, AScriptedBattleToAWin) {
     HitsExecutor executor;
     executor.partyDamage = 9999;

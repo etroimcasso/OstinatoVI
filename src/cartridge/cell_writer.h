@@ -45,10 +45,6 @@ public:
     virtual void leaveOut(std::uint32_t at, std::uint32_t count) { static_cast<void>(at), static_cast<void>(count); }
     // `bits` of the cell at `at` that have no meaning in the state being laid.
     virtual void leaveOutBits(std::uint32_t at, std::uint8_t bits) { static_cast<void>(at), static_cast<void>(bits); }
-    // `count` cells from `at` whose bytes a later read carries to nothing the battle holds.
-    virtual void leaveOutAsCarriedToNothing(std::uint32_t at, std::uint32_t count) {
-        static_cast<void>(at), static_cast<void>(count);
-    }
     // `count` cells from `at` that hold a ring's position: where a line starts or the next record is read.
     virtual void holdPosition(std::uint32_t at, std::uint32_t count) { static_cast<void>(at), static_cast<void>(count); }
     // A cell of the graphics program's, laid from the state.
