@@ -222,12 +222,16 @@ void Battle::spendAFrame(const Frame& frame, const FrameSource* source) {
         timeStoppedByMenu_ = stopped;
     }
     // What the Item menu writes on this frame: the member's hands, the inventory and, for a trade or a hand swap, the
-    // member's flag.
+    // member's flag; and, for a trade with the list full and the list item chosen first, the first party slot's weapon
+    // hand.
     const std::optional<ItemMenuChange> trade =
         frame.itemMenuChange || source == nullptr ? frame.itemMenuChange : source->itemMenuChangeOn(framesRun_);
     if (trade) {
         records_.writeInventory(trade->inventory);
         records_.writeHands(trade->slot, trade->weaponHand, trade->shieldHand);
+        if (trade->firstWeaponHand) {
+            records_.writeWeaponHand(0, *trade->firstWeaponHand);
+        }
         if (trade->equipmentChangeFlagged) {
             writeByte(kEquipmentChanged + static_cast<std::uint32_t>(trade->slot), kEquipmentChangedByTheItemMenu);
         }

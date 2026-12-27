@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <optional>
 #include <set>
 #include <span>
@@ -200,11 +201,13 @@ std::string DamageOracle::carriedTargetsCompared(const battle::BattleState& stat
     return lines;
 }
 
-BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario) {
+BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario,
+                                      const std::function<PlayedAnswers(PlayedAnswers)>& handedToTheCartridge) {
     const TextCorpus& corpus = text();
     // The port's battle first: its facings and its player's answers are what the cartridge's frames are handed.
     PortBattle portRun = portBattle(scenario, corpus, monsterSprites(), characterSheetsOf(cartridge_));
-    WholeBattleResult cartridgeRun = wholeBattle(scenario, portRun.facings, portRun.played);
+    WholeBattleResult cartridgeRun = wholeBattle(
+        scenario, portRun.facings, handedToTheCartridge ? handedToTheCartridge(portRun.played) : portRun.played);
     BattleCheck check{.differences = {},
                       .cartridge = std::move(cartridgeRun),
                       .port = std::move(portRun),

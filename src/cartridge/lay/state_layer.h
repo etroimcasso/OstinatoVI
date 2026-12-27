@@ -99,6 +99,8 @@ public:
     void writeInventory(const std::array<battle::ItemRecord, game::kInventorySlots>& records);
     // The two hands' records of the party member in party slot `position` ($2B86 and $2B9A on, five bytes a hand).
     void writeHands(int position, const battle::ItemRecord& weaponHand, const battle::ItemRecord& shieldHand);
+    // Party slot `position`'s weapon hand record alone.
+    void writeWeaponHand(int position, const battle::ItemRecord& weaponHand);
 
     // One cell, a word or a run written as the state.
     void writeByte(std::uint32_t at, std::uint8_t value);

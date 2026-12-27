@@ -2,6 +2,7 @@
 
 #include "scenarios/battle/records.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -157,6 +158,33 @@ battle::BattlerSet drawRecordTargets(std::mt19937& rng, const battle::BattleStat
         }
     }
     return side;
+}
+
+std::optional<battle::PlayerAction> drawPlayerRecordOf(std::mt19937& rng, const battle::BattleState& state,
+                                                       battle::BattlerSlot member, BattleCommandId command,
+                                                       std::optional<AttackId> attack) {
+    const battle::Battler& battler = state.at(member);
+    const bool held = std::any_of(battler.commands.begin(), battler.commands.end(), [&](const battle::MenuCommand& row) {
+        return row.usable && row.command == command;
+    });
+    if (!held) {
+        return std::nullopt;
+    }
+    if (!attack) {
+        attack = drawAttack(rng, state, battler, command);
+        if (!attack) {
+            return std::nullopt;
+        }
+    }
+    battle::PlayerAction record{.character = member,
+                                .command = command,
+                                .attack = *attack,
+                                .targets = drawRecordTargets(rng, state)};
+    if (command == BattleCommandId::X_MAGIC) {
+        record.secondAttack = drawAttack(rng, state, battler, command).value_or(*attack);
+        record.secondTargets = drawRecordTargets(rng, state);
+    }
+    return record;
 }
 
 std::optional<battle::PlayerAction> drawPlayerRecord(std::mt19937& rng, const battle::BattleState& state,

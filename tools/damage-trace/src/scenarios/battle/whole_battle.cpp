@@ -259,7 +259,69 @@ bool scrollsTheBackgroundOn(const battle::RunBattleScript& script) {
     });
 }
 
+// Whether Mimic's memory is as the start left it: no command remembered since.
+bool rememberedTheStart(const battle::MimicMemory& mimic, const battle::MimicMemory& start) {
+    return mimic.last.command == start.last.command && mimic.last.attack == start.last.attack &&
+           mimic.last.targets == start.last.targets && mimic.secondSpell.has_value() == start.secondSpell.has_value() &&
+           mimic.replayJump == start.replayJump;
+}
+
+// Whether a played member's answer waits for a frame its aim names.
+bool aimedAnswer(const PlayedMember& played) {
+    return played.landsOn || played.waitsForTheMimicOf || played.waitsForTheTopSlotHeld;
+}
+
+// The quantity of the battle inventory's first place holding `item`, from place 0, or nothing when none does.
+std::optional<std::uint8_t> firstQuantityOf(const battle::BattleState& state, ItemId item) {
+    for (const battle::BattleItem& place : state.inventory.items) {
+        if (place.item == item) {
+            return place.quantity;
+        }
+    }
+    return std::nullopt;
+}
+
+// `record` as it lands on frame `frame` of kind `kind`, read from `state` as the frame begins.
+PlayedLanding landingOf(const battle::BattleState& state, const battle::PlayerAction& record, LandingFrame kind,
+                        std::uint64_t frame, std::size_t stepsBefore, bool timeStopped,
+                        const battle::MimicMemory& mimicAtTheStart) {
+    const battle::Battler& member = state.at(record.character);
+    const std::optional<battle::ActionPlace>& holder = state.topActionSlot.holder;
+    PlayedLanding landing{.frame = frame,
+                          .kind = kind,
+                          .record = record,
+                          .stepsBefore = stepsBefore,
+                          .standing = member.present && !member.status.hasAny(battle::kFallen),
+                          .muddled = member.status.has(StatusId::CONFUSE),
+                          .zombie = member.status.has(StatusId::ZOMBIE),
+                          .mimicking = state.mimicking,
+                          .mimicRemembersTheStart = rememberedTheStart(state.mimic, mimicAtTheStart),
+                          .mimic = state.mimic,
+                          .lastDanceNone = !state.lastDance,
+                          .memberDancesNone = !member.dance,
+                          .topSlotHeldByAnother = topSlotHolder(state) != nullptr && holder &&
+                                                  holder->battler != record.character,
+                          .timeStopped = timeStopped,
+                          .endUnderWay = state.outcome.has_value()};
+    if (record.command == BattleCommandId::ITEM || record.command == BattleCommandId::THROW) {
+        landing.quantityBefore = firstQuantityOf(state, static_cast<ItemId>(record.attack));
+    }
+    return landing;
+}
+
 }  // namespace
+
+const battle::Action* topSlotHolder(const battle::BattleState& state) {
+    const std::optional<battle::ActionPlace>& holder = state.topActionSlot.holder;
+    if (!holder) {
+        return nullptr;
+    }
+    const std::deque<battle::Action>& list =
+        holder->list == battle::ActionList::Immediate      ? state.immediateActions
+        : holder->list == battle::ActionList::Counterattack ? state.at(*holder->battler).counterActions
+                                                             : state.at(*holder->battler).actions;
+    return holder->position < list.size() ? &list[holder->position] : nullptr;
+}
 
 CharacterBattleSheets characterSheetsOf(const assets::HiRomImage& cartridge) {
     const auto spriteSheets = romRegion(RomAsset::MAP_SPRITE_GFX, Language::EN);
@@ -305,6 +367,8 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         // The frame after which the party's sheets are loaded again: the formation change that scrolls the
         // final battle's background on loads them as the scroll ends (GfxCmd_12 :22121-22124, _c19275 :22093).
         bool loadsThePartysSheetsAfter = false;
+        // The kind of frame a record landing on it lands on.
+        LandingFrame kind = LandingFrame::AScriptsOwnFrame;
     };
     std::deque<Playing> playing;
     std::size_t scripts = 0;
@@ -321,6 +385,11 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
     std::mt19937 player{scenario.played.seed};
     std::array<std::optional<std::uint64_t>, battle::kPartySlots> answerOn{};
     std::array<std::optional<std::uint64_t>, battle::kPartySlots> tradeOn{};
+    // An aimed member's answer waits for the frame it is aimed at; with stopsTimeUntilTheAnswer its stop stands from
+    // the frame its window has opened on until the record lands.
+    std::array<std::optional<std::uint64_t>, battle::kPartySlots> stopsFrom{};
+    // Mimic's memory as the start left it.
+    const battle::MimicMemory mimicAtTheStart = sim.state().mimic;
     // The frames a played member's sub-menu stops battle time on are the run's, and the run's alone clears the stop.
     bool timeStoppedByThePlayer = false;
     // Which played member's menu holds the stop on each frame of it, the first to set it.
@@ -343,6 +412,13 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         answerOn[position] = answer;
         if (played.itemMenuTrade && played.answerAfterFrames > 1) {
             tradeOn[position] = opened + 1 + player() % static_cast<std::uint64_t>(played.answerAfterFrames - 1);
+        }
+        if (played.stopsTimeUntilTheAnswer) {
+            stopsFrom[position] = opened + static_cast<std::uint64_t>(kMenuOpeningFrames);
+            return;
+        }
+        if (aimedAnswer(played)) {
+            return;
         }
         // The command's stop, from A on the command to the menu's close: before the record, on its frame and while the
         // menu closes after it. A stop stands on no frame already played: the first it can stand on is the frame about
@@ -370,9 +446,11 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
     bool menusClosedByTheEnd = false;
     const auto closeTheMenusAtTheEnd = [&] {
         menusClosedByTheEnd = true;
+        stopsFrom = {};
         const std::uint64_t closed = port.frames == 0 ? 0 : port.frames - 1;
         const auto held = stopHeldBy.find(closed);
         const bool standing = port.played.timeStops.contains(closed);
+        port.aStopCutByTheEnd = port.aStopCutByTheEnd || standing;
         std::erase_if(port.played.timeStops, [&](std::uint64_t frame) { return frame > closed; });
         if (standing && held != stopHeldBy.end()) {
             const int closing = scenario.played.members[held->second].menuClosingFrames;
@@ -381,13 +459,49 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
             }
         }
     };
+    // Whether an aimed member's answer, due from answerOn, may land on this frame of kind `kind`: the frame its aim
+    // names, with what Mimic remembers and the top slot as it asks.
+    const auto aimedFrame = [&](const PlayedMember& played, battle::BattlerSlot member, LandingFrame kind) {
+        const battle::BattleState& state = sim.state();
+        if (played.landsOn && kind != *played.landsOn) {
+            return false;
+        }
+        if (const std::optional<MimicRemembers> wanted = played.waitsForTheMimicOf) {
+            const battle::MimicMemory& mimic = state.mimic;
+            if (rememberedTheStart(mimic, mimicAtTheStart)) {
+                return false;
+            }
+            const bool held = *wanted == MimicRemembers::AJump    ? mimic.replayJump
+                              : *wanted == MimicRemembers::XMagic ? !mimic.replayJump && mimic.secondSpell.has_value()
+                                                                  : !mimic.replayJump && !mimic.secondSpell;
+            if (!held) {
+                return false;
+            }
+        }
+        if (played.waitsForTheTopSlotHeld) {
+            const std::optional<battle::ActionPlace>& holder = state.topActionSlot.holder;
+            if (topSlotHolder(state) == nullptr || (holder && holder->battler == member)) {
+                return false;
+            }
+        }
+        return true;
+    };
     // What a played member does on this frame, before its tick: a trade in the Item menu, then its record, drawn from
     // the battle as it stands. A member whose rows let it choose nothing leaves the menu open.
-    const auto playTheMembersOnThisFrame = [&] {
+    const auto playTheMembersOnThisFrame = [&](LandingFrame kind) {
         battle::BattleState& state = sim.state();
+        // Answered together: every played member's answer due, so all land on this frame.
+        bool togetherDue = scenario.played.answeredTogether;
+        for (int position = 0; position < battle::kPartySlots && togetherDue; ++position) {
+            const auto at = static_cast<std::size_t>(position);
+            if (scenario.played.members[at].played) {
+                togetherDue = answerOn[at] && *answerOn[at] <= port.frames;
+            }
+        }
         for (int position = 0; position < battle::kPartySlots; ++position) {
             const battle::BattlerSlot member = battle::BattlerSlot::character(position);
             const auto at = static_cast<std::size_t>(position);
+            const PlayedMember& played = scenario.played.members[at];
             if (tradeOn[at] == port.frames) {
                 tradeOn[at].reset();
                 const ItemMenuWrite written = drawHandsAsTheItemMenuLeavesThem(player, state, member);
@@ -395,17 +509,51 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                 if (written.form == ItemMenuWrite::Form::TheFlagAlone) {
                     state.equipmentChangeFlags[at] = battle::kEquipmentChangedByTheItemMenu;
                 }
-                port.played.trades[port.frames] = itemMenuChangeOf(state, position, flagsTheMember(written));
+                cartridge::ItemMenuChange change = itemMenuChangeOf(state, position, flagsTheMember(written));
+                // With the list full and the list item chosen first the old record lands on the first party slot's
+                // weapon hand.
+                if (written.form == ItemMenuWrite::Form::HandTraded && written.listFull &&
+                    written.chosenFirst == battle::ChosenFirst::TheListItem && position != 0) {
+                    change.firstWeaponHand = battle::recordOf(state.inventory.weaponHands[0]);
+                }
+                port.played.trades[port.frames] = change;
+                port.itemMenuWrites[port.frames] = written;
             }
-            if (answerOn[at] == port.frames) {
+            // A command chosen as the window opened stops battle time until its record lands.
+            if (stopsFrom[at] && *stopsFrom[at] <= port.frames) {
+                stopOn(port.frames, port.frames, at);
+            }
+            bool answers = answerOn[at] == port.frames;
+            if (answerOn[at] && (aimedAnswer(played) || played.stopsTimeUntilTheAnswer ||
+                                 scenario.played.answeredTogether)) {
+                const std::uint64_t due = *answerOn[at];
+                if (due + kLandingWaitAtMost < port.frames) {
+                    answerOn[at].reset();
+                    stopsFrom[at].reset();
+                }
+                answers = answerOn[at] && due <= port.frames && aimedFrame(played, member, kind) &&
+                          (!scenario.played.answeredTogether || togetherDue);
+            }
+            if (answers) {
                 answerOn[at].reset();
-                if (const std::optional<battle::PlayerAction> record = drawPlayerRecord(player, state, member)) {
+                const std::optional<battle::PlayerAction> record =
+                    played.command ? drawPlayerRecordOf(player, state, member, *played.command, played.attack)
+                                   : drawPlayerRecord(player, state, member);
+                if (record) {
                     pressed.push_back(*record);
                     port.played.records[port.frames].push_back(*record);
+                    port.landings.push_back(landingOf(
+                        state, *record, kind, port.frames, port.steps.size(),
+                        state.config.waitMode && port.played.timeStops.contains(port.frames), mimicAtTheStart));
+                    if (stopsFrom[at]) {
+                        stopsFrom[at].reset();
+                        stopOn(port.frames + 1, port.frames + static_cast<std::uint64_t>(played.menuClosingFrames), at);
+                    }
                     // An Item or Throw record's item leaves the list as the menu writes the record, before the
                     // frame's clock takes it in; a trade on the same frame is laid with the list after both.
                     if (record->command == BattleCommandId::ITEM || record->command == BattleCommandId::THROW) {
                         battle::useAnItemFromTheList(state, static_cast<ItemId>(record->attack));
+                        port.landings.back().quantityAfter = firstQuantityOf(state, static_cast<ItemId>(record->attack));
                         const auto traded = port.played.trades.find(port.frames);
                         if (traded == port.played.trades.end()) {
                             port.played.trades[port.frames] = itemMenuChangeOf(state, position, false);
@@ -426,7 +574,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         for (battle::BattleRequest& request : sim.takeRequests()) {
             if (std::holds_alternative<battle::OpenBattleScene>(request)) {
                 for (const Frame& frame : scenario.model.openingFrames()) {
-                    playing.push_back(Playing{.frame = frame, .opening = true});
+                    playing.push_back(Playing{.frame = frame, .opening = true, .kind = LandingFrame::TheOpening});
                 }
                 // The opening's looks: cleared, every sheet loaded, a fade turn and a look refresh for each
                 // party slot, and one refresh more.
@@ -464,19 +612,20 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                     // frame wait that refreshes a look.
                     if (!wait->theBattlesOwn) {
                         for (const Frame& frame : scenario.model.celebrationMenuFrames()) {
-                            playing.push_back(Playing{.frame = frame});
+                            playing.push_back(Playing{.frame = frame, .kind = LandingFrame::TheCelebration});
                         }
                     } else {
                         port.wrapUpWaitFrom = port.frames + playing.size();
                         playing.insert(playing.end(), static_cast<std::size_t>(wait->frames),
-                                       Playing{.frame = Frame{.clockCalled = true, .refreshesALook = true}});
+                                       Playing{.frame = Frame{.clockCalled = true, .refreshesALook = true},
+                                               .kind = LandingFrame::AWrapUpWait});
                     }
                 } else {
                     // A won battle's celebration with the fanfare: the fanfare's two frames, the clock
                     // called on each, before event 1's script.
                     if (celebrating && isVictoryEvent(request)) {
                         for (const Frame& frame : scenario.model.celebrationFanfareFrames()) {
-                            playing.push_back(Playing{.frame = frame});
+                            playing.push_back(Playing{.frame = frame, .kind = LandingFrame::TheCelebration});
                         }
                     }
                     const ScriptTime time = scrolling                   ? ScriptTime::StoppedThenRunning
@@ -484,10 +633,12 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                                                                        : ScriptTime::Running;
                     const std::vector<Frame> frames = scenario.model.scriptFrames(scripts++, time);
                     const std::size_t before = playing.size();
-                    for (const Frame& frame : frames) {
-                        playing.push_back(Playing{.frame = frame});
-                    }
                     const std::size_t own = frames.size() - static_cast<std::size_t>(battle::kScriptTailFrames);
+                    for (std::size_t frame = 0; frame < frames.size(); ++frame) {
+                        playing.push_back(Playing{.frame = frames[frame],
+                                                  .kind = frame < own ? LandingFrame::AScriptsOwnFrame
+                                                                      : LandingFrame::AScriptsTail});
+                    }
                     // The scroll ends after the script's frames with time stopped, at once when the model gives
                     // it none; the formation change that scrolls the background on loads the party's sheets
                     // again there.
@@ -565,9 +716,9 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
     // battle's tick, which first takes what the first member's sheet left past the records and the data bank
     // the refresh's load left below the first record. A step's frame records that hand. The frame whose tick gives
     // the battle its outcome is kept.
-    const auto playFrame = [&](Frame played, bool idle, bool aStep) {
+    const auto playFrame = [&](Frame played, bool idle, bool aStep, LandingFrame kind) {
         beginFrame(played);
-        playTheMembersOnThisFrame();
+        playTheMembersOnThisFrame(kind);
         if (played.refreshesALook) {
             battle::refreshPartyMemberLook(looks, battle::shownBattleOf(sim.state()), sheets);
         }
@@ -592,7 +743,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
     for (std::size_t frame = 0; frame < openingFrames && !sim.result(); ++frame) {
         const Frame played = playing.front().frame;
         playing.pop_front();
-        playFrame(played, false, false);
+        playFrame(played, false, false, LandingFrame::TheOpening);
     }
     // The run shown settled: it closed, stalled or reset.
     const auto settled = [&] {
@@ -609,6 +760,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         bool endsTheScroll = false;
         bool loadsThePartysSheetsAfter = false;
         bool aStep = false;
+        LandingFrame kind = LandingFrame::AnotherFrame;
         if (playing.empty()) {
             if (sim.shownFromTheCartridge()) {
                 // The run shown waits on this frame: a loop frame wait, whose cells were taken as the battle program
@@ -628,6 +780,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                 // since the battle's last tick, which the tick takes before anything else, and the byte below the
                 // records as the step's refresh read it, written after the tick.
                 aStep = true;
+                kind = LandingFrame::TheLoopsWait;
                 port.steps.push_back(sim.state());
                 // The loop is entered as its first frame wait comes, in the tick about to run: a step's record is the
                 // state as the wait finds it, with the loop's first advance made.
@@ -651,9 +804,18 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                         command->command = write.command;
                     }
                 }
+                for (const StepStatusWrite& write : scenario.portStatusWrites) {
+                    if (write.step + 1 == port.steps.size()) {
+                        StatusSet& status = sim.state().at(write.member).status;
+                        for (std::size_t byte = 0; byte < status.bytes.size(); ++byte) {
+                            status.bytes[byte] = static_cast<std::uint8_t>(status.bytes[byte] | write.added.bytes[byte]);
+                        }
+                    }
+                }
             }
         } else {
             played = playing.front().frame;
+            kind = playing.front().kind;
             endsTheScroll = playing.front().endsTheScroll;
             loadsThePartysSheetsAfter = playing.front().loadsThePartysSheetsAfter;
             const bool opening = playing.front().opening;
@@ -664,7 +826,7 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         }
         const bool shownBefore = sim.shownFromTheCartridge();
         const std::size_t requestsBeforeTheTick = port.requests.size();
-        playFrame(played, idle, aStep);
+        playFrame(played, idle, aStep, kind);
         if (aStep) {
             // The tick wrote the frame's hand and the clock's writers over it; the step's refresh read what stood.
             port.steps.back().actorLeftBelowTheRecords = sim.state().actorLeftBelowTheRecords;

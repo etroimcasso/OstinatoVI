@@ -30,9 +30,9 @@
 #include "oracle/battle/measured_start.h"
 #include "oracle/damage_oracle.h"
 #include "scenarios/battle/battle_draw.h"
-#include "scenarios/battle/played.h"
 #include "scenarios/battle/commands.h"
 #include "scenarios/battle/intake.h"
+#include "scenarios/battle/played.h"
 #include "scenarios/battle/start.h"
 #include "scenarios/battle/start_draw.h"
 #include "scenarios/battle/whole_battle.h"
@@ -46,7 +46,9 @@ using namespace ostinato;
 namespace {
 
 // One drawn battle checked whole, with the rows it reached and what it was aimed at.
-DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& drawn) {
+DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& drawn,
+                         std::vector<std::string_view> (*reachedBy)(const trace::BattleScenario&,
+                                                                    const trace::BattleCheck&) = trace::battleReached) {
     const trace::BattleScenario& s = drawn.scenario;
     trace::BattleCheck check;
     try {
@@ -57,7 +59,7 @@ DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& 
     }
     std::vector<std::string_view> reached;
     if (check.differences.empty()) {
-        reached = trace::battleReached(s, check);
+        reached = reachedBy(s, check);
     }
     const bool aimed = drawn.aim != trace::BattleAim::None;
     std::string described = trace::describe(s);
@@ -400,9 +402,21 @@ constexpr std::array<Sweep, 42> kSweeps{{
     {.name = "battle-played",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          return checkedBattle(oracle, trace::drawPlayedBattle(rng, oracle.text(), oracle.monsterSprites(),
-                                                              oracle.noDanceBackground(), oracle.cartridge()));
+                                                              oracle.noDanceBackground(), oracle.cartridge()),
+                              trace::playedBattleReached);
      },
-     .briefDraws = 2},
+     .reach = trace::playedBattleReachRows,
+     .briefDraws = 2,
+     .aim = [](trace::DamageOracle& oracle, std::mt19937& rng, std::string_view row) -> std::optional<DrawResult> {
+         const std::optional<trace::BattleAim> aim = trace::playedAimFor(row);
+         if (!aim) {
+             return std::nullopt;
+         }
+         return checkedBattle(oracle,
+                              trace::drawAimedPlayedBattle(rng, oracle.text(), oracle.monsterSprites(),
+                                                           oracle.noDanceBackground(), oracle.cartridge(), *aim),
+                              trace::playedBattleReached);
+     }},
     {.name = "intake",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const trace::IntakeCase c = trace::drawIntakeCase(rng, oracle.text(), oracle.monsterSprites(),

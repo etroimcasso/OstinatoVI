@@ -31,23 +31,9 @@
 
 #include "scenarios/battle/battle_draw.h"
 #include "scenarios/battle/commands.h"
+#include "scenarios/battle/item_menu_write.h"
 
 namespace ostinato::trace {
-
-// What the battle's Item menu wrote for one party member (battle/item_menu_writes.h): nothing but the flag, the two
-// hands swapped, two places of the list swapped, or a hand traded with a place in the order the player chose them —
-// the same item the hand holds, or with the list full so the old record found no place.
-struct ItemMenuWrite {
-    enum class Form : std::uint8_t { TheFlagAlone, HandsSwapped, ListPlacesSwapped, HandTraded };
-    Form form = Form::TheFlagAlone;
-    battle::ChosenFirst chosenFirst = battle::ChosenFirst::TheListItem;
-    bool sameItem = false;
-    bool listFull = false;
-};
-
-// Whether the write sets the member's equipment-change flag: all but a list swap and the same item chosen with the
-// list item first, which write nothing.
-[[nodiscard]] bool flagsTheMember(const ItemMenuWrite& written);
 
 // A loop step whose party slots' equipment-change flags (BattleState::equipmentChangeFlags) are set, and a
 // command made after the refresh by a party member it refreshed, with the command's attack, targets and
@@ -85,9 +71,9 @@ struct EquipmentChangeCase {
                                                           const assets::HiRomImage& cartridge);
 
 // The records of the party member in `slot`, who holds a record, as the battle's Item menu leaves them, drawn as
-// drawEquipmentChangeCase() draws a flagged member's: a Genji Glove worn first one member in sixteen, then the
-// form and the write. Returns what was written; a member the list offers no trade is left as they were, the flag
-// alone.
+// drawEquipmentChangeCase() draws a flagged member's form and write. The Item menu writes the hands and the list alone:
+// no relic is worn first, as drawEquipmentChangeCase() wears a Genji Glove over a step it lays whole. Returns what was
+// written; a member the list offers no trade is left as they were, the flag alone.
 ItemMenuWrite drawHandsAsTheItemMenuLeavesThem(std::mt19937& rng, battle::BattleState& state, battle::BattlerSlot slot);
 
 // A case drawn for a row of the equipment sweep's table, and whether it reached the row.

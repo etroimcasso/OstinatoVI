@@ -597,9 +597,6 @@ std::optional<CommandListsCase> drawListsOnce(std::mt19937& rng, const TextCorpu
 }  // namespace
 
 ItemMenuWrite drawHandsAsTheItemMenuLeavesThem(std::mt19937& rng, battle::BattleState& state, battle::BattlerSlot slot) {
-    if (oneIn(rng, 16)) {
-        wearAGenjiGlove(state, slot);
-    }
     return changeTheHands(rng, state, slot, {}).value_or(ItemMenuWrite{});
 }
 

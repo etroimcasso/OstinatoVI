@@ -19,6 +19,8 @@
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 #include "battle/player_intake.h"
+#include "ostinato/attack_id.h"
+#include "ostinato/battle_command_id.h"
 
 namespace ostinato::trace {
 
@@ -39,6 +41,14 @@ namespace ostinato::trace {
 // Nothing when no row of its menu can be chosen, or the row drawn needs a spell and none can be cast.
 [[nodiscard]] std::optional<battle::PlayerAction> drawPlayerRecord(std::mt19937& rng, const battle::BattleState& state,
                                                                    battle::BattlerSlot member);
+
+// One record for the party member in `member` carrying `command`, with `attack` where it is given and otherwise the
+// attack drawPlayerRecord() draws for the command, and its targets drawn as drawPlayerRecord() draws them; X-Magic's
+// second spell is drawn as well. Nothing when no row of the member's menu holds the command and can be chosen, or the
+// command needs a spell and none can be cast.
+[[nodiscard]] std::optional<battle::PlayerAction> drawPlayerRecordOf(std::mt19937& rng, const battle::BattleState& state,
+                                                                     battle::BattlerSlot member, BattleCommandId command,
+                                                                     std::optional<AttackId> attack = std::nullopt);
 
 // Targets for a record or an action: none (one in four), one battler present, or every battler present on one
 // side.

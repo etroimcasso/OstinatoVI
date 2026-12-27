@@ -649,5 +649,27 @@ TEST_F(CartridgeBattleTest, AnItemMenuTradeIsLaidAsItsFrameBegins) {
     EXPECT_EQ(first.firstInventoryRecord, std::vector<std::uint8_t>(trade.inventory[0].begin(), trade.inventory[0].end()));
 }
 
+// A trade with the list full and the list item chosen first writes the hand's old record over the first party slot's
+// weapon hand (ItemMenuChange::firstWeaponHand, :21687-21694): laid as the frame begins, after the trading slot's own.
+TEST_F(CartridgeBattleTest, AFullListTradeWritesTheOldRecordOverTheFirstWeaponHand) {
+    constexpr int kTrader = 2;
+    const std::vector<Call> script{calls()[1]};
+    cartridge::ItemMenuChange trade{.slot = kTrader,
+                                    .weaponHand = {0x11, 0x12, 0x13, 0x14, 0x15},
+                                    .shieldHand = {0x21, 0x22, 0x23, 0x24, 0x25},
+                                    .firstWeaponHand = battle::ItemRecord{0x41, 0x42, 0x43, 0x44, 0x45}};
+    trade.inventory.fill(battle::ItemRecord{0x51, 0x00, 0x00, 0x01, 0x00});
+    const std::map<std::uint64_t, cartridge::ItemMenuChange> trades{{0, trade}};
+    const std::vector<RecordsAtAClock> clocks = recordsAtTheClocks(image(), content(), script, Driver::AFrameAtATime, {},
+                                                                   noRecordWaiting(), 0, {}, trades);
+    ASSERT_FALSE(clocks.empty());
+    const RecordsAtAClock& first = clocks.front();
+    EXPECT_EQ(std::vector<std::uint8_t>(first.hands.begin(), first.hands.begin() + battle::kItemRecordBytes),
+              std::vector<std::uint8_t>(trade.firstWeaponHand->begin(), trade.firstWeaponHand->end()));
+    const std::size_t place = kTrader * cartridge::cells::kHandItemSize;
+    EXPECT_EQ(std::vector<std::uint8_t>(first.hands.begin() + place, first.hands.begin() + place + battle::kItemRecordBytes),
+              std::vector<std::uint8_t>(trade.weaponHand.begin(), trade.weaponHand.end()));
+}
+
 }  // namespace
 }  // namespace ostinato::test

@@ -30,13 +30,17 @@ namespace ostinato::cartridge {
 // traded with a place of the list, two hands swapped or two places swapped. `slot` is the party slot whose hands are
 // written; the hands and the inventory are the records as the menu leaves them (battle::recordOf()). A trade and a
 // hand swap set the slot's equipment-change flag ($2F30) to kEquipmentChangedByTheItemMenu, which the loop's next
-// step reads (`equipmentChangeFlagged`); a use and a list swap set none.
+// step reads (`equipmentChangeFlagged`); a use and a list swap set none. A trade with the list full and the list item
+// chosen first writes the hand's old record over the first party slot's weapon hand (battle::tradeAHandForAListPlace(),
+// a bug of the original's in docs/Bugs.md): `firstWeaponHand` is that record, laid after the slot's own hands, for a
+// slot other than the first.
 struct ItemMenuChange {
     int slot = 0;
     battle::ItemRecord weaponHand{};
     battle::ItemRecord shieldHand{};
     std::array<battle::ItemRecord, game::kInventorySlots> inventory{};
     bool equipmentChangeFlagged = true;
+    std::optional<battle::ItemRecord> firstWeaponHand;
     friend bool operator==(const ItemMenuChange&, const ItemMenuChange&) = default;
 };
 inline constexpr std::uint8_t kEquipmentChangedByTheItemMenu = battle::kEquipmentChangedByTheItemMenu;

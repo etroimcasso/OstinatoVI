@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "assets/rom_reader.h"
+#include "battle/action_queue.h"
 #include "battle/battle_requests.h"
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
@@ -31,12 +32,15 @@
 #include "data/character_battle_sheet.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
+#include "ostinato/attack_id.h"
+#include "ostinato/battle_command_id.h"
 #include "ostinato/status_set.h"
 
 #include "cartridge/cells/cell_writers.h"
 #include "cartridge/course.h"
 #include "cartridge/lay/first_step.h"
 #include "cartridge/read/script.h"
+#include "scenarios/battle/item_menu_write.h"
 #include "scenarios/battle/presentation_model.h"
 #include "scenarios/battle/script_shown.h"
 #include "scenarios/battle/start.h"
@@ -88,6 +92,25 @@ struct AbandonedWindow {
     int frames = 0;             // the frames it stays open
     int endsBeforeTheStop = 0;  // the frames between its close and the answer's own stop, or the record with none
 };
+
+// The kind of frame a record lands on, as the port's run plays the frames: one of the opening's, the loop's frame
+// wait, one of a script's own frames or of the four of its tail, one of the wrap-up's waits, one of the celebration's
+// (its menus closing and its fanfare), or another — an idle frame once the battle has its outcome, or a frame of the
+// cartridge's battle program shown as the battle.
+enum class LandingFrame : std::uint8_t {
+    TheOpening,
+    TheLoopsWait,
+    AScriptsOwnFrame,
+    AScriptsTail,
+    AWrapUpWait,
+    TheCelebration,
+    AnotherFrame,
+};
+
+// What Mimic remembers that a played member's record waits for: a command, X-Magic's two spells, or a Jump
+// (battle::MimicMemory), written since the battle began.
+enum class MimicRemembers : std::uint8_t { ACommand, XMagic, AJump };
+
 struct PlayedMember {
     bool played = false;
     int answerAfterFrames = 0;
@@ -97,13 +120,41 @@ struct PlayedMember {
     int menuClosingFrames = 0;
     std::optional<AbandonedWindow> abandonedWindow;
     bool itemMenuTrade = false;
+    // What an aimed battle gives the answer. The record lands on the first frame from answerAfterFrames on that is of
+    // the kind `landsOn` names, on which Mimic remembers what `waitsForTheMimicOf` names, and on which an action other
+    // than the member's own holds the top action slot where `waitsForTheTopSlotHeld` is set; a member still waiting
+    // kLandingWaitAtMost frames on leaves its menu open. Its command is `command` and its attack `attack` where they
+    // are given, in place of what drawPlayerRecord() draws (drawPlayerRecordOf()); with `stopsTimeUntilTheAnswer` the
+    // command is chosen as the window has opened, so battle time stands from then to the record and while the menu
+    // closes after it (subMenuFrames and the abandoned window are not drawn for it).
+    std::optional<LandingFrame> landsOn;
+    std::optional<MimicRemembers> waitsForTheMimicOf;
+    bool waitsForTheTopSlotHeld = false;
+    std::optional<BattleCommandId> command;
+    std::optional<AttackId> attack;
+    bool stopsTimeUntilTheAnswer = false;
 };
 
+// The most frames past its answer's frame an aimed record waits for the frame it is aimed at.
+inline constexpr std::uint64_t kLandingWaitAtMost = 2'000;
+
 // The menus of a battle with a player, for each party slot, and the seed of the generator the port's run draws each
-// record and each trade from, in the order it comes to them, so a battle drawn twice is answered twice alike.
+// record and each trade from, in the order it comes to them, so a battle drawn twice is answered twice alike. With
+// `answeredTogether` every played member's record lands on one frame: the first on which every played member's menu
+// is open and its answer due.
 struct PlayedMenus {
     std::array<PlayedMember, battle::kPartySlots> members{};
     std::uint32_t seed = 0;
+    bool answeredTogether = false;
+};
+
+// Statuses added to a party member in the port's state at a loop step's frame wait, once that step's state is
+// recorded: the port's side of the StepCellWrite that writes the same status bytes into the member's cells on the
+// cartridge's side.
+struct StepStatusWrite {
+    std::size_t step = 0;
+    battle::BattlerSlot member = battle::BattlerSlot::character(0);
+    StatusSet added;
 };
 
 // The frames the battle menu's window takes to open before anything can be chosen in it.
@@ -120,6 +171,7 @@ struct BattleScenario {
     std::vector<StepCellWrite> cartridgeWrites{};
     // Written into the port's side only (portBattle()).
     std::vector<StepCommandWrite> portWrites{};
+    std::vector<StepStatusWrite> portStatusWrites{};
     // The port's battle is the cartridge's battle program kept beside it, shown from the first tick
     // (battle::BattleSim::showTheRunFromTheFirstTick()): the port takes no step of its own, and every loop frame wait
     // is the run's. The battle must be one that keeps a run (PortBattle::keptARun).
@@ -250,6 +302,33 @@ struct WholeBattleResult {
     std::vector<UnwrittenRead> readsBeyondTheBattlesCellsAfterTheJump;
 };
 
+// A played member's record as it landed, read from the port's state as the frame began, before the menu's write of an
+// Item or Throw record's use: the frame and its kind, the record, the loop steps recorded by then, the member's
+// standing and statuses, Mimic's mark and memory, the dance last danced and the member's own, the top action slot,
+// battle time stopped by a menu and the battle's end under way; for an Item or Throw record, the quantity of the
+// list's first place holding its item before the use and after it. Battle time stands stopped by a menu under wait mode
+// alone.
+struct PlayedLanding {
+    std::uint64_t frame = 0;
+    LandingFrame kind = LandingFrame::AnotherFrame;
+    battle::PlayerAction record;
+    std::size_t stepsBefore = 0;
+    bool standing = true;
+    bool muddled = false;
+    bool zombie = false;
+    bool mimicking = false;
+    // Mimic's memory as the start left it, untouched by any command since.
+    bool mimicRemembersTheStart = false;
+    battle::MimicMemory mimic;
+    bool lastDanceNone = false;
+    bool memberDancesNone = false;
+    bool topSlotHeldByAnother = false;
+    bool timeStopped = false;
+    bool endUnderWay = false;
+    std::optional<std::uint8_t> quantityBefore;
+    std::optional<std::uint8_t> quantityAfter;
+};
+
 // The port's whole battle over the same scenario: its state at each loop step's frame wait, before the
 // frame runs, and every request in order.
 struct PortBattle {
@@ -288,6 +367,11 @@ struct PortBattle {
     // What the player of a battle with a player did, by frame: the records handed to the battle, the frames a sub-menu
     // stopped battle time on, and the Item menu's trades, each as the port's run made it.
     PlayedAnswers played;
+    // Each played record as it landed, in order, and what the Item menu wrote at each trade, by frame. A stop under
+    // way when the battle's end closed the menus was cut there.
+    std::vector<PlayedLanding> landings;
+    std::map<std::uint64_t, ItemMenuWrite> itemMenuWrites;
+    bool aStopCutByTheEnd = false;
     // The frame the wrap-up's wait begins on, once it has been asked for.
     std::optional<std::uint64_t> wrapUpWaitFrom;
     // The battle kept the cartridge's battle program running beside it (battle::jumpsArePossible()).
@@ -313,6 +397,10 @@ struct PortBattle {
 // past the party's records.
 [[nodiscard]] PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text,
                                     const MonsterSprites& sprites, const CharacterBattleSheets& sheets);
+
+// The action holding the top action slot, if any: the slot's targets, compared at every step, are what a Jump's ready
+// stance reads.
+[[nodiscard]] const battle::Action* topSlotHolder(const battle::BattleState& state);
 
 // The party's sprite sheets, read in place from `cartridge`. Throws std::runtime_error for a cartridge
 // whose sheets have no known place.

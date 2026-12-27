@@ -89,6 +89,12 @@ void StateLayer::writeHands(int position, const battle::ItemRecord& weaponHand, 
     }
 }
 
+void StateLayer::writeWeaponHand(int position, const battle::ItemRecord& weaponHand) {
+    const auto place = static_cast<std::uint32_t>(position) * kHandItemSize;
+    writeBytes(retropp::MemoryRegion{.at = kWeaponHands + place, .size = static_cast<std::uint32_t>(weaponHand.size())},
+               weaponHand);
+}
+
 void StateLayer::writeItemsObtainedTail(const battle::ItemsObtainedTail& tail) {
     const std::vector<std::uint8_t> bytes = recordsOf(tail);
     writeBytes(retropp::MemoryRegion{.at = kItemsObtainedTailRecords, .size = static_cast<std::uint32_t>(bytes.size())},

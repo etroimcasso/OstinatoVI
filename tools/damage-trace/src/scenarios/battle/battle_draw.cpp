@@ -1,6 +1,7 @@
 // The battle sweep's draws, aimed and plain, and the reach table's rows.
 
 #include "scenarios/battle/battle_draw.h"
+#include "scenarios/battle/played.h"
 
 #include <algorithm>
 #include <array>
@@ -288,20 +289,6 @@ constexpr auto kNoActor = static_cast<CharacterPropId>(0xFF);
 // offset or a party slot's as its attack (CreateImmediateAction :12885-12886).
 constexpr std::uint8_t kPartyEscapeCommand = static_cast<std::uint8_t>(battle::kPartyEscapeCommand);
 constexpr std::uint8_t kPartySlotOffsetsEnd = battle::kPartySlots * 2;
-
-// The action holding the top action slot at a loop step, if any: the slot's targets, compared at every
-// step, are what a Jump's ready stance reads.
-const battle::Action* topSlotHolder(const battle::BattleState& state) {
-    const std::optional<battle::ActionPlace>& holder = state.topActionSlot.holder;
-    if (!holder) {
-        return nullptr;
-    }
-    const std::deque<battle::Action>& list =
-        holder->list == battle::ActionList::Immediate      ? state.immediateActions
-        : holder->list == battle::ActionList::Counterattack ? state.at(*holder->battler).counterActions
-                                                             : state.at(*holder->battler).actions;
-    return holder->position < list.size() ? &list[holder->position] : nullptr;
-}
 
 constexpr std::string_view kTerrasEventName = "Terra's Magic and her event";
 
@@ -1171,6 +1158,9 @@ AimedBattle drawAimedBattleScenario(std::mt19937& rng, const TextCorpus& text, c
                                     BattleBackgroundId noDanceBackground,
                                     const assets::HiRomImage& cartridge, BattleAim aim,
                                     const std::optional<StartScenario>& measuredStart) {
+    if (isPlayedAim(aim)) {
+        return drawAimedPlayedBattle(rng, text, sprites, noDanceBackground, cartridge, aim);
+    }
     AimedBattle drawn{.aim = aim};
     if (measuredBattleOf(aim) && !measuredStart) {
         throw std::invalid_argument("a battle aimed at " + std::string{aimName(aim)} +
@@ -1262,8 +1252,8 @@ std::string_view aimName(BattleAim aim) {
             return kReachRows[kReturnedThroughTheDispatchRow];
         case BattleAim::LevelUpThroughABonusStallingThroughABreak: return kReachRows[kStalledThroughABreakRow];
         case BattleAim::PickOfACommandRunningTheLoopNested: return kReachRows[kRanTheLoopNestedRow];
+        default: return playedAimName(aim);
     }
-    return "nothing";
 }
 
 std::optional<BattleAim> aimFor(std::string_view row) {
@@ -1307,7 +1297,7 @@ std::optional<BattleAim> aimFor(std::string_view row) {
             return aim;
         }
     }
-    return std::nullopt;
+    return playedAimFor(row);
 }
 
 std::string describe(const BattleScenario& scenario) {

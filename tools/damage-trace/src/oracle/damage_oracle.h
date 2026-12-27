@@ -420,8 +420,12 @@ public:
     // carried-read gates, the requests compared in order, and the battle's end — one line per difference,
     // stopping at the first step that parts. A battle past the frame cap on either side is one line, naming the
     // frame the port's battle had its outcome on when it had one (PortBattle::outcomeFrame). Needs
-    // useMonsterSprites() and useText().
-    [[nodiscard]] BattleCheck checkBattle(const BattleScenario& scenario);
+    // useMonsterSprites() and useText(). With `handedToTheCartridge`, the cartridge's side is handed what it makes of
+    // the port's player's answers in their place: a record, a trade or a stop taken out shows the battle differing
+    // where the player's answer is the cartridge's to take in.
+    [[nodiscard]] BattleCheck checkBattle(
+        const BattleScenario& scenario,
+        const std::function<PlayedAnswers(PlayedAnswers)>& handedToTheCartridge = {});
 
     // The case's records taken in (GetPlayerAction), called as the battle's clock calls it on every frame
     // it runs (UpdateBattleTime :2671), on the frame the loop's frame wait gives it — the loop's call of the
