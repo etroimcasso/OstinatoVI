@@ -24,8 +24,9 @@
 // scene before the battle's first step.
 //
 // A tick first takes in the bytes the sheet left, the byte the frame's work left and the player's
-// commands. Battle time then advances on every tick; the battle loop takes its step only on a tick the
-// presentation is idle. Once the battle has an outcome the loop takes no more steps: on that tick and
+// commands. The first tick the presentation is idle enters the loop (enterTheLoop()), before its battle time, so the
+// opening's ticks draw random numbers from where the start's rolls left them. Battle time then advances on every
+// tick; the battle loop takes its step only on a tick the presentation is idle. Once the battle has an outcome the loop takes no more steps: on that tick and
 // on every idle tick after it, the executor plays the battle's end on to the next script it asks for
 // (ActionExecutor::continueBattleEnd()), so the end's scripts take their frames with battle time
 // running through them. When the end has nothing left to play, the party is handed back and the scene
@@ -122,6 +123,8 @@ public:
     // The run is the battle shown from the first tick: the port's own battle takes no step, and the run's calls are
     // handed on from its opening. Throws std::logic_error with no run, or once a tick has run.
     void showTheRunFromTheFirstTick();
+    // The loop has been entered: a tick the presentation was idle on has run (battle::enterTheLoop()).
+    [[nodiscard]] bool loopEntered() const noexcept { return loopEntered_; }
     // How the run shown goes; none while the port's battle is shown.
     [[nodiscard]] std::optional<cartridge::HandedCourse> handedCourse() const;
 
@@ -145,6 +148,8 @@ private:
     std::vector<BattleRequest> requests_;
     std::optional<BattleResult> result_;
     // The battle can reach a jump past a table, and the run on the cartridge kept beside it.
+    // The loop has been entered: the first idle tick has made the loop's first advance.
+    bool loopEntered_ = false;
     bool jumpsPossible_ = false;
     std::unique_ptr<cartridge::BattleRun> run_;
     bool shownFromTheRun_ = false;

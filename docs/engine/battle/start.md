@@ -360,7 +360,7 @@ The fighters standing go on in their slots with their statuses, less Dance, Rage
 
 ## Gotchas
 
-- **Order matters.** `placeParty()` before `loadParty()`; `loadParty()` before `loadBattleInventory()`, which reads each member's equippable-by bits. `startBattle()` keeps the original's order, which also keeps its random numbers in the original's sequence.
+- **Order matters.** `placeParty()` before `loadParty()`; `loadParty()` before `loadBattleInventory()`, which reads each member's equippable-by bits. `startBattle()` keeps the original's order, which also keeps its random numbers in the original's sequence, and leaves the position where its last roll left it: the opening's frames draw from there, and the loop's first advance is `enterTheLoop()`'s, as the loop is entered ([core.md](core.md#random-numbers)).
 - **Empty slots draw too.** The starting gauges give every slot a place and a random start, present or not; tests that pin a draw count count all ten.
 - **English monster names group by eight-byte windows.** Two monsters with the same English name usually get a line each in the list of names (`docs/Bugs.md`).
 - **`startingFormation` is not `formation`** in the final battle: Doom Gaze, the colosseum and the Veldt look at the first, the stage chain at the second.

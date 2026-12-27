@@ -78,6 +78,13 @@ void BattleSim::tick(const BattleInput& input) {
     }
     state_.actorLeftBelowTheRecords = input.actorLeftBelowTheRecords;
     state_.chosenActions.insert(state_.chosenActions.end(), input.playerActions.begin(), input.playerActions.end());
+    // The first tick the presentation is idle is the loop's first frame wait, and the loop is entered before it
+    // (battle_main.asm:67-68, ahead of the wait at :72-73): the position moves on before that frame's battle time
+    // and before the state the run lays. The opening's ticks before it read the numbers where the start left them.
+    if (input.presentationIdle && !loopEntered_) {
+        loopEntered_ = true;
+        enterTheLoop(state_);
+    }
     // The state as the step begins, before the clock: what a step that jumps past a table is undone to, and what the
     // run lays at the loop's frame wait.
     std::optional<BattleState> before;

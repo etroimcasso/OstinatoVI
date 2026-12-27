@@ -17,6 +17,7 @@
 #include "retropp/memory_region.h"
 
 #include "assets/rom_reader.h"
+#include "battle/battle_core.h"
 #include "battle/battle_hooks.h"
 #include "battle/battle_rng.h"
 #include "battle/battle_inventory.h"
@@ -285,7 +286,12 @@ std::array<game::WindowPalette, kWallpaperCount> newGameWindowPalettesOf(const a
 battle::BattleState portStart(const StartScenario& scenario, const TextCorpus& text, const MonsterSprites& sprites) {
     battle::BattleHooks hooks;
     battle::CommandExecutor executor{hooks, text, sprites};
-    return battle::startBattle(scenario.start, scenario.cells.party, scenario.switches, text, sprites, executor);
+    // The start check reads the cartridge's cells at the loop's first frame wait, after the loop is entered: the
+    // port's start is taken to the same place.
+    battle::BattleState state =
+        battle::startBattle(scenario.start, scenario.cells.party, scenario.switches, text, sprites, executor);
+    battle::enterTheLoop(state);
+    return state;
 }
 
 }  // namespace ostinato::trace

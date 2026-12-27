@@ -770,7 +770,6 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
         // The opening asks for no party member's equipment to be worked out again, whatever a status
         // put on at the start asked for.
         state.equipmentChangeFlags.fill(0);
-        state.rng.advance();
     }
     return state;
 }

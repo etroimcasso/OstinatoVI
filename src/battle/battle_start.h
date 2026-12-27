@@ -228,7 +228,9 @@ struct BattleResult {
     FieldEffectSet fieldEquipmentEffects;
 };
 
-// The battle the field asks for, ready for its first frame.
+// The battle the field asks for, ready for its first frame: the opening asked for, and the random numbers where
+// the start's rolls left them, which the opening's frames draw from. The loop's first advance is enterTheLoop()'s
+// (battle/battle_core.h), made as the loop is entered.
 BattleState startBattle(const BattleStart& start, game::Party party, game::BattleSwitches switches,
                         const TextCorpus& text, const MonsterSprites& sprites, ActionExecutor& executor);
 

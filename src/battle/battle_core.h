@@ -11,6 +11,10 @@
 //
 // A host drives both from its frame tick:
 //
+//     if (presentation.idle() && !loopEntered) {   // the opening has played
+//         enterTheLoop(state);
+//         loopEntered = true;
+//     }
 //     tickBattleTime(state, presentation.timeRuns(), executor);
 //     if (presentation.idle()) {
 //         if (auto outcome = stepBattle(state, executor)) {               // the battle is over
@@ -40,6 +44,13 @@ namespace ostinato::battle {
 // time running or not; a time update runs only when the count is two or more past
 // BattleState::lastTimeUpdateFrame.
 void tickBattleTime(BattleState& state, bool timeRunning, ActionExecutor& executor);
+
+// The battle loop is entered: the random numbers' position moves on one entry, the loop's first pass's
+// advance. Call it once, on the first frame the loop takes its step, before that frame's battle time — the
+// battle's start leaves the position where its rolls left it, and the opening's frames, whose battle time
+// takes in what the player chose, read the numbers from there. stepBattle() moves the position on at the end
+// of every step after that.
+void enterTheLoop(BattleState& state);
 
 // Run the battle loop for one frame: from where it is waiting until it next waits — for the next
 // frame or for a battle script to finish. Call it only when no battle script is playing. Returns

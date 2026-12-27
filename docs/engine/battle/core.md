@@ -9,7 +9,7 @@ The behavior it reproduces is specified in [`docs/contracts/battle_core.md`](../
 | File | Holds |
 |---|---|
 | `src/battle/battle_sim.h` | `BattleSim`, `BattleInput`: a whole battle from a frame tick |
-| `src/battle/battle_core.h` | `tickBattleTime()`, `stepBattle()`, `recalcAtbRate()`, `refreshAliveSets()`, `refreshRunDifficulty()`, `checkTheFallen()`, `settleAfterAction()` |
+| `src/battle/battle_core.h` | `tickBattleTime()`, `enterTheLoop()`, `stepBattle()`, `recalcAtbRate()`, `refreshAliveSets()`, `refreshRunDifficulty()`, `checkTheFallen()`, `settleAfterAction()` |
 | `src/battle/battle_state.h` | `BattleState`, `Battler`, `AtbGauge`, `PendingUpdates`, `BattlerTriggers`, `BattleConfig`, `MonsterHp`, `BattleOutcome` and its parts |
 | `src/battle/battler_set.h` | `BattlerSlot`, `BattlerSet` |
 | `src/battle/action_queue.h` | `Action` and its alternatives, `BattlerQueue` |
@@ -71,7 +71,7 @@ battle.tick(input);
 
 A tick takes the bytes past the records, the byte left below the first record and the player's commands in first; the byte is kept in `BattleState::actorLeftBelowTheRecords` for that tick alone.
 
-`tick()` runs battle time every frame and one loop step on a frame the presentation is idle. Once the battle has an outcome the loop takes no more steps: on that frame and on every idle frame after it, `tick()` plays the end on through the executor (`ActionExecutor::continueBattleEnd()`) to the next script it asks for, so the end's scripts — the step back, the celebration's wait as its menus close and its frames before battle event 1, the wrap-up's 32-frame wait, every message of a win — take their frames with battle time running ([rewards.md](rewards.md), The battle's end; the celebration's frames, [presentation.md](presentation.md)). When the end has nothing left to play, `tick()` hands the party back (`result()`, a `BattleResult`) and requests `CloseBattleScene`; `result()` is empty until then, so the loop above runs through the end's frames. A won stage of the final battle requests `ScrollFinalBattleBackground` and carries straight on into the next stage instead, its play clock and frame count going on from where the end left them. After the result is set, `tick()` does nothing. A battle whose start can reach a jump past one of the battle's tables runs the cartridge's battle program beside its own when the start carries the cartridge's image; where it jumps, the cartridge's battle is the one `tick()`, `takeRequests()`, `shown()` and `result()` answer from, and `handedCourse()` says whether it closed, stalled or reset ([handed-to-the-cartridge.md](handed-to-the-cartridge.md)).
+`tick()` runs battle time every frame and one loop step on a frame the presentation is idle. The first idle frame enters the loop (`enterTheLoop()`) before its battle time: the random numbers move on one entry there, so the opening's frames, whose battle time takes in the player's commands, draw from where the start's rolls left them. Once the battle has an outcome the loop takes no more steps: on that frame and on every idle frame after it, `tick()` plays the end on through the executor (`ActionExecutor::continueBattleEnd()`) to the next script it asks for, so the end's scripts — the step back, the celebration's wait as its menus close and its frames before battle event 1, the wrap-up's 32-frame wait, every message of a win — take their frames with battle time running ([rewards.md](rewards.md), The battle's end; the celebration's frames, [presentation.md](presentation.md)). When the end has nothing left to play, `tick()` hands the party back (`result()`, a `BattleResult`) and requests `CloseBattleScene`; `result()` is empty until then, so the loop above runs through the end's frames. A won stage of the final battle requests `ScrollFinalBattleBackground` and carries straight on into the next stage instead, its play clock and frame count going on from where the end left them. After the result is set, `tick()` does nothing. A battle whose start can reach a jump past one of the battle's tables runs the cartridge's battle program beside its own when the start carries the cartridge's image; where it jumps, the cartridge's battle is the one `tick()`, `takeRequests()`, `shown()` and `result()` answer from, and `handedCourse()` says whether it closed, stalled or reset ([handed-to-the-cartridge.md](handed-to-the-cartridge.md)).
 
 A host can also drive the two clocks itself. Battle time runs on every displayed frame; the loop steps only while no battle script is playing, because each script it starts is something the original waited on.
 
@@ -81,11 +81,15 @@ A host can also drive the two clocks itself. Battle time runs on every displayed
 
 using namespace ostinato::battle;
 
-void runBattleFrame(BattleState& state, ActionExecutor& executor, Presentation& presentation) {
+void runBattleFrame(BattleState& state, ActionExecutor& executor, Presentation& presentation, bool& loopEntered) {
     for (const BattleRequest& request : state.requests) {
         presentation.handle(request);  // last frame's requests; a RunBattleScript starts a script playing
     }
     state.requests.clear();
+    if (!presentation.playingScript() && !loopEntered) {
+        enterTheLoop(state);  // the opening has played: the loop is entered before this frame's battle time
+        loopEntered = true;
+    }
     tickBattleTime(state, presentation.timeRuns(), executor);
     if (!presentation.playingScript()) {
         // Once the battle has an outcome, stepBattle() hands it back without stepping, and the end plays
@@ -101,7 +105,7 @@ void runBattleFrame(BattleState& state, ActionExecutor& executor, Presentation& 
 
 `Presentation` stands for whatever plays scripts and opens menus. It reports two things back: whether time runs this frame (it stops time during a battle event or the entry animation) and whether a script is still playing. A step that starts a script returns with `state.waitingForScript` set; the next `stepBattle()` after the script has played carries on from there. Calling `stepBattle()` again while a script is still playing would finish the action before the player saw it.
 
-Within a frame, call `tickBattleTime()` first and `stepBattle()` second. The two clocks share the random numbers, and that order keeps their draws in the original's sequence.
+Within a frame, call `tickBattleTime()` first and `stepBattle()` second, and call `enterTheLoop()` once, on the first frame no script plays, before either. The two clocks share the random numbers, and that order keeps their draws in the original's sequence: the start leaves the position where its rolls left it, the opening's frames draw from there, and the loop moves it on as it is entered and at the end of every step.
 
 Battle time advances at most once every two frames. `tickBattleTime()` steps `state.frameCount` on every call, time running or not, and runs a time update only when the count is two or more past `state.lastTimeUpdateFrame`. Both are bytes and the difference is a byte's, so a count exactly 256 past the last update reads as just updated and waits two more frames. In wait mode an open sub-menu (`state.timeStoppedByMenu`) holds time and moves `lastTimeUpdateFrame` up to the count on every frame it holds. A battle starts with the count at `BattleStart::frameCount` and the last update at 0 ([start.md](start.md)).
 
@@ -301,7 +305,7 @@ Once there is an outcome the loop takes no more steps, and the end plays a part 
 
 ## Random numbers
 
-`BattleRng` reads the shipped RNG table: `next()` (0-255), `below(n)` (0 to n − 1), `coin()`, `pickFrom(set)` (one member, the party's counted first; an empty set draws nothing). The loop moves the position on by one entry per step without drawing, so tests set `state.rng = BattleRng(position)` to fix what a battle will draw.
+`BattleRng` reads the shipped RNG table: `next()` (0-255), `below(n)` (0 to n − 1), `coin()`, `pickFrom(set)` (one member, the party's counted first; an empty set draws nothing). The loop moves the position on by one entry without drawing as it is entered (`enterTheLoop()`) and at the end of every step after that (`stepBattle()`), so tests set `state.rng = BattleRng(position)` to fix what a battle will draw.
 
 `nextFrom(entries)` steps the same position and reads a `RngEntries` (256 bytes, by position) instead of the table. The Chain Saw's kill rolls this way, from `state.chainSawRollEntries`: the original reads its number 256 × N bytes past the table's start, where N is a byte the field's dialog leaves above the position, so the entries are the table's own (`kRngTableEntries`) only while N is 0. The battle takes them from `BattleStart::chainSawRollEntries` ([start.md](start.md)), and nothing in a battle changes them. The original's behavior is in [`docs/Bugs.md`](../../Bugs.md).
 
@@ -336,6 +340,7 @@ std::optional<std::size_t> picked = pickWeighted(state.rng, kRandomBitRates[0].w
 | The order the loop serves things in | `runLoopStep()` in `battle_loop.cpp` |
 | Who answers an attack | `checkCounterattacks()` in `battle_loop.cpp` |
 | When the battle ends | `checkBattleEnd()` in `battle_loop.cpp` |
+| When the loop moves the random numbers on | `enterTheLoop()` and `beginNextStep()` in `battle_loop.cpp`; when `BattleSim` enters the loop, `BattleSim::tick()` in `battle_sim.cpp` |
 | How a chosen command is settled | `settleCommand()` in `player_intake.cpp` |
 | What `BattleSim` does at the end | `BattleSim::finish()` in `battle_sim.cpp` |
 | What a command does | `CommandExecutor::execute()` ([commands.md](commands.md)), or your own `ActionExecutor::execute()` |

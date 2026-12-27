@@ -730,6 +730,20 @@ TEST(StartBattle, TheRandomNumbersBeginAtFourTimesThePlayClocksFrames) {
     }
 }
 
+TEST(StartBattle, TheStartLeavesTheRandomNumbersWhereItsRollsLeftThem) {
+    // InitBattle's rolls are the last thing it draws before the opening (:6192-6193); the loop's first advance
+    // comes as the loop is entered, after the opening's frames (BattleLoop :67-68), not at the start's end.
+    battle::NullExecutor executor;
+    const FormationId formation = findFormation(ordinary);
+    for (std::uint8_t frames : {std::uint8_t{0}, std::uint8_t{13}, std::uint8_t{59}}) {
+        battle::BattleStart start = startFor(formation);
+        start.playTimeFrames = frames;
+        const BattleState state = battle::startBattle(start, threeMembers(), {}, noNames(), noSprites(), executor);
+        EXPECT_EQ(state.rng.position(), positionTheStartsRollsLeave(start, state)) << "play clock frames " << int{frames} << ", battle type " << static_cast<int>(state.battleType)
+            << ", preemptive " << state.preemptive << ", menus disabled " << state.menusDisabled;
+    }
+}
+
 TEST(StartBattle, TheChainSawRollsFromTheEntriesTheBattleStartsWith) {
     // The byte above the random numbers' position is the field's, and the Chain Saw's roll reads the table
     // 256 × that byte past the position (Rand :12378-12384 from ToolsEffect_03 :7127): a start hands the

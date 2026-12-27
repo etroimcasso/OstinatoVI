@@ -22,6 +22,7 @@
 
 #include "battle/battle_hooks.h"
 #include "battle/battle_script.h"
+#include "battle/battle_core.h"
 #include "battle/battle_sim.h"
 #include "cartridge/battle_run.h"
 #include "battle/command_executor.h"
@@ -628,6 +629,11 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                 // records as the step's refresh read it, written after the tick.
                 aStep = true;
                 port.steps.push_back(sim.state());
+                // The loop is entered as its first frame wait comes, in the tick about to run: a step's record is the
+                // state as the wait finds it, with the loop's first advance made.
+                if (!sim.loopEntered()) {
+                    battle::enterTheLoop(port.steps.back());
+                }
                 if (looks.pastTheRecordsFromTheSheet) {
                     port.steps.back().pastTheRecords = *looks.pastTheRecordsFromTheSheet;
                 }

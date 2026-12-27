@@ -135,8 +135,9 @@ struct StartCheck {
 // they agree.
 [[nodiscard]] std::string differences(const StartScenario& a, const StartScenario& b);
 
-// The port's start over `scenario` (battle::startBattle()), with the game's text and the monsters'
-// sprites the start reads.
+// The port's start over `scenario` taken to the loop's entry (battle::startBattle(), then battle::enterTheLoop()),
+// where the start check reads the cartridge's cells, with the game's text and the monsters' sprites the start
+// reads.
 [[nodiscard]] battle::BattleState portStart(const StartScenario& scenario, const TextCorpus& text,
                                             const MonsterSprites& sprites);
 

@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "battle/actions.h"
+#include "battle/automatic_actions.h"
 #include "battle/battle_end.h"
 #include "battle/battle_hooks.h"
 #include "battle/battle_sim.h"
@@ -29,6 +30,7 @@
 #include "data/formations.h"
 #include "game/battle_switches.h"
 #include "ostinato/text_class.h"
+#include "battle_test_support.h"
 #include "party_test_support.h"
 #include "vanilla_rom.h"
 
@@ -243,6 +245,45 @@ TEST(BattleSim, StoppedTimeHoldsTheGaugesButTheLoopStillSteps) {
     battle.tick(BattleInput{.timeRunning = false, .presentationIdle = true});
     EXPECT_EQ(battle.state().turnCounter, turnsBefore);
     EXPECT_NE(battle.state().rng.position(), rngBefore);
+}
+
+TEST(BattleSim, ARandomRageTakenInOnAnOpeningFramePicksFromTheStartsPosition) {
+    // The opening's frames run the clock (WaitFrame btlgfx_main.asm:425-439), so a record that lands on one is taken
+    // in with the random numbers where the start's rolls left them; the loop's first advance comes as the loop is
+    // entered (BattleLoop :67-68), on the first frame the presentation is idle, before that frame's clock.
+    struct Rager : battle::NullExecutor {
+        AttackId chooseRageAttack(BattleState& state, BattlerSlot rager, AttackId) override {
+            return battle::chooseRageAttack(state, rager);
+        }
+    };
+    Rager executor;
+    const battle::BattleStart start = startFor(FormationId::LOBO);
+    BattleSim battle(start, threeMembers(), {}, noNames(), noSprites(), executor);
+    battle.takeRequests();
+    const std::uint8_t startsPosition = positionTheStartsRollsLeave(start, battle.state());
+    const std::vector<MonsterId> known{MonsterId::GUARD, MonsterId::SOLDIER, MonsterId::TEMPLAR};
+    battle.state().ragesKnown = known;
+
+    const BattlerSlot terra = BattlerSlot::character(0);
+    battle.tick(BattleInput{.timeRunning = true,
+                            .presentationIdle = false,
+                            .playerActions = {{.character = terra,
+                                               .command = BattleCommandId::RAGE,
+                                               .attack = AttackId::NONE,
+                                               .targets = BattlerSet::of(BattlerSlot::monster(0))}}});
+    const std::size_t pick = (rngByte(static_cast<std::uint8_t>(startsPosition + 1)) * known.size()) >> 8;
+    EXPECT_EQ(battle.state().at(terra).fightsAs, known[pick]);
+    // The pick and its coin.
+    EXPECT_EQ(battle.state().rng.position(), static_cast<std::uint8_t>(startsPosition + 2));
+
+    // The first idle tick enters the loop, and its step plays Terra's ready stance, waiting on its script.
+    battle.tick(BattleInput{.timeRunning = true, .presentationIdle = true});
+    ASSERT_TRUE(battle.state().waitingForScript.has_value());
+    EXPECT_EQ(battle.state().rng.position(), static_cast<std::uint8_t>(startsPosition + 3));
+    // The script done, the step ends with its own advance.
+    battle.tick(BattleInput{.timeRunning = true, .presentationIdle = true});
+    EXPECT_FALSE(battle.state().waitingForScript.has_value());
+    EXPECT_EQ(battle.state().rng.position(), static_cast<std::uint8_t>(startsPosition + 4));
 }
 
 TEST(BattleSim, AScriptedBattleToAWin) {

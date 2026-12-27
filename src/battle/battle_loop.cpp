@@ -890,6 +890,10 @@ void beginNextStep(BattleState& state) {
 
 }  // namespace
 
+void enterTheLoop(BattleState& state) {
+    state.rng.advance();
+}
+
 std::optional<BattleOutcome> stepBattle(BattleState& state, ActionExecutor& executor) {
     if (state.outcome) {
         return state.outcome;
