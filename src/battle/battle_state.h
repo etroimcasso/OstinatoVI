@@ -239,8 +239,9 @@ struct BlockGraphicSet {
     }
 };
 
-// The targeting byte of a command menu row nothing built: the battle's start fills every row's three bytes
-// with $FF (InitBattle :6061-6067), and only a seated party member's rows are built over it.
+// The targeting byte the battle's start fills its cells with ($FF, InitBattle :6061-6067). A command menu row
+// nothing built keeps it, since only a seated party member's rows are built over the fill, and so does the
+// record made for no item before any record for an item is made (loadBattleInventory()).
 inline constexpr Targeting kTargetingFilled{0xFF};
 
 // One row of a party member's battle command menu. A default row is the start's fill: a row no one built,

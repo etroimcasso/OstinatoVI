@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <optional>
 #include <random>
 #include <set>
@@ -25,6 +26,7 @@
 #include "cartridge/battle_run.h"
 #include "battle/command_executor.h"
 #include "battle/first_slot_sheet_tiles.h"
+#include "battle/item_menu_writes.h"
 #include "battle/items_obtained.h"
 #include "battle/party_looks.h"
 #include "battle/party_setup.h"
@@ -52,6 +54,19 @@
 namespace ostinato::trace {
 
 namespace {
+
+// What the Item menu leaves on a frame, for the cartridge's side to lay as the frame begins: the member's hands and
+// the list as the port's items now hold them.
+cartridge::ItemMenuChange itemMenuChangeOf(const battle::BattleState& state, int position, bool flagged) {
+    const auto at = static_cast<std::size_t>(position);
+    cartridge::ItemMenuChange change{.slot = position,
+                                     .weaponHand = battle::recordOf(state.inventory.weaponHands[at]),
+                                     .shieldHand = battle::recordOf(state.inventory.shieldHands[at]),
+                                     .equipmentChangeFlagged = flagged};
+    std::transform(state.inventory.items.begin(), state.inventory.items.end(), change.inventory.begin(),
+                   [](const battle::BattleItem& item) { return battle::recordOf(item); });
+    return change;
+}
 
 bool isVictoryEvent(const battle::BattleRequest& request) {
     const auto* script = std::get_if<battle::RunBattleScript>(&request);
@@ -307,6 +322,14 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
     std::array<std::optional<std::uint64_t>, battle::kPartySlots> tradeOn{};
     // The frames a played member's sub-menu stops battle time on are the run's, and the run's alone clears the stop.
     bool timeStoppedByThePlayer = false;
+    // Which played member's menu holds the stop on each frame of it, the first to set it.
+    std::map<std::uint64_t, std::size_t> stopHeldBy;
+    const auto stopOn = [&](std::uint64_t first, std::uint64_t last, std::size_t position) {
+        for (std::uint64_t frame = first; frame <= last; ++frame) {
+            port.played.timeStops.insert(frame);
+            stopHeldBy.try_emplace(frame, position);
+        }
+    };
     const auto answerTheMenuOf = [&](battle::BattlerSlot member) {
         const PlayedMember& played = scenario.played.members[static_cast<std::size_t>(member.position())];
         const auto position = static_cast<std::size_t>(member.position());
@@ -320,8 +343,41 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
         if (played.itemMenuTrade && played.answerAfterFrames > 1) {
             tradeOn[position] = opened + 1 + player() % static_cast<std::uint64_t>(played.answerAfterFrames - 1);
         }
-        for (int before = 1; before <= played.subMenuFrames && static_cast<std::uint64_t>(before) <= answer; ++before) {
-            port.played.timeStops.insert(answer - static_cast<std::uint64_t>(before));
+        // The command's stop, from A on the command to the menu's close: before the record, on its frame and while the
+        // menu closes after it. A stop stands on no frame already played: the first it can stand on is the frame about
+        // to run, the one after the menu's opening frame.
+        const std::uint64_t firstUnplayed = port.frames;
+        const std::uint64_t ownStop =
+            std::max(firstUnplayed, answer - std::min(answer, static_cast<std::uint64_t>(played.subMenuFrames)));
+        if (played.subMenuFrames > 0) {
+            stopOn(ownStop, answer + static_cast<std::uint64_t>(played.menuClosingFrames), position);
+        }
+        // A window left with B stops time while open, closing endsBeforeTheStop frames before the command's stop, or
+        // before the record with none.
+        if (const std::optional<AbandonedWindow>& window = played.abandonedWindow) {
+            const auto gap = static_cast<std::uint64_t>(window->endsBeforeTheStop);
+            if (ownStop > firstUnplayed + gap) {
+                const std::uint64_t last = ownStop - 1 - gap;
+                const std::uint64_t first =
+                    std::max(firstUnplayed, last + 1 - std::min(last + 1, static_cast<std::uint64_t>(window->frames)));
+                stopOn(first, last, position);
+            }
+        }
+    };
+    // The battle's end closes the menus on the frame of its first CloseBattleMenu: a stop standing then ends the
+    // closing frames of the member holding it after that frame, and no stop drawn past them stands.
+    bool menusClosedByTheEnd = false;
+    const auto closeTheMenusAtTheEnd = [&] {
+        menusClosedByTheEnd = true;
+        const std::uint64_t closed = port.frames == 0 ? 0 : port.frames - 1;
+        const auto held = stopHeldBy.find(closed);
+        const bool standing = port.played.timeStops.contains(closed);
+        std::erase_if(port.played.timeStops, [&](std::uint64_t frame) { return frame > closed; });
+        if (standing && held != stopHeldBy.end()) {
+            const int closing = scenario.played.members[held->second].menuClosingFrames;
+            for (int after = 1; after <= closing; ++after) {
+                port.played.timeStops.insert(closed + static_cast<std::uint64_t>(after));
+            }
         }
     };
     // What a played member does on this frame, before its tick: a trade in the Item menu, then its record, drawn from
@@ -333,38 +389,29 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
             const auto at = static_cast<std::size_t>(position);
             if (tradeOn[at] == port.frames) {
                 tradeOn[at].reset();
-                drawHandsAsTheItemMenuLeavesThem(player, state, member);
-                state.equipmentChangeFlags[at] = cartridge::kEquipmentChangedByTheItemMenu;
-                // The records as the cartridge holds them: an item's own, and a place with no item carrying the
-                // targeting of the record before it (walkInventoryRecords()).
-                cartridge::ItemMenuChange trade{.slot = position};
-                std::transform(state.inventory.items.begin(), state.inventory.items.end(), trade.inventory.begin(),
-                               [](const battle::BattleItem& item) { return battle::recordOf(item); });
-                const std::uint32_t weapon = cartridge::cells::kWeaponHands + static_cast<std::uint32_t>(position) *
-                                                                                  cartridge::cells::kHandItemSize;
-                const std::uint32_t shield = cartridge::cells::kShieldHands + static_cast<std::uint32_t>(position) *
-                                                                                  cartridge::cells::kHandItemSize;
-                cartridge::detail::walkInventoryRecords(state, [&](std::uint32_t cell, std::span<const std::uint8_t> bytes) {
-                    battle::ItemRecord record{};
-                    std::copy(bytes.begin(), bytes.end(), record.begin());
-                    if (cell == weapon) {
-                        trade.weaponHand = record;
-                    } else if (cell == shield) {
-                        trade.shieldHand = record;
-                    } else if (const std::uint32_t place = (cell - cartridge::cells::kInventoryRecords) /
-                                                           cartridge::cells::kRecordBytes;
-                               cell >= cartridge::cells::kInventoryRecords && place < trade.inventory.size()) {
-                        // The other members' hands lie past the inventory and are not the trade's.
-                        trade.inventory[place] = record;
-                    }
-                });
-                port.played.trades[port.frames] = trade;
+                const ItemMenuWrite written = drawHandsAsTheItemMenuLeavesThem(player, state, member);
+                // The flag alone is the menu's at A on a hand; every other write sets it or not itself.
+                if (written.form == ItemMenuWrite::Form::TheFlagAlone) {
+                    state.equipmentChangeFlags[at] = battle::kEquipmentChangedByTheItemMenu;
+                }
+                port.played.trades[port.frames] = itemMenuChangeOf(state, position, flagsTheMember(written));
             }
             if (answerOn[at] == port.frames) {
                 answerOn[at].reset();
                 if (const std::optional<battle::PlayerAction> record = drawPlayerRecord(player, state, member)) {
                     pressed.push_back(*record);
                     port.played.records[port.frames].push_back(*record);
+                    // An Item or Throw record's item leaves the list as the menu writes the record, before the
+                    // frame's clock takes it in; a trade on the same frame is laid with the list after both.
+                    if (record->command == BattleCommandId::ITEM || record->command == BattleCommandId::THROW) {
+                        battle::useAnItemFromTheList(state, static_cast<ItemId>(record->attack));
+                        const auto traded = port.played.trades.find(port.frames);
+                        if (traded == port.played.trades.end()) {
+                            port.played.trades[port.frames] = itemMenuChangeOf(state, position, false);
+                        } else {
+                            traded->second.inventory = itemMenuChangeOf(state, traded->second.slot, false).inventory;
+                        }
+                    }
                 }
             }
         }
@@ -472,6 +519,9 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
             const auto* menu = std::get_if<battle::OpenBattleMenu>(&request);
             if (menu != nullptr && !menu->controllingMonster) {
                 answerTheMenuOf(menu->character);
+            }
+            if (!menusClosedByTheEnd && std::holds_alternative<battle::CloseBattleMenu>(request) && sim.state().outcome) {
+                closeTheMenusAtTheEnd();
             }
             if (menu != nullptr && !menu->controllingMonster && scenario.model.pressesAFromTheHandOver &&
                 sim.shownFromTheCartridge()) {

@@ -221,13 +221,16 @@ void Battle::spendAFrame(const Frame& frame, const FrameSource* source) {
         writeByte(kTimeStoppedByMenu, stopped ? kTimeStoppedByMenuByte : 0);
         timeStoppedByMenu_ = stopped;
     }
-    // A trade the Item menu makes on this frame: the member's hands, the inventory and the member's flag.
+    // What the Item menu writes on this frame: the member's hands, the inventory and, for a trade or a hand swap, the
+    // member's flag.
     const std::optional<ItemMenuChange> trade =
         frame.itemMenuChange || source == nullptr ? frame.itemMenuChange : source->itemMenuChangeOn(framesRun_);
     if (trade) {
         records_.writeInventory(trade->inventory);
         records_.writeHands(trade->slot, trade->weaponHand, trade->shieldHand);
-        writeByte(kEquipmentChanged + static_cast<std::uint32_t>(trade->slot), kEquipmentChangedByTheItemMenu);
+        if (trade->equipmentChangeFlagged) {
+            writeByte(kEquipmentChanged + static_cast<std::uint32_t>(trade->slot), kEquipmentChangedByTheItemMenu);
+        }
     }
     switch (underWay_.answer) {
         case Answer::TheLoopsWait:

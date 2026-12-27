@@ -20,23 +20,26 @@
 #include <vector>
 
 #include "battle/battle_inventory.h"
+#include "battle/item_menu_writes.h"
 #include "battle/items_obtained.h"
 #include "battle/player_intake.h"
 
 namespace ostinato::cartridge {
 
-// A trade in the battle's Item menu — its weapon and shield select (btlgfx_main.asm:21378-21436) or an item chosen for a
-// hand (:21494-21543): the party member in party slot `slot`, its two hands and the battle's inventory as the menu
-// leaves them, with the slot's equipment-change flag ($2F30) set to kEquipmentChangedByTheItemMenu, which the loop's
-// next step reads. The hands and the inventory are the item records the menu writes (battle::recordOf()).
+// What the battle's Item menu writes into the records on one frame (battle/item_menu_writes.h): an item used, a hand
+// traded with a place of the list, two hands swapped or two places swapped. `slot` is the party slot whose hands are
+// written; the hands and the inventory are the records as the menu leaves them (battle::recordOf()). A trade and a
+// hand swap set the slot's equipment-change flag ($2F30) to kEquipmentChangedByTheItemMenu, which the loop's next
+// step reads (`equipmentChangeFlagged`); a use and a list swap set none.
 struct ItemMenuChange {
     int slot = 0;
     battle::ItemRecord weaponHand{};
     battle::ItemRecord shieldHand{};
     std::array<battle::ItemRecord, game::kInventorySlots> inventory{};
+    bool equipmentChangeFlagged = true;
     friend bool operator==(const ItemMenuChange&, const ItemMenuChange&) = default;
 };
-inline constexpr std::uint8_t kEquipmentChangedByTheItemMenu = 1;
+inline constexpr std::uint8_t kEquipmentChangedByTheItemMenu = battle::kEquipmentChangedByTheItemMenu;
 
 // One run of the interrupt's body, whether the battle program's clock is called in it, whether a party member's look
 // is refreshed in it, what the interrupt's body lays on it, and the actions the player finished choosing on it. A

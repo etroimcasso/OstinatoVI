@@ -26,11 +26,18 @@ namespace ostinato::battle {
 
 struct BattleState;
 
-// One item as the battle's menus see it.
+// One item as the battle's menus see it, and the five bytes of its record (recordOf() in
+// battle/items_obtained.h).
+//
+// A record holding no item still carries bytes, and they are kept here as values. The battle's start
+// makes one for each empty hand and empty inventory slot (loadBattleInventory()): not usable, the
+// targeting of the item whose record was made before it, the quantity, and no hand check. The Item
+// menu moves such a record whole, and writes its own empty record when it empties a hand or a slot:
+// targeting 0, quantity 0, and a hand check that lets every party slot hold it.
 //
 // A hand whose weapon broke in the battle holds no item, and the menus see it as empty, but its record
-// (recordOf() in battle/items_obtained.h) is the broken weapon's with the item, the flags and the
-// quantity written over: `brokenFrom` names that weapon. It is set only by an Ogre Nix breaking.
+// is the broken weapon's with the item, the flags and the quantity written over: `brokenFrom` names
+// that weapon. It is set only by an Ogre Nix breaking.
 struct BattleItem {
     ItemId item = ItemId::EMPTY;
     bool usableInBattle = false;  // the Item command can use it
@@ -41,6 +48,10 @@ struct BattleItem {
     Targeting targeting;
     std::uint8_t quantity = 0;
     BattleSlotMask equippableBy;  // the party slots whose member can hold it in a hand
+    // Whether the record's fifth byte holds the hand check, one bit per party slot that cannot hold it.
+    // False for a record made for no item and for an item of a type no hand check is made for (a tool,
+    // armor, a helmet, a relic), whose fifth byte is 0xFF.
+    bool handCheckMade = false;
     std::optional<ItemId> brokenFrom;  // the weapon this hand held before it broke
 };
 
@@ -84,8 +95,15 @@ struct BattleInventory {
 BattleItem battleItem(const BattleState& state, ItemId item, std::uint8_t quantity);
 
 // Build the battle inventory from the party's inventory and what each party member holds, and set
-// BattleInventory::lastRecordTargeting from the records it makes. A party slot with no one in it holds
-// nothing in either hand.
+// BattleInventory::lastRecordTargeting from the records it makes. The records are made in the order
+// BattleInventory::lastRecordTargeting names, and each one made for no item takes the targeting of the
+// record made before it, kTargetingFilled before any, with no hand check: an empty hand with quantity
+// 1, an empty inventory slot with the slot's quantity. A party slot with no one in it holds nothing in
+// either hand.
+//
+//     loadBattleInventory(state);
+//     state.inventory.items[255].targeting;   // with the last slot empty and a weapon in the first party
+//                                             // member's hand: the weapon's targeting, made just before it
 void loadBattleInventory(BattleState& state);
 
 // Note what the party knows of its other abilities for the battle's menus: how many swdtechs and

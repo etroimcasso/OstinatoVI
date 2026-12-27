@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "battle/battle_inventory.h"
@@ -64,45 +65,18 @@ std::array<battle::ItemRecord, N> placesOf(std::span<const std::uint8_t> bytes) 
 
 // What the start's fill leaves in a cell of $2000-$341F (InitBattle :6063-6067).
 inline constexpr std::uint8_t kFilled = 0xFF;
-// An empty inventory record as LoadItemProp leaves it (:13987-13994): no item, unusable, the targeting
-// of the record loaded before it, the quantity, and no hand that can hold it.
-inline constexpr std::uint8_t kUnusableItem = 0x80;
-inline constexpr std::uint8_t kNoHandHoldsIt = 0xFF;
-inline constexpr std::size_t kRecordTargeting = 2;
-// The records InitInventory makes as a battle starts, in its order (:13914-13941): each shield hand and then
-// each weapon hand, the last party slot first — an empty slot's hands too, made through its record offset from
-// the record past the party's records — then the inventory from its last slot down. `visit` is handed each
-// record's first cell and the record as the cartridge holds it: a record made for no item carries the
-// targeting the record before it left (LoadItemProp :13987-13994), the start's fill before any. An inventory
-// slot holding an item is not handed at all.
+// Each party slot's shield hand and weapon hand: `visit` is handed the record's first cell and the record as the
+// item's own bytes hold it (battle::recordOf()), an empty hand's as the battle's start made it or the Item menu
+// left it. The inventory's records are laid whole by StateLayer::writeInventory().
 template <typename Visit>
-void walkInventoryRecords(const battle::BattleState& state, Visit&& visit) {
-    std::uint8_t targeting = kFilled;
-    for (const auto* hands : {&state.inventory.shieldHands, &state.inventory.weaponHands}) {
-        const std::uint32_t first = hands == &state.inventory.shieldHands ? cells::kShieldHands : cells::kWeaponHands;
-        for (int position = battle::kPartySlots - 1; position >= 0; --position) {
+void walkHandRecords(const battle::BattleState& state, Visit&& visit) {
+    for (const auto& [first, hands] : {std::pair{cells::kShieldHands, &state.inventory.shieldHands},
+                                       std::pair{cells::kWeaponHands, &state.inventory.weaponHands}}) {
+        for (int position = 0; position < battle::kPartySlots; ++position) {
             const std::uint32_t at = first + static_cast<std::uint32_t>(position) * cells::kHandItemSize;
-            // A hand whose weapon broke keeps the weapon's own targeting (AttackerEffect_0e :10210-10218),
-            // which the load left there and the next record takes.
-            const battle::BattleItem& hand = (*hands)[static_cast<std::size_t>(position)];
-            battle::ItemRecord record = battle::recordOf(hand);
-            if (hand.item != ItemId::EMPTY || hand.brokenFrom) {
-                targeting = record[kRecordTargeting];
-            } else {
-                record[kRecordTargeting] = targeting;
-            }
+            const battle::ItemRecord record = battle::recordOf((*hands)[static_cast<std::size_t>(position)]);
             visit(at, std::span<const std::uint8_t>{record});
         }
-    }
-    for (std::size_t slot = game::kInventorySlots; slot-- > 0;) {
-        const battle::BattleItem& item = state.inventory.items[slot];
-        if (item.item != ItemId::EMPTY) {
-            targeting = battle::recordOf(item)[kRecordTargeting];
-            continue;
-        }
-        const std::array<std::uint8_t, cells::kRecordBytes> empty{static_cast<std::uint8_t>(ItemId::EMPTY), kUnusableItem,
-                                                          targeting, item.quantity, kNoHandHoldsIt};
-        visit(cells::kInventoryRecords + static_cast<std::uint32_t>(slot) * cells::kRecordBytes, std::span<const std::uint8_t>{empty});
     }
 }
 

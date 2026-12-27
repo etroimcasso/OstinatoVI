@@ -113,23 +113,19 @@ BattleItem battleItemFromRecord(std::span<const std::uint8_t, kItemRecordBytes> 
         .isShield = (flags & kShieldFlag) != 0,
         .targeting = Targeting{record[2]},
         .quantity = record[3],
-        .equippableBy = BattleSlotMask{static_cast<std::uint8_t>(~record[4] & kPartySlotBits)},
+        .equippableBy = BattleSlotMask{static_cast<std::uint8_t>(~record[kRecordHandsByte] & kPartySlotBits)},
+        // The hand check's byte has its four high bits clear; 0xFF is the byte of a record made with none.
+        .handCheckMade = (record[kRecordHandsByte] & static_cast<std::uint8_t>(~kPartySlotBits)) == 0,
     };
 }
 
 std::uint8_t handCheckByte(const BattleItem& item) {
-    const auto cannotHold = static_cast<std::uint8_t>(~item.equippableBy.bits & kPartySlotBits);
-    // A broken weapon's hand keeps the weapon's byte (AttackerEffect_0e :10210-10218).
-    if (item.brokenFrom) {
-        return cannotHold;
-    }
-    // No item, or a type no hand check is made for: the byte LoadItemProp starts with (:13989-13994,
-    // :14016-14020).
-    if (item.item == ItemId::EMPTY ||
-        itemTypeBattleFlags(getItemProperties(item.item).typeAndUsage.type()).skipsEquippableCheck()) {
+    // A record made with no hand check keeps the byte LoadItemProp starts with (:13989-13994, :14016-14020). A
+    // broken weapon's hand keeps the weapon's (AttackerEffect_0e :10210-10218).
+    if (!item.handCheckMade) {
         return kNoHandCheck;
     }
-    return cannotHold;
+    return static_cast<std::uint8_t>(~item.equippableBy.bits & kPartySlotBits);
 }
 
 ItemRecord recordOf(const BattleItem& item) {

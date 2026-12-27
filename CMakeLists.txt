@@ -92,6 +92,7 @@ add_library(ostinato-vi-lib STATIC
     src/battle/damage.cpp
     src/battle/first_slot_sheet_tiles.cpp
     src/battle/item_attack.cpp
+    src/battle/item_menu_writes.cpp
     src/battle/items_obtained.cpp
     src/battle/leveling.cpp
     src/battle/links.cpp
@@ -799,6 +800,7 @@ add_executable(ostinato-vi-battle-core-tests
     tests/test_character_record_bytes.cpp
     tests/test_configuration.cpp
     tests/test_field_equipment_effects.cpp
+    tests/test_item_menu_writes.cpp
     tests/test_item_record_bits.cpp
     tests/test_party_setup.cpp
     tests/test_past_a_table.cpp

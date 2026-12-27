@@ -17,6 +17,7 @@ The rules, and the line of the original each is read from, are in [`docs/contrac
 | `src/battle/party_setup.h` | `placeParty()`, `setupInForce()`, `loadParty()`, `loadPartyMember()`, `buildCommandList()`, `deriveEquipment()`, `applyDerivedStats()`, `hitCheckFactor()`, `applyDeathAndPoisonImmunity()`, `refreshStatusImmunity()`, `applyEquipmentChanges()`, `DerivedStats`, `MaxBoost`, `PartyLineup` |
 | `src/battle/spell_lists.h` | `SpellList`, `SpellListEntry`, `buildSpellLists()`, `loadSpellList()`, `refreshCastableSpells()` |
 | `src/battle/battle_inventory.h` | `BattleInventory`, `BattleItem`, `ToolSet`, `battleItem()`, `loadBattleInventory()`, `loadKnownSkills()` |
+| `src/battle/item_menu_writes.h` | `useAnItemFromTheList()`, `theItemMenuLetsItIn()`, `tradeAHandForAListPlace()`, `swapTheHands()`, `swapTwoListPlaces()`, `ChosenFirst`, `HandSide`, `kEmptiedByTheItemMenu`, `kEquipmentChangedByTheItemMenu` |
 | `src/battle/battle_state.h` | `Hand` (every battler's two hands, and `kHandItemFilled`, the item a hand nothing wrote holds), and a party member's `MenuCommand` and `BlockGraphicSet` |
 
 ## Starting a battle
@@ -227,17 +228,37 @@ The layout reads the spell-order run (`state.magicOrderRun`) at byte 6 × band +
 
 ## The battle inventory and known skills
 
-`loadBattleInventory(state)` fills `state.inventory`: `items` (the party's 256 slots, in order), `weaponHands` and `shieldHands` (what each party slot holds, quantity 1), and `tools`. A `BattleItem` carries `item`, `usableInBattle`, `throwable`, `isTool`, `isWeapon`, `isShield`, `targeting`, `quantity` and `equippableBy` — the party slots whose member can hold it in a hand — and `brokenFrom`, which is set only on a hand whose Ogre Nix broke ([effects.md](effects.md)). `battleItem(state, item, quantity)` builds one for the party as it stands. `lastRecordTargeting` is the targeting of the last item the battle made a record for — as the battle starts, the item in the first inventory slot that holds one, or with an empty inventory the hands', an empty party slot's hands counting for nothing — and none when nothing is held at all; the record for no item carries it ([rewards.md](rewards.md)).
+`loadBattleInventory(state)` fills `state.inventory`: `items` (the party's 256 slots, in order), `weaponHands` and `shieldHands` (what each party slot holds, quantity 1), and `tools`. A `BattleItem` carries `item`, `usableInBattle`, `throwable`, `isTool`, `isWeapon`, `isShield`, `targeting`, `quantity`, `equippableBy` — the party slots whose member can hold it in a hand — `handCheckMade`, and `brokenFrom`, which is set only on a hand whose Ogre Nix broke ([effects.md](effects.md)). `battleItem(state, item, quantity)` builds one for the party as it stands; `handCheckMade` is false for no item and for a tool, armor, a helmet or a relic.
+
+A `BattleItem` is also the five bytes of the item's record, which `recordOf()` writes and `battleItemFromRecord()` reads back ([rewards.md](rewards.md)): the item, its flags, its targeting, the quantity, and a fifth byte that is one bit per party slot that cannot hold it where `handCheckMade`, and `0xFF` where not. An empty hand or slot has a record too, and its bytes are values the state keeps. `loadBattleInventory()` makes every record in one order — each shield hand from the last party slot down, then each weapon hand, then the inventory from its last slot down — and gives each record for no item the targeting of the record made before it (`kTargetingFilled`, `0xFF`, before any), no hand check, and quantity 1 for a hand or the slot's own quantity. `lastRecordTargeting` is the targeting of the last item the battle made a record for — as the battle starts, the item in the first inventory slot that holds one, or with an empty inventory the hands', an empty party slot's hands counting for nothing — and none when nothing is held at all; the record for no item the battle makes later carries it ([rewards.md](rewards.md)).
+
+```cpp
+loadBattleInventory(state);
+recordOf(state.inventory.items[255]);   // the last slot empty: {0xFF, 0x80, <the record before it's targeting>, 0, 0xFF}
+```
 
 `loadKnownSkills(state)` sets `swdtechsKnown`, `blitzesKnown`, `dancesKnown` (indexed by `DanceId`) and `ragesKnown` (in order).
 
 ## Changing equipment during a battle
 
-When the battle's Item menu puts an item in a party member's hand, write it into `state.inventory.weaponHands` or `shieldHands` and set that party slot's byte of `state.equipmentChangeFlags` to 1. The next `stepBattle()` writes the hands and the member's first eight statuses into their record, works out their stats again, calls `ActionExecutor::refreshCommandList()`, and runs `refreshStatusImmunity()` (`applyEquipmentChanges()`), for every slot whose byte is not zero, zeroing it.
+Whatever plays the battle's Item menu writes its choices into the battle state through `battle/item_menu_writes.h`, one call per choice the player confirms, and the next `stepBattle()` reads them. Each writes the records as the menu does:
+
+| Call | What it writes |
+|---|---|
+| `useAnItemFromTheList(state, item)` | an Item or Throw command's item leaves the list as its record is written: the first slot holding `item` loses one, or, holding fewer than two, becomes `kEmptiedByTheItemMenu` |
+| `tradeAHandForAListPlace(state, slot, side, place, chosenFirst)` | a hand takes the slot's item with quantity 1, the slot loses one, and the old hand's record goes back on its stack (at most 99) or whole into the first empty slot; the member is flagged |
+| the same, with the hand's own item | chosen hand first (`ChosenFirst::TheHand`), the hand is emptied and the slot gains one; chosen list item first, nothing is written |
+| `swapTheHands(state, slot)` | the two hands swap records whole; the member is flagged |
+| `swapTwoListPlaces(state, first, second)` | two slots swap records whole; no one is flagged |
+
+`theItemMenuLetsItIn(state, slot, item, other)` is the menu's check before a trade: an empty slot always; otherwise a weapon or a shield the member can hold, and then, with the other hand empty, any; with a Genji Glove any but two shields; and without one a weapon and a shield between the two hands. A trade it refuses writes nothing. "Flagged" sets the slot's byte of `state.equipmentChangeFlags` to `kEquipmentChangedByTheItemMenu` (1); the menu also sets it with nothing changed when A is pressed on a hand. A slot the menu empties holds `kEmptiedByTheItemMenu` — targeting 0, quantity 0, a hand check that leaves no party slot out — not the record the start makes. With the list full and the old item held nowhere, a trade chosen hand first drops the old record, and one chosen list item first writes it over the first party slot's weapon hand ([`docs/Bugs.md`](../../Bugs.md)).
+
+The next `stepBattle()` writes the hands and the member's first eight statuses into their record, works out their stats again, calls `ActionExecutor::refreshCommandList()`, and runs `refreshStatusImmunity()` (`applyEquipmentChanges()`), for every slot whose byte is not zero, zeroing it.
 
 ```cpp
-state.inventory.weaponHands[0] = battleItem(state, ItemId::DIRK, 1);
-state.equipmentChangeFlags[0] = 1;
+if (theItemMenuLetsItIn(state, BattlerSlot::character(0), state.inventory.items[4], state.inventory.shieldHands[0])) {
+    tradeAHandForAListPlace(state, BattlerSlot::character(0), HandSide::Weapon, 4, ChosenFirst::TheListItem);
+}
 stepBattle(state, executor);
 ```
 
@@ -372,4 +393,5 @@ The fighters standing go on in their slots with their statuses, less Dance, Rage
 | The command rewrites and conditions | `buildCommandList()` in `party_setup.cpp` |
 | The spell layout, costs, castability | `spell_lists.cpp` |
 | An item's battle flags, the battle inventory | `battle_inventory.cpp` |
+| What the Item menu writes into the inventory's records | `item_menu_writes.cpp` |
 | An item's, character's, monster's or formation's numbers | the data tables ([item-properties.md](../data-layer/item-properties.md), [characters.md](../data-layer/characters.md), [monster-properties.md](../data-layer/monster-properties.md), [formations.md](../data-layer/formations.md)) |

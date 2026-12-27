@@ -11,6 +11,7 @@
 //     const std::string grayed = oracle.checkCommandLists(lists);      // against portCommandLists()
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <random>
@@ -23,6 +24,7 @@
 #include "battle/actions.h"
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
+#include "battle/item_menu_writes.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
 #include "ostinato/battle_background_id.h"
@@ -31,6 +33,21 @@
 #include "scenarios/battle/commands.h"
 
 namespace ostinato::trace {
+
+// What the battle's Item menu wrote for one party member (battle/item_menu_writes.h): nothing but the flag, the two
+// hands swapped, two places of the list swapped, or a hand traded with a place in the order the player chose them —
+// the same item the hand holds, or with the list full so the old record found no place.
+struct ItemMenuWrite {
+    enum class Form : std::uint8_t { TheFlagAlone, HandsSwapped, ListPlacesSwapped, HandTraded };
+    Form form = Form::TheFlagAlone;
+    battle::ChosenFirst chosenFirst = battle::ChosenFirst::TheListItem;
+    bool sameItem = false;
+    bool listFull = false;
+};
+
+// Whether the write sets the member's equipment-change flag: all but a list swap and the same item chosen with the
+// list item first, which write nothing.
+[[nodiscard]] bool flagsTheMember(const ItemMenuWrite& written);
 
 // A loop step whose party slots' equipment-change flags (BattleState::equipmentChangeFlags) are set, and a
 // command made after the refresh by a party member it refreshed, with the command's attack, targets and
@@ -42,15 +59,20 @@ struct EquipmentChangeCase {
     battle::BattlerSlot actor = battle::BattlerSlot::character(0);
     battle::CommandAction command;
     std::optional<std::uint8_t> actorLeftByTheFrame;
+    // What the Item menu wrote for each member flagged 1, by party slot.
+    std::array<std::optional<ItemMenuWrite>, battle::kPartySlots> menuWrites{};
 };
 
 // One case drawn over drawLoopStep()'s state:
 // - each party member seated, its flag 1 as the Item menu leaves it, one member in eight 2 as two status
 //   changes leave it, and 0 otherwise, with one member at least flagged and standing;
-// - a member flagged 1 has its hands as the menu leaves them: as they were one case in four (the menu sets
-//   the flag before anything is chosen), the two hands' items swapped one case in four, and otherwise one hand
-//   traded with a place of the inventory holding an item the member can hold there, or, one case in four, with
-//   an empty place; one such member in sixteen wears a Genji Glove first, so two weapons may be held;
+// - a member flagged 1 has its records as the menu leaves them, written through the menu's own writes: as they
+//   were one case in four (the menu sets the flag before anything is chosen), the two hands swapped one in four,
+//   two places of the list swapped one in eight, and otherwise one hand traded with a place of the inventory
+//   holding an item the member can hold there, or, one case in four, with an empty place — the list item or the
+//   hand chosen first one in two, the place holding the hand's own item one in eight, the list filled first one in
+//   sixteen so the old record finds no place; one such member in sixteen wears a Genji Glove first, so two weapons
+//   may be held;
 // - one case in eight drawn instead at the final battle's second stage or later (drawLaterFinalStageStep())
 //   with every empty party slot's flag at $FF, as each stage's start leaves it;
 // - then a command of any of the 31 ids made by a member flagged and standing, drawn as drawCommandCase()
@@ -62,12 +84,11 @@ struct EquipmentChangeCase {
                                                           BattleBackgroundId noDanceBackground,
                                                           const assets::HiRomImage& cartridge);
 
-// The hands of the party member in `slot`, who holds a record, as the battle's Item menu leaves them, drawn as
+// The records of the party member in `slot`, who holds a record, as the battle's Item menu leaves them, drawn as
 // drawEquipmentChangeCase() draws a flagged member's: a Genji Glove worn first one member in sixteen, then the
-// hands as they were one case in four, swapped one case in four, and otherwise one hand traded with a place of
-// the inventory, one case in four an empty place. A trade the inventory has no room for leaves the hands as
-// they were.
-void drawHandsAsTheItemMenuLeavesThem(std::mt19937& rng, battle::BattleState& state, battle::BattlerSlot slot);
+// form and the write. Returns what was written; a member the list offers no trade is left as they were, the flag
+// alone.
+ItemMenuWrite drawHandsAsTheItemMenuLeavesThem(std::mt19937& rng, battle::BattleState& state, battle::BattlerSlot slot);
 
 // A case drawn for a row of the equipment sweep's table, and whether it reached the row.
 struct AimedEquipmentChangeCase {
@@ -77,7 +98,8 @@ struct AimedEquipmentChangeCase {
 };
 
 // One case drawn as drawEquipmentChangeCase() draws one, aimed at `row` (one of equipmentChangeReachRows()):
-// the hands traded, swapped, left or emptied for their rows, a flag of 2, two members flagged, a step at a
+// the hands traded, swapped, left or emptied for their rows, a trade in the order its row names and with the list
+// full for the two full rows, two places of the list swapped for theirs, a flag of 2, two members flagged, a step at a
 // later final stage for an empty slot's row and, with a byte left below the first record, for the handed row,
 // the shield hand's item a second weapon, a shield or none for theirs, and the command after it the row's for a
 // command's row. Then drawn again whole — every draw from

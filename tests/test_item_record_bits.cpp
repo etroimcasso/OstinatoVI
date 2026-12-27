@@ -1,7 +1,9 @@
 // An item record's fifth byte as LoadItemProp builds it, over the whole item table: one bit per party slot whose
 // member cannot hold the item in a hand, under four zero bits, for a weapon, a shield or a consumable item; $FF for
-// no item and for an item whose type makes no hand check. A hand whose weapon broke keeps the weapon's. Every
-// expectation names the line of battle/battle_main.asm it is read from.
+// no item and for an item whose type makes no hand check. A hand whose weapon broke keeps the weapon's. A record for
+// no item keeps every byte it was made with through battleItemFromRecord() and recordOf(): the start's and the Item
+// menu's. Every expectation names the line it is read from, in battle/battle_main.asm or, marked G:,
+// btlgfx/btlgfx_main.asm.
 
 #include <gtest/gtest.h>
 
@@ -9,6 +11,7 @@
 #include <cstdint>
 
 #include "battle/battle_inventory.h"
+#include "battle/battle_state.h"
 #include "battle/items_obtained.h"
 #include "data/item_properties.h"
 #include "ostinato/battle_slot_mask.h"
@@ -35,15 +38,14 @@ bool makesNoHandCheck(ItemType type) {
 }
 
 TEST(ItemRecordBits, EveryItemsFifthByteIsTheHandCheckItsTypeMakes) {
+    const battle::BattleState noParty;
     int checked = 0;
     int unchecked = 0;
     for (const ItemPropertiesEntry& entry : itemPropertiesEn()) {
         if (entry.id == ItemId::EMPTY) {
             continue;
         }
-        battle::BattleItem item;
-        item.item = entry.id;
-        item.quantity = 1;
+        battle::BattleItem item = battle::battleItem(noParty, entry.id, 1);
         item.equippableBy = kFirstAndThird;
         const std::uint8_t fifth = battle::recordOf(item)[kHandCheckByte];
         if (makesNoHandCheck(entry.record.typeAndUsage.type())) {
@@ -69,11 +71,35 @@ TEST(ItemRecordBits, NoItemsFifthByteIsTheFill) {
 // An Ogre Nix that broke: its item and flags become $FF and its quantity 0, and its fifth byte stays the weapon's
 // (AttackerEffect_0e :10210-10218).
 TEST(ItemRecordBits, ABrokenWeaponsHandKeepsTheWeaponsFifthByte) {
-    battle::BattleItem broken;
-    broken.item = ItemId::EMPTY;
-    broken.brokenFrom = ItemId::OGRE_NIX;
+    const battle::BattleState noParty;
+    battle::BattleItem broken = battle::battleItem(noParty, ItemId::OGRE_NIX, 1);
     broken.equippableBy = kFirstAndThird;
+    broken.brokenFrom = broken.item;
+    broken.item = ItemId::EMPTY;
+    broken.isWeapon = false;
+    broken.quantity = 0;
     EXPECT_EQ(battle::recordOf(broken)[kHandCheckByte], static_cast<std::uint8_t>(~kFirstAndThird.bits & kPartySlotBits));
+}
+
+// The record the battle's start makes for no item (LoadItemProp :13987-13994): no item, not usable, the targeting
+// of the record made before it, the quantity, and the fill $FF where no hand check was made. Read into the battle's
+// item and written back, every byte stands.
+TEST(ItemRecordBits, TheStartsRecordForNoItemKeepsEveryByte) {
+    const battle::ItemRecord start{0xFF, 0x80, 0x29, 1, kNoHandCheck};
+    const battle::BattleItem item = battle::battleItemFromRecord(start);
+    EXPECT_FALSE(item.handCheckMade);
+    EXPECT_EQ(battle::recordOf(item), start);
+}
+
+// The record the Item menu writes where it empties a hand or an inventory slot (G:17374-17380, G:21671-21682):
+// FF 80 00 00 00 — its fifth byte a hand check that leaves no party slot out. Read into the battle's item and
+// written back, every byte stands.
+TEST(ItemRecordBits, TheItemMenusEmptiedRecordKeepsEveryByte) {
+    const battle::ItemRecord emptied{0xFF, 0x80, 0x00, 0x00, 0x00};
+    const battle::BattleItem item = battle::battleItemFromRecord(emptied);
+    EXPECT_TRUE(item.handCheckMade);
+    EXPECT_EQ(item.equippableBy.bits, kPartySlotBits);
+    EXPECT_EQ(battle::recordOf(item), emptied);
 }
 
 }  // namespace

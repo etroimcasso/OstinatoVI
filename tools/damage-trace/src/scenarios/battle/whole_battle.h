@@ -78,12 +78,24 @@ struct StepCommandWrite {
 // One party slot's menus in a battle with a player: whether the member's menus are answered, and how. Each menu the
 // member's turn opens is answered `answerAfterFrames` frames after the frame it opened on, with a record the port's run
 // draws from its state then (drawPlayerRecord()); a member whose rows let it choose nothing leaves the menu open. For a
-// member who trades in the Item menu, each answer comes after a trade on a frame drawn between the opening and it.
+// member who uses the Item menu, each answer comes after a write in it on a frame drawn between the opening and it.
+//
+// Under wait mode the menu stops battle time from the frame A chooses a command until the command menu has closed, so
+// the stop stands on the frames before the record, on the frame it lands and on the frames the menu takes to close
+// after it; a window opened and left with B stops time while it is open. A stop standing when the battle's end closes
+// the menus ends that member's closing frames after the close.
+struct AbandonedWindow {
+    int frames = 0;             // the frames it stays open
+    int endsBeforeTheStop = 0;  // the frames between its close and the answer's own stop, or the record with none
+};
 struct PlayedMember {
     bool played = false;
     int answerAfterFrames = 0;
-    // The frames before the answer on which a sub-menu stops battle time under wait mode.
+    // The frames before the record on which the command chosen stops battle time, 0 for a command that does not.
     int subMenuFrames = 0;
+    // The frames after the record the stop stands on while the menu closes, where subMenuFrames is above 0.
+    int menuClosingFrames = 0;
+    std::optional<AbandonedWindow> abandonedWindow;
     bool itemMenuTrade = false;
 };
 

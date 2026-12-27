@@ -33,6 +33,16 @@ PlayedMenus drawPlayedMenus(std::mt19937& rng, const BattleScenario& scenario, c
         played.played = true;
         played.answerAfterFrames = kMenuOpeningFrames + static_cast<int>(rng() % (kAnswerAfterTheOpeningAtMost + 1));
         played.itemMenuTrade = rng() % kItemMenuTradeOneIn == 0;
+        if (rng() % 2 == 0) {
+            played.subMenuFrames = 1 + static_cast<int>(rng() % kSubMenuFramesAtMost);
+            played.menuClosingFrames = 1 + static_cast<int>(rng() % kMenuClosingFramesAtMost);
+        }
+        if (rng() % kAbandonedWindowOneIn == 0) {
+            played.abandonedWindow = AbandonedWindow{
+                .frames = 1 + static_cast<int>(rng() % kAbandonedWindowFramesAtMost),
+                .endsBeforeTheStop = 1 + static_cast<int>(rng() % kAbandonedWindowGapAtMost),
+            };
+        }
     }
     menus.seed = static_cast<std::uint32_t>(rng());
     return menus;

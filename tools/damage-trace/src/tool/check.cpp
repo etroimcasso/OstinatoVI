@@ -87,9 +87,9 @@ DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& 
     for (const auto& [frame, handed] : check.port.played.records) {
         records += handed.size();
     }
-    if (records > 0 || !check.port.played.trades.empty()) {
-        answers += ", " + std::to_string(records) + " records and " + std::to_string(check.port.played.trades.size()) +
-                   " trades handed";
+    if (records > 0 || !check.port.played.trades.empty() || !check.port.played.timeStops.empty()) {
+        answers += ", " + std::to_string(records) + " records, " + std::to_string(check.port.played.trades.size()) +
+                   " trades and " + std::to_string(check.port.played.timeStops.size()) + " stopped frames handed";
     }
     return DrawResult{.described = std::move(described),
                       .answers = std::move(answers),

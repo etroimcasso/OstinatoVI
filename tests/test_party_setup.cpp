@@ -11,6 +11,7 @@
 
 #include "battle/battle_inventory.h"
 #include "battle/command_menu.h"
+#include "battle/items_obtained.h"
 #include "battle/party_setup.h"
 #include "battle/past_the_records.h"
 #include "battle/record_index.h"
@@ -1073,6 +1074,63 @@ TEST(BattleInventory, WithNothingInTheInventoryTheLastRecordMadeIsTheFirstSlotsW
     state.party.characters[1].weapon = ItemId::EMPTY;
     battle::loadBattleInventory(state);
     EXPECT_FALSE(state.inventory.lastRecordTargeting.has_value());
+}
+
+TEST(BattleInventory, ARecordMadeForNoItemCarriesTheTargetingOfTheRecordMadeBeforeIt) {
+    // InitInventory :13914-13941 makes the shield hands' records from slot 3 down, then the weapon hands', then
+    // the inventory's from slot 255 down. LoadItemProp writes $2E73 = $80 and $2E76 = $FF and, for no item,
+    // returns before the targeting (:13987-13994), so a record for no item carries the targeting the record
+    // before it left — the start's fill, $FF, before any (:6063-6067) — with the quantity $2E75 holds: 1 for a
+    // hand (:13915), the slot's own for the inventory (:13936-13937).
+    const Targeting flameShield = targetingOf(ItemId::FLAME_SHLD);
+    const Targeting dirk = targetingOf(ItemId::DIRK);
+    const Targeting megalixir = targetingOf(ItemId::MEGALIXIR);
+    const Targeting potion = targetingOf(ItemId::POTION);
+    // Each told apart from the fill and from a record that carries nothing.
+    for (const std::uint8_t bits : {flameShield.bits, dirk.bits, megalixir.bits, potion.bits}) {
+        ASSERT_NE(bits, battle::kTargetingFilled.bits);
+        ASSERT_NE(bits, 0);
+    }
+    ASSERT_NE(flameShield.bits, dirk.bits);
+    ASSERT_NE(dirk.bits, megalixir.bits);
+    ASSERT_NE(megalixir.bits, potion.bits);
+
+    BattleState state = battleWithParty({CharacterPropId::EDGAR, CharacterPropId::LOCKE});
+    state.party.inventory.fill({.item = ItemId::EMPTY, .quantity = 0});
+    state.party.inventory[1] = {.item = ItemId::EMPTY, .quantity = 3};
+    state.party.inventory[2] = {.item = ItemId::POTION, .quantity = 5};
+    state.party.inventory[7] = {.item = ItemId::MEGALIXIR, .quantity = 1};
+    state.pastTheRecords.recordForNoRecord.weapon = ItemId::EMPTY;
+    state.pastTheRecords.recordForNoRecord.shield = ItemId::EMPTY;
+    state.party.characters[0].weapon = ItemId::EMPTY;
+    state.party.characters[0].shield = ItemId::FLAME_SHLD;
+    state.party.characters[1].weapon = ItemId::DIRK;
+    state.party.characters[1].shield = ItemId::EMPTY;
+    battle::placeParty(state, {});
+    battle::loadBattleInventory(state);
+
+    const battle::BattleInventory& inventory = state.inventory;
+    // Before any item's record: the fill.
+    EXPECT_EQ(inventory.shieldHands[3].targeting.bits, battle::kTargetingFilled.bits);
+    EXPECT_EQ(inventory.shieldHands[1].targeting.bits, battle::kTargetingFilled.bits);
+    // After the first slot's Flame Shield, the shield made last.
+    EXPECT_EQ(inventory.weaponHands[3].targeting.bits, flameShield.bits);
+    EXPECT_EQ(inventory.weaponHands[2].targeting.bits, flameShield.bits);
+    // After the second slot's Dirk.
+    EXPECT_EQ(inventory.weaponHands[0].targeting.bits, dirk.bits);
+    EXPECT_EQ(inventory.items[255].targeting.bits, dirk.bits);
+    EXPECT_EQ(inventory.items[8].targeting.bits, dirk.bits);
+    // After the Megalixir in slot 7, then the Potion in slot 2.
+    EXPECT_EQ(inventory.items[5].targeting.bits, megalixir.bits);
+    EXPECT_EQ(inventory.items[1].targeting.bits, potion.bits);
+    EXPECT_EQ(inventory.items[0].targeting.bits, potion.bits);
+
+    // The rest of each record for no item: not usable, the quantity, and no hand check.
+    EXPECT_EQ(battle::recordOf(inventory.weaponHands[0]),
+              (battle::ItemRecord{0xFF, 0x80, dirk.bits, 1, 0xFF}));
+    EXPECT_EQ(battle::recordOf(inventory.items[1]), (battle::ItemRecord{0xFF, 0x80, potion.bits, 3, 0xFF}));
+    EXPECT_EQ(battle::recordOf(inventory.shieldHands[2]),
+              (battle::ItemRecord{0xFF, 0x80, battle::kTargetingFilled.bits, 1, 0xFF}));
 }
 
 TEST(KnownSkills, CountsDancesAndRagesUpTo254) {

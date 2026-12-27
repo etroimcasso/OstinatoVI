@@ -86,8 +86,8 @@ void StateLayer::layWordAsTheCartridgeHoldsIt(std::uint32_t at, std::uint16_t va
 }
 
 void StateLayer::writeStateAsTheCartridgeHoldsIt(const battle::BattleState& state) {
-    // The hands, then the inventory, in the order InitInventory loads them (walkInventoryRecords()).
-    walkInventoryRecords(state, [&](std::uint32_t at, std::span<const std::uint8_t> record) {
+    // The hands' records; the inventory's are laid with the rest of the battle's end (writeEndingScenario()).
+    walkHandRecords(state, [&](std::uint32_t at, std::span<const std::uint8_t> record) {
         layAsTheCartridgeHoldsIt(at, record);
         leaveOutBits(at + kItemRecordFlagsByte, kItemFlagsBelowTheShieldBits);
     });
