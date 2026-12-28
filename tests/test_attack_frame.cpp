@@ -223,6 +223,20 @@ TEST(AttackFrame, AMutedCastersSpellFizzles) {
     EXPECT_EQ(state.at(kTerra).mp, 50);
 }
 
+TEST(AttackFrame, AMutedMonstersQueuedSpellFizzlesWithTheTargetsBeingMadeCleared) {
+    // ExecAttack :8070-8076 clears $B8-$B9 for the AI's queued command, and the fizzle (:8077-8093)
+    // leaves before the final store (:8106-8107) writes them again.
+    BattleState state = armedBattle();
+    state.at(kGuard).mp = 50;
+    state.at(kGuard).status.set(StatusId::SILENCE);
+    state.targetsBeingMade = battle::TargetsBeingMade{.characters = 0x05, .monsters = 0x21};
+    battle::AttackHooks hooks;
+    const auto script = cast(state, hooks, kGuard, AttackId::FIRE, BattlerSet::of(kTerra), 4,
+                             [](AttackInFlight& attack) { attack.queuedCommand = battle::kRouletteCommand; });
+    ASSERT_EQ(countOf<battle::PoseReset>(script), 1);
+    EXPECT_EQ(state.targetsBeingMade, (battle::TargetsBeingMade{}));
+}
+
 TEST(AttackFrame, AnImpFizzlesUnlessItCastsImp) {
     BattleState state = armedBattle();
     state.at(kTerra).mp = 50;

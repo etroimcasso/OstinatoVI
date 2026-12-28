@@ -882,6 +882,8 @@ PortCommand portCommand(const CommandCase& c) {
     PortCommand port{.state = c.step.state, .script = {}};
     // Every action starts with the cells of the one before cleared, as running it clears them.
     port.state.scratch = battle::ActionScratch{};
+    // The body reads the targets being made as the command stored them, as the battle loop loads them.
+    battle::loadTargetsBeingMade(port.state, c.command);
     port.script = executor.execute(port.state, c.actor, c.command);
     return port;
 }

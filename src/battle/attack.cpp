@@ -817,9 +817,13 @@ void attackOnce(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& scr
         if (attack.scratch.randomizeTargets) {
             attack.rules.randomTarget = true;
         }
+        // An attack that hits no one, and the AI's queued command below, empty the targets being made
+        // with its targets (ExecAttack :8059-8065, :8070-8076); they stand where the spell fizzles, and
+        // the attack's final targets replace them everywhere else.
         if (attack.hitsNoOne) {
             attack.rules.keepTargetsThatAreGone = true;
             attack.targets = {};
+            state.targetsBeingMade = TargetsBeingMade{};
         }
         showAttackName(state, script, attack, attacker);
         // The sketch cell names who makes the attack: the sketcher while it makes the attack its sketch
@@ -831,6 +835,7 @@ void attackOnce(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& scr
         if (attack.queuedCommand == kRouletteCommand) {
             attack.targets = {};
             attack.rules = AimingRules{.keepTargetsThatAreGone = true};
+            state.targetsBeingMade = TargetsBeingMade{};
         }
 
         if (fizzles(attack, state.at(maker))) {

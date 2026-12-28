@@ -14,9 +14,9 @@
 // Every action added or taken off goes through these functions, which also keep
 // BattleState::topActionSlot: the first action added while no waiting action holds the top place
 // takes it, and writes the targets storedTargets() gives for it there. Adding an action writes
-// BattleState::commandBeingMade and attackBeingMade with what storedWord() gives for it, as
-// addAdvanceWait() does with the command it is handed, and BattleState::targetsBeingMade with what
-// storedTargets() gives. An action that knows no targets of its own takes the ones being made as
+// BattleState::commandBeingMade and attackBeingMade with what storedWord() gives for it, and
+// BattleState::targetsBeingMade with what storedTargets() gives, as addAdvanceWait() writes all three
+// from the command it is handed. An action that knows no targets of its own takes the ones being made as
 // it is added, so it stores them: a battle message, a pose reset, Scan, a story event, damage over
 // time and the party's escape both bytes, a spell no one cast and status timers running out the
 // monsters' byte. addActionAtFront() writes none of the three.
@@ -52,6 +52,13 @@ struct StoredTargets {
 // as they were made (`targetsStored`), and a spell no one cast and status timers running out store
 // that word's monsters' byte as theirs (`monstersByteStored`).
 StoredTargets storedTargets(const Action& action);
+
+// An action about to run loads the targets it stores as the targets being made (InitPlayerAction
+// :390-393); a command aimed again loads its new targets the same way. The battle loop does this as
+// it takes an action to run, before the action's body, so a body reads the word as its action
+// stored it.
+void loadTargetsBeingMade(BattleState& state, const Action& action);
+void loadTargetsBeingMade(BattleState& state, BattlerSet targets);
 
 // The command and attack an action's place in the shipped game's table holds, as the routine that
 // made the action stored them.
@@ -96,7 +103,8 @@ Action takeImmediateAction(BattleState& state);
 // Lengthen the battler's advance wait by the command's wait and have the command aimed. The wait
 // adds to whatever is already set — one for each pending command — and stops at 254; a wait not
 // yet set counts as 255. A command past the menu's thirty takes neither. The command and its attack
-// become the attack being made first, whatever the command.
+// become the attack being made first, whatever the command, and its targets, as aimed, the targets
+// being made last.
 void addAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot slot, CommandAction& command);
 
 // Give a battle command chosen for the battler its advance wait and aim, and add it to the

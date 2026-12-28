@@ -65,6 +65,7 @@ if (result.veldtFormation) { /* Gau can find this formation on the Veldt now */ 
 | `noDanceBackground` | the background a dance of none switches the battle to: the cartridge's byte 255 places past the dance backgrounds' table (`assets::IngestedContent::noDanceBackground`) |
 | `pastTheRecords` | what lies past the party's records (below): the last battle's `BattleResult::pastTheRecords`, or zeros |
 | `partyZLevel`, `actorBelowTheRecords` | the party's z-level on the field as it calls the battle, and the byte the field leaves below the first record: they decide the record below the first, which a slot with no record index is refreshed through (below) |
+| `targetsMonstersByteAtEntry` | the monsters' byte of the targets being made as the field leaves it, the property byte of the upper tile under the party: the opening message stores it (below); 0 by default |
 | `characterProperties`, `esperProperties`, `commandProperties`, `magicOrderRun`, `randomPickRun`, `levelUpExpRun`, `monsterItemsRun`, `danceKeptRun` | the tables a battle reads past their own rows, each over every index the battle can read it at: the compiled tables, zeros past them, by default (the item table's run `ItemId::EMPTY` past the table, the dance's run 1, which keeps the background shown); a battle started from the cartridge takes the cartridge's (`assets::IngestedContent`), so a read past a table reads the bytes the cartridge holds there |
 
 The settings the battle runs with are the party's (`party.config`, [game/configuration.md](../game/configuration.md)): `startBattle()` and `startNextFinalBattleStage()` copy the battle mode, the battle speed, the gauge, the spell order and the wallpaper into `state.config`, and the message speed is read from `state.party.config` at every message.
@@ -318,7 +319,7 @@ The part of that a party member raging as the monster takes on too — its speci
 
 ## The opening
 
-A back attack, a pincer, a side attack or a preemptive strike opens with its battle message, a `BattleMessageAction` that interrupts the line; a formation that forbids preemptive strikes opens with none.
+A back attack, a pincer, a side attack or a preemptive strike opens with its battle message, a `BattleMessageAction` that interrupts the line; a formation that forbids preemptive strikes opens with none. The message stores the targets being made as the party is placed: the slots the setup seats as the party's byte, `targetsMonstersByteAtEntry` as the monsters'. It holds the top action slot until it runs, so a Jump answered in the opening faces those two bytes ([core.md](core.md#actions-and-the-lines)). The start then clears the targets being made.
 
 The opening asks for no party member's equipment to be worked out again: an Imp put on as the battle starts adds one to its wearer's byte of `equipmentChangeFlags`, and the opening zeroes all four, so the first loop step refreshes no one.
 

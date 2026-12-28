@@ -72,12 +72,6 @@ std::vector<std::uint8_t> stepBytesOf(const AiEffectAction& a) {
     return aiStepBytes(AiStep{ai::Effect{.effect = a.effect, .target = a.target, .status = a.status}});
 }
 
-// Status timers running out store which ran out as the party's byte (_c25b06 :14933-14963).
-constexpr std::uint8_t kStopRanOutBit = 0x01;
-constexpr std::uint8_t kReflectRanOutBit = 0x02;
-constexpr std::uint8_t kFreezeRanOutBit = 0x04;
-constexpr std::uint8_t kSleepRanOutBit = 0x08;
-
 // Where a script step's operands land as targets: its third byte the party's, its fourth the
 // monsters'.
 constexpr std::size_t kStepTargetsLow = 2;
@@ -193,10 +187,7 @@ StoredTargets storedTargets(const Action& action) {
             } else if constexpr (std::is_same_v<T, SpellWithoutCaster>) {
                 return StoredTargets{.characters = static_cast<std::uint8_t>(a.spell), .monsters = a.monstersByteStored};
             } else if constexpr (std::is_same_v<T, StatusTimersExpired>) {
-                return StoredTargets{.characters = static_cast<std::uint8_t>(
-                                         (a.stop ? kStopRanOutBit : 0) | (a.reflect ? kReflectRanOutBit : 0) |
-                                         (a.freeze ? kFreezeRanOutBit : 0) | (a.sleep ? kSleepRanOutBit : 0)),
-                                     .monsters = a.monstersByteStored};
+                return StoredTargets{.characters = a.ranOut(), .monsters = a.monstersByteStored};
             } else if constexpr (std::is_same_v<T, SeizeDrain>) {
                 return both(BattlerSet::of(a.seized));
             } else if constexpr (std::is_same_v<T, MonsterVisibilityAction>) {
@@ -221,6 +212,15 @@ StoredTargets storedTargets(const Action& action) {
             }
         },
         action);
+}
+
+void loadTargetsBeingMade(BattleState& state, const Action& action) {
+    const StoredTargets stored = storedTargets(action);
+    state.targetsBeingMade = TargetsBeingMade{.characters = stored.characters, .monsters = stored.monsters};
+}
+
+void loadTargetsBeingMade(BattleState& state, BattlerSet targets) {
+    state.targetsBeingMade = TargetsBeingMade{.characters = targets.characters.bits, .monsters = targets.monsters.bits};
 }
 
 StoredWord storedWord(const Action& action) {
@@ -344,16 +344,18 @@ Action takeImmediateAction(BattleState& state) {
 
 void addAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot slot, CommandAction& command) {
     // The command and attack are written before anything else, then a command past the menu's takes
-    // no wait and no aim (CalcCmdDelay :617-622).
+    // no wait and no aim (CalcCmdDelay :617-622). Either way the command's targets, as aimed, are left
+    // as the targets being made (:640-644).
     state.commandBeingMade = command.command;
     state.attackBeingMade = static_cast<std::uint8_t>(command.attack);
-    if (!isMenuCommand(command.command)) {
-        return;
+    if (isMenuCommand(command.command)) {
+        Battler& battler = state.at(slot);
+        const int wait = battler.advanceWait.value_or(kUnsetAdvanceWait) + commandAdvanceWait(command.command);
+        battler.advanceWait = static_cast<std::uint8_t>(std::min(wait, kLongestAdvanceWait));
+        executor.aim(state, slot, command);
     }
-    Battler& battler = state.at(slot);
-    const int wait = battler.advanceWait.value_or(kUnsetAdvanceWait) + commandAdvanceWait(command.command);
-    battler.advanceWait = static_cast<std::uint8_t>(std::min(wait, kLongestAdvanceWait));
-    executor.aim(state, slot, command);
+    state.targetsBeingMade = TargetsBeingMade{.characters = command.targets.characters.bits,
+                                              .monsters = command.targets.monsters.bits};
 }
 
 void addAutomaticAction(BattleState& state, ActionExecutor& executor, BattlerSlot slot, CommandAction command) {

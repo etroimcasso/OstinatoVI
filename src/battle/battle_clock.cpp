@@ -97,7 +97,10 @@ bool fleeingWithTheParty(const BattleState& state, BattlerSlot slot) {
            !state.awayFromTheField.has(slot) && !battler.actsAsEnemy;
 }
 
-// The status timers that run out on their own: Reflect, Freeze and Sleep.
+// The status timers that run out on their own: Reflect, Freeze and Sleep. Every tick writes which
+// ran out, Stop among them, as the party's byte of the targets being made, whether or not one did
+// (_c25b06 :14939-14963); the monsters' byte stays as it was. An action is added only when one ran
+// out, and it stores that byte.
 void tickStatusTimers(BattleState& state, BattlerSlot slot, bool stopRanOut) {
     Battler& battler = state.at(slot);
     auto step = [](std::uint8_t& timer) {
@@ -110,6 +113,7 @@ void tickStatusTimers(BattleState& state, BattlerSlot slot, bool stopRanOut) {
     expired.reflect = step(battler.reflectTimer);
     expired.freeze = step(battler.freezeTimer);
     expired.sleep = step(battler.sleepTimer);
+    state.targetsBeingMade.characters = expired.ranOut();
     if (expired.stop || expired.reflect || expired.freeze || expired.sleep) {
         addImmediateAction(state, expired);
     }

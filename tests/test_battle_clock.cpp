@@ -527,6 +527,50 @@ TEST(TimerJobs, ReflectFreezeAndSleepRunOut) {
     EXPECT_EQ(hero.reflectTimer, 2);
 }
 
+// :14939-14963: the status timers store the tick's flags as the party's byte of the targets being
+// made on every tick that reaches them, an action made or not; the monsters' byte stays.
+TEST(TimerJobs, ATickWithNoTimerRunningOutLeavesTheTargetsBeingMadesPartyByteZero) {
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    battle::Battler& hero = state.at(kHero);
+    hero.statusTimerStep = 255;
+    hero.statusTimer = 1;
+    state.targetsBeingMade = battle::TargetsBeingMade{.characters = 0x05, .monsters = 0x21};
+    runTimerJobFor(state, executor, kHero);
+    EXPECT_TRUE(state.immediateActions.empty());
+    EXPECT_EQ(state.targetsBeingMade, (battle::TargetsBeingMade{.characters = 0x00, .monsters = 0x21}));
+}
+
+TEST(TimerJobs, ReflectRunningOutLeavesItsBitAsThePartyByteAndStoresIt) {
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    battle::Battler& hero = state.at(kHero);
+    hero.statusTimerStep = 255;
+    hero.statusTimer = 1;
+    hero.reflectTimer = 1;
+    state.targetsBeingMade = battle::TargetsBeingMade{.characters = 0x05, .monsters = 0x21};
+    runTimerJobFor(state, executor, kHero);
+    EXPECT_EQ(state.targetsBeingMade, (battle::TargetsBeingMade{.characters = 0x02, .monsters = 0x21}));
+    ASSERT_EQ(state.immediateActions.size(), 1u);
+    const battle::StoredTargets stored = battle::storedTargets(state.immediateActions[0]);
+    EXPECT_EQ(stored.characters, 0x02);
+    EXPECT_EQ(stored.monsters, 0x21);
+}
+
+TEST(TimerJobs, StopRunningOutLeavesItsBitAsThePartyByte) {
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    battle::Battler& hero = state.at(kHero);
+    hero.statusTimerStep = 255;
+    hero.statusTimer = 1;
+    hero.stopTimer = 1;
+    state.targetsBeingMade = battle::TargetsBeingMade{.characters = 0x05, .monsters = 0x21};
+    runTimerJobFor(state, executor, kHero);
+    EXPECT_EQ(state.targetsBeingMade, (battle::TargetsBeingMade{.characters = 0x01, .monsters = 0x21}));
+    ASSERT_EQ(state.immediateActions.size(), 1u);
+    EXPECT_TRUE(std::get<battle::StatusTimersExpired>(state.immediateActions[0]).stop);
+}
+
 TEST(TimerJobs, RouletteStrikesItsChoiceWithDoom) {
     // GlobalCounter_00, :15040-15062.
     BattleState state = makeBattle();

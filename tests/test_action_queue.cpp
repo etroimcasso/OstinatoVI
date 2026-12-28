@@ -250,6 +250,27 @@ TEST(TargetsBeingMade, ASpellNoOneCastStoresItsSpellOverTheMonstersByteBeingMade
     EXPECT_EQ(state.topActionSlot.targets.monsters.bits, 0x21);
 }
 
+// The aim leaves the command's targets in $B8-$B9 as CalcCmdDelay returns (:640-644), whoever then
+// stores them.
+TEST(TargetsBeingMade, TheAimLeavesTheCommandsTargetsAsTheOnesBeingMade) {
+    struct AimingExecutor : battle::NullExecutor {
+        void aim(BattleState&, BattlerSlot, CommandAction& command) override {
+            if (command.targets.empty()) {
+                command.targets = battle::BattlerSet::of(BattlerSlot::monster(1));
+            }
+        }
+    };
+    BattleState state = makeBattle();
+    AimingExecutor executor;
+    state.targetsBeingMade = {.characters = 0x05, .monsters = 0x21};
+    CommandAction unaimed{.command = BattleCommandId::FIGHT};
+    battle::addAdvanceWait(state, executor, kHero, unaimed);
+    EXPECT_EQ(state.targetsBeingMade, (battle::TargetsBeingMade{.characters = 0x00, .monsters = 0x02}));
+    CommandAction aimed{.command = BattleCommandId::FIGHT, .targets = battle::BattlerSet::of(BattlerSlot::character(2))};
+    battle::addAdvanceWait(state, executor, kHero, aimed);
+    EXPECT_EQ(state.targetsBeingMade, (battle::TargetsBeingMade{.characters = 0x04, .monsters = 0x00}));
+}
+
 // --- what each action's place stores ----------------------------------------------------------------
 
 TEST(StoredWord, ACommandStoresItsCommandAndAttack) {

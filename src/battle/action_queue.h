@@ -104,6 +104,18 @@ struct StatusTimersExpired {
     bool sleep = false;
     // The monsters' byte of the targets being made as it was made, which it stores over which ran out.
     std::uint8_t monstersByteStored = 0;
+
+    // Which ran out as one byte, a bit for each (_c25b06 :14939-14959): the byte the timers write as
+    // the party's byte of the targets being made on every tick that reaches them, and the party's
+    // byte the action stores.
+    static constexpr std::uint8_t kStopRanOutBit = 0x01;
+    static constexpr std::uint8_t kReflectRanOutBit = 0x02;
+    static constexpr std::uint8_t kFreezeRanOutBit = 0x04;
+    static constexpr std::uint8_t kSleepRanOutBit = 0x08;
+    [[nodiscard]] constexpr std::uint8_t ranOut() const {
+        return static_cast<std::uint8_t>((stop ? kStopRanOutBit : 0) | (reflect ? kReflectRanOutBit : 0) |
+                                         (freeze ? kFreezeRanOutBit : 0) | (sleep ? kSleepRanOutBit : 0));
+    }
 };
 
 // The characters who have got away leave the battle. `member` is the party member whose gauge

@@ -97,17 +97,6 @@ void replaceMimic(BattleState& state, BattlerSlot slot, CommandAction& entry) {
     }
 }
 
-// An action about to run: the targets it stores are loaded as the ones being made (InitPlayerAction
-// :390-393).
-void loadTargetsBeingMade(BattleState& state, const Action& action) {
-    const StoredTargets stored = storedTargets(action);
-    state.targetsBeingMade = TargetsBeingMade{.characters = stored.characters, .monsters = stored.monsters};
-}
-
-void loadTargetsBeingMade(BattleState& state, BattlerSet targets) {
-    state.targetsBeingMade = TargetsBeingMade{.characters = targets.characters.bits, .monsters = targets.monsters.bits};
-}
-
 // The command as it will run, its targets loaded as the ones being made. A command whose user's
 // statuses changed since it was chosen loses its targets, to be aimed again. An Imp using a command an
 // Imp cannot use fights instead, for no MP, at one target chosen at random from those it had, never one
