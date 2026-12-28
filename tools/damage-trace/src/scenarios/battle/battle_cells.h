@@ -94,7 +94,8 @@ inline constexpr std::array<CellsLeftAsTheMachineHasThem, 20> kCellsLeftAsTheMac
      .why = "the byte above the start's party-member test, read by a sixteen-bit bit test against a party member's "
             "bit whose high byte is zero (LoadCharProp battle_main.asm:6622-6623), called from InitBattle (:6217) at "
             "a battle's start and at each final-battle stage's, which a whole battle's check passes as a start's "
-            "(checkBattle()); a step's other reads of it are held by CreateAction's copy alone (carriedReads())",
+            "(checkBattle()); at every loop wait the byte is laid and compared as the monsters' byte of the targets "
+            "being made",
      .startOnly = true},
     {.at = 0x7E00B7,
      .why = "the fourth byte of the script command being made, which ExecCmd does not reset (:3096-3109): set by the "

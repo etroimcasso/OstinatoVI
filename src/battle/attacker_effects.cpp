@@ -310,10 +310,10 @@ void exploder(BattleState& state, AttackInFlight& attack, BattlerSlot attacker, 
     attack.castingSwirlSuppressed = true;
     attack.scratch.damageModification = false;
     const BattlerSet hit = attack.params.targetsHit;
-    attack.targets = BattlerSet::of(attacker);
+    setAttackTargets(state, attack, BattlerSet::of(attacker));
     initParams(attack, attacker);
     script.addParams(attack.params);
-    attack.targets = hit;
+    setAttackTargets(state, attack, hit);
     initParams(attack, attacker);
     attack.params.targetsHit = hit | BattlerSet::of(attacker);
     attack.damage = state.at(attacker).hp;
@@ -431,7 +431,7 @@ void suplex(BattleState& state, AttackInFlight& attack, BattlerSlot attacker, Ba
         throwable = attack.params.targets;
     }
     const std::optional<BattlerSlot> drawn = state.rng.pickFrom(throwable);
-    attack.targets = drawn ? BattlerSet::of(*drawn) : BattlerSet{};
+    setAttackTargets(state, attack, drawn ? BattlerSet::of(*drawn) : BattlerSet{});
     initParams(attack, attacker);
 }
 
@@ -475,7 +475,7 @@ void bababreath(BattleState& state, AttackInFlight& attack, BattlerSlot attacker
         }
     }
     if (fallen) {
-        attack.targets = BattlerSet::of(*fallen);
+        setAttackTargets(state, attack, BattlerSet::of(*fallen));
         initParams(attack, attacker);
         return;
     }
@@ -535,7 +535,7 @@ void discard(BattleState& state, AttackInFlight& attack, BattlerSlot attacker, B
     if (!held) {
         return;
     }
-    attack.targets = BattlerSet::of(*held);
+    setAttackTargets(state, attack, BattlerSet::of(*held));
     initParams(attack, attacker);
 }
 

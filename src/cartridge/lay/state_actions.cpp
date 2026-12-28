@@ -11,8 +11,10 @@
 // than the cells' shows in its links, and a free slot keeps what the cells hold there. Laid into a
 // fresh machine, whose cells hold no list, slot 127 goes to the action the port says holds the top
 // place (BattleState::topActionSlot) and to no other, and the rest take the slots from 126 down — the
-// interrupting actions first, then each battler's turn actions and counterattacks, battler 0 first; a
-// free slot 127 is written there with the targets the port says it last held.
+// interrupting actions first, then each battler's turn actions and counterattacks, battler 0 first.
+// A free slot 127 holds, on both sides, the targets its last holder stored (a Jump's ready stance reads
+// them, _gaugefull :5776-5780), so it is written with the port's top slot's targets whether or not the
+// cells hold the lists.
 //
 // What an action holds is what the routine that made it stored: its command and attack are
 // battle::storedWord()'s and its targets battle::storedTargets()'s. An action whose maker sets only its
@@ -181,10 +183,11 @@ void StateLayer::layActionsAsTheCartridgeHoldsIt(const battle::BattleState& stat
     layByteAsTheCartridgeHoldsIt(kCommandBeingMade, static_cast<std::uint8_t>(state.commandBeingMade));
     layByteAsTheCartridgeHoldsIt(kAttackBeingMade, state.attackBeingMade);
     layWordAsTheCartridgeHoldsIt(kTargets, state.targetsBeingMade.word());
-    // A free top place keeps the targets it last held, which a Jump's ready stance reads: written into a
-    // fresh machine from the port's; where the writer's cells hold the lists, left as they hold it with
-    // every free slot's.
-    if (!listsHeld && !cells_.laysNothing() && links[kTopSlot] == kFreeSlot) {
+    // A free top place keeps the targets it last held, which a Jump's ready stance reads: the port's
+    // BattleState::topActionSlot.targets, laid and compared whether the cells hold the lists or not and
+    // whether the writer writes a machine or captures a comparison's cells, since the cartridge frees
+    // slot 127 only by taking its holder off and leaves the bytes.
+    if (links[kTopSlot] == kFreeSlot) {
         layWordAsTheCartridgeHoldsIt(kActionTargets + kTopSlot * 2, maskOf(state.topActionSlot.targets));
     }
 }

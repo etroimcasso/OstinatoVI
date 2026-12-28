@@ -1178,6 +1178,69 @@ TEST(StartFinalBattle, TheNextStageKeepsTheChainSawsEntries) {
     EXPECT_EQ(next.chainSawRollEntries, finished.chainSawRollEntries);
 }
 
+// A later stage's start seats the monsters' byte of the targets being made as the stage before left it: nothing from
+// a stage's last wait to the next InitBattle's after-action checks writes $B9, and InitParty writes the party's byte
+// alone (:7720, :7754, :7830), so a pose reset the start's checks make (RemoveAllActions :1599-1600; here for a member
+// whose Cursed Shield puts Sleep on as the stage starts, closing the menu) stores the party's byte over the stage
+// before's monsters' byte; InitBattle :6164-6165 then clears both.
+TEST(StartFinalBattle, TheNextStagesPoseResetsStoreTheMonstersByteTheStageBeforeLeft) {
+    constexpr std::uint8_t kLeftByTheStageBefore = 0x10;
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor{hooks, noNames(), noSprites()};
+    const battle::BattleStart start = finalBattle();
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    finished.at(BattlerSlot::character(1)).status.set(StatusId::DEAD);
+    // The next in line comes in dead: Dead going on closes the menu and drops every action (SetStatus_07 :11460-11476).
+    for (game::CharacterRecord& record : finished.party.characters) {
+        if (record.actor == CharacterPropId::SABIN) {
+            record.status.set(StatusId::DEAD);
+        }
+    }
+    finished.targetsBeingMade = battle::TargetsBeingMade{.characters = 0, .monsters = kLeftByTheStageBefore};
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    const BattleState next = battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(),
+                                                               noSprites(), executor);
+    const auto reset = std::find_if(next.immediateActions.begin(), next.immediateActions.end(), [](const auto& action) {
+        return std::holds_alternative<battle::ResetBattlePose>(action);
+    });
+    ASSERT_NE(reset, next.immediateActions.end());
+    EXPECT_EQ(std::get<battle::ResetBattlePose>(*reset).targetsStored.monsters, kLeftByTheStageBefore);
+    EXPECT_EQ(next.targetsBeingMade, battle::TargetsBeingMade{});
+}
+
+// A start finds in the top action slot what the cell held before the battle — no fill of the start touches it
+// (InitBattle :6063-6067 fills $2000-$341F; InitRAM :6317-6333 writes $3ED4-$3F43) — until its first action's store
+// writes over it: at a battle's start the two bytes the field leaves, at a later stage's the stage before's.
+TEST(StartBattle, TheTopSlotHoldsTheBytesTheFieldLeftUntilAnActionTakesIt) {
+    const FormationId silent = findFormation([](FormationId id, const Formation& record, const FormationAux& aux) {
+        return ordinary(id, record, aux) && aux.preemptiveDisabled() && !aux.frontPossible();
+    });
+    battle::NullExecutor executor;
+    battle::BattleStart start = startFor(silent);
+    start.topSlotTargetsAtEntry = battle::BattlerSet{BattleSlotMask(0x12), BattleSlotMask(0x34)};
+    const BattleState state = battle::startBattle(start, threeMembers(), {}, noNames(), noSprites(), executor);
+    ASSERT_TRUE(state.immediateActions.empty());
+    EXPECT_EQ(state.topActionSlot.holder, std::nullopt);
+    EXPECT_EQ(state.topActionSlot.targets.characters.bits, 0x12);
+    EXPECT_EQ(state.topActionSlot.targets.monsters.bits, 0x34);
+}
+
+TEST(StartFinalBattle, TheNextStageFindsTheStageBeforesTopSlotTargets) {
+    battle::NullExecutor executor;
+    const battle::BattleStart start = finalBattle();
+    BattleState finished = battle::startBattle(start, sixInLine(), {}, noNames(), noSprites(), executor);
+    finished.topActionSlot.holder.reset();
+    finished.topActionSlot.targets = battle::BattlerSet{BattleSlotMask(0x05), BattleSlotMask(0x21)};
+    finished.outcome = battle::BattleEnded{.reason = battle::BattleEndReason::FinalBattleNextStage,
+                                           .nextFormation = kFinalBattleFormations[1]};
+    const BattleState next = battle::startNextFinalBattleStage(finished, battle::writeBack(finished), start, noNames(),
+                                                               noSprites(), executor);
+    ASSERT_TRUE(next.immediateActions.empty());
+    EXPECT_EQ(next.topActionSlot.targets.characters.bits, 0x05);
+    EXPECT_EQ(next.topActionSlot.targets.monsters.bits, 0x21);
+}
+
 // The battle program writes the battle's background at a dance alone and RestartBattle's InitBattle leaves it
 // (Cmd_13 battle_main.asm:3711-3725), so a dance's background outlasts the stage; the graphics program steps the
 // background it shows to the next tier as the stage scrolls on (_c19275 btlgfx_main.asm:22044).

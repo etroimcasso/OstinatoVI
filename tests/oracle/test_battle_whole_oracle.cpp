@@ -496,16 +496,30 @@ TEST_F(BattleWholeOracleTest, AScriptCommandsCarriedFourthByteReachesNothing) {
 }
 
 // Gau's event is made with the targets being made ($B8-$B9) as a step before left them (GauAppears
-// :12010-12017 to _48c4 :12003-12006), and CreateAction copies them into the action's slot
-// (:12960-12961); a story event never reads the targets it stored (Cmd_23 :13019-13024). The pair written
-// 0 and 65,535 at that step changes nothing.
-TEST_F(BattleWholeOracleTest, TheTargetsGausEventCopiesReachNothing) {
+// :12010-12017 to _48c4 :12003-12006), and CreateAction copies them into the action's slot (:12960-12961).
+// The port holds the word (BattleState::targetsBeingMade) and the event's action carries what it stored, and the
+// comparison reads both at every wait: the pair written 65,535 on the cartridge's side alone at that step parts
+// the two at the next wait, in the word and in the event's slot.
+TEST_F(BattleWholeOracleTest, TheTargetsGausEventCopiesAreCompared) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
         ready(oracle);
-        expectTheCellReachesNothing(oracle, content(), trace::BattleAim::GauTurnsUp, battle::kGauJoinsEvent,
-                                    kTargetsBeingMade, {0x00, 0x00}, {0xFF, 0xFF});
+        std::mt19937 rng{trace::kSweepSeed};
+        const trace::AimedBattle drawn =
+            trace::drawAimedBattleScenario(rng, content().text, content().monsterSprites, *content().noDanceBackground,
+                                           oracle.cartridge(), trace::BattleAim::GauTurnsUp);
+        ASSERT_TRUE(drawn.reached);
+        const trace::PortBattle port =
+            trace::portBattle(drawn.scenario, content().text, content().monsterSprites, content().characterSheets);
+        const std::optional<std::size_t> step = stepBeforeTheEventIsQueued(port, battle::kGauJoinsEvent);
+        ASSERT_TRUE(step.has_value()) << "the port's battle queues no event " << int{battle::kGauJoinsEvent};
+        EXPECT_EQ(oracle.checkBattle(drawn.scenario).differences, "") << trace::describe(drawn.scenario);
+        trace::BattleScenario written = drawn.scenario;
+        written.cartridgeWrites = {trace::StepCellWrite{.step = *step, .at = kTargetsBeingMade, .bytes = {0xFF, 0xFF}}};
+        const std::string differences = oracle.checkBattle(written).differences;
+        EXPECT_NE(differences.find("$7E:00B8 port"), std::string::npos) << differences;
+        EXPECT_NE(differences.find("$7E:361E port"), std::string::npos) << differences;
     });
 }
 
@@ -603,10 +617,11 @@ TEST_F(BattleWholeOracleTest, AMorphRunningOutInTheWrapUpsWaitLeavesTheSupplyAtN
 }
 
 // A morph's meter running out makes a Revert among the morphed battler's counterattacks with the targets
-// being made ($B8-$B9) as a step before left them (DecMorphCounter :2827-2829, CreateRetalAction to
-// CreateAction's copy :12960-12961), targets the state leaves out (oracle/battle/state_actions.cpp). The
-// pair written 0 and 65,535 at the step before the Revert is made changes nothing.
-TEST_F(BattleWholeOracleTest, TheTargetsAMorphsRevertCopiesReachNothing) {
+// being made ($B8-$B9) as the step left them (DecMorphCounter :2827-2829, CreateRetalAction to CreateAction's
+// copy :12960-12961); the port's Revert takes the word as it stands (morph.cpp), and the comparison reads every
+// slot at every wait, the top slot's bytes after the Revert ran and freed it among them. The pair written 65,535
+// on the cartridge's side alone at the step the Revert is made in parts the two there.
+TEST_F(BattleWholeOracleTest, TheTargetsAMorphsRevertCopiesAreCompared) {
     OSTINATO_SKIP_WHEN_BRIEF();
     const std::optional<DrawnBattle> won = aWonBattle(content(), cartridge());
     ASSERT_TRUE(won.has_value()) << "none of the 100 drawn battles is won away from the colosseum";
@@ -623,14 +638,11 @@ TEST_F(BattleWholeOracleTest, TheTargetsAMorphsRevertCopiesReachNothing) {
     trace::runOnLoop([&] {
         DamageOracle oracle{image()};
         ready(oracle);
-        for (const std::vector<std::uint8_t>& bytes : {std::vector<std::uint8_t>{0x00, 0x00}, {0xFF, 0xFF}}) {
-            trace::BattleScenario written = scenario;
-            written.cartridgeWrites = {trace::StepCellWrite{.step = *step, .at = kTargetsBeingMade, .bytes = bytes}};
-            const trace::BattleCheck check = oracle.checkBattle(written);
-            EXPECT_EQ(check.differences, "") << trace::describe(written) << ", written " << int{bytes.front()}
-                                             << " at step " << *step;
-            EXPECT_TRUE(check.cartridge.ended);
-        }
+        EXPECT_EQ(oracle.checkBattle(scenario).differences, "") << trace::describe(scenario);
+        trace::BattleScenario written = scenario;
+        written.cartridgeWrites = {trace::StepCellWrite{.step = *step, .at = kTargetsBeingMade, .bytes = {0xFF, 0xFF}}};
+        const std::string differences = oracle.checkBattle(written).differences;
+        EXPECT_NE(differences.find("$7E:361E port"), std::string::npos) << differences << " at step " << *step;
     });
 }
 

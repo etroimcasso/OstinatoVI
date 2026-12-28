@@ -165,6 +165,8 @@ std::string differences(const StartScenario& a, const StartScenario& b) {
     field("party's z-level", x.partyZLevel, y.partyZLevel);
     field("actor below the records", x.actorBelowTheRecords, y.actorBelowTheRecords);
     field("monsters' byte of the targets being made", x.targetsMonstersByteAtEntry, y.targetsMonstersByteAtEntry);
+    field("top slot's party byte", x.topSlotTargetsAtEntry.characters.bits, y.topSlotTargetsAtEntry.characters.bits);
+    field("top slot's monsters' byte", x.topSlotTargetsAtEntry.monsters.bits, y.topSlotTargetsAtEntry.monsters.bits);
     return lines;
 }
 

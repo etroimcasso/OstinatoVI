@@ -63,6 +63,8 @@ void StateLayer::writeStartScenario(const StartScenario& scenario) {
     writeByte(kPartyZLevel, start.partyZLevel);
     writeByte(kBelowTheRecordsActor, start.actorBelowTheRecords);
     writeByte(kTargets + 1, start.targetsMonstersByteAtEntry);
+    writeByte(kActionTargets + 2 * (kActionSlots - 1), start.topSlotTargetsAtEntry.characters.bits);
+    writeByte(kActionTargets + 2 * (kActionSlots - 1) + 1, start.topSlotTargetsAtEntry.monsters.bits);
     writePastTheRecords(start.pastTheRecords);
     writeByte(kPartyPlayed, party.currentParty);
     for (std::size_t slot = 0; slot < game::kInventorySlots; ++slot) {

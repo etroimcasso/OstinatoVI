@@ -688,7 +688,7 @@ void fightAttack(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
     const bool offering = state.at(actor).relicEffects4.has(RelicEffect4::FIGHT_TO_X_FIGHT);
     attack.scratch.attacksLeft = offering ? kOfferingAttacksAfterTheFirst : kFightAttacksAfterTheFirst;
     attack.targets = removeAbsentTargets(state, attack.targets);
-    rememberTargets(attack);
+    rememberTargets(state, attack);
     attack.canBeCritical = true;
     attack.scratch.fightCommand = attack.command;
     runAttack(state, hooks, script, attack, actor);

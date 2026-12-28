@@ -157,6 +157,8 @@ StartScenario DamageOracle::readStartScenario() {
     start.partyZLevel = readByte(kPartyZLevel);
     start.actorBelowTheRecords = readByte(kBelowTheRecordsActor);
     start.targetsMonstersByteAtEntry = readByte(kTargets + 1);
+    start.topSlotTargetsAtEntry = battle::BattlerSet{BattleSlotMask(readByte(kActionTargets + 2 * (kActionSlots - 1))),
+                                                     BattleSlotMask(readByte(kActionTargets + 2 * (kActionSlots - 1) + 1))};
     takeTheCartridgesTables(start, cartridge_);
     start.pastTheRecords = readPastTheRecords();
     setByteAboveRngPosition(s, cartridge_, readByte(kAboveRngPosition));

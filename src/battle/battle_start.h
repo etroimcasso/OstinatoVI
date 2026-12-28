@@ -150,6 +150,12 @@ struct BattleStart {
     // it while that message holds the top place. 0 by default.
     std::uint8_t targetsMonstersByteAtEntry = 0;
 
+    // The two targets bytes the top action slot holds as the field calls the battle: what the cell held
+    // before the battle, which no fill of the start touches and which the first action's store writes
+    // over (BattleState::topActionSlot). Nothing of the battle reads them before that store. Both 0 by
+    // default.
+    BattlerSet topSlotTargetsAtEntry;
+
     // The character properties the battle reads for every actor byte (data/character.h): the table's own and
     // zeros past it by default. A battle started from the cartridge takes
     // assets::IngestedContent::characterProperties.

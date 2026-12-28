@@ -641,27 +641,64 @@ TEST(AttackFrame, ATargetTheEffectMissesTakesNoDamage) {
 }
 
 TEST(AttackFrame, TheCommandsEarlierTargetsGatherEveryAttacksTargets) {
+    BattleState state = makeAimableBattle();
     AttackInFlight attack;
     attack.targets = BattlerSet::of(kGuard);
-    battle::rememberTargets(attack);
+    battle::rememberTargets(state, attack);
     attack.targets = BattlerSet::of(kSoldier);
-    battle::rememberTargets(attack);
+    battle::rememberTargets(state, attack);
     EXPECT_EQ(attack.scratch.earlierTargets, BattlerSet::of(kGuard) | BattlerSet::of(kSoldier));
     EXPECT_EQ(attack.scratch.currentTargets, BattlerSet::of(kSoldier));
     attack.scratch.randomizeTargets = true;
     attack.targets = BattlerSet::of(kTerra);
-    battle::rememberTargets(attack);
+    battle::rememberTargets(state, attack);
     EXPECT_EQ(attack.targets, BattlerSet::of(kSoldier));
+    // The targets taken back are the targets being made (_setupoldtarget :9074-9075).
+    EXPECT_EQ(state.targetsBeingMade, (battle::TargetsBeingMade{.characters = 0, .monsters = BattlerSet::of(kSoldier).monsters.bits}));
 }
 
 TEST(AttackFrame, DamageModificationOffStillRemembersTheTargets) {
     // Item and GP Rain turn damage modification off and keep their own targets.
+    BattleState state = makeAimableBattle();
     AttackInFlight attack;
     attack.scratch.damageModification = false;
     attack.targets = BattlerSet::of(kGuard);
-    battle::rememberTargets(attack);
+    battle::rememberTargets(state, attack);
     EXPECT_EQ(attack.targets, BattlerSet::of(kGuard));
     EXPECT_EQ(attack.scratch.currentTargets, BattlerSet::of(kGuard));
+}
+
+// Inside an attack the targets being made are the attack's live targets: the aim writes them (ChooseTarget from
+// CalcAttackEffect :8152), so an action a target effect makes stores the targets as aimed. A single-target Scan cast
+// at two monsters reports on the one the aim picked.
+TEST(AttackFrame, AScanMadeInsideTheAttackStoresTheTargetsAsAimed) {
+    BattleState state = armedBattle();
+    state.targetsBeingMade = battle::TargetsBeingMade{.characters = 0x05, .monsters = 0x21};
+    battle::BattleHooks hooks;
+    cast(state, hooks, kTerra, AttackId::SCAN, BattlerSet::of(kGuard) | BattlerSet::of(kSoldier));
+    ASSERT_EQ(state.immediateActions.size(), 1u);
+    const auto& scan = std::get<battle::ScanAction>(state.immediateActions.front());
+    const BattlerSet picked = BattlerSet::of(scan.target);
+    EXPECT_TRUE(scan.target == kGuard || scan.target == kSoldier);
+    EXPECT_EQ(scan.targetsStored, (battle::TargetsBeingMade{.characters = 0, .monsters = picked.monsters.bits}));
+    EXPECT_EQ(state.targetsBeingMade, (battle::TargetsBeingMade{.characters = 0, .monsters = picked.monsters.bits}));
+}
+
+TEST(AttackFrame, TheAimLeavesTheAttacksTargetsAsTheTargetsBeingMade) {
+    BattleState state = armedBattle(0);
+    state.targetsBeingMade = battle::TargetsBeingMade{.characters = 0x05, .monsters = 0x21};
+    RecordingHooks hooks;
+    AttackInFlight attack = battle::startAttack(CommandAction{
+        .command = BattleCommandId::FIGHT, .targets = BattlerSet::of(kGuard) | BattlerSet::of(kSoldier)});
+    BattleScriptBuilder script;
+    battle::initTargeting(attack, BattleCommandId::FIGHT, AttackId{});
+    attack.targeting = Targeting::of(TargetFlags::INIT_ALL);
+    attack.record.traits.set(AttackTrait::PHYSICAL);
+    attack.record.flags2.set(AttackFlag2::UNDODGEABLE);
+    battle::resolveAttack(state, hooks, script, attack, kTerra);
+    EXPECT_EQ(attack.targets, BattlerSet::of(kGuard) | BattlerSet::of(kSoldier));
+    EXPECT_EQ(state.targetsBeingMade,
+              (battle::TargetsBeingMade{.characters = 0, .monsters = attack.targets.monsters.bits}));
 }
 
 TEST(AttackFrame, AnAttackShownPastTheCommandsIsASpecialAnimation) {

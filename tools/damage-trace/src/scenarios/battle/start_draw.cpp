@@ -497,6 +497,7 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
     start.actorBelowTheRecords = byte(field);
     party.playTimeAtLastSave.seconds = static_cast<std::uint8_t>(upTo(field, kSaveSecondsMost));
     start.targetsMonstersByteAtEntry = byte(field);
+    start.topSlotTargetsAtEntry = battle::BattlerSet{BattleSlotMask(byte(field)), BattleSlotMask(byte(field))};
     std::mt19937 past = generatorOfItsOwn(rng, kPastTheRecordsPlace);
     std::array<std::uint8_t, kRecordSize> recordPastTheRecords{};
     for (std::uint8_t& recordByte : recordPastTheRecords) {

@@ -490,7 +490,7 @@ bool doomsTheUndead(BattleState& state, AttackInFlight& attack, BattlerSlot, Bat
         return false;
     }
     battler.statusesToSet.set(StatusId::HIDE);
-    attack.targets = BattlerSet::of(target);
+    setAttackTargets(state, attack, BattlerSet::of(target));
     addImmediateAction(state, MonsterVisibilityAction{.mode = MonsterVisibilityMode::ReviveAtFullHp,
                                                       .monsters = BattlerSet::of(target),
                                                       .type = MonsterEntranceType::FADE_IN_CHECKERED});

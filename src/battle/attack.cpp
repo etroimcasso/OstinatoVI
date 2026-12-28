@@ -184,9 +184,9 @@ void absorbWithRunic(BattleState& state, AttackInFlight& attack) {
     if (absorbers.empty()) {
         return;
     }
-    rememberTargets(attack);
+    rememberTargets(state, attack);
     attack.scratch.randomizeTargets = true;
-    attack.targets = absorbers;
+    setAttackTargets(state, attack, absorbers);
     attack.record.statuses = {};
     attack.record.flags1 = AttackFlags1::of(AttackFlag1::AFFECT_MP, AttackFlag1::IGNORE_REFLECT);
     attack.record.flags2 = AttackFlags2::of(AttackFlag2::UNDODGEABLE, AttackFlag2::RESTORE_HP_MP);
@@ -420,9 +420,14 @@ void loadAttackRecord(AttackInFlight& attack, AttackId id) {
     attack.recordLoaded = true;
 }
 
-void rememberTargets(AttackInFlight& attack) {
+void setAttackTargets(BattleState& state, AttackInFlight& attack, BattlerSet targets) {
+    attack.targets = targets;
+    state.targetsBeingMade = TargetsBeingMade{.characters = targets.characters.bits, .monsters = targets.monsters.bits};
+}
+
+void rememberTargets(BattleState& state, AttackInFlight& attack) {
     if (attack.scratch.randomizeTargets) {
-        attack.targets = attack.scratch.currentTargets;
+        setAttackTargets(state, attack, attack.scratch.currentTargets);
         return;
     }
     attack.scratch.currentTargets = attack.targets;
@@ -549,10 +554,11 @@ void resolveAttack(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& 
     attack.scratch.hitInTheBack = {};
     attack.params = {};
     chooseTargets(state, attack, attacker, script.lastParamsAttacker());
+    setAttackTargets(state, attack, attack.targets);
     attack.scratch.targetCount = attack.targets.count();
     coverTarget(state, attack, attacker);
     initParams(attack, attacker);
-    rememberTargets(attack);
+    rememberTargets(state, attack);
 
     Battler& battler = state.at(attacker);
     if (attack.scratch.mpCost != 0) {
@@ -724,6 +730,7 @@ void resolveReflectedAttack(BattleState& state, AttackHooks& hooks, BattleScript
         }
         do {
             chooseTargets(state, attack, from, script.lastParamsAttacker());
+            setAttackTargets(state, attack, attack.targets);
             const std::optional<BattlerSlot> target = highestIn(attack.targets);
             if (!target) {
                 break;
@@ -895,7 +902,7 @@ void runSelfAttack(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& 
     attack.scratch.awayFromTheFieldUnreachable = false;
     attack.rules.mayTargetTheFallen = true;
     attack.rules.keepTargetsThatAreGone = true;
-    attack.targets = BattlerSet::of(attacker);
+    setAttackTargets(state, attack, BattlerSet::of(attacker));
     runAttack(state, hooks, script, attack, attacker);
 }
 

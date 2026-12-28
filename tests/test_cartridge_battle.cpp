@@ -365,6 +365,56 @@ TEST_F(CartridgeBattleTest, ALayOverAMachinesOwnListsKeepsTheirSlots) {
     EXPECT_EQ(commandWords[2 * kHighestFree + 1], attacks[2]);
 }
 
+// A free top slot keeps the targets its last holder stored, which a Jump's ready stance reads (_gaugefull :5776-5780),
+// on the cartridge and in the port alike: laid over a machine that holds its own lists, slot 127's two bytes are the
+// port's top slot's targets, as they are into a fresh machine.
+TEST_F(CartridgeBattleTest, AFreeTopSlotsTargetsAreLaidOverAMachinesOwnLists) {
+    constexpr std::uint8_t kTopSlot = 127;
+    constexpr std::uint8_t kPartyByte = 0x04;
+    constexpr std::uint8_t kMonstersByte = 0xA1;
+    constexpr std::uint32_t kBattlerHeads = 2 * battle::kBattlerSlots;
+    battle::BattleHooks battleHooks;
+    battle::CommandExecutor executor(battleHooks, content().text, content().monsterSprites);
+    battle::BattleStart start;
+    start.formation = FormationRef::of(FormationId::LOBO);
+    const battle::BattleSim sim(start, battleWithParty({CharacterPropId::TERRA, CharacterPropId::LOCKE}).party, {},
+                                content().text, content().monsterSprites, executor);
+    battle::BattleState state = sim.state();
+    state.immediateActions.clear();
+    for (battle::Battler& battler : state.battlers) {
+        battler.actions.clear();
+        battler.counterActions.clear();
+    }
+    state.topActionSlot.holder.reset();
+    state.topActionSlot.targets = battle::BattlerSet{BattleSlotMask(kPartyByte), BattleSlotMask(kMonstersByte)};
+
+    std::vector<std::uint8_t> topSlotTargets;
+    trace::runOnLoop([&] {
+        Hooks hooks;
+        cartridge::Machine machine{image(), hooks};
+        machine.start();
+        retropp::Vm::SNES& vm = machine.vm();
+        const auto writeRun = [&](std::uint32_t at, std::uint32_t count, std::uint8_t byte) {
+            const std::vector<std::uint8_t> bytes(count, byte);
+            vm.write(retropp::MemoryRegion{.at = at, .size = count}, bytes);
+        };
+        using namespace cartridge::cells;
+        writeRun(kActionNext, kActionSlots, kFreeSlot);
+        writeRun(kFirstAction, kBattlerHeads, kFreeSlot);
+        writeRun(kFirstImmediateAction, 1, kFreeSlot);
+        writeRun(kActionTargets + 2 * kTopSlot, 2, 0);
+
+        cartridge::MachineCells cells{machine};
+        const cartridge::ScriptPlaces places{content().aiScriptPointers};
+        cartridge::StateLayer layer{cells, places};
+        cells.beginALay();
+        layer.writeBattleState(state);
+        topSlotTargets = vm.read(retropp::MemoryRegion{.at = kActionTargets + 2 * kTopSlot, .size = 2});
+    });
+
+    EXPECT_EQ(topSlotTargets, (std::vector<std::uint8_t>{kPartyByte, kMonstersByte}));
+}
+
 
 // The actions the player finishes, by the frame they are finished on.
 using ActionsByFrame = std::map<std::uint64_t, std::vector<battle::PlayerAction>>;

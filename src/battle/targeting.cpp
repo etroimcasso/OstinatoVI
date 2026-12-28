@@ -368,7 +368,7 @@ void chooseTargets(BattleState& state, AttackInFlight& attack, BattlerSlot attac
     pickOne(state, attack);
 }
 
-void coverTarget(const BattleState& state, AttackInFlight& attack, BattlerSlot attacker) {
+void coverTarget(BattleState& state, AttackInFlight& attack, BattlerSlot attacker) {
     if (!attack.canBeCritical || attack.targets.empty()) {
         return;
     }
@@ -398,7 +398,7 @@ void coverTarget(const BattleState& state, AttackInFlight& attack, BattlerSlot a
         }
         coveredAlready = true;
         attack.params.coveredAlly = covered;
-        attack.targets = BattlerSet::of(*bodyguard);
+        setAttackTargets(state, attack, BattlerSet::of(*bodyguard));
     };
 
     const Battler& target = state.at(covered);

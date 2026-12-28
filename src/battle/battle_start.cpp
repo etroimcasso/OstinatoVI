@@ -541,6 +541,12 @@ struct StageCarry {
     // there, which the next stage steps to its own.
     BattleBackgroundId background{};
     BattleBackgroundId backgroundShown{};
+    // The monsters' byte of the targets being made as the stage before left it at its last wait: nothing on the
+    // way to the next stage's start writes it, and the pose resets the start's checks make store it.
+    std::uint8_t targetsMonstersByte = 0;
+    // The top action slot's targets as the stage before left them: the stage's start finds them in the slot, no
+    // fill of its own touching it, until its first action's store.
+    BattlerSet topSlotTargets;
 };
 
 // The background a later final-battle stage shows before its scene's setup: the stage before's stepped by one, the
@@ -639,14 +645,18 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     state.startingFormation = carry != nullptr ? carry->startingFormation : state.formation;
     const FormationAux& aux = getFormationAux(state.formation);
 
+    // The top action slot holds what the cell held before the battle until the first action's store writes over
+    // it: the bytes the field left at a battle's start, the stage before's targets at a later stage's.
+    state.topActionSlot.targets = carry != nullptr ? carry->topSlotTargets : start.topSlotTargetsAtEntry;
     const PartyLineup lineup = lineupFor(state, start, aux, carry != nullptr ? carry->standing : FinalBattleStage{});
     const BattlerSet fromSetup = placeParty(state, lineup);
-    // The targets being made, which the opening message stores as its own: the slots the setup seats
-    // (InitParty :7720-7830) over the byte the field left above them. A later final-battle stage makes no
-    // message (every stage is front-only with preemptive strikes disabled), so nothing stores its byte.
-    state.targetsBeingMade = TargetsBeingMade{.characters = fromSetup.characters.bits,
-                                              .monsters = carry == nullptr ? start.targetsMonstersByteAtEntry
-                                                                           : std::uint8_t{0}};
+    // The targets being made as the party is seated: the slots the setup seats (InitParty :7720-7830) as the
+    // party's byte over the monsters' byte as the start found it — the byte the field left at the first stage, the
+    // stage before's leaving at a later one, since nothing from a stage's last wait to here writes it. The opening
+    // message stores both, and so does a pose reset the start's checks make (RemoveAllActions :1599-1600).
+    state.targetsBeingMade =
+        TargetsBeingMade{.characters = fromSetup.characters.bits,
+                         .monsters = carry != nullptr ? carry->targetsMonstersByte : start.targetsMonstersByteAtEntry};
     // The setup in force as the party is seated: the formation's, or Gau's coming back, which InitParty writes
     // over the formation's bytes (LoadBattleProp :7973-7977, InitParty :7786-7792) before the battle type can
     // keep Gau away.
@@ -917,6 +927,8 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
     carry.itemsObtained = finished.itemsObtained;
     carry.background = finished.background;
     carry.backgroundShown = finished.backgroundShown;
+    carry.targetsMonstersByte = finished.targetsBeingMade.monsters;
+    carry.topSlotTargets = finished.topActionSlot.targets;
     for (int position = 0; position < kMonsterSlots; ++position) {
         carry.monsterSpriteSizes[static_cast<std::size_t>(position)] =
             finished.at(BattlerSlot::monster(position)).spriteSize;

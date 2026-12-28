@@ -307,8 +307,16 @@ void loadAttackRecord(AttackInFlight& attack, AttackId id);
 // Note the attack's targets as the current ones and add them to the command's earlier targets.
 // While the attack is re-aimed at random (AttackScratch::randomizeTargets — a weapon's spell cast
 // at random, a sketched attack, Umaro's Storm, Runic drawing a spell in), the current targets are
-// taken back instead.
-void rememberTargets(AttackInFlight& attack);
+// taken back instead, as the attack's targets and as the targets being made.
+void rememberTargets(BattleState& state, AttackInFlight& attack);
+
+// Aim the attack at `targets`: they become attack.targets and the targets being made
+// (BattleState::targetsBeingMade), which are the attack's live targets while it runs. Every re-aim
+// inside an attack goes through this — the aim, a bodyguard stepping in, Runic drawing the spell
+// in, the old targets taken back, and the effects that pick a target of their own — so an action
+// made inside the attack (Scan's report, a monster fading out under Doom) stores the targets as
+// they stand there.
+void setAttackTargets(BattleState& state, AttackInFlight& attack, BattlerSet targets);
 
 // Run every attack of the command: aim each one, check it against each target, work out its
 // effects through `hooks`, and write it into `script`.
