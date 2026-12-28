@@ -5,7 +5,7 @@ Runs the cartridge on the engine's SNES machine and watches its damage, status a
 ```sh
 cmake --build build --target ostinato-damage-trace
 ./build/ostinato-damage-trace <rom> <directory> [--from <state>] [--quit-after-frames <n>]
-./build/ostinato-damage-trace <rom> <directory> --headless --frames <n> [--from <state>] [--inputs <script>] [--picture-at <frame>]... [--write-at <frame> <address> <bytes>]... [--watch <address> <count>]... [--seam]
+./build/ostinato-damage-trace <rom> <directory> --headless --frames <n> [--from <state>] [--inputs <script>] [--picture-at <frame>]... [--write-at <frame> <address> <bytes>]... [--watch <address> <count>]... [--seam] [--whole]
 ./build/ostinato-damage-trace <rom> <directory> --to-battle <inputs> [--twice]
 ./build/ostinato-damage-trace <rom> <directory> --check-state <ticks>
 ./build/ostinato-damage-trace <rom> <directory> --check <draws> [--only <routine>[,<routine>]...] [--seed <n>] [--replay-traced]
@@ -28,6 +28,7 @@ cmake --build build --target ostinato-damage-trace
 | A fight set up by hand | `--headless --from <state> --frames <n> --write-at <frame> <address> <bytes>` |
 | What writes some cells, and when | `--headless --inputs <script> --frames <n> --watch <address> <count>` |
 | What the graphics program hands the battle program in a fight | `--headless --from <state> --inputs <script> --frames <n> --seam` |
+| A whole fight, recorded to be replayed through the port | `--headless --from <state> --inputs <script> --frames <n> --whole` |
 
 ## Tracing
 
@@ -240,6 +241,96 @@ The code running is told apart by where it is entered. The battle program runs f
 ```
 
 Over the seven recordings' fights the battle program reads, of what the graphics side writes: the frame counter `$0E`; the player's records `$2BAE-$2BCD`; the menu's time stop `$2F41`; the run buttons `$2F45`; the four equipment-changed flags `$2F30-$2F33`; the inventory, after an obtained item is merged into it; the field's timer flags `$1DD1`, from the interrupt; the monsters standing `$2F2F` and the monsters that can be aimed at `$2F46`, from the opening command `$00`; the multiply's scratch `$00EB`; and the stack. In all seven the opening `$00` runs 159 pictures, the interrupt's body 75 times: 37 with no clock call, then 36 clock calls over the last 38, two of the waits taking two frames. Two more cells the graphics side writes for the battle program are read only where none of the seven fights goes: the play clock's frames `$021E`, which its interrupt steps and the Fixed Dice read, and the monsters on each side of a pincer `$2EAC-$2EAD`, which its opening lays out.
+
+`--whole` logs a whole battle to `whole.log` under `<directory>`, from the cells as the battle program is entered to the cells it leaves at its return, so the battle can be replayed through the port with every frame's facts read off the log. The seam's `battle entered`, `battle returned`, `graphics`, `clock` and `read` lines stand among its own, as they are; the seam's `write` lines do not, since the graphics program and the interrupt write some two million bytes of their own working storage inside the battle's range over one fight — what they leave in the battle's cells is logged as the state at each loop step instead. The lines beyond the seam's, by frame:
+
+```
+start $BB:AAAA <hex run>
+step <frame>
+wrote <frame> $AAAA <hex run>
+handed <frame> $AAAA <hex run>
+carried <frame> $AAAA <hex run>
+wrapup <frame>
+look <frame> <slot>
+load <frame>
+record <frame> <place> <8 bytes>
+stop <frame> <byte>
+run <frame> <byte>
+below <frame> <byte>
+past <frame> <44 bytes>
+script <frame> <queue run> <params run>
+written <frame> $BB:AAAA <bytes>
+end $BB:AAAA <hex run>
+```
+
+A hex run is two hex digits per byte from the address on. `start` and `end` give four ranges, one line each: the battle's cells `$7E:0000-$3FFF`, the items obtained `$7E:602D-$607C`, their two counts `$7E:64DA-$64DB` and the bytes past the records `$7F:15E7-$1633`, as the battle program is entered and at `TerminateBattle`'s return. `step` is the loop's frame wait (`$C2:0023`), and with it come the cells written since the step before by their last writer: `wrote` the cells the battle program wrote last, every one, and `handed` the cells the graphics program or the interrupt wrote last and left changed from the step before, each byte as the step finds it, so the battle's cells at a step are the start's with every `wrote` and `handed` line since applied in order; `carried` is the battle program's reads since the step before of cells nothing had written since, each cell's byte as first read. `wrapup` is the wrap-up's frame wait (`$C2:491E`), one line per frame waited. `look` is the look step entered (`$C1:2F76`) with the party slot it refreshes, and `load` a party member's sheet loaded (`$C1:3D40`). `record` is the interrupt writing a place's slot byte below `$FF`, with the place's eight bytes. `stop` and `run` are the menu's time stop `$2F41` and the party's running `$2F45` written to another value. `below` is the byte at `$15DB` as the loop's refresh is entered (`$C2:2095`). `past` is written when a frame changes the forty-four bytes the battle reads past the records — `$7F:15E7`, `$7F:15EB`, `$7F:15FA`, `$7F:15FF-$1623`, `$7F:1630-$1633`, in that order. `script` is written at each script call (`$04`) with the queue from `$2D6E` to its `$FF` and the params blocks `$2C6E-$2D6D` as the call finds them. `written` is a `--write-at` landing after frame 0. Every byte logged is kept from the writes the run's watches see, never read off the machine while it runs; after every frame the kept bytes are checked against the machine's, and a run in which a write the watches did not see changed one fails, naming the cells. `--whole` and `--watch` go apart, as `--seam` and `--watch` do.
+
+The nine recordings under `tests/fixtures/battles/` are fights made this way from `build/first-fight/battle.state`, each set up by writes on frame 0 and an input script under `tools/damage-trace/inputs/`, each made twice and kept when the two logs agree byte for byte. A write later than frame 0 is made only to a cell the replay maps to one field of the port's battle: a battler's HP word (`$7E:3BF4 + 2 × slot`) and the top action slot's targets (`$7E:361E-$361F`). The records are the party's saved records from `$7E:1600`, 37 bytes each: Terra's is record 0, Wedge's record 14 and Vicks's record 15; a record's level is its byte 8, its HP and maximum HP bytes 9-12, its first status byte 20 (the Magitek armor is bit 3), its four commands bytes 22-25, its vigor and speed bytes 26 and 27 and its weapon byte 31.
+
+`first-fight-won.log` is the first fight in Narshe fought to a win with `press-a.inputs`, 1,500 frames, the battle returning on frame 1,422:
+
+```sh
+./build/ostinato-damage-trace rom/cartridge.sfc ~/traces/first-fight-won --headless --from build/first-fight/battle.state \
+    --inputs tools/damage-trace/inputs/press-a.inputs --frames 1500 --whole
+```
+
+`lost-to-magitek-armor.log` is the same party at 1 HP losing to two Soldiers and a Magitek armor (formation 25): the three records' HP written to 1, nothing pressed until the beams have felled everyone, then A to close "Annihilated" (`hold-then-press-a.inputs`); the loss returns on 1,226. The first fight's own guards fell the party only past frame 1,100, and the loop's idle steps while they do make that recording larger than a fight is kept at:
+
+```sh
+./build/ostinato-damage-trace rom/cartridge.sfc ~/traces/lost --headless --from build/first-fight/battle.state \
+    --inputs tools/damage-trace/inputs/hold-then-press-a.inputs --frames 1300 --whole \
+    --write-at 0 '$7E:11E0' 1900 --write-at 0 '$7E:1609' 0100 --write-at 0 '$7E:180F' 0100 --write-at 0 '$7E:1834' 0100
+```
+
+`guards-act-first.log` is the first fight with the guards taking their first turns (frames 304 and 405) before the party's first record (484): `hold-450-then-press-a.inputs` presses nothing for 450 frames and then fights as `press-a.inputs` does; the win returns on 1,744:
+
+```sh
+./build/ostinato-damage-trace rom/cartridge.sfc ~/traces/guards-first --headless --from build/first-fight/battle.state \
+    --inputs tools/damage-trace/inputs/hold-450-then-press-a.inputs --frames 1800 --whole
+```
+
+`officer-and-birthday-suit.log` is formation 40, the Officer and the Birthday Suit, whose scripts run a battle event and a dialog, fought to a win with `press-a.inputs`; the battle returns on 990:
+
+```sh
+./build/ostinato-damage-trace rom/cartridge.sfc ~/traces/officer --headless --from build/first-fight/battle.state \
+    --inputs tools/damage-trace/inputs/press-a.inputs --frames 1100 --whole --write-at 0 '$7E:11E0' 2800
+```
+
+`cure-and-tonic.log` is the same formation with Magic and Item chosen through the battle menu: Terra out of her Magitek armor (whose menu has no Magic), her speed 255 so her menu shows first, and five Tonics written into the inventory's first place (`$7E:1869`, `$7E:1969`; the first fight's inventory is empty). `cure-and-tonic.inputs` moves her cursor to Magic, opens the list, chooses Cure and confirms it on herself (frame 254's record), then moves the next member's cursor to Item, opens the list, chooses the Tonic and confirms it (frame 522's), and presses A from frame 520 to the win; the battle returns on 1,558. A one-frame press moves a cursor one row, a four-frame press two, and a two-frame A selects in a list:
+
+```sh
+./build/ostinato-damage-trace rom/cartridge.sfc ~/traces/cure-and-tonic --headless --from build/first-fight/battle.state \
+    --inputs tools/damage-trace/inputs/cure-and-tonic.inputs --frames 1700 --whole --write-at 0 '$7E:11E0' 2800 \
+    --write-at 0 '$7E:1614' 00 --write-at 0 '$7E:161B' FF --write-at 0 '$7E:1869' E8 --write-at 0 '$7E:1969' 05
+```
+
+`pincer.log` is a pincer on formation 41, a Lobo and two Guards, whose battle types are front and pincer: every value of the play clock's frames (`$7E:021E`, which seeds the battle's random numbers) draws the pincer, and the state's own 14 is written; `press-a-long.inputs` presses A as `press-a.inputs` does to frame 3,000; the win returns on 2,015:
+
+```sh
+./build/ostinato-damage-trace rom/cartridge.sfc ~/traces/pincer --headless --from build/first-fight/battle.state \
+    --inputs tools/damage-trace/inputs/press-a-long.inputs --frames 2100 --whole --write-at 0 '$7E:11E0' 2900 --write-at 0 '$7E:021E' 0E
+```
+
+`final-battle-first-stage.log` is the final battle's first stage won into its second: formation 471 with the final battle's background (`$7E:11E2` = `$33`), the line of records `$7E:0205-$0210` set to Terra, Wedge and Vicks with `$FF` past them, the party slot words `$7E:3ED8-$3EDF` cleared to `$FF` so the line seats the party, the three records out of the armor at level 99 with 9,999 HP, vigor and speed 255 and Illumina, and the three monsters' HP written to 1 at frame 100, after the start has filled them. The three fall by frame 1,631, the stage changes at 1,676 (the next formation written into `$7E:11E0`, the thirty-two waits, the inventory update, the scroll command at 1,708 and the scroll script at 1,842) and the second stage loads its sheets at 3,145, opens its menus at 3,301 and takes its first loop steps at 3,312; the run stops at 3,330 and the log has no `end`:
+
+```sh
+./build/ostinato-damage-trace rom/cartridge.sfc ~/traces/final-battle --headless --from build/first-fight/battle.state \
+    --inputs tools/damage-trace/inputs/press-a-long.inputs --frames 3330 --whole \
+    --write-at 0 '$7E:11E0' D701 --write-at 0 '$7E:11E2' 33 --write-at 0 '$7E:0205' 000E0FFFFFFFFFFFFFFFFFFF --write-at 0 '$7E:3ED8' FFFFFFFFFFFFFFFF \
+    --write-at 0 '$7E:1608' 630F270F27 --write-at 0 '$7E:1614' 00 --write-at 0 '$7E:161A' FFFF --write-at 0 '$7E:161F' 1A \
+    --write-at 0 '$7E:180E' 630F270F27 --write-at 0 '$7E:181A' 00 --write-at 0 '$7E:1820' FFFF --write-at 0 '$7E:1825' 1A \
+    --write-at 0 '$7E:1833' 630F270F27 --write-at 0 '$7E:183F' 00 --write-at 0 '$7E:1845' FFFF --write-at 0 '$7E:184A' 1A \
+    --write-at 100 '$7E:3BFC' 0100 --write-at 100 '$7E:3C02' 01000100
+```
+
+`side-attack-jump-0000.log` and `side-attack-jump-ffff.log` are a side attack on formation 45, two Were-Rats, with a Jump answered while the opening message's action holds the top action slot: the play clock's frames 4 (a side attack at 11 of the 60 values), Terra in party slot 2 and Vicks in slot 0 (`$7E:1850` = `$D1`, `$7E:185F` = `$41`) so hers is the first menu shown, her armor off, Jump in her second command row and her speed `$80` (at 255 the Jump never lands; at her own 33 it lands at 897; at `$80` at 435). `jump-then-press-a.inputs` moves her cursor to Jump, aims it and confirms it on frames 156-162, the frames between her menu showing and the opening message's script (164), so the record lands on 163; the leap plays at 251, the landing at 435, and A is pressed from 480 to the win, which returns on 1,183. The two logs differ in the top slot's targets written at frame 162, the frame wait of the loop step before the leap's: `0000` in the one, `FFFF` in the other:
+
+```sh
+./build/ostinato-damage-trace rom/cartridge.sfc ~/traces/jump-0000 --headless --from build/first-fight/battle.state \
+    --inputs tools/damage-trace/inputs/jump-then-press-a.inputs --frames 1300 --whole \
+    --write-at 0 '$7E:11E0' 2D00 --write-at 0 '$7E:021E' 04 --write-at 0 '$7E:1614' 00 --write-at 0 '$7E:1617' 16 \
+    --write-at 0 '$7E:161B' 80 --write-at 0 '$7E:1850' D1 --write-at 0 '$7E:185F' 41 --write-at 162 '$7E:361E' 0000
+```
 
 ## Replaying
 

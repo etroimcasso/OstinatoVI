@@ -426,7 +426,8 @@ add_executable(ostinato-damage-trace
     tools/damage-trace/src/tool/main.cpp
     tools/damage-trace/src/tool/pictures.cpp
     tools/damage-trace/src/tool/seam_log.cpp
-    tools/damage-trace/src/tool/starting_state.cpp)
+    tools/damage-trace/src/tool/starting_state.cpp
+    tools/damage-trace/src/tool/whole_log.cpp)
 target_compile_features(ostinato-damage-trace PRIVATE cxx_std_20)
 target_compile_options(ostinato-damage-trace PRIVATE ${_ostinato_warn})
 target_link_libraries(ostinato-damage-trace PRIVATE ostinato-damage-oracle)
