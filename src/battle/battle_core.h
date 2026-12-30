@@ -72,6 +72,11 @@ void refreshAliveSets(BattleState& state);
 // Work out how hard it is to run from the monsters standing, and whether the party can run.
 void refreshRunDifficulty(BattleState& state);
 
+// The monsters' name list as the battle builds it (UpdateMonsterGfxBuf battle_main.asm:15169-15262): one line per
+// name among the monsters present, counted in the battle, not fallen and not name-hidden, in slot order, with how
+// many share it; the lines after the last name empty.
+[[nodiscard]] MonsterNameLines monsterNameLines(const BattleState& state);
+
 // The checks after every command, which a battle's start also runs once. checkTheFallen() deals
 // with the battlers the command felled — HP to 0, links released, Reraise, a Banon who fell;
 // settleAfterAction() then empties the gauges of the fallen, works out what the command left

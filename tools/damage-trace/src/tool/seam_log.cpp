@@ -75,6 +75,9 @@ SeamLog::SeamLog(Vm& machine, std::ostream& log, const std::uint64_t& frame, Obs
     marks.declarations.push_back(mark("seam: graphics return", kGraphicsReturn, [this] {
         if (top() == Who::Graphics) {
             running_.pop_back();
+            if (observer_) {
+                observer_->graphicsReturned();
+            }
         }
     }));
     marks.declarations.push_back(mark("seam: clock entry", kClockEntry, [this] {
@@ -94,6 +97,9 @@ SeamLog::SeamLog(Vm& machine, std::ostream& log, const std::uint64_t& frame, Obs
     marks.declarations.push_back(mark("seam: interrupt entry", kInterruptEntry, [this] {
         interrupted_.push_back(top());
         running_.push_back(Who::Interrupt);
+        if (observer_) {
+            observer_->interruptEntered();
+        }
     }));
     marks.declarations.push_back(mark("seam: interrupt return", kInterruptReturn, [this] {
         if (top() == Who::Interrupt) {

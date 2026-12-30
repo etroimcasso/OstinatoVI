@@ -114,6 +114,10 @@ void takePlayerAction(BattleState& state, ActionExecutor& executor, const Player
     joinAdvanceWaitLine(state, slot);
     battler.inBattleMenu = false;
     battler.menuMayOpen = false;
+    // The menu window closes on the command, and the graphics program draws the monsters' names again as it closes
+    // when the data built differs from the names drawn (btlgfx_main.asm:9434-9439).
+    state.menuWindowOpen = false;
+    state.monsterNamesDrawn = state.monsterNameData;
 
     const bool xMagic = chosen.command == BattleCommandId::X_MAGIC;
     const BattleCommandId first = xMagic ? BattleCommandId::MAGIC : chosen.command;

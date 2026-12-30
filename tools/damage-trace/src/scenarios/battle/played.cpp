@@ -20,6 +20,7 @@
 #include "battle/battler_set.h"
 #include "battle/past_the_records.h"
 #include "data/attack_properties.h"
+#include "game/battle_switches.h"
 #include "game/character_record.h"
 #include "game/configuration.h"
 #include "ostinato/attack_id.h"
@@ -132,6 +133,9 @@ constexpr int kJokerDoomOutcomes = 2;
 constexpr auto kNeverLearnedBlitz = static_cast<AttackId>(8);
 // The spell an aim at X-Magic teaches.
 constexpr AttackId kXMagicSpell = AttackId::FIRE;
+// The spell orders the config menu offers, 0 to 5; the two past them place most spells past the list
+// (battle/spell_lists.cpp, buildSpellLists()).
+constexpr std::uint8_t kSpellOrdersTheConfigMenuOffers = 6;
 // The esper an aim at a Summon of the equipped esper equips where the record has none.
 constexpr EsperId kEquippedEsper = EsperId::RAMUH;
 // The rage an aim at an opening frame's random rage makes known where the party knows none.
@@ -363,6 +367,15 @@ void giveTheRow(game::CharacterRecord& record, BattleCommandId command, std::mt1
     }
 }
 
+// `record` able to answer its menu and cast: standing at its full HP, out of Imp, which bars every spell but the
+// Imp's own (battle/spell_lists.cpp, refreshCastableSpells()), and out of Silence, which grays Magic, X-Magic and
+// Lore (battle/command_menu.cpp).
+void makeAbleToAnswerAndCast(game::CharacterRecord& record) {
+    standAtFullHp(record);
+    record.status.clear(StatusId::IMP);
+    record.status.clear(StatusId::SILENCE);
+}
+
 // The first answerable member's record answering with `command` (and `attack`), its row given; nothing for no member.
 std::optional<int> answerWith(BattleScenario& scenario, const battle::BattleState& started,
                               const std::vector<int>& slots, std::size_t which, BattleCommandId command,
@@ -535,6 +548,12 @@ bool giveTheAim(BattleScenario& scenario, BattleAim aim, std::mt19937& rng, cons
         case BattleAim::PlayedMimicOfACommand:
         case BattleAim::PlayedMimicOfXMagic:
         case BattleAim::PlayedMimicOfAJump: {
+            if (aim == BattleAim::PlayedMimicOfXMagic) {
+                // A member seated not present — Gau on the Veldt, who comes back at the end — opens no menu.
+                std::erase_if(slots, [&](int position) {
+                    return !started.at(battle::BattlerSlot::character(position)).present;
+                });
+            }
             if (slots.size() < 2) {
                 return false;
             }
@@ -551,11 +570,25 @@ bool giveTheAim(BattleScenario& scenario, BattleAim aim, std::mt19937& rng, cons
                 if (static_cast<std::size_t>(caster.actor) >= game::kSpellLearners) {
                     return false;
                 }
-                scenario.start.cells.party.spells[static_cast<std::size_t>(caster.actor)]
-                    .progress[static_cast<std::size_t>(kXMagicSpell)] = game::SpellProgress::kSpellLearned;
+                game::Party& party = scenario.start.cells.party;
+                party.spells[static_cast<std::size_t>(caster.actor)].progress[static_cast<std::size_t>(kXMagicSpell)] =
+                    game::SpellProgress::kSpellLearned;
                 caster.mp = std::max(caster.mp, static_cast<std::uint16_t>(getAttackProperties(kXMagicSpell).mpCost * 2));
                 caster.maxMp = std::max(caster.maxMp, caster.mp);
                 answerWith(scenario, started, slots, 1, BattleCommandId::X_MAGIC, std::nullopt, rng);
+                // The row needs the X-Magic's second spell remembered and then mimicked: both members standing and
+                // able to choose, the switch that leaves Magic alone in the rows cleared, the spell in the list
+                // (a spell order past the menu's places most spells past it), and the monsters' HP whole, so the
+                // first spell does not win the battle before the second is cast.
+                makeAbleToAnswerAndCast(recordAt(scenario, started, slots[0]));
+                makeAbleToAnswerAndCast(caster);
+                scenario.start.switches.clear(game::kMagicOnlySwitch);
+                if (party.config.spellOrder >= kSpellOrdersTheConfigMenuOffers) {
+                    party.config.spellOrder = static_cast<std::uint8_t>(rng() % kSpellOrdersTheConfigMenuOffers);
+                }
+                for (int monster = 0; monster < battle::kMonsterSlots; ++monster) {
+                    scenario.firstStep.hp[static_cast<std::size_t>(battle::BattlerSlot::monster(monster).index())].reset();
+                }
             } else if (aim == BattleAim::PlayedMimicOfAJump) {
                 answerWith(scenario, started, slots, 1, BattleCommandId::JUMP, std::nullopt, rng);
             }
@@ -675,7 +708,8 @@ AimedBattle drawAimedPlayedBattle(std::mt19937& rng, const TextCorpus& text, con
         }
         const PortBattle port = portBattle(drawn.scenario, text, sprites, sheets);
         const std::vector<PlayedRow> rows = playedRowsOf(port);
-        if (std::find(rows.begin(), rows.end(), rowOf(aim)) != rows.end()) {
+        const bool reached = std::find(rows.begin(), rows.end(), rowOf(aim)) != rows.end();
+        if (reached) {
             drawn.reached = true;
             return drawn;
         }

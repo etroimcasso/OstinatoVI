@@ -20,7 +20,6 @@
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 #include "battle/player_intake.h"
-#include "ostinato/item_id.h"
 
 #include "cartridge/cells/battle/shown_party.h"
 #include "cartridge/cells/battle/state.h"
@@ -216,14 +215,9 @@ void StateLayer::layBattleAsTheCartridgeHoldsIt(const battle::BattleState& state
     layByteAsTheCartridgeHoldsIt(kLastRager, state.lastRager ? static_cast<std::uint8_t>(slotIndex(*state.lastRager)) : 0);
     layByteAsTheCartridgeHoldsIt(kBattleMayNotEnd, state.battleMayNotEnd ? kBattleMayNotEndByte : 0);
 
-    std::uint8_t tools = 0;
-    for (const battle::BattleItem& item : state.inventory.items) {
-        const auto id = static_cast<std::uint8_t>(item.item);
-        if (item.item != ItemId::EMPTY && id >= kFirstToolItem && id - kFirstToolItem < kToolCount) {
-            tools |= static_cast<std::uint8_t>(1u << (id - kFirstToolItem));
-        }
-    }
-    layByteAsTheCartridgeHoldsIt(kToolsOwned, tools);
+    // The tools owned are the start's walk of the list (InitInventory :13943-13954), which nothing writes again:
+    // an Item record's use that empties a tool's place leaves the bit set, as the port's set does.
+    layByteAsTheCartridgeHoldsIt(kToolsOwned, state.inventory.tools.owned);
 
     layByteAsTheCartridgeHoldsIt(kEndOfBattleEventsOn, state.finalBattleChain ? 0 : kEventsOnByte);
     layByteAsTheCartridgeHoldsIt(cells::kFinalBattleScroll, state.finalBattleScroll.value_or(kEventsOnByte));

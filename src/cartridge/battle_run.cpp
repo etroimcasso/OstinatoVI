@@ -16,6 +16,7 @@
 #include "retropp/guest_escape.h"
 #include "retropp/memory_region.h"
 
+#include "battle/battle_end.h"
 #include "cartridge/cells/battle/state.h"
 #include "cartridge/cells/ending/ending.h"
 #include "cartridge/lay/bytes.h"
@@ -241,6 +242,22 @@ void BattleRun::spendTheFrame(const FrameShown& frame, const battle::BattleState
                     resume();
                 }
                 return;
+            case Battle::Answer::ANamesRedraw:
+                // A name update that draws spends one frame of the graphics program's own, with no look step
+                // (UpdateMonsterNames btlgfx_main.asm:331-336), whatever the presentation shows.
+                battle_.spend(spent(false));
+                battle_.finish();
+                resume();
+                return;
+            case Battle::Answer::TheScroll:
+                // The scroll's frames are its own count, whatever the presentation shows: the next stage's start runs
+                // as the last of them ends, the port's battle starting its own on the same tick.
+                battle_.spend(spent(false));
+                if (++spentOnTheCall_ == static_cast<std::uint64_t>(battle::kFramesFromTheScrollToTheNextStage)) {
+                    battle_.finish();
+                    resume();
+                }
+                return;
             case Battle::Answer::None:
                 return;
         }
@@ -310,6 +327,9 @@ std::vector<battle::BattleRequest> BattleRun::takeRequests() {
             continue;
         }
         for (battle::BattleRequest& request : requestsOf(calls_[handedOn_].call, calls_[handedOn_].script)) {
+            if (auto* names = std::get_if<battle::RefreshMonsterNames>(&request)) {
+                names->takesAFrame = calls_[handedOn_].namesRedrawn;
+            }
             requests.push_back(std::move(request));
         }
     }
@@ -365,6 +385,7 @@ std::uint16_t BattleRun::graphicsCalled(const GraphicsCall& call) {
     if (!outer) {
         battle_.answer(call);
     }
+    calls_.back().namesRedrawn = answer == Battle::Answer::ANamesRedraw;
     // A command with no answer ends the run where the bound call has returned: a throw stays out of the machine.
     if (!battle_.runTheCommandsRoutine(call)) {
         unanswered_ = call.command;

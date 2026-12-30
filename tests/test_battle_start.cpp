@@ -770,11 +770,12 @@ TEST(StartBattle, ThePlayClockCountsOnFromTheFramesTheBattleStartsAt) {
 
 TEST(StartBattle, TheFirstTimeUpdateWaitsOnTheFrameCountTheBattleStartsWith) {
     // The start zeroes the last update's frame ($3A6C, InitBattle :6056-6060) whatever the frame
-    // counter ($0E, the graphics program's) holds: from 255 the count reads 0 and then 1 on the first
+    // counter ($0E, the graphics program's) holds, and the opening's sheet rounds step the counter once a
+    // party slot (InitCharGfx :8497), 251 to 255: from 255 the count reads 0 and then 1 on the first
     // two frames, neither two past 0, and the third updates (UpdateBattleTime :2675-2681).
     battle::NullExecutor executor;
     battle::BattleStart start = startFor(findFormation(ordinary));
-    start.frameCount = 255;
+    start.frameCount = 251;
     BattleState state = battle::startBattle(start, threeMembers(), {}, noNames(), noSprites(), executor);
     EXPECT_EQ(state.frameCount, 255);
     EXPECT_EQ(state.lastTimeUpdateFrame, 0);

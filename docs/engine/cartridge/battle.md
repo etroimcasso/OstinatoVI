@@ -20,9 +20,11 @@ The cartridge's battle program asks its graphics program for everything the play
 | a wrap-up's frame wait (`$01` elsewhere) | `AWrapUpWait` | the interrupt's frame below the wait; one frame on the battle's |
 | a script (`$04`) | `AScript` | the script read as it starts to play (`BattleHooks::scriptRead()`); the party rows its animations walk and the background a dance changes; a formation change's lay and the final battle's next stage between its frames; its own frames, then its four-frame tail, each with a look refresh and the clock |
 | the celebration (`$08`) | `TheCelebration` | the frames its menus take to close, then, with the fanfare on, the fanfare's frames and battle event 1 played as a script |
+| a monster-name update (`$06`) that draws | `ANamesRedraw` | one frame with the clock when the name data (`$200D-$201C`) differs from the names last drawn (`$EBFF-$EC0E`) and no menu window is open; the data copied into the drawn buffer as the answer ends. An update with the names unchanged or a window open is `None` |
+| the final battle's scroll (`$0C`) | `TheScroll` | the party's running and battle time stopped until the script that follows has played, every vanish fade's count zeroed; then `battle::kFramesFromTheScrollToTheNextStage` (130) frames of the graphics program's own — the scroll's 129 and the one the next stage's start crosses before it seeds its random numbers from the play clock |
 | any other | `None` | nothing; the run's owner then calls `runTheCommandsRoutine(call)`, which runs the graphics program's routine for an item obtained added or the items obtained merged as its handler is entered, and answers false for the menu queue's position (`$0D`), which has no answer |
 
-A menu the clock opens on the loop's frame leaves the menu queue update's returns where the real machine's do, and the final battle's scroll (`$0C`) stops the party's running and battle time until the script that follows has played.
+A menu the clock opens on the loop's frame leaves the menu queue update's returns where the real machine's do. The menu window's flag is the machine's own cell (`w7e7bca`): the answers set it at a menu opening (`$02`) and clear it as a record lands or a menu closes (`$03`), each clearing redrawing the names if they changed, and a lay of the battle's state (`StateLayer::writeBattleState()`) writes the port's flag and the port's names last drawn over the machine's, so a battle laid at every frame wait answers a name update by the port's view of the window.
 
 ## Two drivers
 

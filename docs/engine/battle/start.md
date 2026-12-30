@@ -59,7 +59,7 @@ if (result.veldtFormation) { /* Gau can find this formation on the Veldt now */ 
 | `finalBattleOrder` | the final battle: the character records in the order the player lined them up |
 | `version` | the cartridge's `GameVersion` |
 | `playTimeFrames` | the play clock's frames, 1 to 60; the battle's random numbers start at four times it, and `BattleState::playClockFrames` counts on from it |
-| `frameCount` | the presentation's frame count, a byte stepped every frame; `BattleState::frameCount` counts on from it, and battle time's first update waits until it is two past 0 ([core.md](core.md)) |
+| `frameCount` | the presentation's frame count, a byte stepped every frame; `BattleState::frameCount` counts on from it plus the four steps the opening's sheet rounds make before any frame, and battle time's first update waits until it is two past 0 ([core.md](core.md)) |
 | `chainSawRollEntries` | the 256 entries the Chain Saw's kill rolls from ([core.md](core.md#random-numbers)): the RNG table's own (`kRngTableEntries`) by default, as a battle the world program starts has them (a world map encounter, a battle on a vehicle or on the Magitek train ride); for a battle the field starts, the cartridge's 256 bytes at the table's place plus 256 × the dialog's last x position (`assets::HiRomImage::readWithIndexHighByte()`) |
 | `itemsObtainedTail` | the last three places of the items obtained, which a battle's start does not empty: the last battle's `BattleResult::itemsObtainedTail` ([rewards.md](rewards.md#items-obtained)); empty when left as it is |
 | `noDanceBackground` | the background a dance of none switches the battle to: the cartridge's byte 255 places past the dance backgrounds' table (`assets::IngestedContent::noDanceBackground`) |

@@ -326,7 +326,7 @@ void cancelMenu(BattleState& state, BattlerSlot slot) {
     battler.takesMenuInput = false;
     battler.inBattleMenu = false;
     if (slot.isCharacter()) {
-        state.requests.push_back(CloseBattleMenu{.character = slot});
+        closeBattleMenu(state, slot);
     }
 }
 
@@ -810,6 +810,8 @@ EndCheck checkBattleEnd(BattleState& state) {
 
 // --- the loop -----------------------------------------------------------------------------------
 
+void continueLoopStep(BattleState& state, ActionExecutor& executor);
+
 // What runs as one loop step after the frame boundary. Each branch that starts something ends
 // the step.
 void runLoopStep(BattleState& state, ActionExecutor& executor) {
@@ -843,8 +845,22 @@ void runLoopStep(BattleState& state, ActionExecutor& executor) {
     }
     if (std::exchange(state.monsterListChanged, false)) {
         refreshRunDifficulty(state);
-        state.requests.push_back(RefreshMonsterNames{});
+        // The graphics program draws the list again and spends a frame on it when the data just built differs from
+        // the names it last drew and no menu window is open (UpdateMonsterNames btlgfx_main.asm:321-337); the clock
+        // runs on that frame before the rest of the pass, so the pass waits it out.
+        const bool draws = state.monsterNameData != state.monsterNamesDrawn && !state.menuWindowOpen;
+        state.requests.push_back(RefreshMonsterNames{.takesAFrame = draws});
+        if (draws) {
+            state.monsterNamesDrawn = state.monsterNameData;
+            state.waitingForScript = ScriptWait{.resume = ScriptResume::AfterTheNamesRefresh};
+            return;
+        }
     }
+    continueLoopStep(state, executor);
+}
+
+// The rest of a loop step past the monsters' name update (:125 on).
+void continueLoopStep(BattleState& state, ActionExecutor& executor) {
     state.runActionQueued = false;
     if (checkBattleEnd(state) != EndCheck::Continue) {
         return;
@@ -885,6 +901,7 @@ void finishCommand(BattleState& state, ActionExecutor& executor, const ScriptWai
             break;
         case ScriptResume::FinishImmediate:
         case ScriptResume::NextStep:
+        case ScriptResume::AfterTheNamesRefresh:  // stepBattle() continues the pass instead
             break;
     }
 }
@@ -904,12 +921,38 @@ void enterTheLoop(BattleState& state) {
     state.rng.advance();
 }
 
+MonsterNameLines monsterNameLines(const BattleState& state) {
+    MonsterNameLines lines{};
+    for (int position = 0; position < kMonsterSlots; ++position) {
+        const BattlerSlot slot = BattlerSlot::monster(position);
+        const Battler& battler = state.at(slot);
+        if (!battler.present || state.monstersFallen.has(slot) || !state.countedInBattle.has(slot) ||
+            battler.status.hasAny(kFallen) || battler.nameHidden || !battler.nameGroup) {
+            continue;
+        }
+        // An empty line takes the name with one alive (:15229-15237); a line holding it counts one more (:15238-15241).
+        for (MonsterNameLine& line : lines) {
+            if (!line.name) {
+                line = MonsterNameLine{.name = battler.nameGroup, .alive = 1};
+                break;
+            }
+            if (*line.name == *battler.nameGroup) {
+                ++line.alive;
+                break;
+            }
+        }
+    }
+    return lines;
+}
+
 std::optional<BattleOutcome> stepBattle(BattleState& state, ActionExecutor& executor) {
     if (state.outcome) {
         return state.outcome;
     }
     if (const auto wait = std::exchange(state.waitingForScript, std::nullopt)) {
-        if (wait->resume != ScriptResume::NextStep) {
+        if (wait->resume == ScriptResume::AfterTheNamesRefresh) {
+            continueLoopStep(state, executor);
+        } else if (wait->resume != ScriptResume::NextStep) {
             finishCommand(state, executor, *wait);
         }
     } else {
@@ -968,9 +1011,6 @@ void refreshRunDifficulty(BattleState& state) {
         }
     }
     int difficulty = 0;
-    // The names listed, a line per name, in the order the monsters are counted.
-    std::array<std::optional<MonsterId>, kMonsterNameLines> names{};
-    state.monsterNamesListed = 0;
     for (int position = 0; position < kMonsterSlots; ++position) {
         const BattlerSlot slot = BattlerSlot::monster(position);
         const Battler& battler = state.at(slot);
@@ -983,18 +1023,12 @@ void refreshRunDifficulty(BattleState& state) {
             state.escapeBlockedByMonster = true;
         }
         difficulty += battler.monsterFlags.has(MonsterBattleFlag::HARDER_TO_RUN) ? 6 : 2;
-        if (battler.nameHidden || !battler.nameGroup) {
-            continue;
-        }
-        for (std::optional<MonsterId>& line : names) {
-            if (!line) {
-                line = battler.nameGroup;
-                ++state.monsterNamesListed;
-                break;
-            }
-            if (*line == *battler.nameGroup) {
-                break;
-            }
+    }
+    state.monsterNameData = monsterNameLines(state);
+    state.monsterNamesListed = 0;
+    for (const MonsterNameLine& line : state.monsterNameData) {
+        if (line.name) {
+            ++state.monsterNamesListed;
         }
     }
     if (state.battleType == BattleType::Side || state.preemptive) {

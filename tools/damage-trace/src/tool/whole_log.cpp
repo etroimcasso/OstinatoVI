@@ -74,13 +74,15 @@ WholeLog::WholeLog(Vm& machine, std::span<const std::uint8_t> image, const std::
                  "the items obtained's counts"),
           region(&Ranges::pastTheRecords, MemoryRegion{.at = kPastTheRecords, .size = kPastTheRecordsSize},
                  "the bytes past the records"),
-          region(&Ranges::lookSlot, MemoryRegion{.at = kLookSlot, .size = 1}, "the look step's slot")))),
+          region(&Ranges::lookSlot, MemoryRegion{.at = kLookSlot, .size = 1}, "the look step's slot"),
+          region(&Ranges::menuWindow, MemoryRegion{.at = kMenuWindow, .size = 1}, "the menu window's flag")))),
       ranges_{{
           {"the battle's cells", kBattleCells, std::vector<std::uint8_t>(SeamLog::kCells)},
           {"the items obtained", kItemsObtained, std::vector<std::uint8_t>(kItemsObtainedSize)},
           {"the items obtained's counts", kItemsObtainedCounts, std::vector<std::uint8_t>(kItemsObtainedCountsSize)},
           {"the bytes past the records", kPastTheRecords, std::vector<std::uint8_t>(kPastTheRecordsSize)},
           {"the look step's slot", kLookSlot, std::vector<std::uint8_t>(1)},
+          {"the menu window's flag", kMenuWindow, std::vector<std::uint8_t>(1)},
       }} {
     for (const RoutineOpening& mark : kMarks) {
         const std::size_t offset = imageOffset(mark.at);
@@ -106,7 +108,15 @@ WholeLog::WholeLog(Vm& machine, std::span<const std::uint8_t> image, const std::
             .key = std::string{"whole: "} + ranges_[i].name,
             .at = MemoryRegion{.at = ranges_[i].at, .size = static_cast<std::uint32_t>(ranges_[i].bytes.size())},
             .onWrite = [this](Vm&, std::uint32_t at, std::uint8_t value) {
+                if (at == kMenuWindow && inBattle_ && kept(at) != value) {
+                    char text[32];
+                    std::snprintf(text, sizeof text, "window %llu %02X", static_cast<unsigned long long>(frame_), value);
+                    log_ << text << '\n';
+                }
                 keep(at, value);
+                if (at >= kPastTheRecords && at < kPastTheRecords + kPastTheRecordsSize) {
+                    pastWrittenByTheBattle_ = SeamLog::battleProgram(seam_.running());
+                }
                 return AccessVerdict::proceed();
             }});
     }
@@ -114,9 +124,9 @@ WholeLog::WholeLog(Vm& machine, std::span<const std::uint8_t> image, const std::
 }
 
 void WholeLog::beginRun(Vm& machine) {
-    const std::array<MemoryRegion Ranges::*, 5> keys{&Ranges::battleCells, &Ranges::itemsObtained,
+    const std::array<MemoryRegion Ranges::*, 6> keys{&Ranges::battleCells,    &Ranges::itemsObtained,
                                                      &Ranges::itemsObtainedCounts, &Ranges::pastTheRecords,
-                                                     &Ranges::lookSlot};
+                                                     &Ranges::lookSlot,       &Ranges::menuWindow};
     for (std::size_t i = 0; i < ranges_.size(); ++i) {
         ranges_[i].bytes = machine.read(regions_, keys[i]);
     }
@@ -138,9 +148,9 @@ void WholeLog::toolWrite(const trace::CellWrite& write) {
 }
 
 void WholeLog::endFrame(Vm& machine) {
-    const std::array<MemoryRegion Ranges::*, 5> keys{&Ranges::battleCells, &Ranges::itemsObtained,
+    const std::array<MemoryRegion Ranges::*, 6> keys{&Ranges::battleCells,    &Ranges::itemsObtained,
                                                      &Ranges::itemsObtainedCounts, &Ranges::pastTheRecords,
-                                                     &Ranges::lookSlot};
+                                                     &Ranges::lookSlot,       &Ranges::menuWindow};
     for (std::size_t i = 0; i < ranges_.size(); ++i) {
         const std::vector<std::uint8_t> actual = machine.read(regions_, keys[i]);
         for (std::size_t cell = 0; cell < actual.size() && cell < ranges_[i].bytes.size(); ++cell) {
@@ -150,15 +160,22 @@ void WholeLog::endFrame(Vm& machine) {
             }
         }
     }
+    writePastIfChanged();
+}
+
+// The bytes past the records, when they have changed since the line before: at the battle program's first mark on a
+// frame, so a sheet load's bytes stand in the log before the body that reads them, and at the frame's end.
+void WholeLog::writePastIfChanged() {
     const std::array<std::uint8_t, kPastTheRecordsBytes> past = pastTheRecords();
-    if (past != lastPast_) {
-        lastPast_ = past;
-        std::string line = "past " + std::to_string(frame_) + ' ';
-        for (const std::uint8_t byte : past) {
-            appendHex(line, byte);
-        }
-        log_ << line << '\n';
+    if (past == lastPast_) {
+        return;
     }
+    lastPast_ = past;
+    std::string line = "past " + std::to_string(frame_) + ' ';
+    for (const std::uint8_t byte : past) {
+        appendHex(line, byte);
+    }
+    log_ << line << (pastWrittenByTheBattle_ ? " battle" : " graphics") << '\n';
 }
 
 bool WholeLog::endRun() {
@@ -176,10 +193,12 @@ bool WholeLog::endRun() {
 void WholeLog::battleEntered() {
     inBattle_ = true;
     refreshIsTheLoops_ = false;
+    openCalls_.clear();
     writtenSinceStep_.reset();
     battleWroteLast_.reset();
     graphicsWroteLast_.reset();
     carriedRead_.reset();
+    belowWriter_ = SeamLog::Who::Outside;
     std::copy(ranges_[0].bytes.begin(), ranges_[0].bytes.end(), atTheLastStep_.begin());
     writeRanges("start");
 }
@@ -190,22 +209,87 @@ void WholeLog::battleReturned() {
 }
 
 void WholeLog::graphicsCommand(std::size_t command) {
-    if (command != kScriptCall) {
+    if (!inBattle_) {
         return;
     }
+    writePastIfChanged();
+    openCalls_.push_back(OpenCall{.command = command, .frame = frame_});
+    writeCall(command);
+    if (command == kScriptCall) {
+        writeScript();
+    }
+}
+
+// The cells the call hands the graphics program, as the handler finds them (cartridge/machine.cpp reads the same
+// at the entry): what cartridge::requestsOf() reads for the menu calls, an item obtained and the celebration.
+void WholeLog::writeCall(std::size_t command) {
+    char head[32];
+    std::snprintf(head, sizeof head, "call %llu %02zX ", static_cast<unsigned long long>(frame_), command);
+    std::string line = head;
+    appendHex(line, kept(kBattleCells + kCallSlot));
+    line.push_back(' ');
+    for (std::uint32_t at = kCallItem; at < kCallItem + kCallItemBytes; ++at) {
+        appendHex(line, kept(kBattleCells + at));
+    }
+    line.push_back(' ');
+    for (std::uint32_t at = kCallMessageVariables; at < kCallMessageVariables + kCallMessageVariableBytes; ++at) {
+        appendHex(line, kept(kBattleCells + at));
+    }
+    line.push_back(' ');
+    appendHex(line, kept(kBattleCells + kCallFormationFlags));
+    line.push_back(' ');
+    appendHex(line, kept(kBattleCells + kCallFieldFlags));
+    log_ << line << '\n';
+}
+
+// The script as the graphics program finds it: the queue to its end, the params blocks, and one numeral buffer for
+// each numerals-at-once command in the queue (cartridge/read/script.h).
+void WholeLog::writeScript() {
     std::string line = "script " + std::to_string(frame_) + ' ';
-    for (std::uint32_t at = kScriptQueue; at < SeamLog::kCells; ++at) {
+    std::uint32_t numeralCommands = 0;
+    for (std::uint32_t at = kScriptQueue; at < SeamLog::kCells; at += 4) {
         const std::uint8_t byte = kept(kBattleCells + at);
-        appendHex(line, byte);
         if (byte == kScriptEnd) {
+            appendHex(line, byte);
             break;
+        }
+        if ((byte & kScriptCommandSlotMask) == kNumeralsScriptCommand) {
+            ++numeralCommands;
+        }
+        for (std::uint32_t i = 0; i < 4 && at + i < SeamLog::kCells; ++i) {
+            appendHex(line, kept(kBattleCells + at + i));
         }
     }
     line.push_back(' ');
     for (std::uint32_t at = kScriptParams; at < kScriptParams + kScriptParamsSize; ++at) {
         appendHex(line, kept(kBattleCells + at));
     }
+    line.push_back(' ');
+    for (std::uint32_t at = kNumeralBuffers; at < kNumeralBuffers + numeralCommands * kNumeralBufferSize; ++at) {
+        appendHex(line, kept(kBattleCells + at));
+    }
     log_ << line << '\n';
+}
+
+void WholeLog::graphicsReturned() {
+    if (openCalls_.empty()) {
+        return;
+    }
+    const OpenCall call = openCalls_.back();
+    openCalls_.pop_back();
+    if (!inBattle_ || call.frame == frame_) {
+        return;
+    }
+    writePastIfChanged();
+    char text[32];
+    std::snprintf(text, sizeof text, "resume %llu %02zX", static_cast<unsigned long long>(frame_), call.command);
+    log_ << text << '\n';
+}
+
+void WholeLog::interruptEntered() {
+    if (inBattle_) {
+        log_ << "tick " << frame_ << '\n';
+    }
 }
 
 void WholeLog::cellWritten(std::uint32_t cell, std::uint8_t value, SeamLog::Who who) {
@@ -218,6 +302,9 @@ void WholeLog::cellWritten(std::uint32_t cell, std::uint8_t value, SeamLog::Who 
     const bool battle = SeamLog::battleProgram(who);
     battleWroteLast_.set(cell, battle);
     graphicsWroteLast_.set(cell, !battle);
+    if (cell == kActorBelowTheRecords) {
+        belowWriter_ = who;
+    }
     if (before != value && (cell == kTimeStoppedByMenu || cell == kPartyRunning)) {
         char text[32];
         std::snprintf(text, sizeof text, "%s %llu %02X", cell == kTimeStoppedByMenu ? "stop" : "run",
@@ -244,6 +331,7 @@ void WholeLog::cellRead(std::uint32_t cell, std::uint8_t value, SeamLog::Who who
 }
 
 void WholeLog::step() {
+    writePastIfChanged();
     log_ << "step " << frame_ << '\n';
     writeRuns("wrote", battleWroteLast_);
     for (std::uint32_t cell = 0; cell < SeamLog::kCells; ++cell) {
@@ -284,6 +372,7 @@ void WholeLog::writeRuns(const char* line, const std::bitset<SeamLog::kCells>& c
 }
 
 void WholeLog::wrapUp() {
+    writePastIfChanged();
     log_ << "wrapup " << frame_ << '\n';
     refreshIsTheLoops_ = false;
 }
@@ -299,9 +388,10 @@ void WholeLog::refresh() {
         return;
     }
     refreshIsTheLoops_ = false;
-    char text[32];
-    std::snprintf(text, sizeof text, "below %llu %02X", static_cast<unsigned long long>(frame_),
-                  kept(kBattleCells + kActorBelowTheRecords));
+    writePastIfChanged();
+    char text[64];
+    std::snprintf(text, sizeof text, "below %llu %02X %s", static_cast<unsigned long long>(frame_),
+                  kept(kBattleCells + kActorBelowTheRecords), SeamLog::name(belowWriter_));
     log_ << text << '\n';
 }
 
@@ -348,7 +438,7 @@ std::array<std::uint8_t, WholeLog::kPastTheRecordsBytes> WholeLog::pastTheRecord
 }
 
 void WholeLog::writeRanges(const char* line) {
-    for (std::size_t i = 0; i + 1 < ranges_.size(); ++i) {
+    for (std::size_t i = 0; i < kRangesInStartAndEnd; ++i) {
         std::string text = std::string{line} + ' ' + address(ranges_[i].at) + ' ';
         for (const std::uint8_t byte : ranges_[i].bytes) {
             appendHex(text, byte);

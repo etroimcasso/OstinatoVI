@@ -225,9 +225,12 @@ void turnToFaceTargets(BattleState& state, std::span<const BattleScriptCommand> 
             if (turnsNoOne(shown)) {
                 continue;
             }
+            // A Jump's landing turns twice: CmdAnim_16 (G:27540) runs the turn before anything sets the animation's
+            // targets, so the jumper turns by the word the last animation left — the stance's, when nothing played
+            // between — and then its animation (set_caster_animation G:27306-27318, SetAnimTargets) takes the Jump's
+            // own targets and turns the jumper by them.
             if (shown == BattleCommandId::JUMP) {
                 turn(params.attacker, state.animationTargets);
-                continue;
             }
         }
         state.animationTargets = params.targets;

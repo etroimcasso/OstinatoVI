@@ -211,6 +211,8 @@ private:
         GraphicsCall call;
         std::vector<ScriptCommandRead> script;
         bool handedOn = true;
+        // A name update that drew the names and spent a frame (Battle::Answer::ANamesRedraw).
+        bool namesRedrawn = false;
     };
 
     battle::BattleStart start_;

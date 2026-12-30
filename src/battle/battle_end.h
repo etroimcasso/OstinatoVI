@@ -78,6 +78,15 @@ inline constexpr int kCelebrationMenuCloseFrames = 1;
 // The frames the wrap-up waits between closing the menus and putting the items away.
 inline constexpr int kWrapUpWaitFrames = 32;
 
+// The frames the final battle's scroll into its next stage spends (BtlGfx_0c btlgfx_main.asm:120-149), battle time
+// and the party's running stopped, no look refreshed: the graphics program's own frames.
+inline constexpr int kFinalBattleScrollFrames = 129;
+
+// The frames from the scroll's call to the next stage's start: the next stage's start, entered as the scroll
+// returns, fills the battle's cells across one more frame's interrupt before it seeds its random numbers from the
+// play clock (InitBattle :6056-6067, :6088-6090).
+inline constexpr int kFramesFromTheScrollToTheNextStage = kFinalBattleScrollFrames + 1;
+
 // Below this, a monster's random draw at the win gives its rare drop; otherwise its common one.
 inline constexpr std::uint8_t kRareDropBelow = 32;
 

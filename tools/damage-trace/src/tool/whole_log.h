@@ -30,6 +30,15 @@ using namespace ostinato;
 // each step. The lines, by frame:
 //
 //     start $BB:AAAA <hex run>             the four ranges as the battle program is entered, one line each
+//     tick <frame>                         the graphics program's interrupt entered (BattleNMI, $C1:0BA7): one run of
+//                                          the port's tick; the lines to the next `tick` are that run's
+//     call <frame> <command> <slot> <item 5 bytes> <variables 12 bytes> <formation flags> <field flags>
+//                                          beside each `graphics` line: the cells the call hands the graphics program as
+//                                          the handler is entered — the party slot ($10), the item record ($2E72), the
+//                                          four message variables ($2F35), the formation's flags ($2F49) and the field's
+//                                          battle flags ($11E4)
+//     resume <frame> <command>             the graphics program returning from a call made on an earlier frame: the
+//                                          battle program's own code runs on from here on this frame
 //     step <frame>                         the loop's frame wait ($C2:0023)
 //     wrote <frame> $AAAA <hex run>        at each step: the cells the battle program wrote last since the step before,
 //                                          as runs, each byte as the step finds it
@@ -44,9 +53,19 @@ using namespace ostinato;
 //     record <frame> <place> <8 bytes>     the interrupt writes a place's slot byte below $FF: the place's eight bytes
 //     stop <frame> <byte>                  the menu's time stop ($2F41) written to another value
 //     run <frame> <byte>                   the party's running ($2F45) written to another value
-//     below <frame> <byte>                 the byte at $15DB as the loop's refresh is entered (UpdateCharProp, $C2:2095)
-//     past <frame> <44 bytes>              the bytes past the records, when the frame changed them (below)
-//     script <frame> <queue run> <params run>   at each script call ($04): the queue from $2D6E to its $FF, and $2C6E-$2D6D
+//     window <frame> <byte>                the battle menu window's flag (w7e7bca) written to another value: set as
+//                                          a window opens, cleared as its close ends
+//     below <frame> <byte> <writer>        the byte at $15DB as the loop's refresh is entered (UpdateCharProp, $C2:2095)
+//                                          and who wrote it last: `battle`, `clock`, `graphics` or the interrupt by
+//                                          what it interrupted (`interrupt-in-graphics`, `-battle`, `-clock`)
+//     past <frame> <44 bytes> <writer>     the bytes past the records, written when they have changed since the line
+//                                          before, at the battle program's first mark on the frame (`below`, `step`,
+//                                          `wrapup`, `call`, `resume`) or at the frame's end; the writer is `battle`
+//                                          where the battle program made the last change, `graphics` otherwise (the
+//                                          first party member's sheet loaded or redrawn)
+//     script <frame> <queue run> <params run> <numerals run>
+//                                          at each script call ($04): the queue from $2D6E to its $FF, $2C6E-$2D6D, and
+//                                          the numeral buffers from $2BCE, twenty bytes for each $03 command in the queue
 //     written <frame> $BB:AAAA <bytes>     a --write-at landing after frame 0
 //     end $BB:AAAA <hex run>               the four ranges at TerminateBattle's return ($C2:00CB)
 //
@@ -81,8 +100,10 @@ private:
         std::vector<std::uint8_t> bytes;
     };
     struct Ranges {
-        MemoryRegion battleCells, itemsObtained, itemsObtainedCounts, pastTheRecords, lookSlot;
+        MemoryRegion battleCells, itemsObtained, itemsObtainedCounts, pastTheRecords, lookSlot, menuWindow;
     };
+    // The ranges the `start` and `end` lines give: the first four.
+    static constexpr std::size_t kRangesInStartAndEnd = 4;
 
     static constexpr std::uint32_t kBattleCells = 0x7E0000;
     static constexpr std::uint32_t kItemsObtained = 0x7E602D;
@@ -93,6 +114,9 @@ private:
     static constexpr std::uint32_t kPastTheRecordsSize = 0x1634 - 0x15E7;
     // The party slot the look step refreshes (w7e7b78 & 3, _c12f79 btlgfx_main.asm:6701-6702).
     static constexpr std::uint32_t kLookSlot = 0x7E7B78;
+    // A battle menu window is open or closing (w7e7bca: set as the window opens, :9511, cleared as its close ends,
+    // :9435); a name update draws nothing while it is set (UpdateMonsterNames :331-332).
+    static constexpr std::uint32_t kMenuWindow = 0x7E7BCA;
     static constexpr std::uint32_t kPlayerRecords = 0x2BAE;
     static constexpr std::uint32_t kPlayerRecordSize = 8;
     static constexpr std::uint32_t kPlayerRecordPlaces = 4;
@@ -106,12 +130,33 @@ private:
     static constexpr std::uint32_t kScriptParamsSize = 0x100;
     static constexpr std::size_t kScriptCall = 4;
     static constexpr std::size_t kPastTheRecordsBytes = 44;
+    // The numeral buffers a script's $03 commands take, twenty bytes each (ShowDmgNumeralsMulti
+    // battle_main.asm:16301-16319), and the command's slot in the queue's byte.
+    static constexpr std::uint32_t kNumeralBuffers = 0x2BCE;
+    static constexpr std::uint32_t kNumeralBufferSize = 20;
+    static constexpr std::uint8_t kNumeralsScriptCommand = 0x03;
+    static constexpr std::uint8_t kScriptCommandSlotMask = 0x7F;
+    // The cells a graphics call hands the graphics program (cartridge::GraphicsCall): the party slot, the item
+    // record, the four message variables, the formation's flags and the field's battle flags.
+    static constexpr std::uint32_t kCallSlot = 0x0010;
+    static constexpr std::uint32_t kCallItem = 0x2E72;
+    static constexpr std::uint32_t kCallItemBytes = 5;
+    static constexpr std::uint32_t kCallMessageVariables = 0x2F35;
+    static constexpr std::uint32_t kCallMessageVariableBytes = 12;
+    static constexpr std::uint32_t kCallFormationFlags = 0x2F49;
+    static constexpr std::uint32_t kCallFieldFlags = 0x11E4;
+
+    // A graphics call open: its command and the frame it was made on.
+    struct OpenCall {
+        std::size_t command;
+        std::uint64_t frame;
+    };
 
     std::ofstream log_;
     const std::uint64_t& frame_;
     SeamLog seam_;
     RegionMapId<Ranges> regions_;
-    std::array<Range, 5> ranges_;
+    std::array<Range, 6> ranges_;
     bool inBattle_ = false;
     bool refreshIsTheLoops_ = false;
     std::bitset<SeamLog::kCells> writtenSinceStep_;
@@ -121,19 +166,30 @@ private:
     std::array<std::uint8_t, SeamLog::kCells> carriedValue_{};
     std::array<std::uint8_t, SeamLog::kCells> atTheLastStep_{};
     std::array<std::uint8_t, kPastTheRecordsBytes> lastPast_{};
+    // The last write past the records was the battle program's own.
+    bool pastWrittenByTheBattle_ = false;
     std::vector<std::uint32_t> unseenWrites_;
+    std::vector<OpenCall> openCalls_;
 
     void battleEntered() override;
     void battleReturned() override;
     void graphicsCommand(std::size_t command) override;
+    void graphicsReturned() override;
+    void interruptEntered() override;
     void cellWritten(std::uint32_t cell, std::uint8_t value, SeamLog::Who who) override;
     void cellRead(std::uint32_t cell, std::uint8_t value, SeamLog::Who who) override;
+
+    // The last writer of the byte below the records ($15DB), named on the `below` line.
+    SeamLog::Who belowWriter_ = SeamLog::Who::Outside;
 
     void step();
     void wrapUp();
     void look();
     void load();
     void refresh();
+    void writePastIfChanged();
+    void writeCall(std::size_t command);
+    void writeScript();
     void writeRuns(const char* line, const std::bitset<SeamLog::kCells>& cells, const std::uint8_t* bytes = nullptr);
     void keep(std::uint32_t at, std::uint8_t value);
     [[nodiscard]] Range* rangeHolding(std::uint32_t at);

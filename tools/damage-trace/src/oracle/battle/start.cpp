@@ -39,6 +39,7 @@
 #include "cartridge/cells/ending/party.h"
 #include "cartridge/cells/status/effects.h"
 #include "cartridge/cells/status/status.h"
+#include "cartridge/read/monster_names.h"
 #include "cartridge/routines.h"
 #include "cartridge/lay/bytes.h"
 
@@ -159,6 +160,12 @@ StartScenario DamageOracle::readStartScenario() {
     start.targetsMonstersByteAtEntry = readByte(kTargets + 1);
     start.topSlotTargetsAtEntry = battle::BattlerSet{BattleSlotMask(readByte(kActionTargets + 2 * (kActionSlots - 1))),
                                                      BattleSlotMask(readByte(kActionTargets + 2 * (kActionSlots - 1) + 1))};
+    {
+        const std::vector<std::uint8_t> drawn =
+            machine_.read(retropp::MemoryRegion{.at = kMonsterNamesDrawn, .size = cartridge::cells::kMonsterNameDataBytes});
+        start.monsterNamesDrawn =
+            cartridge::monsterNameLinesOf(std::span<const std::uint8_t, cartridge::cells::kMonsterNameDataBytes>(drawn));
+    }
     takeTheCartridgesTables(start, cartridge_);
     start.pastTheRecords = readPastTheRecords();
     setByteAboveRngPosition(s, cartridge_, readByte(kAboveRngPosition));

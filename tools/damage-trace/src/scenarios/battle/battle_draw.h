@@ -24,6 +24,7 @@
 #include "cartridge/cells/cell_writers.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
+#include "game/character_record.h"
 #include "ostinato/battle_background_id.h"
 #include "ostinato/battle_command_id.h"
 
@@ -369,6 +370,11 @@ enum class HandedCourseRow : std::uint8_t {
 // The aim for a row of the reach table that no odds make likely, or nothing for a row the draws reach on
 // their own. A sweep draws for each row its draws left at zero.
 [[nodiscard]] std::optional<BattleAim> aimFor(std::string_view row);
+
+// `record` standing at its full HP, as bringIntoTheParty() makes a record: none of the fallen statuses, its maximum HP
+// at least 1 and its HP the maximum. The dancer's fitting and the played aims that need a member to answer go
+// through it.
+void standAtFullHp(game::CharacterRecord& record);
 
 // One line naming what a drawn battle is: the start (describe()), each member's part, and whether the
 // run buttons are held.

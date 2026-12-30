@@ -223,6 +223,8 @@ add_library(ostinato-cartridge STATIC
     src/cartridge/read/looks.cpp
     src/cartridge/read/params.cpp
     src/cartridge/read/past_the_records.cpp
+    src/cartridge/read/monster_names.cpp
+    src/cartridge/read/records.cpp
     src/cartridge/read/requests.cpp
     src/cartridge/read/script.cpp
     src/cartridge/read/script_attack.cpp
@@ -343,6 +345,7 @@ add_library(ostinato-battle-scenarios STATIC
     tools/damage-trace/src/scenarios/battle/intake.cpp
     tools/damage-trace/src/scenarios/battle/played.cpp
     tools/damage-trace/src/scenarios/battle/presentation_model.cpp
+    tools/damage-trace/src/scenarios/battle/recording.cpp
     tools/damage-trace/src/scenarios/battle/records.cpp
     tools/damage-trace/src/scenarios/battle/script_shown.cpp
     tools/damage-trace/src/scenarios/battle/start.cpp
@@ -359,7 +362,8 @@ add_library(ostinato-battle-scenarios STATIC
     tools/damage-trace/src/scenarios/status/attacker_effects.cpp
     tools/damage-trace/src/scenarios/status/status.cpp
     tools/damage-trace/src/scenarios/status/target_effects.cpp
-    tools/damage-trace/src/trace/trace_parse.cpp)
+    tools/damage-trace/src/trace/trace_parse.cpp
+    tools/damage-trace/src/trace/whole_parse.cpp)
 target_compile_features(ostinato-battle-scenarios PUBLIC cxx_std_20)
 target_compile_options(ostinato-battle-scenarios PRIVATE ${_ostinato_warn})
 # The AI's scenarios turn a script's steps into the bytes the cartridge reads with the tests' encoder.
@@ -388,6 +392,7 @@ add_library(ostinato-damage-oracle STATIC
     tools/damage-trace/src/oracle/battle/measured_start.cpp
     tools/damage-trace/src/oracle/battle/shown_party.cpp
     tools/damage-trace/src/oracle/battle/past_the_records.cpp
+    tools/damage-trace/src/oracle/battle/recording.cpp
     tools/damage-trace/src/oracle/battle/intake.cpp
     tools/damage-trace/src/oracle/battle/start.cpp
     tools/damage-trace/src/oracle/battle/start_check.cpp
@@ -983,6 +988,7 @@ add_executable(ostinato-vi-battle-whole-tests
     tests/test_cartridge_result.cpp
     tests/test_cartridge_shown_battle.cpp
     tests/oracle/test_battle_played_oracle.cpp
+    tests/oracle/test_battle_recordings.cpp
     tests/oracle/test_battle_scripts_oracle.cpp
     tests/oracle/test_battle_start_oracle.cpp
     tests/oracle/test_commands_oracle.cpp
@@ -991,13 +997,16 @@ add_executable(ostinato-vi-battle-whole-tests
     tests/oracle/test_intake_oracle.cpp
     tests/oracle/test_interrupt_frame.cpp
     tests/oracle/test_handed_to_the_cartridge_oracle.cpp
+    tests/oracle/test_pincer_sides.cpp
     tests/oracle/test_random_pick_oracle.cpp
     tests/oracle/test_stance_oracle.cpp)
 target_compile_features(ostinato-vi-battle-whole-tests PRIVATE cxx_std_20)
 target_compile_options(ostinato-vi-battle-whole-tests PRIVATE ${_ostinato_warn})
 target_include_directories(ostinato-vi-battle-whole-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+# The routine traces and the whole fights the tests replay (tools/damage-trace/README.md § Replaying).
 target_compile_definitions(ostinato-vi-battle-whole-tests PRIVATE
-    OSTINATO_DAMAGE_TRACE_RECORDINGS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/damage-trace")
+    OSTINATO_DAMAGE_TRACE_RECORDINGS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/damage-trace"
+    OSTINATO_BATTLE_RECORDINGS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/battles")
 target_link_libraries(ostinato-vi-battle-whole-tests PRIVATE ostinato-damage-oracle GTest::gtest_main)
 gtest_discover_tests(ostinato-vi-battle-whole-tests)
 

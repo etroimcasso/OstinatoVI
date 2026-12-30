@@ -1172,11 +1172,11 @@ constexpr std::uint8_t kTimerExpiredBit = 0x20;
 constexpr int kMonsterTurnDraw = 2;
 constexpr int kCounterattackDraw = 0;
 constexpr int kBerserkDraw = 0;
-constexpr int kCondemnedDraw = 209;
-constexpr int kFledDraw = 46;
+constexpr int kCondemnedDraw = 323;
+constexpr int kFledDraw = 312;
 constexpr int kCountdownDraw = 2;
 constexpr int kGauDraw = 3;
-constexpr int kFinalStageDraw = 20;
+constexpr int kFinalStageDraw = 7;
 // No plain draw lays a morph whose meter runs out: the case takes the sweep's seed's battles aimed at one, counted
 // from 0 (theAimedDraw()).
 constexpr int kMorphTimerRevertAimedDraw = 102;
@@ -1676,7 +1676,7 @@ constexpr std::uint8_t kTopActionSlot = cartridge::cells::kActionSlots - 1;
 constexpr std::uint32_t actionTargets(std::uint8_t slot) { return cartridge::cells::kActionTargets + 2u * slot; }
 
 // The sweep's draw whose Jump ready stance aims at another action's targets.
-constexpr int kJumpStanceDraw = 28;
+constexpr int kJumpStanceDraw = 487;
 
 // A Jump ready stance the cartridge played: the jumper, the loop step at whose frame wait it was still to
 // come, and the targets it carries, as the word the block holds them in (the party's byte, then the monsters').
@@ -1712,7 +1712,7 @@ std::vector<JumpStance> jumpStances(const trace::WholeBattleResult& battle) {
 // A Jump's ready stance aims at the targets of the action pool's top slot, whatever action holds or last held
 // it, and not at the Jump's own (_gaugefull :5743-5789: UpdateCharGfxBuf :15256-15276 leaves Y at $FE for
 // :5779's read of $3520,y), and the command comparison leaves those targets out (docs/Bugs.md). On the sweep's
-// draw 28 the top slot is read at the frame wait of the step before the stance's, its link, command, attack and
+// draw 487 the top slot is read at the frame wait of the step before the stance's, its link, command, attack and
 // targets recorded, and the Jump's own targets at the step after, from the jumper's first action. The stance
 // carries the top slot's targets, they are not the Jump's own, and the battle agrees with the port to its end.
 TEST_F(BattleWholeOracleTest, AJumpsReadyStanceAimsAtTheTopSlotsTargets) {
@@ -1750,7 +1750,7 @@ TEST_F(BattleWholeOracleTest, AJumpsReadyStanceAimsAtTheTopSlotsTargets) {
 // targets being made as the step before left it (ReraiseEffect :1222-1225, NearFatalEffect :1630-1653, CreateAction
 // :12960-12961). The port holds that byte (BattleState::targetsBeingMade), and the comparison takes both bytes of
 // the slot's targets. It runs to its end with the cartridge and the port alike.
-constexpr std::array<int, 1> kCarriedHighByteDraws = {96};
+constexpr std::array<int, 1> kCarriedHighByteDraws = {31};
 constexpr std::uint8_t kSpellWithNoCasterCommand = 0x26;
 
 TEST_F(BattleWholeOracleTest, ASpellWithNoCastersCarriedHighByteIsCompared) {

@@ -42,6 +42,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <ostream>
 #include <set>
 #include <span>
 #include <string>
@@ -98,6 +99,7 @@
 #include "scenarios/battle/intake.h"
 #include "scenarios/battle/script_shown.h"
 #include "scenarios/battle/start.h"
+#include "scenarios/battle/recording.h"
 #include "scenarios/battle/whole_battle.h"
 #include "scenarios/damage/attack.h"
 #include "scenarios/damage/cover.h"
@@ -129,6 +131,20 @@ private:
     std::chrono::nanoseconds period_;
     mutable std::chrono::nanoseconds now_{};
 };
+
+// What the game keeps as the port's battle leaves it, in the write-back's form (cartridge::WriteBackResult) so it
+// compares with what the cartridge's cells hold: the party's records, the inventory, the switches, what lies past the
+// records, the field's byte after the background, flags and bytes after them, the field's equipment effects, the
+// Veldt's battles as they stood before with the one the battle adds, and the field's direct page as it was saved
+// before the battle with the port's writes laid over.
+[[nodiscard]] WriteBackResult keptByThePort(const battle::BattleResult& result,
+                                            const std::array<std::uint8_t, battle::kFieldDirectPageCells>& fieldDirectPageBefore,
+                                            const std::bitset<512>& veldtBattlesBefore);
+
+// Every byte where two tails of the items obtained part, one line each naming the place, the byte and both values;
+// empty when they agree.
+[[nodiscard]] std::string itemsObtainedTailDifferences(const battle::ItemsObtainedTail& port,
+                                                       const battle::ItemsObtainedTail& cartridge);
 
 class DamageOracle : private cartridge::CellWriter,
                      private cartridge::MachineHooks,
@@ -426,6 +442,17 @@ public:
     [[nodiscard]] BattleCheck checkBattle(
         const BattleScenario& scenario,
         const std::function<PlayedAnswers(PlayedAnswers)>& handedToTheCartridge = {});
+
+    // A fight recorded on the running cartridge (`--whole`, trace/whole_parse.h) replayed through the port: the
+    // recording's start laid into the parked machine and read as the field left it, the port's battle built on it and
+    // ticked once per run of the graphics program's interrupt with each run's facts read off the recording — the
+    // clock, the body's turn, a look refreshed, a sheet loaded, the records landed, the menu's time stop, the party's
+    // running, the bytes past the records and the tool's writes — and at every loop step the state compared with the
+    // cells the recording holds (compareBattleState()) with the write-set and carried-read gates, the requests since
+    // the step before against the calls, the facings and the byte below the records; at the recording's end, the
+    // requests to the close and what the game keeps (keptByThePort()). The first difference ends the replay, naming
+    // the step. Every step is logged to `log` when given. Needs useMonsterSprites() and useText().
+    [[nodiscard]] RecordingCheck replayRecording(const Recording& recording, std::ostream* log = nullptr);
 
     // The case's records taken in (GetPlayerAction), called as the battle's clock calls it on every frame
     // it runs (UpdateBattleTime :2671), on the frame the loop's frame wait gives it — the loop's call of the

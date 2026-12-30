@@ -25,6 +25,18 @@ inline constexpr std::uint8_t kBattleFlags0NeverSetBits = 0x0B;
 inline constexpr std::uint8_t kStillActingBit = 0x80;
 inline constexpr std::uint8_t kPreemptiveBit = 0x40;
 inline constexpr std::uint8_t kMonsterNamesChangedBit = 0x20;
+// The monsters' name data the battle program builds for the graphics program (UpdateMonsterGfxBuf :15169-15262):
+// four name words, $FFFF for an empty line, then four count words.
+inline constexpr std::uint32_t kMonsterNameData = kWorkRam + 0x200D;
+inline constexpr std::uint32_t kMonsterNameDataBytes = 16;
+// The names the graphics program last drew (w7eebff), the same sixteen bytes: a name update draws and spends a frame
+// when the data differs from them and no menu window is open, then copies the data here (UpdateMonsterNames
+// btlgfx_main.asm:321-349). Zero from power-on; nothing else writes it.
+inline constexpr std::uint32_t kMonsterNamesDrawn = kWorkRam + 0xEBFF;
+// The battle menu window's flag (w7e7bca): set as a window opens, a frame after a menu is asked for (window_open
+// btlgfx_main.asm:9500-9512), and cleared as its close ends (:9434-9439), where the names are drawn again if they
+// changed. A name update draws nothing while it is set.
+inline constexpr std::uint32_t kMenuWindowOpen = kWorkRam + 0x7BCA;
 inline constexpr std::uint8_t kRunActionWaitingBit = 0x04;
 // The end-of-battle event "end the battle now" as kEndOfBattleEvent holds it, at twice its number
 // (CheckBattleEnd :11892-11897, BattleEnd_04 :11983-11985); kEndOfBattleEventsOn below turns the events

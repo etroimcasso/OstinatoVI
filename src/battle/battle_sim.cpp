@@ -78,6 +78,21 @@ void BattleSim::tick(const BattleInput& input) {
     }
     state_.actorLeftBelowTheRecords = input.actorLeftBelowTheRecords;
     state_.chosenActions.insert(state_.chosenActions.end(), input.playerActions.begin(), input.playerActions.end());
+    // From a won stage's end to the next stage's start, battle time is stopped by the scroll (BtlGfx_0c
+    // btlgfx_main.asm:135) and the loop takes no step: the play clock and the frame count step on each frame. The
+    // stage starts on the frame after the scroll's last, the start's fills having crossed that frame's interrupt
+    // before the start seeds its random numbers from the play clock (InitBattle :6056-6067, :6088-6090).
+    if (nextStage_) {
+        tickBattleTime(state_, false, executor_);
+        if (--nextStage_->ticksLeft == 0) {
+            state_ = startNextFinalBattleStage(state_, nextStage_->handedBack, start_, text_, sprites_, executor_);
+            nextStage_.reset();
+        }
+        if (run_) {
+            spendTheRunsFrame(input, state_, std::nullopt);
+        }
+        return;
+    }
     // The first tick the presentation is idle is the loop's first frame wait, and the loop is entered before it
     // (battle_main.asm:67-68, ahead of the wait at :72-73): the position moves on before that frame's battle time
     // and before the state the run lays. The opening's ticks before it read the numbers where the start left them.
@@ -217,7 +232,7 @@ void BattleSim::finish(const BattleOutcome& outcome) {
     if (ended != nullptr && ended->reason == BattleEndReason::FinalBattleNextStage && ended->nextFormation) {
         state_.requests.push_back(ScrollFinalBattleBackground{});
         gatherRequests();  // this stage's requests stay ahead of the next stage's
-        state_ = startNextFinalBattleStage(state_, handedBack, start_, text_, sprites_, executor_);
+        nextStage_ = NextStagePending{.handedBack = std::move(handedBack), .ticksLeft = kFramesFromTheScrollToTheNextStage};
         return;
     }
     state_.requests.push_back(CloseBattleScene{});

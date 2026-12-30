@@ -14,6 +14,7 @@
 
 #include "retropp/memory_region.h"
 
+#include "battle/battle_end.h"
 #include "battle/battle_script.h"
 
 #include "cartridge/cells/battle/looks.h"
@@ -71,6 +72,17 @@ void Battle::begin() {
     clockOnTheLoopsFrame_ = false;
     answersUnderWay_ = 0;
     timeStoppedByMenu_ = false;
+}
+
+// The monsters' name data copied into the names last drawn where they differ (CopyMonsterNameBuffer :343-349): after
+// the frame a name update spends, and as a menu window closes (:9434-9439).
+bool Battle::menuWindowOpen() { return readByte(kMenuWindowOpen) != 0; }
+
+void Battle::drawTheNamesIfTheyChanged() {
+    const std::vector<std::uint8_t> data = readBytes(kMonsterNameData, kMonsterNameDataBytes);
+    if (data != readBytes(kMonsterNamesDrawn, kMonsterNameDataBytes)) {
+        writeBytes(kMonsterNamesDrawn, data);
+    }
 }
 
 void Battle::end() {
@@ -158,6 +170,24 @@ Battle::Answer Battle::take(const GraphicsCall& call) {
     // it back (:464-465): BtlGfx_02's call of the menu queue update and that update's last call of _c102b2 (:481,
     // :513) leave their returns below the graphics call, the second's high byte at $15DB. A member queued already
     // never reaches this route. Outside the loop's frame the next wait's interrupt covers what they leave.
+    if (command == kOpenMenu) {
+        writeByte(kMenuWindowOpen, 1);
+    }
+    // A menu the battle closes ($03): the window closes, and the closing draws the names again if they changed.
+    if (command == kCloseMenu) {
+        writeByte(kMenuWindowOpen, 0);
+        drawTheNamesIfTheyChanged();
+    }
+    // A name update (BtlGfx_06 btlgfx_main.asm:321-337): the names are drawn again, over one frame with the clock,
+    // when the data differs from the names last drawn and no menu window is open; otherwise nothing happens.
+    if (command == kRefreshMonsterNames) {
+        if (!menuWindowOpen() &&
+            readBytes(kMonsterNameData, kMonsterNameDataBytes) != readBytes(kMonsterNamesDrawn, kMonsterNameDataBytes)) {
+            underWay_.answer = Answer::ANamesRedraw;
+            return underWay_.answer;
+        }
+        return Answer::None;
+    }
     if (command == kOpenMenu && clockOnTheLoopsFrame_ && readByte(kMenuQueueGuard) == 0) {
         std::uint16_t at = call.stackPointer;
         for (const std::uint8_t byte : frameOf({returnBytes(kBtlGfx02MenuQueueCall), returnBytes(kMenuQueueUpdateSlotCall)})) {
@@ -184,12 +214,15 @@ Battle::Answer Battle::take(const GraphicsCall& call) {
         return underWay_.answer;
     }
     // The final battle's scroll (BtlGfx_0c :120-149) stops battle time (:135) and the party's running (:137)
-    // until the scroll has played, partway through the script that follows it (_c19275 :22102-22104).
+    // until the scroll has played, partway through the script that follows it (_c19275 :22102-22104), and spends
+    // its frames and the one the next stage's start crosses before its seed (battle::kFramesFromTheScrollToTheNextStage).
     if (command == kScrollFinalBattle) {
         runningStopped_ = true;
         scrolling_ = true;
         // Its last lines zero $6178-$6235, the four slots' vanish counts among them (:144-148).
         cutTheVanishFades();
+        underWay_.answer = Answer::TheScroll;
+        return underWay_.answer;
     }
     return Answer::None;
 }
@@ -214,6 +247,9 @@ void Battle::spendAFrame(const Frame& frame, const FrameSource* source) {
                                                            : source->playerActionsFinishedOn(framesRun_);
     if (!finished.empty()) {
         records_.layFinishedActions(finished);
+        // The command lands as the menu window closes, and the closing redraws the names if they changed.
+        writeByte(kMenuWindowOpen, 0);
+        drawTheNamesIfTheyChanged();
     }
     // A menu's time stop under wait mode, as the menu sets and clears it inside the interrupt.
     const bool stopped = frame.timeStoppedByMenu || (source != nullptr && source->timeStoppedByMenuOn(framesRun_));
@@ -268,6 +304,9 @@ void Battle::finish() {
     if (aWaitWithNoFrame || underWay_.scrollEndsPending || underWay_.formationChangePending) {
         throw std::logic_error("an answer ends before its frame wait's frame, or with a script's lay still to come");
     }
+    if (underWay_.answer == Answer::ANamesRedraw) {
+        drawTheNamesIfTheyChanged();
+    }
     underWay_ = UnderWay{};
 }
 
@@ -281,6 +320,13 @@ std::vector<Frame> Battle::framesTheSourceGives() const {
             return {Frame{.clockCalled = true}};
         case Answer::AWrapUpWait:
             return {Frame{.clockCalled = true}};
+        case Answer::ANamesRedraw:
+            return {Frame{.clockCalled = true}};
+        case Answer::TheScroll:
+            // The scroll's frames and the one the next stage's start crosses: the graphics program's own, battle time
+            // stopped (BtlGfx_0c :135) and no clock called on any of them.
+            return std::vector<Frame>(static_cast<std::size_t>(battle::kFramesFromTheScrollToTheNextStage),
+                                      Frame{.clockCalled = false});
         case Answer::AScript:
             return frames_->scriptFrames(underWay_.script, underWay_.time);
         case Answer::TheCelebration: {

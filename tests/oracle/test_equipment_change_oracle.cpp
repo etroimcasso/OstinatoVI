@@ -85,9 +85,12 @@ protected:
 std::vector<std::uint8_t>* EquipmentChangeOracleTest::image_ = nullptr;
 assets::IngestedContent* EquipmentChangeOracleTest::content_ = nullptr;
 
+ItemId aWeaponFor(const battle::BattleState& state, BattlerSlot slot, WeaponFlags flag, bool with);
+
 // The step every hand case starts from: the first drawn loop step whose first two party slots hold members
-// seated and standing with records, the first holding a spell and an esper and neither an imp nor silenced, with a
-// monster present; every equipment-change flag cleared.
+// seated and standing with records, the first holding a spell and an esper, neither an imp nor silenced and able to
+// hold a Runic weapon and a Bushido weapon (the command rows' set-ups), with a monster present; every
+// equipment-change flag cleared.
 trace::LoopStep baseStep(const DamageOracle& oracle, const assets::IngestedContent& content) {
     std::mt19937 rng{trace::kSweepSeed};
     while (true) {
@@ -108,7 +111,11 @@ trace::LoopStep baseStep(const DamageOracle& oracle, const assets::IngestedConte
         // A first member no other check grays: an imp's rows and spells are grayed but those an imp may use, and a
         // silenced member's Magic, X-Magic and Lore (UpdateCmdList, refreshCommandMenu(), refreshCastableSpells()).
         const bool grayedByAStatus = first.status.has(StatusId::IMP) || first.status.has(StatusId::SILENCE);
-        if (!ready(0) || !ready(1) || !holdsASpell || !first.spells.esper || !monster || grayedByAStatus) {
+        const BattlerSlot firstSlot = BattlerSlot::character(0);
+        const bool holdsTheRowsWeapons = aWeaponFor(state, firstSlot, WeaponFlags::RUNIC, true) != ItemId::EMPTY &&
+                                         aWeaponFor(state, firstSlot, WeaponFlags::SWDTECH, true) != ItemId::EMPTY;
+        if (!ready(0) || !ready(1) || !holdsASpell || !first.spells.esper || !monster || grayedByAStatus ||
+            !holdsTheRowsWeapons) {
             continue;
         }
         step.state.equipmentChangeFlags.fill(0);

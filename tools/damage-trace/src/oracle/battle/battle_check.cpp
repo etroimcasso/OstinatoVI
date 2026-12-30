@@ -178,6 +178,53 @@ bool aStageStartsBefore(const PortBattle& port, std::size_t step) {
 
 }  // namespace
 
+WriteBackResult keptByThePort(const battle::BattleResult& result,
+                              const std::array<std::uint8_t, battle::kFieldDirectPageCells>& fieldDirectPageBefore,
+                              const std::bitset<512>& veldtBattlesBefore) {
+    // The party's records, the inventory, the switches and the Veldt's battles; and the field's cells a spell order
+    // of 6 or 7 writes, the field's direct page as it was saved before the battle with the port's writes laid over.
+    WriteBackResult kept;
+    kept.cells.party = result.party;
+    kept.pastTheRecords = result.pastTheRecords;
+    kept.byteAfterTheBackground = result.byteAfterTheBackground;
+    kept.fieldFlags = result.fieldFlags;
+    kept.bytesAfterTheFieldFlags = result.bytesAfterTheFieldFlags;
+    kept.fieldEquipmentEffects = result.fieldEquipmentEffects.bits;
+    kept.fieldDirectPage = fieldDirectPageBefore;
+    for (std::size_t cell = 0; cell < battle::kFieldDirectPageCells; ++cell) {
+        if (const auto byte = result.fieldDirectPage.cells[cell]) {
+            (*kept.fieldDirectPage)[cell] = *byte;
+        }
+    }
+    kept.inventory = result.party.inventory;
+    kept.switches = result.switches;
+    kept.veldtBattles = veldtBattlesBefore;
+    if (result.veldtFormation) {
+        kept.veldtBattles.set(static_cast<std::size_t>(*result.veldtFormation));
+    }
+    return kept;
+}
+
+std::string itemsObtainedTailDifferences(const battle::ItemsObtainedTail& port, const battle::ItemsObtainedTail& cartridge) {
+    // Every byte, since other programs write the three places between battles and a battle hands back what it does
+    // not touch as it came. A record made for no item reaches the items obtained only as the colosseum's prize, at
+    // the place its count names from zero (BtlGfx_05 btlgfx_main.asm:357-373), and the graphics program's start
+    // zeroes that count (:43456-43460), so it never stands in a place the battle hands on: the targeting an empty
+    // party slot's hands leave (docs/Bugs.md) reaches none of these bytes.
+    std::string tail;
+    for (std::size_t place = 0; place < battle::kItemsObtainedTailPlaces; ++place) {
+        for (std::size_t at = 0; at < battle::kItemRecordBytes; ++at) {
+            if (port[place][at] != cartridge[place][at]) {
+                char text[64];
+                std::snprintf(text, sizeof text, "place %zu byte %zu: port %02X cartridge %02X\n", place, at,
+                              port[place][at], cartridge[place][at]);
+                tail += text;
+            }
+        }
+    }
+    return tail;
+}
+
 BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario,
                                       const std::function<PlayedAnswers(PlayedAnswers)>& handedToTheCartridge) {
     const TextCorpus& corpus = text();
@@ -438,49 +485,12 @@ BattleCheck DamageOracle::checkBattle(const BattleScenario& scenario,
     if (!lines.empty()) {
         return check;
     }
-    // What the game keeps: the party's records, the inventory, the switches and the Veldt's battles; and the
-    // field's cells a spell order of 6 or 7 writes, the field's direct page as it was saved before the battle with
-    // the port's writes laid over.
-    WriteBackResult kept;
-    kept.cells.party = port.result->party;
-    kept.pastTheRecords = port.result->pastTheRecords;
-    kept.byteAfterTheBackground = port.result->byteAfterTheBackground;
-    kept.fieldFlags = port.result->fieldFlags;
-    kept.bytesAfterTheFieldFlags = port.result->bytesAfterTheFieldFlags;
-    kept.fieldEquipmentEffects = port.result->fieldEquipmentEffects.bits;
-    kept.fieldDirectPage = cartridge.fieldDirectPageBefore;
-    for (std::size_t cell = 0; cell < battle::kFieldDirectPageCells; ++cell) {
-        if (const auto byte = port.result->fieldDirectPage.cells[cell]) {
-            (*kept.fieldDirectPage)[cell] = *byte;
-        }
-    }
-    kept.inventory = port.result->party.inventory;
-    kept.switches = port.result->switches;
-    kept.veldtBattles = cartridge.veldtBattlesBefore;
-    if (port.result->veldtFormation) {
-        kept.veldtBattles.set(static_cast<std::size_t>(*port.result->veldtFormation));
-    }
-    lines += named("what the game keeps", differences(kept, cartridge.kept));
-    // The last three places of the items obtained, handed to the next battle: every byte, since other
-    // programs write them between battles and a battle hands back what it does not touch as it came. A
-    // record made for no item reaches the items obtained only as the colosseum's prize, at the place its
-    // count names from zero (BtlGfx_05 btlgfx_main.asm:357-373), and the graphics program's start zeroes
-    // that count (:43456-43460), so it never stands in a place the battle hands on: the targeting an empty
-    // party slot's hands leave (docs/Bugs.md) reaches none of these bytes.
-    std::string tail;
-    for (std::size_t place = 0; place < battle::kItemsObtainedTailPlaces; ++place) {
-        const battle::ItemRecord& ours = port.result->itemsObtainedTail[place];
-        const battle::ItemRecord& theirs = cartridge.itemsObtainedTail[place];
-        for (std::size_t at = 0; at < battle::kItemRecordBytes; ++at) {
-            if (ours[at] != theirs[at]) {
-                char text[64];
-                std::snprintf(text, sizeof text, "place %zu byte %zu: port %02X cartridge %02X\n", place, at, ours[at],
-                              theirs[at]);
-                tail += text;
-            }
-        }
-    }
-    lines += named("the items obtained handed back", tail);
+    // What the game keeps, and the last three places of the items obtained, handed to the next battle.
+    lines += named("what the game keeps",
+                   differences(keptByThePort(*port.result, cartridge.fieldDirectPageBefore, cartridge.veldtBattlesBefore),
+                               cartridge.kept));
+    lines += named("the items obtained handed back",
+                   itemsObtainedTailDifferences(port.result->itemsObtainedTail, cartridge.itemsObtainedTail));
     // The cartridge's battle program kept running beside the port's battle hands back what the port's does.
     if (port.runResult) {
         lines += named("the run's result", cartridge::resultDifferences(*port.result, *port.runResult, port.runPageBefore));

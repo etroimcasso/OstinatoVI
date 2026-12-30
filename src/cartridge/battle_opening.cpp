@@ -17,6 +17,7 @@
 #include "cartridge/cells/battle/field.h"
 #include "cartridge/cells/battle/looks.h"
 #include "cartridge/cells/battle/menu_queue.h"
+#include "cartridge/cells/battle/state.h"
 #include "cartridge/cells/battle/shown_party.h"
 #include "cartridge/cells/damage/per_target.h"
 #include "cartridge/cells/ending/ending.h"
@@ -68,8 +69,10 @@ void Battle::layTheOpening() {
     writeBytes(kItemsObtainedRecords, emptied);
     // The menu queue guard: the graphics program's start clears its RAM from $6178 to $8D12 (_c2d3d5
     // btlgfx_main.asm:43456-43460, from BtlGfx_00 :380), the guard among it, which a machine otherwise holds as the
-    // field left it. A later final-battle stage runs no such clear (_c10076 :155-174).
+    // field left it, and the battle menu window's flag (w7e7bca) with it. A later final-battle stage runs no such
+    // clear (_c10076 :155-174).
     writeByte(kMenuQueueGuard, 0);
+    writeByte(kMenuWindowOpen, 0);
 }
 
 void Battle::layTheMonsters() {
@@ -122,12 +125,14 @@ void Battle::openTheLooks() {
     cutTheVanishFades();
     routines_.copyStatusesForGraphics(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
     loadThePartysSheets();
-    // InitCharGfx steps the frame counter back one, then forward one after each slot's round (:8492-8499).
+    // InitCharGfx steps the looks' frame counter back one, then forward one after each slot's round, and steps the
+    // battle's frame counter ($0E) once a round with it (:8492-8499).
     writeByte(kLooksFrameCounter, static_cast<std::uint8_t>(readByte(kLooksFrameCounter) - 1));
     for (int slot = 0; slot < battle::kPartySlots; ++slot) {
         routines_.updateCharPal(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
         routines_.refreshALook(0, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
         writeByte(kLooksFrameCounter, static_cast<std::uint8_t>(readByte(kLooksFrameCounter) + 1));
+        writeByte(kFrameCounter, static_cast<std::uint8_t>(readByte(kFrameCounter) + 1));
     }
     refreshALook();
 }

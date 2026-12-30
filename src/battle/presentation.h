@@ -228,6 +228,7 @@ struct BattlePresentationState {
     int waitLeft = 0;          // frames left of a numeral command's wait
     int pauseLeft = 0;         // frames left of a Wait command
     int tailLeft = 0;          // frames left of the script tail playing now (kScriptTailFrames)
+    int scrollLeft = 0;        // frames left of the final battle's scroll (kFinalBattleScrollFrames)
     bool waitingForNumerals = false;  // held until every numeral has gone
     std::deque<DamageNumber> numeralsToShow;  // numerals still to start, one at a time
 
@@ -248,8 +249,8 @@ struct BattlePresentationState {
     // The sheet each party member is drawn from and its Clear look (battle/party_looks.h).
     PartyLooks looks;
 
-    // Whether battle time runs this frame, and whether nothing is playing: no command, no script waiting, no
-    // script's tail and no fade.
+    // Whether battle time runs this frame — stopped on the final battle's scroll — and whether nothing is playing: no
+    // command, no script waiting, no script's tail, no scroll and no fade.
     bool timeRunning = true;
     bool idle = true;
     // Whether a party member's look was refreshed this frame: a frame the battle waits on or one of a script's tail,

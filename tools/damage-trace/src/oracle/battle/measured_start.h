@@ -10,7 +10,9 @@
 //     });
 #pragma once
 
+#include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "assets/rom_reader.h"
 #include "cartridge/cells/cell_writers.h"
@@ -26,6 +28,12 @@ namespace ostinato::trace {
 // per process and kept. Called from a tick, as DamageOracle is; throws std::runtime_error when the script cannot be
 // read or reaches no such battle.
 [[nodiscard]] StartScenario measuredBattleStart(const assets::HiRomImage& cartridge, cartridge::cells::MeasuredBattle battle);
+
+// The machine's state on the tick before `battle` is entered, played from power-on as measuredBattleStart() plays it
+// (retropp::Vm::state()): a machine hosting the cartridge that restores it stands where the field is about to enter
+// the battle, and its next tick enters it. Played once per process and kept; throws as measuredBattleStart() does.
+[[nodiscard]] const std::vector<std::uint8_t>& measuredStateBeforeTheEntry(const assets::HiRomImage& cartridge,
+                                                                            cartridge::cells::MeasuredBattle battle);
 
 // The measured start `aim` draws over (measuredBattleOf()), and nothing for an aim that draws its own start.
 [[nodiscard]] std::optional<StartScenario> measuredStartFor(BattleAim aim, const assets::HiRomImage& cartridge);

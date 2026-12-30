@@ -63,6 +63,8 @@ public:
     enum class Who : std::uint8_t {
         Outside, Battle, Graphics, Clock, Interrupt, InterruptInGraphics, InterruptInBattle, InterruptInClock,
     };
+    // A writer's word on the log's lines: `battle`, `graphics`, `clock`, `interrupt-in-graphics` and so on.
+    static const char* name(Who who);
 
     class Observer {
     public:
@@ -71,6 +73,10 @@ public:
         virtual void battleReturned() {}
         // The command a graphics call asks for, as its handler is entered.
         virtual void graphicsCommand(std::size_t) {}
+        // The graphics program returning to the battle program's instruction after its call.
+        virtual void graphicsReturned() {}
+        // The graphics program's interrupt entered (BattleNMI).
+        virtual void interruptEntered() {}
         // Every write to $7E:0000-3FFF, by whoever makes it.
         virtual void cellWritten(std::uint32_t, std::uint8_t, Who) {}
         // Every read of $7E:0000-3FFF, by whoever makes it.
@@ -84,6 +90,9 @@ public:
 
     // The battle's cells the seam watches: $7E:0000-3FFF.
     static constexpr std::uint32_t kCells = 0x4000;
+
+    // The code running now, as the seam's escapes tell it apart.
+    [[nodiscard]] Who running() const { return top(); }
 
     static bool battleProgram(Who who) { return who == Who::Battle || who == Who::Clock; }
     static bool graphicsSide(Who who) { return who != Who::Outside && !battleProgram(who); }
@@ -120,7 +129,6 @@ private:
 
     [[nodiscard]] Who top() const { return running_.back(); }
     [[nodiscard]] Who writer() const;
-    static const char* name(Who who);
     void noteWrite(std::uint32_t cell, std::uint8_t value);
     void noteRead(std::uint32_t cell, std::uint8_t value);
 };

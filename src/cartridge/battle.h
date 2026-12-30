@@ -84,8 +84,23 @@ public:
     enum class FrameWait : std::uint8_t { TheGraphicsPrograms, TheBattles, TheLoops };
 
     // The frames a call's answer spends: none (the call goes on at once), the opening's ($00), the loop's frame
-    // wait's ($01 at the loop), a wrap-up's frame wait's ($01 elsewhere), a script's ($04) or the celebration's ($08).
-    enum class Answer : std::uint8_t { None, TheOpening, TheLoopsWait, AWrapUpWait, AScript, TheCelebration };
+    // wait's ($01 at the loop), a wrap-up's frame wait's ($01 elsewhere), a script's ($04), the celebration's ($08),
+    // a name update's that draws ($06) or the final battle's scroll's ($0C).
+    enum class Answer : std::uint8_t {
+        None,
+        TheOpening,
+        TheLoopsWait,
+        AWrapUpWait,
+        AScript,
+        TheCelebration,
+        // A monster-name update that draws: the name data differs from the names last drawn and no menu window is
+        // open, so the graphics program spends one frame and copies the data into its buffer.
+        ANamesRedraw,
+        // The final battle's scroll into its next stage: battle::kFramesFromTheScrollToTheNextStage frames of the
+        // graphics program's own — the scroll's, and the one the next stage's start crosses before it seeds its
+        // random numbers from the play clock.
+        TheScroll,
+    };
 
     // A battle's answers on `machine`, writing through `cells` and running the frame's work through `stack`, telling
     // `hooks`; `danceKeptRun` is the cartridge's run of the backgrounds a dance keeps (danceKeepsBackground()). The
@@ -204,6 +219,12 @@ public:
     // The four slots' vanish counts zeroed, as the final battle's scroll zeroes them with the rest of $6178-$6235
     // (BtlGfx_0c :144-148); the fade under way ($7B6A) is left.
     void cutTheVanishFades();
+    // The monsters' name data copied into the names last drawn where they differ: after a name update's frame, and
+    // as a menu window closes.
+    void drawTheNamesIfTheyChanged();
+    // The battle menu window's flag (cells::kMenuWindowOpen): the answers set it at a menu opening ($02) and clear it
+    // as a record lands or the battle closes a menu ($03), and a lay of the battle's state writes the port's over it.
+    [[nodiscard]] bool menuWindowOpen();
     // One frame of the vanish fade, as the interrupt counts it (UpdateCharPal at :1738, the frame counter stepped
     // at :1774).
     void countTheVanishFade();

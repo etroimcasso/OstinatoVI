@@ -545,14 +545,6 @@ void startAtTheFinalBattle(StartScenario& start, std::mt19937& rng, std::size_t 
     giveTheCastRecords(start);
 }
 
-// `record` standing at its full HP, as bringIntoTheParty() makes a record: none of the fallen statuses, its maximum HP
-// at least 1 and its HP the maximum.
-void standAtFullHp(game::CharacterRecord& record) {
-    record.status = record.status.without(battle::kFallen);
-    record.maxHp = std::max<std::uint16_t>(record.maxHp, 1);
-    record.hp = record.maxHp;
-}
-
 // `record` made fit to dance through the final battle's stages: standing at its full HP (standAtFullHp()); out of
 // Magitek armor and no zombie, the two record statuses that take the choice of a command away (Magitek turns the
 // menu's rows to Magitek and Magic, and the chooser picks a Magitek beam; a zombie's HP is zeroed at every check);
@@ -1113,6 +1105,12 @@ bool portReaches(const BattleScenario& scenario, BattleAim aim, const TextCorpus
 }
 
 }  // namespace
+
+void standAtFullHp(game::CharacterRecord& record) {
+    record.status = record.status.without(battle::kFallen);
+    record.maxHp = std::max<std::uint16_t>(record.maxHp, 1);
+    record.hp = record.maxHp;
+}
 
 std::vector<std::uint8_t> espersWithABonusPastTheTable(const battle::BattleState& state) {
     std::vector<std::uint8_t> espers;

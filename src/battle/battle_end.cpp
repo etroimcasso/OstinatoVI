@@ -8,6 +8,7 @@
 #include <variant>
 #include <vector>
 
+#include "battle/actions.h"
 #include "battle/battle_inventory.h"
 #include "battle/battle_requests.h"
 #include "battle/battle_script.h"
@@ -65,7 +66,7 @@ bool learnsSpells(CharacterPropId actor) {
 // (not when the field's music plays on) and battle event 1.
 void celebrate(BattleState& state) {
     for (int position = 0; position < kPartySlots; ++position) {
-        state.requests.push_back(CloseBattleMenu{.character = BattlerSlot::character(position)});
+        closeBattleMenu(state, BattlerSlot::character(position));
     }
     state.requests.push_back(RunBattleScript{.commands = {Wait{.frames = kCelebrationMenuCloseFrames}}});
     if (getFormationAux(state.formation).fanfareDisabled() || state.noVictoryFanfare) {
@@ -261,7 +262,7 @@ void closeTheMenus(BattleState& state) {
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         state.at(slot).morphGauge = 0;
-        state.requests.push_back(CloseBattleMenu{.character = slot});
+        closeBattleMenu(state, slot);
     }
     state.menusDisabled = true;
     state.requests.push_back(RunBattleScript{.commands = {BattleWait{.frames = kWrapUpWaitFrames}}});

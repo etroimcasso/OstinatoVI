@@ -147,6 +147,13 @@ private:
     BattleState state_;
     std::vector<BattleRequest> requests_;
     std::optional<BattleResult> result_;
+    // A won final-battle stage's hand-back, held through the scroll: the next stage starts on the tick
+    // kFramesFromTheScrollToTheNextStage ticks after the stage's end, with the clocks stepped first.
+    struct NextStagePending {
+        BattleResult handedBack;
+        int ticksLeft = 0;
+    };
+    std::optional<NextStagePending> nextStage_;
     // The battle can reach a jump past a table, and the run on the cartridge kept beside it.
     // The loop has been entered: the first idle tick has made the loop's first advance.
     bool loopEntered_ = false;

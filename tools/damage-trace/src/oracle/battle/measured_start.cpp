@@ -72,12 +72,21 @@ std::vector<std::uint8_t> stateBeforeTheEntry(std::span<const std::uint8_t> imag
 
 }  // namespace
 
+const std::vector<std::uint8_t>& measuredStateBeforeTheEntry(const assets::HiRomImage& cartridge,
+                                                              cartridge::cells::MeasuredBattle battle) {
+    static std::map<cartridge::cells::MeasuredBattle, std::vector<std::uint8_t>> kept;
+    if (const auto found = kept.find(battle); found != kept.end()) {
+        return found->second;
+    }
+    return kept.emplace(battle, stateBeforeTheEntry(cartridge.bytes(), routeOf(battle))).first->second;
+}
+
 StartScenario measuredBattleStart(const assets::HiRomImage& cartridge, cartridge::cells::MeasuredBattle battle) {
     static std::map<cartridge::cells::MeasuredBattle, StartScenario> kept;
     if (const auto found = kept.find(battle); found != kept.end()) {
         return found->second;
     }
-    const std::vector<std::uint8_t> state = stateBeforeTheEntry(cartridge.bytes(), routeOf(battle));
+    const std::vector<std::uint8_t>& state = measuredStateBeforeTheEntry(cartridge, battle);
     DamageOracle oracle{cartridge.bytes()};
     oracle.start();
     if (!oracle.machine().restore(state)) {

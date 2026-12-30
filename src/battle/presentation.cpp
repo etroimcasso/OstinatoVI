@@ -8,6 +8,7 @@
 #include <utility>
 #include <variant>
 
+#include "battle/battle_end.h"
 #include "data/battle_gfx_tables.h"
 #include "data/formations.h"
 #include "data/text_codec.h"
@@ -799,6 +800,9 @@ void tickBattlePresentation(BattlePresentationState& shown, const ShownBattle& b
     writePastTheRecordsInto(shown.looks.firstSlotTiles, battle.pastTheRecords);
     countVanishFade(shown.looks);
 
+    // This frame is the one a names' redraw takes: the graphics program's own frame wait, with no look step on it
+    // (UpdateMonsterNames btlgfx_main.asm:331-336). The battle is parked for it and goes on at the next tick.
+    bool namesRedrawn = false;
     for (const BattleRequest& request : requests) {
         if (std::holds_alternative<OpenBattleScene>(request)) {
             shown.sceneOpen = true;
@@ -806,15 +810,19 @@ void tickBattlePresentation(BattlePresentationState& shown, const ShownBattle& b
             shown.monsterNames = monsterNameList(battle);
             openPartyLooks(shown, battle, context.sheets);
         } else if (std::holds_alternative<ScrollFinalBattleBackground>(request)) {
+            // The scroll plays over its own frames, battle time stopped and no look refreshed (BtlGfx_0c
+            // btlgfx_main.asm:120-149); the battle starts the next stage as they end.
+            shown.scrollLeft = kFinalBattleScrollFrames;
             // LEGACY VERBATIM (docs/Bugs.md): the scroll zeroes every vanish fade's count and leaves the
-            // fade under way (BtlGfx_0c btlgfx_main.asm:144-148), so a fade it cuts never ends and no Clear
-            // look comes or goes for the rest of the battle. The sheets are loaded again by the script
-            // command that follows (FormationChanges::scrollBackground).
+            // fade under way (:144-148), so a fade it cuts never ends and no Clear look comes or goes for the
+            // rest of the battle. The sheets are loaded again by the script command that follows
+            // (FormationChanges::scrollBackground).
             for (PartyMemberLook& look : shown.looks.members) {
                 look.vanishFadeLeft = 0;
             }
-        } else if (std::holds_alternative<RefreshMonsterNames>(request)) {
+        } else if (const auto* names = std::get_if<RefreshMonsterNames>(&request)) {
             shown.monsterNames = monsterNameList(battle);
+            namesRedrawn = namesRedrawn || names->takesAFrame;
         } else if (const auto* script = std::get_if<RunBattleScript>(&request)) {
             shown.scripts.push_back(script->commands);
         } else if (std::holds_alternative<CloseBattleScene>(request)) {
@@ -827,7 +835,13 @@ void tickBattlePresentation(BattlePresentationState& shown, const ShownBattle& b
     }
     advanceNumerals(shown, battle);
 
-    if (commandPlaying(shown) || (!shown.scripts.empty() && shown.tailLeft == 0)) {
+    const bool scrolling = shown.scrollLeft > 0;
+    if (scrolling) {
+        // One of the scroll's frames: the graphics program's own, with no look step.
+        --shown.scrollLeft;
+    } else if (namesRedrawn) {
+        // The redraw's frame: nothing else of the frame's work is the look step's.
+    } else if (commandPlaying(shown) || (!shown.scripts.empty() && shown.tailLeft == 0)) {
         playScripts(shown, battle, context, confirmPressed);
     } else {
         // A frame the battle waits on, or one of a script's tail: one party member's look is refreshed, then
@@ -844,10 +858,10 @@ void tickBattlePresentation(BattlePresentationState& shown, const ShownBattle& b
         }
     }
 
-    shown.idle = !commandPlaying(shown) && shown.scripts.empty() && !shown.deathFade && shown.tailLeft == 0;
-    // What stops battle time — the opening, a battle event, the final battle's scroll — takes no frames
-    // here, so time runs on every frame played.
-    shown.timeRunning = true;
+    shown.idle = !scrolling && !commandPlaying(shown) && shown.scripts.empty() && !shown.deathFade && shown.tailLeft == 0;
+    // The final battle's scroll stops battle time for its frames (BtlGfx_0c :135). The opening and a battle event,
+    // which stop it too, take no frames here, so time runs on every other frame played.
+    shown.timeRunning = !scrolling;
     // The battle's end plays every message it asked for, each script's tail included, before the scene
     // fades out.
     if (shown.sceneClosing && !commandPlaying(shown) && shown.scripts.empty() && shown.tailLeft == 0) {

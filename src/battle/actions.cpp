@@ -431,10 +431,17 @@ bool openMenuOrJoinLine(BattleState& state, BattlerSlot slot) {
         return false;
     }
     battler.inBattleMenu = true;
+    state.menuWindowOpen = true;
     const bool controlling = language(state.version) == Language::EN ? battler.triggers.usesControlMenu
                                                                       : battler.status.has(StatusId::CHANT);
     state.requests.push_back(OpenBattleMenu{.character = slot, .controllingMonster = controlling});
     return true;
+}
+
+void closeBattleMenu(BattleState& state, BattlerSlot slot) {
+    state.requests.push_back(CloseBattleMenu{.character = slot});
+    state.menuWindowOpen = false;
+    state.monsterNamesDrawn = state.monsterNameData;
 }
 
 void startPartyEscape(BattleState& state, std::optional<BattlerSlot> member) {

@@ -445,17 +445,29 @@ TEST(TurnToFaceTargets, AfterThePartyRunsNoPartyMemberTurnsForTheRestOfTheScript
     EXPECT_TRUE(state.facingRight.has(kLocke));
 }
 
-TEST(TurnToFaceTargets, AJumpLandsFacingTheLastAnimationsTargetsNotItsOwn) {
-    // CmdAnim_16 :27536-27540 turns without setting the animation's targets first.
+// CmdAnim_16 :27536-27540 turns before anything sets the animation's targets, so the first turn is by the word the
+// last animation left; set_caster_animation :27306-27318 then takes the Jump's own targets, and the landing's
+// animation turns the jumper by them (measured on the side attack with the top slot's targets written FFFF:
+// tests/fixtures/battles/side-attack-jump-ffff.log, frame 437).
+TEST(TurnToFaceTargets, AJumpLandsTurningByTheLastAnimationsTargetsAndThenByItsOwn) {
+    // The last word names the soldier, on the right; the Jump's own targets none: the first turn stands.
     BattleState state = pincer();
     const std::vector<BattleScriptCommand> before = {
         animation(BattleCommandId::FIGHT, kGuard, BattlerSet::of(kSoldier) | BattlerSet::of(kTerra))};
     battle::turnToFaceTargets(state, before);
-    const std::vector<BattleScriptCommand> landing = {
-        animation(BattleCommandId::JUMP, kLocke, BattlerSet::of(kGuard))};
-    battle::turnToFaceTargets(state, landing);
-    EXPECT_TRUE(state.facingRight.has(kLocke));  // toward the soldier, on the right
-    EXPECT_EQ(state.animationTargets, BattlerSet::of(kSoldier) | BattlerSet::of(kTerra));
+    EXPECT_FALSE(state.facingRight.has(kLocke));
+    const std::vector<BattleScriptCommand> landingOnNoOne = {animation(BattleCommandId::JUMP, kLocke, BattlerSet{})};
+    battle::turnToFaceTargets(state, landingOnNoOne);
+    EXPECT_TRUE(state.facingRight.has(kLocke)) << "turned toward the soldier by the last word";
+    EXPECT_EQ(state.animationTargets, BattlerSet{});
+
+    // The last word names the soldier, on the right; the Jump lands on the guard, on the left: the second turn wins.
+    BattleState again = pincer();
+    battle::turnToFaceTargets(again, before);
+    const std::vector<BattleScriptCommand> landing = {animation(BattleCommandId::JUMP, kLocke, BattlerSet::of(kGuard))};
+    battle::turnToFaceTargets(again, landing);
+    EXPECT_FALSE(again.facingRight.has(kLocke)) << "turned back toward the guard by the Jump's own targets";
+    EXPECT_EQ(again.animationTargets, BattlerSet::of(kGuard));
 }
 
 TEST(TurnToFaceTargets, TheReadyStanceTurnsTheActorToItsTargets) {

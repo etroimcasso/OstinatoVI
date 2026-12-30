@@ -574,6 +574,22 @@ struct Battler {
 // How many lines the list of monster names has.
 inline constexpr std::size_t kMonsterNameLines = 4;
 
+// One line of the monsters' name list: the name shown and how many monsters still fighting share it
+// (UpdateMonsterGfxBuf battle_main.asm:15169-15262: a name word, $FFFF for an empty line, and a count word).
+struct MonsterNameLine {
+    std::optional<MonsterId> name;
+    std::uint8_t alive = 0;
+
+    friend constexpr bool operator==(const MonsterNameLine&, const MonsterNameLine&) = default;
+};
+using MonsterNameLines = std::array<MonsterNameLine, kMonsterNameLines>;
+
+// The names the graphics program has drawn as the console comes on: its buffer (w7eebff) is zero, four lines of name
+// 0 with none alive, which no list the battle builds holds, and nothing clears it between battles.
+inline constexpr MonsterNameLines kMonsterNamesDrawnAtPowerOn = {
+    MonsterNameLine{.name = static_cast<MonsterId>(0), .alive = 0}, MonsterNameLine{.name = static_cast<MonsterId>(0), .alive = 0},
+    MonsterNameLine{.name = static_cast<MonsterId>(0), .alive = 0}, MonsterNameLine{.name = static_cast<MonsterId>(0), .alive = 0}};
+
 // The four ways a battle can be laid out.
 // Where a newly loaded monster's HP and MP come from: its own record (full), or the slot it is
 // loaded into, which keeps the HP and MP of the monster it held before.
@@ -669,10 +685,11 @@ inline constexpr std::uint8_t kMessageBanonFell = 54;
 
 // Where the battle loop stopped to wait for a battle script.
 enum class ScriptResume : std::uint8_t {
-    NextStep,         // nothing left to do but carry on
-    FinishAction,     // the rest of a battler's turn
-    FinishCounter,    // the rest of a counterattack
-    FinishImmediate,  // the rest of an action that interrupted the line
+    NextStep,              // nothing left to do but carry on
+    FinishAction,          // the rest of a battler's turn
+    FinishCounter,         // the rest of a counterattack
+    FinishImmediate,       // the rest of an action that interrupted the line
+    AfterTheNamesRefresh,  // the rest of the pass, once the monsters' names have been drawn again
 };
 
 struct ScriptWait {
@@ -875,6 +892,12 @@ struct BattleState {
     bool backAttack = false;
     bool mimicking = false;         // the next action created is Mimic's: it costs no MP
     bool menusDisabled = false;
+    // A battle menu window is open or closing, the graphics program's flag (w7e7bca): set as the window opens, a frame
+    // after a menu is asked for, and cleared as its close ends, 13 to 47 frames after the command's record lands or
+    // the battle closes the menu. A name update draws nothing while it is set. The battle sets it as it asks for a menu
+    // and clears it at a record's intake and as it closes a menu; a host that holds the window — the presentation that
+    // draws it, or a recording — writes the flag over.
+    bool menuWindowOpen = false;
     bool endTurnAfterAction = false;  // Sonic Dive: the battler's turn ends with this action
     bool battleMayNotEnd = false;   // a hidden monster is about to reappear
     bool partyRunning = false;      // the player is holding the run buttons
@@ -882,6 +905,15 @@ struct BattleState {
     // How many lines the list of monsters' names holds, at most four: one per name among the
     // monsters still fighting whose name is shown. Worked out with the run difficulty.
     std::uint8_t monsterNamesListed = 0;
+    // The monsters' name list as the battle last built it for the graphics program ($200D-$201C, UpdateMonsterGfxBuf
+    // battle_main.asm:15169-15262): at the start and at each pass that finds the monster list changed, with the run
+    // difficulty (refreshRunDifficulty()). A death changes it only when the next such pass rebuilds it.
+    MonsterNameLines monsterNameData{};
+    // The list as the graphics program last drew it (its buffer w7eebff): the data when a name update drew it or a
+    // record's intake closed a menu, the console's power-on zeros before any. A name update whose data differs from it,
+    // with no menu open, draws and spends a frame (UpdateMonsterNames btlgfx_main.asm:321-337); one whose data matches
+    // spends none.
+    MonsterNameLines monsterNamesDrawn = kMonsterNamesDrawnAtPowerOn;
     // Whether the last command left the battlers away from the field (awayFromTheField) out of
     // reach: true unless it made an attack aimed at its own attacker. A monster's script aims by it.
     bool awayFromTheFieldUnreachable = true;

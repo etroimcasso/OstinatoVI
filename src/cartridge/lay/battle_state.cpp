@@ -3,6 +3,8 @@
 
 #include "cartridge/lay/state_layer.h"
 
+#include "cartridge/read/monster_names.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -306,6 +308,12 @@ void StateLayer::writeBattleState(const battle::BattleState& state) {
     writeAiScriptCells(state);
     writeEndingScenario(EndingScenario{.cells = PartyCells{.party = state.party}, .state = state});
     writeStateAsTheCartridgeHoldsIt(state);
+    // The graphics program's two cells the port keeps as battle state, so the answers a laid battle gets see the port's
+    // view of them: the menu window's flag (w7e7bca), which a name update draws nothing under, and the names last drawn
+    // (w7eebff), which a name update draws when the data differs from.
+    writeByte(kMenuWindowOpen, state.menuWindowOpen ? 1 : 0);
+    writeBytes(retropp::MemoryRegion{.at = kMonsterNamesDrawn, .size = kMonsterNameDataBytes},
+               monsterNameBytesOf(state.monsterNamesDrawn));
 }
 
 }  // namespace ostinato::cartridge

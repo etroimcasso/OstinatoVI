@@ -103,6 +103,15 @@ protected:
         tick({RunBattleScript{.commands = std::move(commands)}}, false);
     }
 
+    // The final battle's scroll begun and its frames spent, as the battle waits them out before it starts the next
+    // stage (BattleSim::tick(), kFramesFromTheScrollToTheNextStage): the stage's script plays on the tick after.
+    void scrollIntoTheNextStage() {
+        tick({ScrollFinalBattleBackground{}});
+        for (int frame = 1; frame < kFinalBattleScrollFrames; ++frame) {
+            tick();
+        }
+    }
+
     // Frames until the presentation is idle, counting the one just played.
     int framesUntilIdle(int limit = 1000) {
         int frames = 1;
@@ -222,6 +231,18 @@ TEST_F(BattlePresentationTest, OpeningTheSceneShowsTheMonstersStandingAndListsTh
     EXPECT_TRUE(shown_.idle);
     tick({CloseBattleScene{}});
     EXPECT_TRUE(shown_.sceneClosed);
+}
+
+// UpdateMonsterNames :331-336 — the frame a name update draws on is the graphics program's own frame wait: the tick
+// that takes the request plays it with no look refreshed, and the battle, parked for it, goes on at the next tick.
+// An update that draws nothing takes no frame, and the tick refreshes a look as any waiting frame does.
+TEST_F(BattlePresentationTest, ANameUpdateThatDrawsRefreshesNoLookOnItsFrame) {
+    tick({RefreshMonsterNames{.takesAFrame = true}});
+    EXPECT_TRUE(shown_.idle);
+    EXPECT_FALSE(shown_.lookRefreshed);
+    tick({RefreshMonsterNames{}});
+    EXPECT_TRUE(shown_.idle);
+    EXPECT_TRUE(shown_.lookRefreshed);
 }
 
 TEST_F(BattlePresentationTest, TheSceneClosesOnlyOnceEveryScriptHasPlayed) {
@@ -1196,6 +1217,27 @@ TEST_F(BattlePresentationTest, TheFinalBattlesNextStageLoadsTheSheetsAgainAndLea
     EXPECT_EQ(looks().firstSlotTiles, sheetTilesTheBattleWrites(sheets(), CharacterGfxId::TERRA));
 }
 
+TEST_F(BattlePresentationTest, TheFinalBattlesScrollHoldsItsFramesWithBattleTimeStoppedAndNoLookRefreshed) {
+    // BtlGfx_0c btlgfx_main.asm:120-149: kFinalBattleScrollFrames frames of the graphics program's own, battle time
+    // stopped (:135) and no look step, the presentation idle again on the frame after them. The script the stage
+    // asks for plays after the scroll.
+    tick({ScrollFinalBattleBackground{}});
+    for (int frame = 0; frame < kFinalBattleScrollFrames; ++frame) {
+        EXPECT_FALSE(shown_.idle) << frame;
+        EXPECT_FALSE(shown_.timeRunning) << frame;
+        EXPECT_FALSE(shown_.lookRefreshed) << frame;
+        tick();
+    }
+    EXPECT_TRUE(shown_.idle);
+    EXPECT_TRUE(shown_.timeRunning);
+    EXPECT_TRUE(shown_.lookRefreshed);
+
+    // A script of one wait plays on the frame after the scroll's last and, being only a wait, takes no tail
+    // (:22413-22418).
+    tick({ScrollFinalBattleBackground{}, RunBattleScript{.commands = {Wait{.frames = 1}}}});
+    EXPECT_EQ(framesUntilIdle(), kFinalBattleScrollFrames + 1);
+}
+
 TEST_F(BattlePresentationTest, ALoadOfThePartysSheetsGivesTheNextFadeTurnToTheSecondSlot) {
     // InitCharGfxMain :8418-8419 clears the frame counter on every load, and a fade turn is the slot after
     // the counter's low two bits (UpdateCharPal :6441-6445).
@@ -1212,7 +1254,7 @@ TEST_F(BattlePresentationTest, TheFinalBattlesNextStageStartsThePoseCountersAgai
     for (int frames = 0; frames < 5; ++frames) {
         tick();
     }
-    tick({ScrollFinalBattleBackground{}});
+    scrollIntoTheNextStage();
     ASSERT_NE(shown_.poseCounters, (std::array<std::uint8_t, kPartySlots>{0, 2, 4, 6}));
     play({FormationChanges{.scrollBackground = true, .monsters = shown_.monstersShown}});
     EXPECT_EQ(shown_.poseCounters, (std::array<std::uint8_t, kPartySlots>{0, 2, 4, 6}));
@@ -1356,7 +1398,7 @@ TEST_F(BattlePresentationTest, TheOpeningsAndAStagesLoadsHandNothing) {
     ASSERT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::IMP);
     EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords, std::nullopt);
 
-    tick({ScrollFinalBattleBackground{}});
+    scrollIntoTheNextStage();
     play({FormationChanges{.scrollBackground = true, .monsters = shown_.monstersShown}});
     ASSERT_EQ(looks().members[1].sheetLoaded, CharacterGfxId::LOCKE);
     EXPECT_EQ(battleInput(shown_).actorLeftBelowTheRecords, std::nullopt);
@@ -1454,7 +1496,7 @@ TEST_F(BattlePresentationTest, AStagesScriptTailLoadsACarriedMorphsSheet) {
     giveStatus(0, StatusId::MORPH);
     refreshLookOf(0);
     ASSERT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::ESPER_TERRA);
-    tick({ScrollFinalBattleBackground{}});
+    scrollIntoTheNextStage();
     play({FormationChanges{.scrollBackground = true, .monsters = shown_.monstersShown}});
     ASSERT_EQ(looks().members[0].sheetLoaded, CharacterGfxId::TERRA);
     const PastTheRecords esperTerras =

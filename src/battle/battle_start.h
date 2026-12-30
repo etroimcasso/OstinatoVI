@@ -156,6 +156,12 @@ struct BattleStart {
     // default.
     BattlerSet topSlotTargetsAtEntry;
 
+    // The monsters' name list as the graphics program last drew it, as the field calls the battle: its buffer
+    // (w7eebff), which only a name update's redraw writes and nothing clears, so it holds the console's power-on
+    // zeros until the first battle draws a list and the last list drawn after that (BattleState::monsterNamesDrawn).
+    // The power-on zeros by default.
+    MonsterNameLines monsterNamesDrawn = kMonsterNamesDrawnAtPowerOn;
+
     // The character properties the battle reads for every actor byte (data/character.h): the table's own and
     // zeros past it by default. A battle started from the cartridge takes
     // assets::IngestedContent::characterProperties.

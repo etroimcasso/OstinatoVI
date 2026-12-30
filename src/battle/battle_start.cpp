@@ -547,6 +547,8 @@ struct StageCarry {
     // The top action slot's targets as the stage before left them: the stage's start finds them in the slot, no
     // fill of its own touching it, until its first action's store.
     BattlerSet topSlotTargets;
+    // The monsters' names as the graphics program last drew them: its buffer is written by a redraw alone.
+    MonsterNameLines monsterNamesDrawn = kMonsterNamesDrawnAtPowerOn;
 };
 
 // The background a later final-battle stage shows before its scene's setup: the stage before's stepped by one, the
@@ -648,6 +650,7 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     // The top action slot holds what the cell held before the battle until the first action's store writes over
     // it: the bytes the field left at a battle's start, the stage before's targets at a later stage's.
     state.topActionSlot.targets = carry != nullptr ? carry->topSlotTargets : start.topSlotTargetsAtEntry;
+    state.monsterNamesDrawn = carry != nullptr ? carry->monsterNamesDrawn : start.monsterNamesDrawn;
     const PartyLineup lineup = lineupFor(state, start, aux, carry != nullptr ? carry->standing : FinalBattleStage{});
     const BattlerSet fromSetup = placeParty(state, lineup);
     // The targets being made as the party is seated: the slots the setup seats (InitParty :7720-7830) as the
@@ -788,6 +791,9 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
         // The opening asks for no party member's equipment to be worked out again, whatever a status
         // put on at the start asked for.
         state.equipmentChangeFlags.fill(0);
+        // The opening's sheet rounds step the frame counter once a party slot before any frame runs (InitCharGfx
+        // btlgfx_main.asm:8489-8499, from the opening at :2322), after the random numbers were seeded above.
+        state.frameCount = static_cast<std::uint8_t>(state.frameCount + kPartySlots);
     }
     return state;
 }
@@ -929,6 +935,7 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
     carry.backgroundShown = finished.backgroundShown;
     carry.targetsMonstersByte = finished.targetsBeingMade.monsters;
     carry.topSlotTargets = finished.topActionSlot.targets;
+    carry.monsterNamesDrawn = finished.monsterNamesDrawn;
     for (int position = 0; position < kMonsterSlots; ++position) {
         carry.monsterSpriteSizes[static_cast<std::size_t>(position)] =
             finished.at(BattlerSlot::monster(position)).spriteSize;

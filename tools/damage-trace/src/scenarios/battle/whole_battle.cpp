@@ -23,6 +23,7 @@
 #include "battle/battle_hooks.h"
 #include "battle/battle_script.h"
 #include "battle/battle_core.h"
+#include "battle/battle_end.h"
 #include "battle/battle_sim.h"
 #include "cartridge/battle_run.h"
 #include "battle/command_executor.h"
@@ -594,9 +595,20 @@ PortBattle portBattle(const BattleScenario& scenario, const TextCorpus& text, co
                 looks.actorLeftBelowTheRecords.reset();
             } else if (std::holds_alternative<battle::ScrollFinalBattleBackground>(request)) {
                 scrolling = true;
+                // The scroll's frames and the one the next stage's start crosses: the graphics program's own, with
+                // neither the clock nor a look refresh (BtlGfx_0c btlgfx_main.asm:120-149); the port's battle starts
+                // the stage on the last of them, and the stage's script follows.
+                playing.insert(playing.end(), static_cast<std::size_t>(battle::kFramesFromTheScrollToTheNextStage),
+                               Playing{.frame = Frame{}, .kind = LandingFrame::AnotherFrame});
                 // The scroll cuts every vanish fade's count.
                 for (battle::PartyMemberLook& look : looks.members) {
                     look.vanishFadeLeft = 0;
+                }
+            } else if (const auto* names = std::get_if<battle::RefreshMonsterNames>(&request)) {
+                // The names' redraw takes one frame with the clock and no look refreshed (UpdateMonsterNames
+                // btlgfx_main.asm:331-336); an update that draws nothing takes none.
+                if (names->takesAFrame) {
+                    playing.push_back(Playing{.frame = Frame{.clockCalled = true}, .kind = LandingFrame::AnotherFrame});
                 }
             } else if (const auto* script = std::get_if<battle::RunBattleScript>(&request)) {
                 const battle::BattleState& state = sim.state();

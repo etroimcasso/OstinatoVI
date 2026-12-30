@@ -17,6 +17,7 @@
 #include "assets/cartridge.h"
 #include "assets/rom_reader.h"
 #include "battle/action_queue.h"
+#include "battle/battle_end.h"
 #include "battle/battle_hooks.h"
 #include "battle/battle_sim.h"
 #include "battle/battle_start.h"
@@ -36,6 +37,7 @@
 #include "cartridge/frame/field_stack.h"
 #include "cartridge/frame_source.h"
 #include "cartridge/graphics_commands.h"
+#include "cartridge/read/monster_names.h"
 #include "cartridge/lay/script_places.h"
 #include "cartridge/lay/state_layer.h"
 #include "cartridge/machine.h"
@@ -230,6 +232,10 @@ Answered answered(std::span<const std::uint8_t> image, const assets::IngestedCon
                     spent = {cartridge::Frame{.clockCalled = true}};
                 } else if (answer == cartridge::Battle::Answer::AScript) {
                     spent = scriptFramesFor(c.time);
+                } else if (answer == cartridge::Battle::Answer::TheScroll) {
+                    // The scroll's frames call no clock (BtlGfx_0c :135).
+                    spent.assign(static_cast<std::size_t>(battle::kFramesFromTheScrollToTheNextStage),
+                                 cartridge::Frame{.clockCalled = false});
                 }
                 for (cartridge::Frame frame : spent) {
                     frame.partyRuns = partyRunsOn(battle.framesRun());
@@ -279,9 +285,10 @@ TEST_F(CartridgeBattleTest, TakeSpendAndFinishWriteWhatAnswerWrites) {
     OSTINATO_SKIP_WHEN_BRIEF();
     const Answered inside = answered(image(), content(), Driver::InsideTheCall);
     const Answered aFrameAtATime = answered(image(), content(), Driver::AFrameAtATime);
-    // The wait's one frame; two running scripts' own frames and tails; the scrolled script's stopped and running own
-    // frames and its tail.
+    // The wait's one frame; two running scripts' own frames and tails; the scroll's frames and the one the next
+    // stage's start crosses; the scrolled script's stopped and running own frames and its tail.
     constexpr std::uint64_t kFramesSpent = 1 + 2 * (kOwnFrames + battle::kScriptTailFrames) +
+                                           battle::kFramesFromTheScrollToTheNextStage +
                                            (2 * kOwnFrames + battle::kScriptTailFrames);
     EXPECT_EQ(inside.framesRun, kFramesSpent);
     EXPECT_EQ(aFrameAtATime.framesRun, kFramesSpent);
@@ -595,6 +602,88 @@ TEST_F(CartridgeBattleTest, ARecordFinishedOnAScriptsFrameIsTakenInByThatFramesC
     EXPECT_EQ(clocks.front().next, 0u);
     const std::vector<std::uint8_t> expected(kSecondMemberFightsRecord.begin(), kSecondMemberFightsRecord.end());
     EXPECT_EQ(recordAt(clocks.front(), 0), expected);
+}
+
+// A name update spends one frame and copies the name data into the names last drawn when the data differs from them
+// and no menu window is open (UpdateMonsterNames btlgfx_main.asm:321-349); it spends none when they match or a window
+// is open; and the record a menu's command lands as closes the window and copies the data as the window closes
+// (:9434-9439).
+TEST_F(CartridgeBattleTest, ANameUpdateSpendsAFrameWhenTheNamesChangedAndNoWindowIsOpen) {
+    OSTINATO_SKIP_WHEN_BRIEF();
+    trace::runOnLoop([&] {
+        Hooks hooks;
+        cartridge::Machine machine{image(), hooks};
+        machine.start();
+        Cells cells{machine.vm()};
+        cartridge::FieldStack stack{machine, cells, [](std::uint16_t) {}};
+        NoBattleHooks battleHooks;
+        cartridge::Battle battle{machine, cells, stack, battleHooks, trace::danceKeptRunOf(assets::HiRomImage{image()})};
+        battle.useMonsterSprites(content().monsterSprites);
+        hooks.machine = &machine;
+        hooks.stack = &stack;
+        hooks.battle = &battle;
+        const Frames frames;
+        battle.begin(frames);
+        machine.vm().escapes()[cartridge::routines::kGraphicsKey].armed(true);
+        machine.vm().escapes()[cartridge::routines::kSoundKey].armed(true);
+        stack.runOnTheFieldsStack([&] {
+            using namespace cartridge::graphics;
+            using cartridge::cells::kMonsterNameData;
+            using cartridge::cells::kMonsterNamesDrawn;
+            constexpr auto kLoopsCall = static_cast<std::uint16_t>(cartridge::routines::kLoopsFrameWaitStackPointer +
+                                                                   cartridge::routines::kGraphicsProgramBytesToTheWait);
+            const auto callOf = [&](std::uint8_t command) {
+                return cartridge::GraphicsCall{.command = command,
+                                               .stackPointer = kLoopsCall,
+                                               .y = 0x00FF,
+                                               .status = cartridge::routines::kByteWideStatus};
+            };
+            const auto drawn = [&] {
+                return machine.vm().read(
+                    retropp::MemoryRegion{.at = kMonsterNamesDrawn, .size = cartridge::cells::kMonsterNameDataBytes});
+            };
+            // Two guards and a Lobo listed: names $0019 and $0000, two and one alive.
+            std::vector<std::uint8_t> names{0x19, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
+                                            0x02, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00};
+            cells.write(kMonsterNameData, names, cartridge::CellWrite::State);
+            EXPECT_NE(drawn(), names) << "the buffer holds the power-on zeros";
+
+            EXPECT_EQ(battle.answer(callOf(kRefreshMonsterNames)), cartridge::Battle::Answer::ANamesRedraw);
+            EXPECT_EQ(battle.framesRun(), 1u);
+            EXPECT_EQ(drawn(), names);
+            EXPECT_EQ(battle.answer(callOf(kRefreshMonsterNames)), cartridge::Battle::Answer::None);
+            EXPECT_EQ(battle.framesRun(), 1u);
+
+            // A menu window opens; a guard falls; the update draws nothing while the window is open.
+            EXPECT_EQ(battle.answer(callOf(kOpenMenu)), cartridge::Battle::Answer::None);
+            names[8] = 0x01;
+            cells.write(kMonsterNameData, names, cartridge::CellWrite::State);
+            EXPECT_EQ(battle.answer(callOf(kRefreshMonsterNames)), cartridge::Battle::Answer::None);
+            EXPECT_EQ(battle.framesRun(), 1u);
+            EXPECT_NE(drawn(), names);
+
+            // The command lands on the loop's wait's frame: the window closes and the names are drawn again.
+            battle.reachedTheLoopsFrameWait();
+            EXPECT_EQ(battle.take(callOf(kOneFrame)), cartridge::Battle::Answer::TheLoopsWait);
+            battle.spend(cartridge::Frame{.clockCalled = true, .playerActions = {secondMemberFights()}});
+            battle.finish();
+            EXPECT_EQ(drawn(), names);
+            EXPECT_EQ(battle.answer(callOf(kRefreshMonsterNames)), cartridge::Battle::Answer::None);
+
+            // A menu the battle closes ($03) closes the window too, and its closing draws the names again.
+            EXPECT_EQ(battle.answer(callOf(kOpenMenu)), cartridge::Battle::Answer::None);
+            names[8] = 0x00;
+            cells.write(kMonsterNameData, names, cartridge::CellWrite::State);
+            EXPECT_EQ(battle.answer(callOf(kRefreshMonsterNames)), cartridge::Battle::Answer::None);
+            EXPECT_NE(drawn(), names);
+            EXPECT_EQ(battle.answer(callOf(kCloseMenu)), cartridge::Battle::Answer::None);
+            EXPECT_EQ(drawn(), names);
+            EXPECT_EQ(battle.framesRun(), 2u) << "the update's frame and the loop wait's, no other";
+        });
+        machine.vm().escapes()[cartridge::routines::kSoundKey].armed(false);
+        machine.vm().escapes()[cartridge::routines::kGraphicsKey].armed(false);
+        battle.end();
+    });
 }
 
 // A record the player finishes on the loop's frame wait's frame is in the player's records before that frame's clock.

@@ -45,8 +45,12 @@ struct RunBattleScript {
     std::vector<BattleScriptCommand> commands;
 };
 
-// The monsters' names or numbers changed: redraw the list of them.
-struct RefreshMonsterNames {};
+// The monsters' names or numbers changed: redraw the list of them. The redraw takes one frame, the clock running and
+// no look refreshed, when the list differs from the names last drawn and no battle menu is open; the battle's pass
+// waits that frame out (ScriptResume::AfterTheNamesRefresh). Otherwise nothing is drawn and no frame passes.
+struct RefreshMonsterNames {
+    bool takesAFrame = false;
+};
 
 // The battle begins: its background, the party and the monsters come on screen.
 struct OpenBattleScene {};

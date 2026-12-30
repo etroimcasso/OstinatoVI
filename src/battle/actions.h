@@ -143,6 +143,10 @@ void joinAdvanceWaitLine(BattleState& state, BattlerSlot slot);
 // presentation to open the menu (OpenBattleMenu).
 bool openMenuOrJoinLine(BattleState& state, BattlerSlot slot);
 
+// A party member's battle menu closed by the battle (CloseBattleMenu). The menu window's closing draws the monsters'
+// names again as the data was last built (btlgfx_main.asm:9434-9439), so the names drawn become the data.
+void closeBattleMenu(BattleState& state, BattlerSlot slot);
+
 // While the party is running and a character has just got away, start the party's escape — once.
 // Not in the colosseum. `member` is the party member whose gauge filled or who got away on a try;
 // the battle's escape job passes no one (PartyEscape::member).

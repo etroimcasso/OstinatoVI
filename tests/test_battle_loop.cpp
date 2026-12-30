@@ -131,6 +131,99 @@ TEST(BattleLoop, TheRandomPositionMovesOnOncePerStep) {
     EXPECT_EQ(state.rng.position(), 102);
 }
 
+// G:321-337 — a name update draws the names again and spends a frame when the data the pass builds differs from the
+// names last drawn and no menu is open; the pass waits that frame out and comes round only after it.
+TEST(BattleLoop, ANameUpdateThatDrawsParksThePassForItsFrame) {
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    state.rng = battle::BattleRng(100);
+    state.at(kMonster).nameGroup = MonsterId::LOBO;
+    state.countedInBattle.add(kMonster);
+    ASSERT_NE(state.monsterNamesDrawn, battle::monsterNameLines(state)) << "the power-on zeros are no list";
+    state.monsterListChanged = true;
+    battle::stepBattle(state, executor);
+    ASSERT_TRUE(state.waitingForScript.has_value());
+    EXPECT_EQ(state.waitingForScript->resume, battle::ScriptResume::AfterTheNamesRefresh);
+    ASSERT_EQ(state.requests.size(), 1u);
+    const auto* names = std::get_if<battle::RefreshMonsterNames>(&state.requests[0]);
+    ASSERT_NE(names, nullptr);
+    EXPECT_TRUE(names->takesAFrame);
+    EXPECT_EQ(state.monsterNameData, battle::monsterNameLines(state)) << "built by the pass";
+    EXPECT_EQ(state.monsterNamesDrawn, state.monsterNameData);
+    EXPECT_EQ(state.monsterNamesDrawn[0].name, MonsterId::LOBO);
+    EXPECT_EQ(state.monsterNamesDrawn[0].alive, 1);
+    EXPECT_EQ(state.rng.position(), 100) << "the pass has not come round";
+    battle::stepBattle(state, executor);  // the rest of the pass
+    EXPECT_FALSE(state.waitingForScript.has_value());
+    EXPECT_EQ(state.rng.position(), 101);
+}
+
+// G:324-330, :331 — with the names as last drawn, or a menu window open, nothing is drawn and no frame passes.
+TEST(BattleLoop, ANameUpdateWithTheNamesDrawnOrAMenuOpenTakesNoFrame) {
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    state.monsterNamesDrawn = battle::monsterNameLines(state);
+    state.monsterListChanged = true;
+    battle::stepBattle(state, executor);
+    EXPECT_FALSE(state.waitingForScript.has_value());
+    ASSERT_EQ(state.requests.size(), 1u);
+    EXPECT_FALSE(std::get<battle::RefreshMonsterNames>(state.requests[0]).takesAFrame);
+
+    state.requests.clear();
+    state.at(kMonster).nameGroup = MonsterId::LOBO;
+    state.countedInBattle.add(kMonster);
+    state.menuWindowOpen = true;
+    state.monsterListChanged = true;
+    battle::stepBattle(state, executor);
+    EXPECT_FALSE(state.waitingForScript.has_value());
+    ASSERT_EQ(state.requests.size(), 1u);
+    EXPECT_FALSE(std::get<battle::RefreshMonsterNames>(state.requests[0]).takesAFrame);
+    EXPECT_NE(state.monsterNamesDrawn, state.monsterNameData) << "nothing drawn while the window is open";
+}
+
+// The window's flag as the battle keeps it: set as it asks for a menu, cleared at the record's intake and as it closes
+// a menu; the window's own close frames are the presentation's to hand.
+TEST(BattleLoop, TheMenuWindowFlagFollowsTheBattlesOwnOpeningsAndClosings) {
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    state.at(kHero).takesMenuInput = true;
+    EXPECT_FALSE(state.menuWindowOpen);
+    EXPECT_TRUE(battle::openMenuOrJoinLine(state, kHero));
+    EXPECT_TRUE(state.menuWindowOpen);
+    state.chosenActions.push_back(battle::PlayerAction{.character = kHero,
+                                                       .command = BattleCommandId::FIGHT,
+                                                       .targets = BattlerSet::of(kMonster)});
+    battle::takePlayerActions(state, executor);
+    EXPECT_FALSE(state.menuWindowOpen);
+    state.menuWindowOpen = true;
+    battle::closeBattleMenu(state, kHero);
+    EXPECT_FALSE(state.menuWindowOpen);
+}
+
+// G:9434-9439 — the menu window closes on the record, and the closing draws the names as the data was last built: a
+// death since then reaches the data only when the next pass that finds the list changed rebuilds it.
+TEST(BattleLoop, ARecordsIntakeDrawsTheNamesAsTheDataWasBuilt) {
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    state.at(kMonster).nameGroup = MonsterId::LOBO;
+    state.at(kOtherMonster).nameGroup = MonsterId::LOBO;
+    state.countedInBattle.add(kMonster);
+    state.countedInBattle.add(kOtherMonster);
+    battle::refreshRunDifficulty(state);
+    ASSERT_EQ(state.monsterNameData[0].alive, 2);
+    state.monstersFallen.add(kOtherMonster);  // felled, the data not yet rebuilt
+    state.at(kHero).inBattleMenu = true;
+    state.chosenActions.push_back(battle::PlayerAction{.character = kHero,
+                                                       .command = BattleCommandId::FIGHT,
+                                                       .targets = BattlerSet::of(kMonster)});
+    battle::takePlayerActions(state, executor);
+    EXPECT_FALSE(state.at(kHero).inBattleMenu);
+    EXPECT_EQ(state.monsterNamesDrawn, state.monsterNameData);
+    EXPECT_EQ(state.monsterNamesDrawn[0].name, MonsterId::LOBO);
+    EXPECT_EQ(state.monsterNamesDrawn[0].alive, 2) << "the data as built, not the list as it stands";
+    EXPECT_EQ(battle::monsterNameLines(state)[0].alive, 1);
+}
+
 TEST(BattleLoop, AnEmptyActionLineLetsTheBattleEnd) {
     // :137-139.
     BattleState state = makeBattle();

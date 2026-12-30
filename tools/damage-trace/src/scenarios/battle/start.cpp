@@ -167,6 +167,13 @@ std::string differences(const StartScenario& a, const StartScenario& b) {
     field("monsters' byte of the targets being made", x.targetsMonstersByteAtEntry, y.targetsMonstersByteAtEntry);
     field("top slot's party byte", x.topSlotTargetsAtEntry.characters.bits, y.topSlotTargetsAtEntry.characters.bits);
     field("top slot's monsters' byte", x.topSlotTargetsAtEntry.monsters.bits, y.topSlotTargetsAtEntry.monsters.bits);
+    for (std::size_t line = 0; line < battle::kMonsterNameLines; ++line) {
+        const std::string which = "name line " + std::to_string(line);
+        field((which + "'s name drawn").c_str(),
+              x.monsterNamesDrawn[line].name ? static_cast<int>(*x.monsterNamesDrawn[line].name) : -1,
+              y.monsterNamesDrawn[line].name ? static_cast<int>(*y.monsterNamesDrawn[line].name) : -1);
+        field((which + "'s count drawn").c_str(), x.monsterNamesDrawn[line].alive, y.monsterNamesDrawn[line].alive);
+    }
     return lines;
 }
 

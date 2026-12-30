@@ -431,6 +431,52 @@ TEST(BattleSim, AWonFinalBattleStageScrollsOnToTheNext) {
     EXPECT_TRUE(std::holds_alternative<battle::BattleEnded>(executor.ends[0]));
 }
 
+TEST(BattleSim, TheNextStageStartsAsTheScrollsFramesEndWithTheClocksStepped) {
+    // BtlGfx_0c btlgfx_main.asm:120-149 spends kFinalBattleScrollFrames frames with battle time stopped, and the
+    // next stage's start, entered as it returns, crosses one more frame's interrupt before it seeds its random
+    // numbers from the play clock (InitBattle :6056-6067, :6088-6090): the stage starts on the tick
+    // kFramesFromTheScrollToTheNextStage ticks after the stage's end, the play clock and the frame count stepped
+    // on every one of them and nothing else of battle time run.
+    HitsExecutor executor;
+    executor.partyDamage = 65535;
+    executor.monsterDamage = 0;
+    battle::BattleStart start = startFor(kFinalBattleFormations[0]);
+    start.finalBattleOrder = {0, 1, 2};
+    BattleSim battle(start, threeMembers(), {}, noNames(), noSprites(), executor);
+    std::vector<battle::PlayerAction> answers;
+    bool scrolled = false;
+    for (int frame = 0; frame < 20000 && !scrolled; ++frame) {
+        battle.tick(BattleInput{.playerActions = std::exchange(answers, {})});
+        for (BattleRequest& request : battle.takeRequests()) {
+            if (const auto* menu = std::get_if<battle::OpenBattleMenu>(&request)) {
+                answers.push_back({.character = menu->character, .command = BattleCommandId::FIGHT,
+                                   .targets = battle.state().alive.monstersOnly()});
+            }
+            scrolled = scrolled || std::holds_alternative<battle::ScrollFinalBattleBackground>(request);
+        }
+    }
+    ASSERT_TRUE(scrolled);
+    ASSERT_EQ(battle.state().formation, kFinalBattleFormations[0]);
+    const std::uint8_t frameCountAtTheEnd = battle.state().frameCount;
+    const std::uint8_t gaugeAtTheEnd = battle.state().at(BattlerSlot::character(0)).gauge.meter();
+    for (int tick = 1; tick < battle::kFramesFromTheScrollToTheNextStage; ++tick) {
+        battle.tick(BattleInput{.timeRunning = true, .presentationIdle = true});
+        EXPECT_EQ(battle.state().formation, kFinalBattleFormations[0]) << tick;
+        EXPECT_TRUE(battle.takeRequests().empty()) << tick;
+    }
+    EXPECT_EQ(battle.state().frameCount,
+              static_cast<std::uint8_t>(frameCountAtTheEnd + battle::kFramesFromTheScrollToTheNextStage - 1));
+    EXPECT_EQ(battle.state().at(BattlerSlot::character(0)).gauge.meter(), gaugeAtTheEnd);
+    battle.tick(BattleInput{.timeRunning = true, .presentationIdle = true});
+    EXPECT_EQ(battle.state().formation, kFinalBattleFormations[1]);
+    EXPECT_EQ(battle.state().frameCount,
+              static_cast<std::uint8_t>(frameCountAtTheEnd + battle::kFramesFromTheScrollToTheNextStage));
+    const std::vector<BattleRequest> requests = battle.takeRequests();
+    ASSERT_EQ(requests.size(), 1u);
+    EXPECT_TRUE(std::holds_alternative<battle::RunBattleScript>(requests.front()));
+    EXPECT_FALSE(battle.result().has_value());
+}
+
 // HitsExecutor's hits, with the Morph meter run down on every time update and the battle's end played by
 // the battle's own rules (battle/morph.h, battle/battle_end.h).
 struct EndingExecutor : HitsExecutor {
@@ -815,9 +861,10 @@ TEST(BattleSimRun, AHandOverWithNoImageThrows) {
 
 // A presentation that plays each request's frames as the graphics program spends them: the opening's eight with no
 // clock, a script's four-frame tail with a look refreshed on each (and the celebration's two fanfare frames before
-// battle event 1), a wait's own frames, and the loop's frame wait with a look refreshed while the battle has no
-// outcome. It is idle on a request's last frame and on a frame with nothing to play. Each frame names the graphics
-// call whose answer the cartridge spends it on.
+// battle event 1), a wait's own frames, a name redraw's one frame with no look, the final battle's scroll with no
+// clock, and the loop's frame wait with a look refreshed while the battle has no outcome. It is idle on a request's
+// last frame and on a frame with nothing to play. Each frame names the graphics call whose answer the cartridge spends
+// it on.
 class FramesPlayed {
 public:
     using Answer = cartridge::Battle::Answer;
@@ -846,6 +893,16 @@ public:
     void play(const BattleRequest& request) {
         if (std::holds_alternative<battle::OpenBattleScene>(request)) {
             queue_.insert(queue_.end(), 8, Frame{.clock = false, .look = false, .spentOn = {Answer::TheOpening}});
+        } else if (const auto* names = std::get_if<battle::RefreshMonsterNames>(&request)) {
+            // A redraw spends one frame, the clock running and no look refreshed (UpdateMonsterNames
+            // btlgfx_main.asm:331-336); a name update that draws nothing spends none.
+            if (names->takesAFrame) {
+                queue_.push_back(Frame{.clock = true, .look = false, .spentOn = {Answer::ANamesRedraw}});
+            }
+        } else if (std::holds_alternative<battle::ScrollFinalBattleBackground>(request)) {
+            // The scroll's frames and the one the next stage's start crosses, battle time stopped and no look.
+            queue_.insert(queue_.end(), static_cast<std::size_t>(battle::kFramesFromTheScrollToTheNextStage),
+                          Frame{.clock = false, .look = false, .spentOn = {Answer::TheScroll}});
         } else if (const auto* script = std::get_if<battle::RunBattleScript>(&request)) {
             if (const std::optional<battle::OnlyAWait> wait = battle::onlyAWait(*script)) {
                 queue_.insert(queue_.end(), static_cast<std::size_t>(wait->frames),
