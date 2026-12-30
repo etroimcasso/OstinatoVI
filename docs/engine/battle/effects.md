@@ -37,7 +37,9 @@ The rules, and the line of the original each is read from, are in
 | `src/battle/battle_state.h` | the links (`Battler::controlling`, `controlEnding`, `charming`, `guarding`, `targetingTarget`), `Battler::aiVariable` and `controlMenu`, `ControlMenuEntry`, `BattleState::swallowedByZinger`, `flippedByControl`, `playClockFrames`, `takenFromTheParty`, Morph's `morphCounter`, `morphCounterSpeed`, `morphLastsTwiceAsLong`, and the cells the effects write |
 | `src/game/character_record.h` | `Party::gil`, `Party::steps`, `Party::morphSupply` |
 | `src/game/battle_switches.h` | `kMorphLastsTwiceAsLongSwitch`, `kPermanentMorphSwitch` |
-| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::attackerEffect()` and `targetEffect()`, the cartridge's routines over a `DamageScenario`; `runAttackerEffect()`, `runTargetEffect()`, the two result readers and `differences()`; `drawAttackerEffectScenario()`, `drawTargetEffectScenario()`; `DamageOracle::replay()` for a traced call of either routine |
+| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::attackerEffect()` and `targetEffect()`, the cartridge's routines over a `DamageScenario`; `DamageOracle::replay()` for a traced call of either routine |
+| `tools/damage-trace/src/scenarios/status/attacker_effects.h` | `runAttackerEffect()`, `attackerEffectResult()` and `differences()`; `drawAttackerEffectScenario()` |
+| `tools/damage-trace/src/scenarios/status/target_effects.h` | `runTargetEffect()`, `targetEffectResult()` and `differences()`; `drawTargetEffectScenario()` |
 
 ## Using the effects
 

@@ -20,7 +20,10 @@ The rules, and the line of the original each is read from, are in
 | `src/battle/battle_hooks.h` | `BattleHooks`, the battle's `AttackHooks`: each damage hook one call into `damage.h`, each status hook one call into `status.h` |
 | `src/battle/attack.h` | `DamageLedger`, kept as `AttackScratch::ledger`; `resolveReflectedAttack()`, a spell bounced off Reflect |
 | `src/battle/battle_script.h` | `DamageNumbersShown`, `ReflectedAttackShown`, `ScatteredHitsShown` |
-| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle`, the cartridge's routines run over a `DamageScenario`; `runOnLoop()`; the seeded draws; the results and `differences()` for the per-target pass, taking and showing, and the bounce; `DamageTrace`, `parseTrace()` and `DamageOracle::replay()`, a game's damage calls recorded and replayed against the port |
+| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle`, the cartridge's routines run over a `DamageScenario`; `runOnLoop()`; `DamageOracle::replay()`, a game's damage calls recorded and replayed against the port |
+| `tools/damage-trace/src/scenarios/damage/damage.h` | the seeded draws; `portTargetDamage()`, `portApplyDamage()`, `portReflectedAttack()`, their results and `differences()` for the per-target pass, taking and showing, and the bounce |
+| `tools/damage-trace/src/trace/trace_log.h` | `DamageTrace`, the recording of a game's damage calls |
+| `tools/damage-trace/src/trace/trace_parse.h` | `TracedCall` and `parseTrace()`, a recording read back |
 | `tools/damage-trace/src/tool/main.cpp` | `ostinato-damage-trace`, the routines watched in a window or checked against the port |
 
 ## Using the battle's damage

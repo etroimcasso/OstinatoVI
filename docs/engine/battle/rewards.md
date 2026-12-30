@@ -30,7 +30,11 @@ The rules, and the line of the original each is read from, are in [`docs/contrac
 | `src/data/item_properties.h` | `getItemProperties()`: each item's spell and learn rate |
 | `src/data/battle_tables.h` | `backgroundDance()`: the dance each battle background teaches |
 | `include/ostinato/game_limits.h` | `kMaxExperience` (15,000,000), `kMaxGil` (9,999,999) |
-| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::addExperience()`, `learnFromEquipment()`, `levelUps()`, `learnAbilities()`, `learnRages()` over a `RewardScenario`; `wrapUp()`, `win()`, `loss()` and `writeBack()` over an `EndingScenario`; `addItemObtained()` and `mergeItemsObtained()` over an `ItemsObtainedScenario`; `itemsObtainedTailAtPowerOn()`; the port's side of each and `differences()`; the draws; `graphicsCommand()` and `GraphicsCall`, the graphics program's calls as the oracle answers them; `DamageTrace`, `parseTrace()`, `parseEndings()`, `replay()` and `replayEnding()`, the cartridge's own battle ends traced and replayed |
+| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::addExperience()`, `learnFromEquipment()`, `levelUps()`, `learnAbilities()`, `learnRages()` over a `RewardScenario`; `wrapUp()`, `win()`, `loss()` and `writeBack()` over an `EndingScenario`; `addItemObtained()` and `mergeItemsObtained()` over an `ItemsObtainedScenario`; `itemsObtainedTailAtPowerOn()`; `graphicsCommand()`, the graphics program's calls as the oracle answers them, each a `cartridge::GraphicsCall`; `replay()` and `replayEnding()`, the cartridge's own battle ends traced and replayed |
+| `tools/damage-trace/src/scenarios/ending/rewards.h` | `RewardScenario`; `portAddExperience()`, `portLearnFromEquipment()`, `portLevelUps()`, `portLearnAbilities()`, `portLearnRages()`, their results and `differences()`; the draws |
+| `tools/damage-trace/src/scenarios/ending/ending.h` | `EndingScenario` and `ItemsObtainedScenario`; `portWrapUp()`, `portWin()`, `portLoss()`, `portWriteBack()`, `portAddItemObtained()`, `portMergeItemsObtained()`, their results and `differences()`; the draws |
+| `tools/damage-trace/src/trace/trace_log.h` | `DamageTrace`, the recording of a game's calls and endings |
+| `tools/damage-trace/src/trace/trace_parse.h` | `TracedCall`, `TracedEnding`, `parseTrace()` and `parseEndings()`, a recording read back |
 | `tests/fixtures/damage-trace/rewards-win.log`, `rewards-loss.log` | the first fight in Narshe won and lost on the cartridge, traced |
 
 ## Experience and gold
@@ -250,7 +254,8 @@ trace::runOnLoop([&] {
     s.cells.party.characters[0].experience = 20'000;
     s.partySlot = 2;
 
-    const std::string apart = trace::differences(trace::portLevelUps(s), oracle.levelUps(s));   // ""
+    const LevelUpExpRun run = trace::levelUpExpRunOf(assets::HiRomImage{image});   // the experience table's run, read off the cartridge
+    const std::string apart = trace::differences(trace::portLevelUps(s, run), oracle.levelUps(s));   // ""
 });
 ```
 

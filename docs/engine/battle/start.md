@@ -14,7 +14,8 @@ The rules, and the line of the original each is read from, are in [`docs/contrac
 | `src/battle/record_index.h` | `RecordIndex` and the places it reaches, `removeFromTheParty()`, `joinTheParty()` |
 | `src/battle/past_the_records.h` | `PastTheRecords`, `RecordBelowTheFirst`, `zeroedRecord()`, `recordBelowTheFirstAtTheStart()`, `recordBelowTheFirstAtALoopStep()`, `WrapUpCaller`, `recordBelowTheFirstAtTheWrapUp()` |
 | `src/battle/field_battle_flags.h`, `src/battle/field_direct_page.h` | `FieldBattleFlags`, `kBytesAfterTheFieldFlags`; `FieldDirectPageWrites` |
-| `src/battle/party_setup.h` | `placeParty()`, `setupInForce()`, `loadParty()`, `loadPartyMember()`, `buildCommandList()`, `deriveEquipment()`, `applyDerivedStats()`, `hitCheckFactor()`, `applyDeathAndPoisonImmunity()`, `refreshStatusImmunity()`, `applyEquipmentChanges()`, `DerivedStats`, `MaxBoost`, `PartyLineup` |
+| `src/battle/party_setup.h` | `placeParty()`, `setupInForce()`, `loadParty()`, `loadPartyMember()`, `buildCommandList()`, `deriveEquipment()`, `applyDerivedStats()`, `hitCheckFactor()`, `applyDeathAndPoisonImmunity()`, `refreshStatusImmunity()`, `applyEquipmentChanges()`, `DerivedStats`, `PartyLineup` |
+| `src/battle/max_boost.h`, `include/ostinato/max_boost.h` | `boostedMaximum()`, a maximum raised by a boost; `MaxBoost`, the four boosts a record's maximum HP or MP carries |
 | `src/battle/spell_lists.h` | `SpellList`, `SpellListEntry`, `buildSpellLists()`, `loadSpellList()`, `refreshCastableSpells()` |
 | `src/battle/battle_inventory.h` | `BattleInventory`, `BattleItem`, `ToolSet`, `battleItem()`, `loadBattleInventory()`, `loadKnownSkills()` |
 | `src/battle/item_menu_writes.h` | `useAnItemFromTheList()`, `theItemMenuLetsItIn()`, `tradeAHandForAListPlace()`, `swapTheHands()`, `swapTwoListPlaces()`, `ChosenFirst`, `HandSide`, `kEmptiedByTheItemMenu`, `kEquipmentChangedByTheItemMenu` |

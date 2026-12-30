@@ -40,7 +40,7 @@ What the checks cover so far, as each part of the game is built:
     - [x] **Battles with no player** — monsters on their scripts and party members acting by themselves, run to their end: the loop, the clock and its counters, counterattacks, and every way a battle ends
     - [x] **The player's commands** — every command one action at a time, the commands taken in from the menu, who a command is aimed at when it is chosen, and the equipment, command rows and spells worked out again during a battle
     - [x] **Jumps past the battle's tables** — a level-up bonus or a command past its table, which the original jumps into the middle of other code with: the cartridge's own battle program runs beside the battle and takes over from the jump, going wherever the console goes, and every one of the twenty-nine landings is compared with the cartridge through the jump
-    - [ ] **Battles with a player, and recorded fights** — whole battles with a player's commands, and real fights recorded from their start to their end and replayed
+    - [x] **Battles with a player, and recorded fights** — whole battles with a player's commands, and real fights recorded from their start to their end and replayed
 - [ ] **Battle presentation** *(in progress)*
   - [x] **The battle scene** — the background, the monsters and the party drawn where the battle stands them, the party in the look their statuses give them (Morph, an imp, the Clear look and its fade), the windows in the player's colors, the damage numerals and the death fade, from the cartridge's own art, with a self-playing preview
   - [ ] **Attack animations**

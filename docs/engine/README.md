@@ -2,7 +2,7 @@
 
 Guide for working with this port's C++ surfaces — looking things up, changing game content, and building on top of the systems the port ships. Each area is documented in its own directory; start with the index below.
 
-These pages describe the surface as it exists: what a type holds, what an accessor returns, where the backing data lives, and what to edit to change behavior. They are written for someone modifying or extending the port, not for someone auditing it against the original game — the reverse-derived behavioral specs live separately in `docs/contracts/`.
+These pages describe the surface as it exists: what a type holds, what an accessor returns, where the backing data lives, and what to edit to change behavior. They are written for someone modifying or extending the port, not for someone auditing it against the original game — the behavioral specs read off the original game live separately in `docs/contracts/`.
 
 ## Sections
 

@@ -106,8 +106,9 @@ The sheet to draw a member from follows from the look ([../rendering/battle.md](
 ## What the presentation works out
 
 ```cpp
-const battle::MonsterNameList names = battle::monsterNameList(sim.state());
-const std::uint8_t pose = battle::partyMemberPose(sim.state().at(slot), shown.waitingPoses[slot.position()]);
+const battle::ShownBattle battle = sim.shown();   // the battle as the presentation reads it
+const battle::MonsterNameList names = battle::monsterNameList(battle);
+const std::uint8_t pose = battle::partyMemberPose(battle.at(slot), shown.waitingPoses[slot.position()]);
 const int step = battle::poseStep(shown.poseCounters[slot.position()]);
 const std::vector<int> lines = battle::hudLineOrder(sim.state());   // lines[n]: the party slot on HUD line n
 ```

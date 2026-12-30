@@ -19,7 +19,8 @@ The rules, and the line of the original each is read from, are in [`docs/contrac
 | `src/data/esper_properties.h` | `getEsperProperties()`: each esper's five spells with their learn rates, and its bonus |
 | `src/data/level_up.h` | `levelUpHp()`, `levelUpMp()`: the HP and MP gained on reaching each level; `kMaxLevel` |
 | `src/data/battle_magic_points.h` | `magicPointsForBattle()`: the magic points a battle gives |
-| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::learnFromEsper()` and `levelUp()`, the cartridge's routines over a `RecordScenario`; `portLearnFromEsper()`, `portLevelUp()` and `differences()`; `drawLearningScenario()`, `drawLevelUpScenario()`; `DamageOracle::replay()` for a traced call of either routine |
+| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::learnFromEsper()` and `levelUp()`, the cartridge's routines over a `RecordScenario`; `DamageOracle::replay()` for a traced call of either routine |
+| `tools/damage-trace/src/scenarios/ending/records.h` | `RecordScenario`; `portLearnFromEsper()`, `portLevelUp()`, their results and `differences()`; `drawLearningScenario()`, `drawLevelUpScenario()` |
 
 ## Learning spells
 
@@ -28,21 +29,24 @@ Each of the first twelve characters has a learned percentage for each of the 54 
 ```cpp
 #include "battle/spell_learning.h"
 #include "data/battle_magic_points.h"
+#include "data/esper_properties.h"
 
-game::SpellProgress& spells = party.spells[static_cast<std::size_t>(CharacterPropId::TERRA)];
 const std::uint8_t magicPoints = magicPointsForBattle(battleIndex);
+const game::CharacterRecord& record = party.characters[0];   // Terra's record
 
-if (record.esper) {
-    battle::learnFromEsper(spells, *record.esper, magicPoints);
+if (record.esper.isEquipped()) {
+    battle::learnFromEsper(party, static_cast<std::size_t>(CharacterPropId::TERRA),
+                           getEsperProperties(record.esper.summonedAs()), magicPoints);
 }
 // Ramuh with 5 magic points: Bolt +50, Bolt 2 +10, Poison +25.
 ```
 
-A spell that reaches 100 % or more is learned, and holds `SpellProgress::kSpellJustLearned` (128) until the battle shows its "learned" message, which makes it `kSpellLearned` (255). `knows()` is true only at 255. A spell already learned is left as it is.
+`learnFromEsper()` takes the party, the learner (the character's index among the twelve), the esper's properties and the magic points, and raises the learner's `Party::spells` entry. A spell that reaches 100 % or more is learned, and holds `SpellProgress::kSpellJustLearned` (128) until the battle shows its "learned" message, which makes it `kSpellLearned` (255). `knows()` is true only at 255. A spell already learned is left as it is.
 
 An item that teaches a spell raises it the same way, one spell at a time:
 
 ```cpp
+game::SpellProgress& spells = party.spells[static_cast<std::size_t>(CharacterPropId::TERRA)];
 battle::addSpellProgress(spells, AttackId::CURE, learnRate, magicPoints);
 ```
 
@@ -65,7 +69,7 @@ if (record.level < kMaxLevel) {
 
 The level goes up first, and the gains are the new level's: `levelUpHp(level)` and `levelUpMp(version, level)`. The MP curve depends on the release, so the call takes the `GameVersion`. The bonus is applied to the gains, and the new maximums stop at `game::kMaxHp` (9,999) and `game::kMaxMp` (999). Experience that reaches more than one level is one `levelUp()` per level.
 
-`CharacterRecord::maxHp` and `maxMp` are the character's own maximums; equipment that raises them is applied when a battle starts and is not part of the record.
+`CharacterRecord::maxHp` and `maxMp` are the character's own maximums; equipment that raises them is applied when a battle starts, and the record keeps only which boost its equipment gave (`maxHpBoost`, `maxMpBoost`, a `MaxBoost`), written at every equipment refresh.
 
 ## The esper's bonus
 
@@ -116,14 +120,14 @@ trace::runOnLoop([&] {
     s.recordIndex = 3;
     s.record.level = 69;
     s.record.maxHp = 1000;
-    s.record.esper = EsperId::TERRATO;
-    s.hpBoostBits = 3;
+    s.record.esper = EquippedEsper::of(EsperId::TERRATO);
+    s.record.maxHpBoost = MaxBoost::Plus50Percent;
 
     const std::string apart = trace::differences(trace::portLevelUp(s), oracle.levelUp(s));   // ""
 });
 ```
 
-The cartridge keeps a record's HP and MP boosts from equipment in the top two bits of its maximum HP and MP. `RecordScenario::hpBoostBits` and `mpBoostBits` write them there, and `LevelUpResult` reads them back, so a check shows the level-up leaves them as they were. `drawLevelUpScenario()` and `drawLearningScenario()` draw scenarios from a seeded generator, and `ostinato-damage-trace --check` runs them as `level-up` and `esper-learning`.
+The cartridge keeps a record's HP and MP boosts from equipment in the top two bits of its maximum HP and MP. The scenario writes the record's `maxHpBoost` and `maxMpBoost` there, and `LevelUpResult::hpBoost` and `mpBoost` read them back, so a check shows the level-up leaves them as they were. `drawLevelUpScenario()` and `drawLearningScenario()` draw scenarios from a seeded generator, and `ostinato-damage-trace --check` runs them as `level-up` and `esper-learning`.
 
 The damage trace records every call of both routines in a played battle, with the cells each one read and wrote, and `DamageOracle::replay()` works each call out again with the port. A level-up takes its record from the record cells the call touched. The spells learned take the character from the spell cells read, and the esper from which spells those are: each spell an esper teaches is read once, whatever its percentage, and no two espers teach the same spells.
 
