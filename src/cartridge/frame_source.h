@@ -1,7 +1,8 @@
 // What the graphics program spends time on while the cartridge's battle program runs a battle: how many frames
 // the opening, each script and the celebration take, whether battle time runs on each, whether the party runs,
-// the frame a story countdown runs out on and the facings handed over on each frame. cartridge::Battle reads it
-// as it answers the battle's graphics calls; whoever runs the battle supplies it.
+// the frame a story countdown runs out on, and on each frame the facings handed over, the actions the player
+// finished choosing, whether a battle menu stops battle time and what the Item menu wrote into the records.
+// cartridge::Battle reads it as it answers the battle's graphics calls; whoever runs the battle supplies it.
 //
 //     class Frames final : public cartridge::FrameSource {
 //     public:

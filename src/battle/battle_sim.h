@@ -24,9 +24,10 @@
 // scene before the battle's first step.
 //
 // A tick first takes in the bytes the sheet left, the byte the frame's work left and the player's
-// commands. The first tick the presentation is idle enters the loop (enterTheLoop()), before its battle time, so the
-// opening's ticks draw random numbers from where the start's rolls left them. Battle time then advances on every
-// tick; the battle loop takes its step only on a tick the presentation is idle. Once the battle has an outcome the loop takes no more steps: on that tick and
+// commands. The first tick the presentation is idle enters the loop (enterTheLoop()), before its battle
+// time, so the opening's ticks draw random numbers from where the start's rolls left them. Battle time
+// then advances on every tick; the battle loop takes its step only on a tick the presentation is idle.
+// Once the battle has an outcome the loop takes no more steps: on that tick and
 // on every idle tick after it, the executor plays the battle's end on to the next script it asks for
 // (ActionExecutor::continueBattleEnd()), so the end's scripts take their frames with battle time
 // running through them. When the end has nothing left to play, the party is handed back and the scene
@@ -43,8 +44,9 @@
 // it, takeRequests() hands on its requests, state() stays the port's as the step began, and result() is the run's once
 // it closes (cartridge::BattleRun::result()); a run that stalls or ends in a reset leaves result() empty, and
 // handedCourse() names which. shown() answers with the battle shown either way, the picture's view of it. One side
-// jumping where the other does not throws std::logic_error naming the side and the frame. A battle that jumps with no run — one given
-// no image, or one that jumps where jumpsArePossible() said it could not — throws std::logic_error.
+// jumping where the other does not throws std::logic_error naming the side and the frame. A battle that jumps with
+// no run — one given no image, or one that jumps where jumpsArePossible() said it could not — throws
+// std::logic_error.
 #pragma once
 
 #include <cstdint>

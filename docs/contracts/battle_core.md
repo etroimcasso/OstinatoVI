@@ -158,7 +158,7 @@ Each `stepBattle()` serves, in this order, the first of these that has work, and
 4. **Gau has just joined** on the Veldt: every living party member on the ground drops what it had chosen (`ResetForVeldtGau` `:1663-1673`).
 5. A **counterattack** in progress, else the next battler in the counter line.
 6. **Monsters that died** and are still standing leave the field.
-7. If the monster list changed, run difficulty is worked out again and `RefreshMonsterNames` is requested (this never ends the step). The escape may start again.
+7. If the monster list changed, run difficulty is worked out again and `RefreshMonsterNames` is requested. When the list differs from the names last drawn and no battle menu window is open, the redraw spends one frame, battle time running and no look refreshed, and the pass goes on after it (`UpdateMonsterNames` `btlgfx:321-337`); otherwise nothing is drawn and the pass goes on at once. The escape may start again.
 8. **The battle's end** is checked.
 9. The battle forgets who was attacked and whose counter AI ran this pass, and that a counterattack was running.
 10. The next battler in the **advance-wait line** starts its wait.
@@ -544,7 +544,7 @@ How a run settles: ended, where `TerminateBattle`'s close call (`$09`) was made 
 
 ## What the graphics program hands the battle program
 
-The battle program asks the graphics program for a frame, a script or a menu (`ExecBtlGfx` `:16369-16387` → `ExecBtlGfx_ext` `btlgfx:76-82`), and the graphics program, with its interrupt (`BattleNMI` `btlgfx:1629-1790`), writes cells the battle program then reads. Measured over seven fights played on the cartridge, those cells are the first nine rows, and no others besides the stack. The last three are read from the listing: none of the seven fights is a side attack or a pincer, or throws the Fixed Dice.
+The battle program asks the graphics program for a frame, a script or a menu (`ExecBtlGfx` `:16369-16387` → `ExecBtlGfx_ext` `btlgfx:76-82`), and the graphics program, with its interrupt (`BattleNMI` `btlgfx:1629-1790`), writes cells the battle program then reads. Measured over seven fights played on the cartridge and over eight more recorded whole from their start to their end (`tests/fixtures/battles/`), those cells are the rows below, and no others besides the stack: the pincer among the eight reads the pincer's sides and the side attack reads the facings. The Fixed Dice's read of the play clock's frames is read from the listing alone, since no recorded fight throws them.
 
 | Cells | Written by | Read by the battle program | The port |
 |---|---|---|---|

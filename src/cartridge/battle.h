@@ -30,8 +30,12 @@
 // refresh and clock run on the loop's frame; at a wrap-up's frame wait the same frame on the battle's; a menu the
 // clock opens on the loop's frame leaving the menu queue update's returns; a script's frames, with the rows it walks,
 // the background a dance changes, a formation change's and the final battle's next stage's lays, and its tail; the
-// celebration's frames; the final battle's scroll stopping the party's running and battle time. What it writes goes
-// through a CellWriter; what it reads comes from the cells as they stand.
+// celebration's frames; a name update whose list differs from the names last drawn, one frame with the list copied
+// into the graphics program's buffer; the final battle's scroll, its frames with the party's running and battle time
+// stopped. On every frame, whichever answer it belongs to, the actions the player finished choosing on it are laid
+// into the player's records as the frame begins, and the menu's time stop and the Item menu's writes to the records
+// are laid with them (Frame). What it writes goes through a CellWriter; what it reads comes from the cells as they
+// stand.
 //
 // The run's owner hears of the loop's frame wait, each script read and the clock's runs through BattleHooks.
 #pragma once

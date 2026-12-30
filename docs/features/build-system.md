@@ -1,14 +1,15 @@
 # Build System & Test Harness
 
-**Date:** 2026-08-01 (updated 2026-11-14)
+**Date:** 2026-08-01 (updated 2026-12-30)
 **Status:** Complete
 
 ## Concept
 
 The build rails for the port: a CMake project that consumes the Polyrhythm engine as a source
-subproject and builds three static libraries — all port code, and the damage oracle's port side and
-cartridge side — the game binary, four developer tools and 31 GoogleTest binaries, each test binary
-covering one area so its baseline moves only when that area does.
+subproject and builds four static libraries — all port code, the host of the cartridge's own battle
+program, and the damage oracle's port side and cartridge side — the game binary, four developer tools
+and 31 GoogleTest binaries, each test binary covering one area so its baseline moves only when that
+area does.
 
 ## Design decisions
 
@@ -31,11 +32,12 @@ covering one area so its baseline moves only when that area does.
 
 ### Target topology
 
-Thirty-nine targets:
+Forty targets:
 
 | Target | Kind | Links | Purpose |
 |---|---|---|---|
-| `ostinato-vi-lib` | STATIC | `retropp::engine` (PUBLIC) | All port code — assets, battle, data, game, render, text — so the binary, the tools and the tests build against it without duplicating a `main`. Public include dirs: `include/` (generated enums and port headers) + `src/`. |
+| `ostinato-vi-lib` | STATIC | `retropp::engine`, `ostinato-cartridge` (PUBLIC) | All port code — assets, battle, data, game, render, text — so the binary, the tools and the tests build against it without duplicating a `main`. Public include dirs: `include/` (generated enums and port headers) + `src/`. |
+| `ostinato-cartridge` | STATIC | `retropp::engine`, `ostinato-vi-lib` (PUBLIC) | The cartridge's own battle program on a machine hosting the player's cartridge: its cells and routines, the field's stack it is entered on, the graphics program's answers to its calls, the port's battle laid into its memory, a run kept beside the port's battle and shown from a jump past one of its tables, and what a battle leaves read back ([`docs/engine/cartridge/`](../engine/cartridge/README.md)). Public include dirs: `include/` + `src/`. |
 | `ostinato-battle-scenarios` | STATIC | `ostinato-vi-lib` (PUBLIC) | The damage oracle's port side: the scenarios it runs, the port's answer to each, the comparisons, the seeded draws, the reports and the trace's parsers, with no machine in any file. Public include dir: `tools/damage-trace/src`. |
 | `ostinato-damage-oracle` | STATIC | `ostinato-battle-scenarios` (PUBLIC) | The damage oracle's cartridge side: `DamageOracle`, which hosts the cartridge on the engine's SNES machine and runs its battle routines over a scenario, the trace of those routines, and a machine's state written and restored. |
 | `ostinato-vi` | executable | `ostinato-vi-lib` | The game binary: publishes its identity, settles the asset root, installs a cartridge (`--install-rom <path> [--out <dir>]`, or the first-start flow), and prints the port name and engine version. |
@@ -79,7 +81,7 @@ The test binaries, one per area:
 | `ostinato-vi-battle-espers-tests` | An esper's spells learned and its level-up bonus. |
 | `ostinato-vi-battle-ai-tests` | Monster AI: targets, conditions, turns, counterattacks and the script-only commands. |
 | `ostinato-vi-battle-rewards-tests` | What a battle's end gives: experience, levels, spells, items obtained, every ending, and the traced recordings. |
-| `ostinato-vi-battle-whole-tests` | The cartridge's battle program called whole, as the field calls it: its entry, the scenario it starts from, and its start compared cell by cell with the port's: eight cases by hand, every formation once, and 1,300 drawn starts; the frames a whole battle's graphics program spends, a battle run to its end a loop step at a time against the same battle called once, and the first fight in Narshe whole against the port's; the player's records taken in and a command's advance wait and aim, each on a loop step of a drawn battle (`tests/oracle/test_intake_oracle.cpp`); and the body of every command, each run alone on a loop step of a drawn battle, with the table they are found through (`tests/oracle/test_commands_oracle.cpp`); and the equipment refresh with a command after it, and a party member's command rows and spells enabled or grayed, each on a loop step of a drawn battle (`tests/oracle/test_equipment_change_oracle.cpp`). |
+| `ostinato-vi-battle-whole-tests` | The cartridge's battle program called whole, as the field calls it: its entry, the scenario it starts from, and its start compared cell by cell with the port's: eight cases by hand, every formation once, and 1,300 drawn starts; the frames a whole battle's graphics program spends, a battle run to its end a loop step at a time against the same battle called once, and the first fight in Narshe whole against the port's; the player's records taken in and a command's advance wait and aim, each on a loop step of a drawn battle (`tests/oracle/test_intake_oracle.cpp`); and the body of every command, each run alone on a loop step of a drawn battle, with the table they are found through (`tests/oracle/test_commands_oracle.cpp`); and the equipment refresh with a command after it, and a party member's command rows and spells enabled or grayed, each on a loop step of a drawn battle (`tests/oracle/test_equipment_change_oracle.cpp`); whole battles with a player — a record reaching the battle program each way it can, checked whole, and 100 drawn battles whose members' commands land at drawn frames (`tests/oracle/test_battle_played_oracle.cpp`); the eight fights recorded on the running cartridge from start to end, replayed through the port's battle (`tests/oracle/test_battle_recordings.cpp`); and a pincer's sides and a side attack's facings read off the running cartridge over every formation that allows them (`tests/oracle/test_pincer_sides.cpp`). |
 
 Every data table is tested over its whole corpus against a fixture generated from the original. The
 battle binaries check each rule three ways — the port, the value worked out from the original, and the
@@ -88,7 +90,8 @@ that ask only the cartridge — sweeps over drawn scenarios, replays, the battle
 checks — sit in `tests/oracle/` and are built into the same binaries. A binary that reads the cartridge
 finds it through `FF6_VANILLA_ROM` and fails, naming the path, when it cannot read it; the binaries that
 replay recordings find them through `OSTINATO_DAMAGE_TRACE_RECORDINGS`, baked in as
-`tests/fixtures/damage-trace/`.
+`tests/fixtures/damage-trace/`, and the whole fights through `OSTINATO_BATTLE_RECORDINGS`,
+`tests/fixtures/battles/`.
 
 One more test is registered beside the binaries: `DamageTraceTool.ChecksEveryRoutineBriefly` runs
 `ostinato-damage-trace --check 20` through `cmake/run_damage_trace_check.cmake`, passing on the tool's
@@ -99,10 +102,10 @@ How much of the cartridge a run asks is chosen when the tests run, by `OSTINATO_
 
 | Run | Passed / total / skipped |
 |---|---|
-| Everything (`OSTINATO_CARTRIDGE_CHECKS` unset) — a developer's machine | 2576/2584/8 |
-| Brief (`OSTINATO_CARTRIDGE_CHECKS=brief`) — every CI build job | 2361/2584/223 |
+| Everything (`OSTINATO_CARTRIDGE_CHECKS` unset) — a developer's machine | 2906/2906/8 |
+| Brief (`OSTINATO_CARTRIDGE_CHECKS=brief`) — every CI build job | 2906/2906/322 |
 
-Eight skips are in both runs: the Japanese-cartridge cases, until a Japanese cartridge is available. The brief run's other 215 are the tests that host the cartridge and have nothing but the cartridge to check.
+Eight skips are in both runs: the Japanese-cartridge cases, until a Japanese cartridge is available. The brief run's other 314 are the tests that host the cartridge and have nothing but the cartridge to check.
 
 ### C++ standard & compiler minimums
 

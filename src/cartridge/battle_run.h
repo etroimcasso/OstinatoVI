@@ -18,14 +18,17 @@
 //     the first frame it is idle ends the opening, the battle goes on to the loop's frame wait, and that frame is the
 //     wait's;
 //   - the loop's frame wait: until the run is shown, the port's state as the frame began is laid first
-//     (layTheWait()); once shown, the actions the player finished choosing since the run's last loop frame wait are
-//     laid into the player's records, and nothing else of the port's; the frame is the wait's own, its look refresh
+//     (layTheWait()); once shown, nothing of the port's state is laid; the frame is the wait's own, its look refresh
 //     and clock run on the loop's frame; while the presentation is busy after it (a fade), each frame is the graphics
 //     program's own; the first idle frame ends the wait, and the battle runs its step on to the next call that spends
 //     frames;
 //   - a wrap-up's frame wait: one frame, and the battle goes on;
 //   - a script and the celebration: each frame is theirs, the first with a look refreshed the script's tail's first;
 //     the first idle frame ends them.
+//
+// Once shown, on every frame, whichever call it belongs to, the actions the player finished choosing on it are laid
+// into the player's records as the frame begins, over the machine's records as they stand, and the frame's clock takes
+// them in (spend()).
 //
 // Every other call is answered inside it and the battle goes on at once. Until shown, the run's calls ask nothing of
 // the presentation; once shown, every call from the start of the frame it was shown on is handed on as the port's
