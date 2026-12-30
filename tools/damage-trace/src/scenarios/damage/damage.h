@@ -18,15 +18,12 @@
 #include "battle/items_obtained.h"
 #include "ostinato/status_set.h"
 
+#include "cartridge/lay/laid.h"
+
 namespace ostinato::trace {
 
-// One battle as far as the damage routines read it: the state, the attack being worked out, and
-// whoever it is worked out for.
-struct DamageScenario {
-    battle::BattleState state;
-    battle::AttackInFlight attack;
-    battle::BattlerSlot attacker = battle::BattlerSlot::character(0);
-};
+using cartridge::DamageScenario;
+
 
 // What the multiplier routine leaves: the damage it returns and the steps left in the multiplier.
 struct MultiplierResult {

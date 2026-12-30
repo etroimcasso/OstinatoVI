@@ -38,10 +38,10 @@
 #include "ostinato/item_id.h"
 #include "ostinato/status_id.h"
 
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/damage/attack_shared.h"
@@ -54,24 +54,12 @@
 
 namespace ostinato::trace {
 
-using namespace cells;
+using namespace cartridge::cells;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 
-// The first attack-flags byte ($B2) as the frame reads it, beside a drain capped (bit 7) and the
-// cannot-be-critical bit (bit 1): clear while Runic's animation is still to show, set for the first
-// pass, clear when the weapon's spell goes after the hit's targets, set while no name has been shown.
-constexpr std::uint8_t kRunicShownBit = 0x40;
-constexpr std::uint8_t kFirstPassBit = 0x20;
-constexpr std::uint8_t kOtherTargetsBit = 0x10;
-constexpr std::uint8_t kNameNotShownBit = 0x01;
-// The second ($B3), beside Vanish applying (bit 7), not two-handed (bit 6), the ignore-defense bit
-// (bit 4) and the automatic critical (bit 1, clear): the attacker's row ignored, an attack with no
-// targets aimed again, and an attack that hits someone (clear: a Blitz whose buttons were wrong).
-constexpr std::uint8_t kRowIgnoredBit = 0x20;
-constexpr std::uint8_t kEmptyTargetsReaimBit = 0x04;
-constexpr std::uint8_t kHitsSomeoneBit = 0x01;
 // An esper's name is numbered from the first esper's attack.
 constexpr std::uint8_t kFirstEsperAttack = static_cast<std::uint8_t>(EsperId::RAMUH);
 }  // namespace
@@ -162,7 +150,7 @@ std::string portScriptText(const std::vector<battle::BattleScriptCommand>& comma
                     text += "name 5 " + std::to_string(static_cast<std::uint8_t>(c.command));
                 } else if constexpr (std::is_same_v<T, battle::MonsterSpecialAttackNameShown>) {
                     text += "monster name " +
-                            std::to_string(c.monster ? static_cast<std::uint16_t>(*c.monster) : cells::kNoMonsterNamed);
+                            std::to_string(c.monster ? static_cast<std::uint16_t>(*c.monster) : cartridge::cells::kNoMonsterNamed);
                 } else if constexpr (std::is_same_v<T, battle::BattleMessage>) {
                     text += "message " + std::to_string(c.message);
                 } else if constexpr (std::is_same_v<T, battle::PoseReset>) {
@@ -264,39 +252,6 @@ void putEffectCells(EffectCells& out, const std::map<std::string, std::string>& 
             out.cells[cell] = value;
         }
     }
-}
-
-std::uint8_t firstFlagsByte(const battle::AttackInFlight& attack) {
-    std::uint8_t first = kAttackFlagsAtStart;
-    const auto clearIf = [&](bool condition, std::uint8_t bit) {
-        if (condition) {
-            first = static_cast<std::uint8_t>(first & ~bit);
-        }
-    };
-    clearIf(!attack.drainCapped, kDrainCappedBit);
-    clearIf(attack.runicAbsorbing, kRunicShownBit);
-    clearIf(!attack.firstPass, kFirstPassBit);
-    clearIf(attack.followUpSameTargets, kOtherTargetsBit);
-    clearIf(attack.canBeCritical, kCannotBeCriticalBit);
-    clearIf(attack.nameShown, kNameNotShownBit);
-    return first;
-}
-
-std::uint8_t secondFlagsByte(const battle::AttackInFlight& attack) {
-    std::uint8_t second = kAttackFlagsAtStart;
-    const auto clearIf = [&](bool condition, std::uint8_t bit) {
-        if (condition) {
-            second = static_cast<std::uint8_t>(second & ~bit);
-        }
-    };
-    clearIf(!attack.vanishApplies, kVanishAppliesBit);
-    clearIf(attack.twoHanded, kNotTwoHanded);
-    clearIf(!attack.rowIgnored, kRowIgnoredBit);
-    clearIf(!attack.ignoreDefenseStopsMultiplier, kIgnoreDefenseStopsMultiplier);
-    clearIf(!attack.emptyTargetsReaim, kEmptyTargetsReaimBit);
-    clearIf(attack.automaticCritical, kAutomaticCriticalClearBit);
-    clearIf(attack.hitsNoOne, kHitsSomeoneBit);
-    return second;
 }
 
 void putNextAttack(EffectCells& out, std::uint8_t first, std::uint8_t second) {

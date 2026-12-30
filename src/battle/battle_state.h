@@ -25,16 +25,29 @@
 #include "battle/battle_rng.h"
 #include "battle/items_obtained.h"
 #include "battle/battler_set.h"
+#include "battle/field_battle_flags.h"
+#include "battle/field_direct_page.h"
+#include "battle/past_a_table.h"
+#include "battle/past_the_records.h"
 #include "battle/player_intake.h"
+#include "battle/record_index.h"
 #include "battle/spell_lists.h"
 #include "data/ai_scripts.h"
+#include "data/battle_commands.h"
+#include "data/battle_gfx_tables.h"
+#include "data/battle_tables.h"
+#include "data/character.h"
+#include "data/esper_properties.h"
 #include "data/item_properties.h"
+#include "data/level_up.h"
+#include "data/monster_items.h"
 #include "data/monster_sprites.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
 #include "ostinato/battle_background_id.h"
 #include "ostinato/battle_command_id.h"
+#include "ostinato/char_ai_id.h"
 #include "ostinato/character_gfx_id.h"
 #include "ostinato/character_prop_id.h"
 #include "ostinato/dance_id.h"
@@ -120,6 +133,8 @@ struct TopActionSlot {
 struct AtbGauge {
     std::uint16_t counter = 0xFFFF;
 
+    friend constexpr bool operator==(const AtbGauge&, const AtbGauge&) = default;
+
     constexpr std::uint8_t meter() const { return static_cast<std::uint8_t>(counter >> 8); }
 
     constexpr bool isFull() const { return meter() == 0; }
@@ -183,10 +198,27 @@ struct BattlerTriggers {
     bool monsterRunic = false;  // a monster's own Runic: it absorbs the spells cast at it
 };
 
-// What a party member holds in one hand, as the battle uses it to attack. The weapon hand is the
-// record's weapon slot and the shield hand its shield slot; either can hold a weapon.
+// The item a hand holds before a load, a Rage or a refresh puts one in it: the zero the battle's start
+// leaves in every cell of $3A20-$3ED3 (InitBattle :6056-6060), which as an item number is the Dirk. A
+// monster's off hand, an unloaded monster slot's two hands and an empty party seat's two hands hold it
+// through the battle (InitChars :6204-6206 refreshes no empty seat); a Jump reads it as no spear (Cmd_16
+// :3874-3877), and no Fight swings a hand nothing wrote.
+inline constexpr ItemId kHandItemFilled = ItemId::DIRK;
+
+// Whether a party slot may hold two weapons before its equipment refresh says: the battle's start fills the
+// byte the Item menu reads with $FF (InitBattle :6061-6067), which the menu takes as a Genji Glove, since it
+// tests the active character's byte for zero (btlgfx_main.asm:10720-10722, :20925-20927). The start's refresh
+// writes every seated member's (UpdateEquipBattle :6749-6751); an empty slot's is written by its own refresh
+// alone.
+inline constexpr bool kMayHoldTwoWeaponsFilled = true;
+
+// One of a battler's two hands, as the battle uses it to attack. A party member's weapon hand is its
+// record's weapon slot and its shield hand its shield slot, either of which can hold a weapon; a
+// monster's weapon hand holds its attack graphic (an item number, ItemId::EMPTY for 183 of them) and its
+// shield hand the fill; a rager's two hands hold its monster's attack graphic. `item` holds
+// kHandItemFilled until one of them is written.
 struct Hand {
-    ItemId item = ItemId::EMPTY;
+    ItemId item = kHandItemFilled;
     std::uint8_t battlePower = 0;     // the character's own plus the weapon's; 0 for a hand that does not attack
     std::uint8_t hitRate = 0;
     ElementSet element;
@@ -207,13 +239,24 @@ struct BlockGraphicSet {
     }
 };
 
-// One row of a party member's battle command menu. A row whose command was taken away when the
-// battle started holds NONE.
+// The targeting byte the battle's start fills its cells with ($FF, InitBattle :6061-6067). A command menu row
+// nothing built keeps it, since only a seated party member's rows are built over the fill, and so does the
+// record made for no item before any record for an item is made (loadBattleInventory()).
+inline constexpr Targeting kTargetingFilled{0xFF};
+
+// One row of a party member's battle command menu. A default row is the start's fill: a row no one built,
+// which an empty party slot keeps through the battle and its equipment refresh leaves as it is
+// (UpdateCmdList :13584, :13611). A row whose command was taken away when the battle started is
+// kMenuRowRemoved.
 struct MenuCommand {
     BattleCommandId command = BattleCommandId::NONE;
     bool usable = false;  // shown in white rather than gray
-    Targeting targeting;
+    Targeting targeting = kTargetingFilled;
 };
+
+// The row of a command taken away when the battle started, as the start builds it: NONE, not usable, with no
+// targeting (InitCmdList :13790-13793).
+inline constexpr MenuCommand kMenuRowRemoved{.command = BattleCommandId::NONE, .usable = false, .targeting = Targeting{}};
 
 // One row of a party member's menu while it controls a monster: one of the monster's control
 // attacks (getMonsterControl()). A row with no attack holds NONE and cannot be chosen.
@@ -240,12 +283,40 @@ struct AiResume {
 // Every status, for a battler that can be given any of them.
 inline constexpr StatusSet kAllStatuses{{0xFF, 0xFF, 0xFF, 0xFF}};
 
+// The statuses a battler is off the field with for the battle's checks — Wounded, Petrified or a Zombie — which the
+// win's drop, the end check, the targeting and the looks test a slot by (the battle program's `bit #$c2` on the first
+// status byte, eleven places in battle_main.asm, WinBattle :15483 among them).
+inline constexpr StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
+
 // The special attack of a battler no monster's record has given one: it deals no damage, cannot be
 // dodged and lifts Reflect (the battle's start leaves every bit of the byte set, InitBattle
 // :6061-6067; CalcAttackEffect :8185-8235 reads it). A monster's load, a Rage and a caught Sketch
 // replace it. A party member makes it when a scripted battle's AI gives it the Special attack.
 inline constexpr MonsterSpecialAttack kNoMonsterSpecialAttack =
     MonsterSpecialAttack::removeReflect(13).withCantDodge().withNoDamage();
+
+// The index word of a monster slot holding no monster: the battle's start fills every slot's with it
+// (InitBattle :6061-6067), and a formation change writes it into every slot before the new formation's
+// monsters load over the ones they fill (Cmd_20 :13222-13224). The win's drop reads a fallen slot's item
+// through it (droppedItem(), data/monster_items.h).
+inline constexpr std::uint16_t kNoMonsterIndex = 0xFFFF;
+
+// The low byte of a monster chosen by no one: the start's fill of the monster a battler fights as
+// (InitBattle :6061-6067), which a Rage copies or draws in place of.
+inline constexpr std::uint8_t kNoRage = 0xFF;
+
+// The number of the monster a battler rages as: the low byte of the monster it fights as, kNoRage for
+// none. The Rage command, the random Rage action and SetRage read the word's low byte (Cmd_10
+// :3335-3345, RandRage :966-990, SetRage :1001-1010), so a monster past 255 rages as its number less
+// 256 and $FF is a monster chosen by no one.
+constexpr std::uint8_t rageNumber(std::optional<MonsterId> fightsAs) {
+    return fightsAs ? static_cast<std::uint8_t>(*fightsAs) : kNoRage;
+}
+
+// A monster slot's index word: its monster's number, kNoMonsterIndex for none.
+constexpr std::uint16_t monsterIndexWord(std::optional<MonsterId> monster) {
+    return monster ? static_cast<std::uint16_t>(*monster) : kNoMonsterIndex;
+}
 
 // A party slot's equipment-change flag as a final-battle stage after the first starts it: the byte the
 // battle's start leaves in every cell it fills (InitBattle :6061-6067), which only the opening clears.
@@ -325,7 +396,14 @@ struct Battler {
     // --- who and what it is ------------------------------------------------------------------
     std::optional<CharacterPropId> actor;  // a party member: whose battle properties it uses
     std::optional<std::size_t> record;     // a party member: its record in BattleState::party
-    CharacterGfxId graphics{};             // a party member: the sprite it is drawn with
+    // A party member: the record index the battle keeps for it (battle/record_index.h) — the index of the
+    // record that holds it, its setup's graphics byte when only a scripted setup seats it, or none. Its
+    // equipment refresh and its removal from the party go through the place the index reaches; its other
+    // loads go through `record`, or for none the record past the party's records.
+    RecordIndex recordIndex;
+    // A party member: the sprite it is drawn with. None for a seat no record holds and for an empty seat: the
+    // battle gives a member graphics only where a record holds its actor.
+    std::optional<CharacterGfxId> graphics;
     std::uint8_t level = 0;
     std::uint16_t hp = 0;
     std::uint16_t maxHp = 0;
@@ -344,10 +422,23 @@ struct Battler {
     std::uint8_t magicBlockFactor = 0;
 
     StatusSet status;
-    StatusSet equipmentStatuses;    // statuses its equipment keeps on it
+    // Statuses its equipment keeps on it; a monster's are its second and third innate status bytes, which its
+    // slot keeps through a formation change, the next monster's added to them. Silence, Berserk, Confuse, Sap,
+    // Regen, Slow, Haste, Shell, Protect, Reflect and Float among them cannot be put on it
+    // (refreshStatusImmunity()).
+    StatusSet equipmentStatuses;
     StatusSet inflictableStatuses = kAllStatuses;  // the statuses that can be put on it
     bool instantDeathProtected = false;  // immune to instant death (equipment that blocks Dead)
+    // The row the battle reads: a back-row attacker deals half and a back-row target takes half from
+    // attacks that heed rows. The Row command and R. Polarity, for each target it hits, flip it
+    // (battle/battle_layout.h changeRow()).
     bool backRow = false;
+    // A party member: the row the picture shows it in, which places it (battle/battle_layout.h). Set
+    // to backRow at the start and at each later final-battle stage, and flipped as the Row command's
+    // walk and R. Polarity's walk play (walkToTheOtherRow(), walkTheTargetsToTheOtherRow()). R.
+    // Polarity's walk goes by whom the attack was aimed at, not whom it hit, so the two rows would part
+    // for a party member it missed. Unused for a monster.
+    bool backRowShown = false;
     bool human = false;
     bool undead = false;
     BattlerTriggers triggers;
@@ -379,7 +470,15 @@ struct Battler {
     AiResume counterResume;
 
     // --- a monster's record -------------------------------------------------------------------
-    std::optional<MonsterId> monster;     // which monster it is
+    // Which monster it is; none for a slot holding no monster, whose index word is kNoMonsterIndex
+    // (monsterIndexWord()). A formation change resets it and leaves the status.
+    std::optional<MonsterId> monster;
+    // The monster it fights as: a monster's own, written when it is loaded, and a party member's rage,
+    // written by the Rage menu, the random draw and the copy of the last rager's. Its special attack is
+    // that monster's, and a special attack it makes is named for it. Empty for a battler no load and no
+    // Rage has written. A formation change leaves it, so a slot the change empties keeps the monster
+    // that last stood there. The Rage paths read the number's low byte (rageNumber()).
+    std::optional<MonsterId> fightsAs;
     MonsterBattleFlags monsterFlags;      // first strike, harder to run from, can't run, the immunities
     // With `human` and `undead`, the monster's nature: a party member raging as a monster takes all
     // five from it until its equipment is next refreshed (loadMonsterTraits(), applyDerivedStats()).
@@ -419,7 +518,9 @@ struct Battler {
     RelicEffect3Set relicEffects3;
     RelicEffect4Set relicEffects4;
     RelicEffect5Set relicEffects5;
-    bool mayHoldTwoWeapons = false;       // a Genji Glove: the Item menu lets it hold two weapons
+    // A Genji Glove: the Item menu lets it hold two weapons. kMayHoldTwoWeaponsFilled until the party member's
+    // equipment refresh writes it.
+    bool mayHoldTwoWeapons = kMayHoldTwoWeaponsFilled;
 
     // The equippable-by bits an item must share for this party member to hold it.
     EquipPermissions equipsAs;
@@ -428,12 +529,11 @@ struct Battler {
     SpellList spells;
     int spellCount = 0;                   // spells it can use from its list, not counting lores
 
-    // What a party member's chosen command took up: the item in its hand for Item or Throw, the
-    // dance it dances and the monster it rages as. A dance or rage left empty is chosen at random
-    // when it is used.
+    // What a party member's chosen command took up: the item in its hand for Item or Throw, and the
+    // dance it dances. A dance left empty is chosen at random when it is used. The monster it rages
+    // as is `fightsAs`.
     std::optional<ItemId> itemInHand;
     std::optional<DanceId> dance;
-    std::optional<MonsterId> rage;
 
     // --- links to other battlers --------------------------------------------------------------
     std::optional<BattlerSlot> controlledBy;
@@ -474,7 +574,30 @@ struct Battler {
 // How many lines the list of monster names has.
 inline constexpr std::size_t kMonsterNameLines = 4;
 
+// One line of the monsters' name list: the name shown and how many monsters still fighting share it
+// (UpdateMonsterGfxBuf battle_main.asm:15169-15262: a name word, $FFFF for an empty line, and a count word).
+struct MonsterNameLine {
+    std::optional<MonsterId> name;
+    std::uint8_t alive = 0;
+
+    friend constexpr bool operator==(const MonsterNameLine&, const MonsterNameLine&) = default;
+};
+using MonsterNameLines = std::array<MonsterNameLine, kMonsterNameLines>;
+
+// The names the graphics program has drawn as the console comes on: its buffer (w7eebff) is zero, four lines of name
+// 0 with none alive, which no list the battle builds holds, and nothing clears it between battles.
+inline constexpr MonsterNameLines kMonsterNamesDrawnAtPowerOn = {
+    MonsterNameLine{.name = static_cast<MonsterId>(0), .alive = 0}, MonsterNameLine{.name = static_cast<MonsterId>(0), .alive = 0},
+    MonsterNameLine{.name = static_cast<MonsterId>(0), .alive = 0}, MonsterNameLine{.name = static_cast<MonsterId>(0), .alive = 0}};
+
 // The four ways a battle can be laid out.
+// Where a newly loaded monster's HP and MP come from: its own record (full), or the slot it is
+// loaded into, which keeps the HP and MP of the monster it held before.
+enum class MonsterHp : std::uint8_t {
+    FromRecord,
+    KeptFromSlot,
+};
+
 enum class BattleType : std::uint8_t {
     Front,
     Back,
@@ -482,12 +605,13 @@ enum class BattleType : std::uint8_t {
     Side,
 };
 
-// The player's battle settings.
+// The player's battle settings, as a battle's start reads them from the player's configuration
+// (game::Configuration in the party).
 struct BattleConfig {
     bool waitMode = true;           // time stops while a command's sub-menu is open
-    std::uint8_t speedSetting = 2;  // 0 (fastest) to 5, as the config menu shows it 1-6
+    std::uint8_t speedSetting = 2;  // 0 (fastest) to 7; the config menu offers 0 to 5 and shows them 1-6
     bool gaugeShown = true;
-    std::uint8_t magicOrder = 0;    // the spell-order setting, 0 to 5, as the menu shows it 1-6
+    std::uint8_t magicOrder = 0;    // the spell-order setting, 0 to 7; the config menu offers 0 to 5
     WallpaperId wallpaper = WallpaperId::WALLPAPER_0;  // the windows' wallpaper the player chose
 
     // How much the speed setting slows the monsters: 255 at the fastest, 24 less for each step.
@@ -537,16 +661,20 @@ enum class BattleEndReason : std::uint8_t {
     EatenByZoneEater,      // Zone Eater swallowed the whole party
 };
 
-struct BattleWon {};
+struct BattleWon {
+    friend bool operator==(const BattleWon&, const BattleWon&) = default;
+};
 
 // The party fell. `message` is the battle message shown, if any.
 struct BattleLost {
     std::optional<std::uint8_t> message;
+    friend bool operator==(const BattleLost&, const BattleLost&) = default;
 };
 
 struct BattleEnded {
     BattleEndReason reason = BattleEndReason::EndNow;
     std::optional<FormationId> nextFormation;  // the final battle's next stage
+    friend bool operator==(const BattleEnded&, const BattleEnded&) = default;
 };
 
 using BattleOutcome = std::variant<BattleWon, BattleLost, BattleEnded>;
@@ -557,10 +685,11 @@ inline constexpr std::uint8_t kMessageBanonFell = 54;
 
 // Where the battle loop stopped to wait for a battle script.
 enum class ScriptResume : std::uint8_t {
-    NextStep,         // nothing left to do but carry on
-    FinishAction,     // the rest of a battler's turn
-    FinishCounter,    // the rest of a counterattack
-    FinishImmediate,  // the rest of an action that interrupted the line
+    NextStep,              // nothing left to do but carry on
+    FinishAction,          // the rest of a battler's turn
+    FinishCounter,         // the rest of a counterattack
+    FinishImmediate,       // the rest of an action that interrupted the line
+    AfterTheNamesRefresh,  // the rest of the pass, once the monsters' names have been drawn again
 };
 
 struct ScriptWait {
@@ -619,7 +748,23 @@ struct BattleState {
     Battler& at(BattlerSlot slot) { return battlers[static_cast<std::size_t>(slot.index())]; }
     const Battler& at(BattlerSlot slot) const { return battlers[static_cast<std::size_t>(slot.index())]; }
 
+    // The record party slot `slot`'s loads, rewards and write-back go through: the record in the party that
+    // holds its character, or for a slot no record holds, the record past the party's records
+    // (PastTheRecords::recordForNoRecord), which an empty slot's hands are made from too.
+    game::CharacterRecord& recordOf(BattlerSlot slot) {
+        const std::optional<std::size_t>& record = at(slot).record;
+        return record ? party.characters[*record] : pastTheRecords.recordForNoRecord;
+    }
+    const game::CharacterRecord& recordOf(BattlerSlot slot) const {
+        const std::optional<std::size_t>& record = at(slot).record;
+        return record ? party.characters[*record] : pastTheRecords.recordForNoRecord;
+    }
+
     GameVersion version = GameVersion::US_1_1;
+    // The party's z-level on the field as it called the battle, from BattleStart::partyZLevel: a refresh at a
+    // loop step through the record below the first reads the status the field's call runs with
+    // (recordBelowTheFirstAtALoopStep()).
+    std::uint8_t partyZLevel = 0;
     BattleConfig config;
     BattleRng rng;
     // The entries the Chain Saw's kill rolls from (BattleRng::nextFrom()), from
@@ -639,6 +784,12 @@ struct BattleState {
     // A battle starts with both at 0, and so does every later stage of the final battle.
     BattleCommandId commandBeingMade = BattleCommandId::FIGHT;
     std::uint8_t attackBeingMade = 0;
+    // The targets of the action being made (actions.h, storedTargets()). Every action made stores them as its
+    // targets, so the makers that know none of their own — a battle message, a pose reset, Scan, a story event, a
+    // morph running out's Revert, damage over time, the party's escape, and the monsters' byte of a spell no one
+    // cast and of status timers running out — store what the battle last aimed with. The start leaves the setup's
+    // seated slots over BattleStart::targetsMonstersByteAtEntry for its message, then both bytes at 0.
+    TargetsBeingMade targetsBeingMade;
 
     std::optional<BattlerSlot> actingBattler;     // mid-turn with more actions to take
     std::optional<BattlerSlot> counteringBattler; // mid-counterattack with more to make
@@ -741,6 +892,12 @@ struct BattleState {
     bool backAttack = false;
     bool mimicking = false;         // the next action created is Mimic's: it costs no MP
     bool menusDisabled = false;
+    // A battle menu window is open or closing, the graphics program's flag (w7e7bca): set as the window opens, a frame
+    // after a menu is asked for, and cleared as its close ends, 13 to 47 frames after the command's record lands or
+    // the battle closes the menu. A name update draws nothing while it is set. The battle sets it as it asks for a menu
+    // and clears it at a record's intake and as it closes a menu; a host that holds the window — the presentation that
+    // draws it, or a recording — writes the flag over.
+    bool menuWindowOpen = false;
     bool endTurnAfterAction = false;  // Sonic Dive: the battler's turn ends with this action
     bool battleMayNotEnd = false;   // a hidden monster is about to reappear
     bool partyRunning = false;      // the player is holding the run buttons
@@ -748,6 +905,15 @@ struct BattleState {
     // How many lines the list of monsters' names holds, at most four: one per name among the
     // monsters still fighting whose name is shown. Worked out with the run difficulty.
     std::uint8_t monsterNamesListed = 0;
+    // The monsters' name list as the battle last built it for the graphics program ($200D-$201C, UpdateMonsterGfxBuf
+    // battle_main.asm:15169-15262): at the start and at each pass that finds the monster list changed, with the run
+    // difficulty (refreshRunDifficulty()). A death changes it only when the next such pass rebuilds it.
+    MonsterNameLines monsterNameData{};
+    // The list as the graphics program last drew it (its buffer w7eebff): the data when a name update drew it or a
+    // record's intake closed a menu, the console's power-on zeros before any. A name update whose data differs from it,
+    // with no menu open, draws and spends a frame (UpdateMonsterNames btlgfx_main.asm:321-337); one whose data matches
+    // spends none.
+    MonsterNameLines monsterNamesDrawn = kMonsterNamesDrawnAtPowerOn;
     // Whether the last command left the battlers away from the field (awayFromTheField) out of
     // reach: true unless it made an attack aimed at its own attacker. A monster's script aims by it.
     bool awayFromTheFieldUnreachable = true;
@@ -757,10 +923,64 @@ struct BattleState {
     std::optional<MonsterId> colosseumOpponent;
     BattleType battleType = BattleType::Front;
     FormationId formation{};               // the formation being fought
+    // The monster slots a monster was loaded into, bit k for monster slot k. A start loads into an empty
+    // byte; a formation change moves what the byte held up six places first, so after a change bits 6 and
+    // 7 are the first two slots of the formation before. The monsters-dead test of a monster's script reads
+    // it whole (ai_conditions.cpp).
+    std::uint8_t monsterSlotsLoaded = 0;
+    // Where the monsters being loaded take their HP and MP from: their records at a start, and at a
+    // formation change whatever the change asked for, which stays until the next one.
+    MonsterHp monsterHp = MonsterHp::FromRecord;
     // The formation the battle began with. In the final battle it stays the first stage's.
     FormationId startingFormation{};
+    // The battle's background: the field's at the start, changed by a dance alone, and kept as the stage before left
+    // it at a later final-battle stage. The dance that matches the battlefield reads it; what is drawn is
+    // backgroundShown.
     BattleBackgroundId background{};
-    bool keepFieldMusic = false;           // the field's music plays on through the battle
+    // The scripted setup in force (data/char_ai.h): the formation's own when its setup is turned on, or Gau coming
+    // back from the Veldt (CharAiId::GAU_VELDT), as the start seats the party (setupInForce(),
+    // battle/party_setup.h); none when no setup is in force. The start and each final-battle stage's start write it,
+    // and a formation change writes the new formation's. The monsters it leaves in reach are read from it; how the
+    // party is shown is worked out from it at the start and at each stage (the scene below).
+    std::optional<CharAiId> scriptedSetup;
+    // The scene: how the presentation shows the party. Worked out as the battle starts, and again as each later
+    // final-battle stage starts, from the setup in force and the slots a record holds (showTheParty(),
+    // battle/party_setup.h), and kept as it is through a formation change.
+    //
+    // The party slots shown as in the party, and the slot shown as an enemy. The HUD's party lines read them
+    // (hudLineOrder(), battle/presentation.h), as the entry and victory animations, a member's facing, the
+    // targeting and the menu cursor do. They differ from Battler::present and Battler::actsAsEnemy, which the
+    // setup gives every seat it fills: a seat no record holds is shown in the party and not as an enemy, and a
+    // record holding Kefka's last form is shown out of the party.
+    BattlerSet slotsShownInTheParty = BattlerSet::allCharacters();
+    std::optional<BattlerSlot> slotShownAsAnEnemy;
+    // The place the setup's cast stands each party slot on, whatever its row (layOutParty(),
+    // battle/battle_layout.h), or none where no cast entry with a place went to the slot.
+    std::array<std::optional<PartyPlace>, kPartySlots> castPlaces{};
+    // Whether the HUD hides the party's lines (hudLineOrder()): the flag for its names of the setup in force, or of
+    // the formation's own setup byte when none is in force.
+    bool partyLinesHidden = false;
+    // The background the battle is shown on, the presentation's own: a copy of the battle's at the opening and the
+    // stage before's stepped by one at a later final-battle stage, with the setup's over it when the setup names
+    // one; a dance moves it to the dance's background unless the run a dance reads keeps the one shown
+    // (danceKeepsBackground(), data/battle_gfx_tables.h), past the named backgrounds too. The previews draw it, and
+    // the party stands on the Magitek train's lines when it is the train.
+    BattleBackgroundId backgroundShown{};
+    // The byte after the background, the field's battle flags and the seven bytes after them, from
+    // BattleStart, as the battle has written them so far: the start clears the flags' Gau bit where Gau cannot
+    // turn up now, Gau turning up clears it, and a spell order of 6 or 7 writes spell numbers over all nine
+    // (battle/spell_lists.h). The flags are read where the battle reads them: Leap, experience, Gau, the
+    // victory fanfare.
+    std::uint8_t byteAfterTheBackground = 0;
+    FieldBattleFlags fieldFlags;
+    std::array<std::uint8_t, kBytesAfterTheFieldFlags> bytesAfterTheFieldFlags{};
+    // The cells of the field's direct page the battle has written (battle/field_direct_page.h).
+    FieldDirectPageWrites fieldDirectPage;
+    // The field's equipment effects, from BattleStart::fieldEquipmentEffects, with the field effects of every
+    // piece each equipment refresh sums OR'd in (applyDerivedStats(), battle/party_setup.h): nothing in the
+    // battle clears or reads them. A seat the field did not sum adds its own — a cast member out of the party,
+    // Gau coming back from the Veldt, the items the record place of a seat no record holds names.
+    FieldEffectSet fieldEquipmentEffects;
     bool finalBattleChain = false;
     // In the final battle, where the background scrolls to as a stage after the first arrives.
     std::optional<std::uint8_t> finalBattleScroll;
@@ -789,7 +1009,6 @@ struct BattleState {
     std::array<std::uint8_t, kAiBattleVariables> battleVariables{};
 
     // Facts about the party and the story the battle's end depends on.
-    bool gauMayAppear = false;      // on the Veldt: Gau can turn up when the battle is won
     bool gauRecruited = false;      // Gau is one of the characters the party can field now
     bool gauObtained = false;       // Gau has joined the party at least once
     bool shadowStays = false;       // Shadow will not walk off after this battle
@@ -803,7 +1022,6 @@ struct BattleState {
     bool morphAvailable = false;    // Terra can Morph
     bool permanentMorph = false;    // Terra stays morphed for the whole battle
     bool morphLastsTwiceAsLong = false;  // Morph's meter runs down at half the speed
-    bool onTheVeldt = false;
 
     // The party's items and what it knows.
     BattleInventory inventory;
@@ -824,6 +1042,35 @@ struct BattleState {
     // The background a dance of none switches the battlefield to on heads, from
     // BattleStart::noDanceBackground.
     BattleBackgroundId noDanceBackground{};
+    // What lies past the party's records (battle/past_the_records.h), from BattleStart::pastTheRecords, as the
+    // battle has read and written it so far.
+    PastTheRecords pastTheRecords;
+    // The actor the frame's work last left below the first record this tick, or empty when it left the frame
+    // interrupt's byte standing: the look refresh's sheet load the presentation hands in
+    // (BattleInput::actorLeftBelowTheRecords), then whatever the battle's own work writes over it as it runs — a
+    // command taken in, a run roll, a damage-over-time action queued, a menu opened (battle/past_the_records.h).
+    std::optional<std::uint8_t> actorLeftBelowTheRecords;
+    // Each party member's statuses as the battle last told its presentation them: copied from the members'
+    // statuses after every action's checks and as a jumper leaves the ground (copyStatusesForThePresentation(),
+    // battle/battle_core.h). A status that changes at any other moment shows here from the next copy on. The
+    // party's looks read these (battle/party_looks.h).
+    std::array<StatusSet, kPartySlots> statusesForThePresentation{};
+    // The character properties the battle reads for every actor byte, from BattleStart::characterProperties.
+    std::span<const CharacterBaseStats, kActorBytes> characterProperties = compiledCharacterProperties();
+    // The esper properties the battle reads for every esper number, from BattleStart::esperProperties.
+    std::span<const EsperProperties, kEsperNumbers> esperProperties = compiledEsperProperties();
+    // The command properties the battle reads for every command byte, from BattleStart::commandProperties.
+    std::span<const BattleCommandProperties, kCommandBytes> commandProperties = compiledBattleCommandProperties();
+    // The spell-order run the battle reads for each setting, from BattleStart::magicOrderRun.
+    MagicOrderRun magicOrderRun = compiledMagicOrderRun();
+    // The random pick's run its two tests read for every command byte, from BattleStart::randomPickRun.
+    RandomPickRun randomPickRun = compiledRandomPickRun();
+    // The experience run the level check reads at a win, from BattleStart::levelUpExpRun.
+    LevelUpExpRun levelUpExpRun = compiledLevelUpExpRun();
+    // The item table's run the win's drop reads for every fallen slot, from BattleStart::monsterItemsRun.
+    MonsterItemsRun monsterItemsRun = compiledMonsterItemsRun();
+    // The run a dance reads for the background shown, from BattleStart::danceKeptRun.
+    DanceKeptRun danceKeptRun = compiledDanceKeptRun();
 
     // What the battle's actions have used up or learned so far.
     BattlerSet desperationUsed;                           // party members who have used theirs
@@ -842,6 +1089,11 @@ struct BattleState {
     // The commands the player has finished choosing, waiting for the battle to take them in
     // (battle/player_intake.h).
     std::deque<PlayerAction> chosenActions;
+
+    // The jump past a table the battle's step reached (battle/past_a_table.h): a level-up's esper bonus or a command
+    // past its table. Empty in a battle that jumps past nothing. The step that records one does nothing more, and
+    // the battle is run on from the step's start by the cartridge's own battle program (battle/battle_sim.h).
+    std::optional<JumpPastATable> handedToTheCartridge;
 
     // In the final battle, the record indices of the party members waiting to take a fallen
     // fighter's place, in the order the player chose them.

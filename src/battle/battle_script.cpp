@@ -1,8 +1,12 @@
 #include "battle/battle_script.h"
 
 #include <cstddef>
+#include <optional>
+#include <span>
 #include <utility>
 #include <variant>
+
+#include "battle/battle_requests.h"
 
 namespace ostinato::battle {
 
@@ -49,6 +53,23 @@ std::vector<BattleScriptCommand> BattleScriptBuilder::take() {
     animationSlot_.reset();
     lastParamsAttacker_.reset();
     return std::exchange(commands_, {});
+}
+
+std::optional<OnlyAWait> onlyAWait(std::span<const BattleScriptCommand> script) {
+    if (script.size() != 1) {
+        return std::nullopt;
+    }
+    if (const auto* wait = std::get_if<Wait>(&script.front())) {
+        return OnlyAWait{.frames = wait->frames, .theBattlesOwn = false};
+    }
+    if (const auto* wait = std::get_if<BattleWait>(&script.front())) {
+        return OnlyAWait{.frames = wait->frames, .theBattlesOwn = true};
+    }
+    return std::nullopt;
+}
+
+std::optional<OnlyAWait> onlyAWait(const RunBattleScript& script) {
+    return onlyAWait(std::span<const BattleScriptCommand>(script.commands));
 }
 
 }  // namespace ostinato::battle

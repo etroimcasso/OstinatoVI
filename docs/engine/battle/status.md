@@ -21,7 +21,8 @@ The rules, and the line of the original each is read from, are in
 | `src/battle/battle_hooks.h` | `BattleHooks`: `statusEffect` and `applyPendingStatuses` one call each into `status.h` |
 | `src/battle/command_executor.h` | `CommandExecutor`: `applyStatusChanges` and `checkNearFatal` one call each into `status.h` |
 | `src/battle/battle_state.h` | `Battler::status`, `statusesToSet`, `statusesToClear`, `inflictableStatuses`, `statusForCounter`, `nearFatalSpellAvailable`, `relicEffects5` |
-| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::statusChanges()` and `statusEffect()`, the cartridge's routines over a `DamageScenario`; `portStatusChanges()`, `portStatusEffect()`, `differences()`; `drawStatusChangesScenario()`, `drawStatusEffectScenario()`; `DamageOracle::replay()` for a recorded call of either |
+| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::statusChanges()` and `statusEffect()`, the cartridge's routines over a `DamageScenario`; `DamageOracle::replay()` for a recorded call of either |
+| `tools/damage-trace/src/scenarios/status/status.h` | `portStatusChanges()`, `portStatusEffect()`, their results and `differences()`; `drawStatusChangesScenario()`, `drawStatusEffectScenario()` |
 
 ## Using the battle's statuses
 

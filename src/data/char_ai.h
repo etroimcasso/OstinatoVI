@@ -62,6 +62,8 @@ struct CharAiSlot {
     }
 
     constexpr bool isEmpty() const { return character.isEmpty(); }
+    // Whether the slot gives its character a place of its own: an x of $FF gives none.
+    constexpr bool hasPlace() const { return x != 0xFF; }
 };
 
 static_assert(sizeof(CharAiSlot) == 5,

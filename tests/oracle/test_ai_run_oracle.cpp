@@ -41,7 +41,7 @@ TEST(AiRunOracleTest, ReadyingEveryScriptIntoAnEmptySlot) {
             s.state.at(kEmptyMonsterSlot).aiScript = script;
             const AiScriptPlaces guest = oracle.readyAi(s, kEmptyMonsterSlot);
             battle::readyAi(s.state, kEmptyMonsterSlot);
-            ASSERT_EQ(trace::differences(trace::portScriptPlaces(s.state, kEmptyMonsterSlot), guest), "")
+            ASSERT_EQ(trace::differences(trace::portScriptPlaces(s.state, kEmptyMonsterSlot, oracle.scriptPlaces()), guest), "")
                 << "script " << script;
         }
     });
@@ -93,7 +93,7 @@ std::string sixTurns(trace::DamageOracle& oracle, const AiScenario& s, std::uint
     for (int turn = 0; turn < 6; ++turn) {
         const std::uint8_t rngBefore = port.rng.position();
         const AiRunResult guest = turn == 0 ? oracle.aiTurn(s) : oracle.nextAiTurn(s.actor);
-        const AiRunResult ours = trace::portAiTurn(port, s.actor);
+        const AiRunResult ours = trace::portAiTurn(port, s.actor, oracle.scriptPlaces());
         const std::string differences = trace::differences(ours, guest);
         if (!differences.empty()) {
             return differenceIn(differences, script, turn, s);
@@ -144,7 +144,7 @@ TEST(AiRunOracleTest, EveryCounterattackPartOnEveryPathThroughItsGuardMatchesThe
                 const AiScenario s =
                     trace::drawAiRunScenario(rng, script, battle::BattlerSlot::monster(script % battle::kMonsterSlots), guard);
                 const AiRunResult guest = oracle.aiCounter(s);
-                const AiRunResult port = trace::portAiCounter(s);
+                const AiRunResult port = trace::portAiCounter(s, oracle.scriptPlaces());
                 const std::string difference = trace::differences(port, guest);
                 counts.note(difference.empty() ? "" : differenceIn(difference, script, path, s));
                 counts.count(guest, s.state.rng.position());

@@ -2,6 +2,7 @@
 
 #include "scenarios/battle/records.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -19,7 +20,7 @@
 #include "ostinato/esper_id.h"
 #include "ostinato/item_id.h"
 
-#include "cells/battle/state.h"
+#include "cartridge/cells/battle/state.h"
 #include "scenarios/common/draws.h"
 
 namespace ostinato::trace {
@@ -104,14 +105,14 @@ std::optional<AttackId> drawAttack(std::mt19937& rng, const battle::BattleState&
             std::vector<ItemId> items;
             for (const battle::BattleItem& item : state.inventory.items) {
                 const auto id = static_cast<std::uint8_t>(item.item);
-                const bool tool = id >= cells::kFirstToolItem && id - cells::kFirstToolItem < cells::kToolCount;
+                const bool tool = id >= cartridge::cells::kFirstToolItem && id - cartridge::cells::kFirstToolItem < cartridge::cells::kToolCount;
                 if (item.item != ItemId::EMPTY && (command != BattleCommandId::TOOLS || tool)) {
                     items.push_back(item.item);
                 }
             }
             if (items.empty()) {
                 return command == BattleCommandId::TOOLS
-                           ? static_cast<AttackId>(cells::kFirstToolItem + upTo(rng, cells::kToolCount - 1))
+                           ? static_cast<AttackId>(cartridge::cells::kFirstToolItem + upTo(rng, cartridge::cells::kToolCount - 1))
                            : static_cast<AttackId>(ItemId::EMPTY);
             }
             return static_cast<AttackId>(pick(rng, items));
@@ -157,6 +158,33 @@ battle::BattlerSet drawRecordTargets(std::mt19937& rng, const battle::BattleStat
         }
     }
     return side;
+}
+
+std::optional<battle::PlayerAction> drawPlayerRecordOf(std::mt19937& rng, const battle::BattleState& state,
+                                                       battle::BattlerSlot member, BattleCommandId command,
+                                                       std::optional<AttackId> attack) {
+    const battle::Battler& battler = state.at(member);
+    const bool held = std::any_of(battler.commands.begin(), battler.commands.end(), [&](const battle::MenuCommand& row) {
+        return row.usable && row.command == command;
+    });
+    if (!held) {
+        return std::nullopt;
+    }
+    if (!attack) {
+        attack = drawAttack(rng, state, battler, command);
+        if (!attack) {
+            return std::nullopt;
+        }
+    }
+    battle::PlayerAction record{.character = member,
+                                .command = command,
+                                .attack = *attack,
+                                .targets = drawRecordTargets(rng, state)};
+    if (command == BattleCommandId::X_MAGIC) {
+        record.secondAttack = drawAttack(rng, state, battler, command).value_or(*attack);
+        record.secondTargets = drawRecordTargets(rng, state);
+    }
+    return record;
 }
 
 std::optional<battle::PlayerAction> drawPlayerRecord(std::mt19937& rng, const battle::BattleState& state,

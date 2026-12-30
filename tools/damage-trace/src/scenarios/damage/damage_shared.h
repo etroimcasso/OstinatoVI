@@ -8,7 +8,7 @@
 #include "battle/battle_state.h"
 #include "battle/items_obtained.h"
 
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/damage/damage.h"
 
 namespace ostinato::trace::detail {

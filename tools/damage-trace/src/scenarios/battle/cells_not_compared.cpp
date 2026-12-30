@@ -10,13 +10,13 @@
 #include <cstdint>
 #include <span>
 
-#include "cells/battle/state.h"
-#include "cells/damage/per_target.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
 #include "scenarios/battle/battle_cells.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
+using namespace cartridge::cells;
 
 namespace {
 
@@ -28,9 +28,16 @@ constexpr std::uint8_t kMonsterSlotBits = 0x3F;                       // a battl
 constexpr std::uint8_t kSwirlSuppressedBit = 0x10;                    // $B0 bit 4
 constexpr std::uint8_t kNeverSetBits = 0x0B;                          // $B0 bits 3, 1 and 0
 constexpr std::uint8_t kVerdictHistoryBits = 0x7F;                    // below a verdict rotated into bit 7
-constexpr std::uint8_t kAboveTheHandBits = 0xF0;                      // an item record's fifth byte's top four
+constexpr std::uint8_t kAroundTheGenjiGloveBit = static_cast<std::uint8_t>(~kGenjiGloveByte);  // $2E6E,y but bit 4
 constexpr std::uint8_t kBelowTheShieldBit = 0x07;                     // an item record's flags' low three
-constexpr std::uint8_t kScriptedSetupOnBit = 0x80;                    // $2F49 bit 7
+
+// The party block's bytes the graphics program keeps for itself ($2EAE + 32 × slot, bytes 7-22 and 26-31).
+constexpr const char* kBlockGraphicsBytes =
+    "the party block's bytes 7-22, the graphics program's copies of the party's HP, MP and statuses, which are "
+    "compared where the battle keeps them (btlgfx_main.asm _c10fb6 :2157-2166, _c10df3 :1924-1946, _c10e67 "
+    ":1970-1983)";
+constexpr const char* kBlockAfterThePlace =
+    "the party block's bytes 26-31, the graphics program's own; the battle program reads none of them";
 
 constexpr CellsNotCompared kCellsNotCompared[] = {
     // --- direct page -----------------------------------------------------------------------------
@@ -55,13 +62,15 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
     {.at = kWorkRam + 0x00B4, .count = 4,
      .why = "the script command an action is shown with and the command, attack and second value being made, the "
             "action's: ExecCmd sets the first (:3096-3097), InitPlayerAction the rest (:394-396); the fourth, $00B7, "
-            "which ExecCmd does not set, is read carried and is on kCellsLeftAsTheMachineHasThem"},
-    {.at = kWorkRam + 0x00B8, .count = 2,
-     .why = "the targets of the action being made: an action that runs loads its own (InitPlayerAction :392-393), a "
-            "battler joining the line clears them (:489-490), a player's record sets them (:12662-12663), and "
-            "CheckRetal clears them for each battler it considers (:12532-12533); the one read of them carried into "
-            "a step is CreateAction's copy into the new action's slot (:12960-12961), held by the copy rule "
-            "(carriedTargetsCompared())"},
+            "which ExecCmd does not set, is one command's scratch — the hand's item plus one (:6958-6960), a "
+            "monster's special attack (:8193-8194), $FF (:3303, :3712), the Dance's background (:3724), the "
+            "sketched target (:9541), the dice (:10685-10694) — copied into the queued command's fourth byte "
+            "(_c235d4 :8562-8572, _c2629e :16132-16149), which the graphics program reads in nine routines, eleven "
+            "reads (btlgfx_main.asm GfxCmd_12 :22128-22129, GfxCmd_13 :22178-22179, GfxCmd_0b :24699-24700 and "
+            ":24722-24724, CmdAnim_26 :27420-27424, CmdAnim_13 :27734-27735, anim_command_attack :28327-28328, "
+            "DoMonsterAnim :45513-45514, get_mode_bit :45535, AnimType_2f :47873-47874) and the comparison decodes "
+            "at every one (cartridge/read/script_attack.cpp, script_monsters.cpp); the first fight on the real machine "
+            "reaches the $13, $0B and weapon-attack readers; $00B7 is on kCellsLeftAsTheMachineHasThem"},
     {.at = kWorkRam + 0x00BA, .count = 4,
      .why = "the aiming rules and the damage multipliers of the attack being made, the attack's: each attack sets its "
             "rules and multiplier, and every command clears the extra multiplier (ExecCmd :3098)"},
@@ -89,9 +98,6 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
      .why = "the attack's damage and the equipment sums of the last party member refreshed, at the start or in a "
             "loop step (UpdateEquip :2302-2304, CalcEquipEffect :2480 on); every attack writes its damage before it "
             "reads it"},
-    {.at = kWorkRam + 0x11DF,
-     .why = "the field's equipment effects, which the start's equipment sums OR into (CalcEquipEffect :2487-2488) "
-            "and the battle program reads nowhere"},
     {.at = kAvailableCharacters, .bits = static_cast<std::uint8_t>(~kShadowAvailableBit),
      .why = "the field's available characters but bit 3: the battle program tests and clears bit 3 alone "
             "(CheckBattleEnd :11958, ShadowLeaves' trb :11991) and reads no other"},
@@ -99,10 +105,12 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
      .why = "the field's timer flags but bit 5: the field's own timers', which CheckBattleEnd masks away "
             "(:11900-11901); the battle program reads the cell nowhere else"},
     // --- the graphics program's cells ------------------------------------------------------------
-    {.at = kWorkRam + 0x200D, .count = 18,
-     .why = "the monsters' names, their counts and the battlers shown, written for the graphics program "
-            "(UpdateMonsterGfxBuf :15223-15230) and read by the battle program only as a formation changes, "
-            "after it writes them (:13239)"},
+    {.at = kWorkRam + 0x200D, .count = 16,
+     .why = "the monsters' names and their counts, written for the graphics program (UpdateMonsterGfxBuf "
+            ":15223-15230)"},
+    {.at = kWorkRam + 0x201E,
+     .why = "the monsters shown, the graphics program's own (btlgfx_main.asm _c10fe0 :2204, _c19275 :22048, "
+            "GfxCmd_12 :22140, :22166), which the battle program reads at a formation change alone (:13239)"},
     {.at = kWorkRam + 0x2022, .count = 12,
      .why = "the gauges, Morph gauges and condemned numbers the graphics program shows, written from the battlers "
             "(UpdateCharGfxBuf :15153-15159)"},
@@ -117,12 +125,18 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
     {.at = kWorkRam + 0x2E75, .count = 3,
      .why = "the quantity and the fifth byte of the record LoadItemProp makes, each written for every record before "
             "it is copied (:13916, :13937, :15302, :15522, :16180; :13990, :14033), and the byte after it"},
-    {.at = kWorkRam + 0x2E78, .count = 0x30,
-     .why = "the party's HP, MP and statuses for the graphics program, written from the battlers (:15262)"},
+    {.at = kWorkRam + 0x2E78, .count = 0x20,
+     .why = "the party's HP, MP and their maxima for the graphics program's windows, written from the battlers "
+            "(UpdateCharGfxBuf :15261-15268); the port has no party windows to hand them to yet"},
     {.at = kWorkRam + 0x2EA8, .count = 4, .why = "the start's fill; named by no instruction of the battle program"},
-    {.at = kWorkRam + 0x2EAE, .count = 0x81,
-     .why = "the party's graphics, names and rows for the graphics program (:6745, :7603, :7887-7895) and the "
-            "command window setting (:6108-6110); the battle program never reads them"},
+    {.at = kWorkRam + 0x2EB5, .count = 16, .why = kBlockGraphicsBytes},
+    {.at = kWorkRam + 0x2ED5, .count = 16, .why = kBlockGraphicsBytes},
+    {.at = kWorkRam + 0x2EF5, .count = 16, .why = kBlockGraphicsBytes},
+    {.at = kWorkRam + 0x2F15, .count = 16, .why = kBlockGraphicsBytes},
+    {.at = kWorkRam + 0x2EC8, .count = 6, .why = kBlockAfterThePlace},
+    {.at = kWorkRam + 0x2EE8, .count = 6, .why = kBlockAfterThePlace},
+    {.at = kWorkRam + 0x2F08, .count = 6, .why = kBlockAfterThePlace},
+    {.at = kWorkRam + 0x2F28, .count = 6, .why = kBlockAfterThePlace},
     {.at = kWorkRam + 0x1869, .count = 0x200,
      .why = "the field's inventory, items then quantities, which the battle writes back only at its end (UpdateSRAM "
             ":12127-12148) — what the game keeps, compared once the battle closes — and a final-battle stage's start "
@@ -137,33 +151,25 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
      .why = "the battle message's four variables, written for each message before it is shown (:15291 and on)"},
     {.at = kWorkRam + 0x2F44,
      .why = "the monsters drawn see-through, the graphics program's, kept with Vanish (:11393, :11405)"},
-    {.at = kWorkRam + 0x2F47, .why = "the start's fill; named by no instruction of the battle program"},
-    {.at = kWorkRam + 0x2F49, .bits = kScriptedSetupOnBit,
-     .why = "$2F49 bit 7 and $2F4A, the scripted setup in force — the formation's own, or Gau's return "
-            "(LoadBattleProp :7973-7977, InitParty :7786-7792): the battle program reads them only as it places "
-            "the party (:7793-7795), and the opening places the setup's cast by them (btlgfx_main.asm:2111-2121, "
-            ":41253-41255); the port's start places the cast and leaves the monsters out of reach from the same "
-            "setup (setupInForce())"},
-    {.at = kWorkRam + 0x2F4A, .why = "the scripted setup in force, with $2F49 bit 7 (above)"},
     {.at = kWorkRam + 0x2F52, .why = "the start's fill; named by no instruction of the battle program"},
     {.at = kWorkRam + 0x2F55, .count = 0xAB, .why = "the start's fill; named by no instruction of the battle program"},
     // --- the party's lists -----------------------------------------------------------------------
     {.at = kWorkRam + 0x2687, .count = 256, .stride = 5, .bits = kBelowTheShieldBit,
      .why = "the low three bits of each inventory record's flags, which LoadItemProp never sets (:13987-14019): a slot "
             "holds them only when the items obtained merge in a place no record filled, copied whole "
-            "(btlgfx_main.asm:9469-9479), and whether the battle menus read them is theirs to say"},
-    {.at = kWorkRam + 0x268A, .count = 256, .stride = 5, .bits = kAboveTheHandBits,
-     .why = "the top four bits of each inventory record's fifth byte, $F for an item no hand check is made for "
-            "(LoadItemProp :13989-13990, :14016-14020) and 0 otherwise (:14021-14033); the menus test one party "
-            "slot's bit (btlgfx_main.asm:10957-10958, :20956-20960)"},
-    {.at = kWorkRam + 0x2B8A, .count = 8, .stride = 5, .bits = kAboveTheHandBits,
-     .why = "the top four bits of each hand record's fifth byte, as the inventory's (LoadItemProp :13989-14033)"},
+            "(btlgfx_main.asm _c14445 :9469-9478), and no reader tests them — the graphics program's record reads "
+            "are the item list's draws, which test the flags' bit 7 alone (GetTextColor :10699-10733), and the "
+            "battle hands the field the items and quantities alone (UpdateSRAM :12127-12148); the Item menu opened "
+            "and scrolled on the real machine reads no other bit"},
     {.at = kWorkRam + 0x202F, .count = 16, .stride = 3, .bits = kVerdictHistoryBits,
      .why = "below each command's gray bit, the verdicts of the refreshes before, rotated down (UpdateCmdList "
             ":13610-13611)"},
     {.at = kWorkRam + 0x208F, .count = 316, .stride = 4, .bits = kVerdictHistoryBits,
      .why = "below each spell's not-castable bit, the verdicts of the refreshes before, rotated down "
             "(UpdateEnabledMagic :14387-14393)"},
+    {.at = kGenjiGlove, .count = 4, .bits = kAroundTheGenjiGloveBit,
+     .why = "the start's fill around the Genji Glove bit until the slot's refresh writes the byte: every seated "
+            "slot's at the start, an empty slot's at a later final stage's refresh alone"},
     {.at = kWorkRam + 0x3082, .count = 2,
      .why = "the two cells after the party's lores, the start's fill; read as no spell by nothing (InitSpellList "
             "walks $3034-$3081, :14160-14198)"},
@@ -199,9 +205,6 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
     {.at = kWorkRam + 0x3A28, .count = 14,
      .why = "the script command, the AI's command, the targets, the script's block and the numerals' count: the "
             "action in flight's"},
-    {.at = kWorkRam + 0x3A47,
-     .why = "the top byte of $3A46: bit 7 set by a scene change (Cmd_20 :13210-13214) for the next formation's "
-            "load; the rest named by no instruction"},
     {.at = kWorkRam + 0x3A48, .count = 2, .why = "the targets an attack missed, the attack's"},
     {.at = kWorkRam + 0x3A4C,
      .why = "the cost the next attack takes, which every action sets (InitPlayerAction :408-409) and the attack "
@@ -253,12 +256,6 @@ constexpr CellsNotCompared kCellsNotCompared[] = {
     {.at = kWorkRam + 0x0100, .count = 0x100,
      .why = "the stack of a battle called from the machine's reset, the oracle's: return addresses and saved "
             "registers; the battle program names no cell of the page"},
-    // --- beyond the battle's cells ---------------------------------------------------------------
-    // An empty party slot's record offset is $FFFF, left by the start's fill: InitInventory reads its
-    // shield and weapon through it, sixteen bits wide, from bank $7F (:13919-13920, :13928-13929).
-    {.at = 0x7F161E, .count = 3,
-     .why = "an empty party slot's hands, read through its record offset $FFFF from bank $7F "
-            "(InitInventory :13919-13920, :13928-13929); the slot's hand records are not compared"},
 };
 
 // The stack and the interrupts' jump code, where the field calls the battle program from; and the
@@ -287,6 +284,10 @@ std::uint8_t notComparedBits(std::uint32_t cell) {
 
 bool onTheStack(std::uint32_t cell) {
     return (cell >= kStackFirst && cell < kStackEnd) || (cell >= kResetStackFirst && cell < kResetStackEnd);
+}
+
+bool onTheStackBelow(std::uint32_t cell, std::uint16_t frameBottom) {
+    return cell >= kStackFirst && cell < kWorkRam + frameBottom;
 }
 
 }  // namespace ostinato::trace

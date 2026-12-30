@@ -4,6 +4,8 @@
 #include <cassert>
 
 #include "battle/battle_state.h"
+#include "battle/field_battle_flags.h"
+#include "battle/field_direct_page.h"
 #include "data/attack_properties.h"
 #include "data/battle_tables.h"
 
@@ -22,14 +24,55 @@ constexpr AttackId kImpSpell = AttackId::IMP;
 constexpr AttackId kFirstEffectSpell = AttackId::SCAN;
 constexpr AttackId kFirstWhiteSpell = AttackId::CURE;
 
+// A spell's place is one byte: 256 places, the list's fifty-four first.
+constexpr std::size_t kSpellPlaces = 256;
+
 constexpr int kStepMineHalfHoursPerHour = 2;
 constexpr std::uint8_t kHalfHourMinutes = 30;
 
-int magicOrderOffset(AttackId spell, std::uint8_t setting) {
-    const auto& band = spell < kFirstEffectSpell  ? kBlackMagicOrder
-                       : spell < kFirstWhiteSpell ? kEffectMagicOrder
-                                                  : kWhiteMagicOrder;
-    return band[setting].offset;
+// A spell's place: its number plus the spell-order run's byte for its band (black, effect, white) at the
+// setting, kept to a byte. A setting of 6 or 7 reads the bytes after its band's six.
+std::uint8_t orderedPlace(AttackId spell, std::uint8_t setting, MagicOrderRun run) {
+    assert(setting < kMagicOrderSettings && "the spell-order setting is three bits");
+    const std::size_t band = spell < kFirstEffectSpell ? 0 : spell < kFirstWhiteSpell ? 1 : 2;
+    return static_cast<std::uint8_t>(static_cast<std::uint8_t>(spell) + run[band * kBlackMagicOrder.size() + setting]);
+}
+
+// The places past the list's fifty-four, and the cells of the field's they are. The places are laid out in
+// work RAM after the list, one byte each: place 67 is the byte after the battle background, 68 the field's
+// battle flags, 69-75 the seven bytes after them, and from place 96 on the field's direct page, saved there
+// while the battle runs (place 96 is the page's cell 0).
+constexpr std::size_t kByteAfterTheBackgroundPlace = 67;
+constexpr std::size_t kFieldFlagsPlace = 68;
+constexpr std::size_t kBytesAfterTheFieldFlagsPlace = 69;
+constexpr std::size_t kFieldDirectPagePlace = 96;
+
+constexpr bool inRun(std::size_t place, std::size_t first, std::size_t count) {
+    return place >= first && place < first + count;
+}
+
+[[maybe_unused]] constexpr bool inPageRun(std::size_t place, std::uint8_t firstCell, std::uint8_t lastCell) {
+    return place >= kFieldDirectPagePlace + firstCell && place <= kFieldDirectPagePlace + lastCell;
+}
+
+// Write `spell`'s number at `place`, a place past the list, into the field's cell it is.
+void writePastTheList(BattleState& state, std::size_t place, AttackId spell) {
+    const auto number = static_cast<std::uint8_t>(spell);
+    if (place == kByteAfterTheBackgroundPlace) {
+        state.byteAfterTheBackground = number;
+    } else if (place == kFieldFlagsPlace) {
+        state.fieldFlags = FieldBattleFlags{.bits = number};
+    } else if (inRun(place, kBytesAfterTheFieldFlagsPlace, kBytesAfterTheFieldFlags)) {
+        state.bytesAfterTheFieldFlags[place - kBytesAfterTheFieldFlagsPlace] = number;
+    } else {
+        // The order run's bytes place no spell anywhere else past the list (docs/contracts/battle_core.md).
+        assert((inPageRun(place, kScratchpadRunFirst, kScratchpadRunLast) ||
+                inPageRun(place, kMapRunFirst, kMapRunLast)) &&
+               "no spell order places a spell here");
+        if (place >= kFieldDirectPagePlace) {
+            state.fieldDirectPage.cells[place - kFieldDirectPagePlace] = number;
+        }
+    }
 }
 
 SpellListEntry entryFor(AttackId spell) {
@@ -80,17 +123,24 @@ void buildSpellLists(BattleState& state, game::PlayTime savedPlayTime) {
         }
     }
 
-    // Laid out by the spell-order setting, then closed up a row at a time.
-    std::array<std::optional<AttackId>, game::kLearnableSpells> ordered{};
-    for (std::size_t index = 0; index < known.size(); ++index) {
-        if (!known[index]) {
-            continue;
+    // Every known spell is placed by the spell-order setting, the last spell first, and where two spells take
+    // one place the earlier spell holds it. The list is the first fifty-four places, closed up a row at a
+    // time. A spell placed past them is not in the list, and its number is written into the field's cell the
+    // place is: under a setting of 6 or 7 most spells are placed past the list.
+    std::array<std::optional<AttackId>, kSpellPlaces> placed{};
+    for (std::size_t index = known.size(); index-- > 0;) {
+        if (known[index]) {
+            const auto spell = static_cast<AttackId>(index);
+            placed[orderedPlace(spell, state.config.magicOrder, state.magicOrderRun)] = spell;
         }
-        const auto spell = static_cast<AttackId>(index);
-        const int place = static_cast<int>(index) + magicOrderOffset(spell, state.config.magicOrder);
-        assert(place >= 0 && place < static_cast<int>(ordered.size()));
-        ordered[static_cast<std::size_t>(place)] = spell;
     }
+    for (std::size_t place = game::kLearnableSpells; place < placed.size(); ++place) {
+        if (placed[place]) {
+            writePastTheList(state, place, *placed[place]);
+        }
+    }
+    std::array<std::optional<AttackId>, game::kLearnableSpells> ordered{};
+    std::copy_n(placed.begin(), ordered.size(), ordered.begin());
     std::array<std::optional<AttackId>, game::kLearnableSpells> magic{};
     std::size_t next = 0;
     for (std::size_t row = 0; row < ordered.size(); row += kSpellsPerRow) {
@@ -134,12 +184,13 @@ void buildSpellLists(BattleState& state, game::PlayTime savedPlayTime) {
 void loadSpellList(BattleState& state, BattlerSlot slot) {
     Battler& battler = state.at(slot);
     SpellList& list = battler.spells;
-    const game::CharacterRecord& record = state.party.characters[*battler.record];
+    const game::CharacterRecord& record = state.recordOf(slot);
     const RelicEffect3Set relics = battler.relicEffects3;
 
-    list.esper = record.esper;
-    if (record.esper) {
-        const SpellListEntry summon = entryFor(static_cast<AttackId>(*record.esper));
+    // An equipped esper's number gives the attack its summon makes; with no esper the list keeps none.
+    list.esper = record.esper.isEquipped() ? std::optional(record.esper.summonedAs()) : std::nullopt;
+    if (list.esper) {
+        const SpellListEntry summon = entryFor(static_cast<AttackId>(*list.esper));
         list.summon = SpellListEntry{.spell = summon.spell,
                                      .targeting = summon.targeting,
                                      .mpCost = mpCostWith(summon.mpCost, relics)};

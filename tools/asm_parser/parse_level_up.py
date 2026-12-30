@@ -5,10 +5,21 @@ Port-time tooling (NOT a build/CI dependency). Leveling up is driven by seven
 tables that live with the field event code rather than the battle engine, and
 are imported by it:
 
-  Per-level progression (98 rows each, levels 2-99):
+  Per-level progression (98 rows each in the source, levels 2-99):
     * LevelUpExp (:1329, seg "level_up_exp") — experience deltas (.word)
     * LevelUpHP  (:1385, e6/f4a0)           — max-HP deltas
     * LevelUpMP  (:1441, e6/f502)           — max-MP deltas, forked by language
+
+  A level-up to level 1 reads the byte before each curve (DoLevelUp,
+  battle/battle_main.asm:15768-15773). Both bank maps load the segments
+  bushido_blitz_level, level_up_hp and level_up_mp back to back, so that byte
+  is BlitzLevelTbl's last before LevelUpHP and LevelUpHP's last before
+  LevelUpMP; the two curves are emitted with a level-1 row holding it
+  (assert_curves_follow_their_neighbors, check_level_one_bytes).
+
+  The level check at a level of 0 reads 64 KB from two bytes before LevelUpExp
+  (CheckLevelUp, battle/battle_main.asm:15717-15727); place_level_up_exp_run
+  finds that run on the cartridge for the region table.
 
   Ability learning:
     * BushidoLevelTbl (:1235, e6/f490) — the level each swdtech is learned at
@@ -28,7 +39,13 @@ Structural guarantees, hard-errored at emit time:
     branches are the same length as each other;
   * LearnAbilityTbl is the cumulative low-bit ramp (row i == 2^i - 1);
   * the level-99 experience value is the documented 11111 outlier;
-  * every CHAR_LEVEL_MOD index resolves to a real enumerator.
+  * every CHAR_LEVEL_MOD index resolves to a real enumerator;
+  * in both bank maps the three segments the curves and the table before them
+    lie in are consecutive, load into one memory area and carry no align,
+    offset or start on the two curves, and BlitzLevelTbl and LevelUpHP each
+    end the one segment that holds them;
+  * with the cartridge to hand, the byte before each English curve on it is
+    the level-1 row emitted.
 
 Python 3 standard library only; targets 3.9+.
 
@@ -40,7 +57,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import glob
 import os
+import re
 import sys
 
 import common
@@ -48,8 +67,9 @@ import parse_battle_main_tables as pbmt
 import parse_const_enums as pce
 from common import ParseError
 
-LEVEL_ROWS = 98          # levels 2..99
+LEVEL_ROWS = 98          # the source's rows, levels 2..99
 FIRST_LEVEL = 2
+FIRST_CURVE_LEVEL = 1    # the curves' emitted rows run from level 1
 MAX_LEVEL = 99
 LEVEL_99_EXP = 11111     # the documented outlier at the top of the ramp
 ABILITY_SLOTS = 8        # 8 swdtechs / 8 blitzes
@@ -197,6 +217,9 @@ def read_tables(paths):
                              .format(value))
         mod_names.append(mod_by_value[value])
 
+    level_one = read_level_one_rows(paths["source_root"],
+                                    {"blitz": blitz, "hp": hp})
+
     return {
         "level_mod": level_mod,
         "level_mod_signed": [pbmt.to_signed8(v) for v in level_mod],
@@ -210,7 +233,211 @@ def read_tables(paths):
         "hp": hp,
         "mp_en": mp_en,
         "mp_jp": mp_jp,
+        "hp_level_1": level_one["hp"],
+        "mp_level_1": level_one["mp"],
     }
+
+
+# --- the curves' level-1 rows ---------------------------------------------------
+
+# The segments a level-up's two curves lie in, after the one before them, each
+# with the table that ends it, in the order both bank maps load them. A
+# level-up to level 1 reads the byte before each curve, which is the last byte
+# of the segment before it.
+CURVE_SEGMENTS = (("bushido_blitz_level", "BlitzLevelTbl"),
+                  ("level_up_hp", "LevelUpHP"),
+                  ("level_up_mp", "LevelUpMP"))
+BANK_MAPS = ("ff6-en.cfg", "ff6-jp.cfg")
+# The attributes that place a segment anywhere but straight after the one
+# before it in its memory area.
+_PLACING_ATTRIBUTES = ("align", "offset", "start")
+_RE_SEGMENT_ENTRY = re.compile(r"^([A-Za-z0-9_]+)\s*:\s*(.*?)\s*;$")
+_RE_SEGMENT_OPENING = re.compile(r'^\.segment\s+"([^"]+)"$')
+
+
+def read_bank_map_segments(path):
+    """The entries of a bank map's `segments` block, in order: one
+    (name, {attribute: value}, line number) per entry."""
+    with open(path, "r", encoding="utf-8") as fh:
+        lines = fh.readlines()
+    entries = []
+    inside = False
+    for lineno, raw in enumerate(lines, start=1):
+        text = raw.split("#", 1)[0].strip()
+        if not text:
+            continue
+        if not inside:
+            inside = text == "segments {"
+            continue
+        if text == "}":
+            return entries
+        match = _RE_SEGMENT_ENTRY.match(text)
+        if match is None:
+            raise ParseError(path, lineno, "unexpected segments line {!r}"
+                             .format(text))
+        attributes = {}
+        for part in match.group(2).split(","):
+            key, _, value = part.partition("=")
+            attributes[key.strip()] = value.strip()
+        entries.append((match.group(1), attributes, lineno))
+    raise ParseError(path, 0, "no closed segments block")
+
+
+def assert_curves_follow_their_neighbors(source_root):
+    """Hard-errors unless, in both bank maps, the three CURVE_SEGMENTS are
+    consecutive entries that load into one memory area with no align, offset
+    or start on the two curves — so each curve begins on the byte after the
+    segment before it ends."""
+    names = [segment for segment, _label in CURVE_SEGMENTS]
+    for bank_map in BANK_MAPS:
+        path = os.path.join(source_root, "cfg", bank_map)
+        entries = read_bank_map_segments(path)
+        order = [name for name, _attributes, _lineno in entries]
+        if names[0] not in order:
+            raise ParseError(path, 0, "segment {} not in the bank map"
+                             .format(names[0]))
+        first = order.index(names[0])
+        run = entries[first:first + len(names)]
+        if [name for name, _attributes, _lineno in run] != names:
+            raise ParseError(path, entries[first][2],
+                             "segments {} are not consecutive"
+                             .format(", ".join(names)))
+        areas = {attributes.get("load") for _name, attributes, _lineno in run}
+        if len(areas) != 1:
+            raise ParseError(path, entries[first][2],
+                             "segments {} load into {} memory areas, expected "
+                             "one".format(", ".join(names), len(areas)))
+        for name, attributes, lineno in run[1:]:
+            for key in _PLACING_ATTRIBUTES:
+                if key in attributes:
+                    raise ParseError(path, lineno,
+                                     "segment {} carries {} = {}, so it does "
+                                     "not begin where the one before it ends"
+                                     .format(name, key, attributes[key]))
+
+
+def assert_table_ends_its_segment(source_root, segment, label):
+    """Hard-errors unless `segment` is opened in exactly one place under src/
+    and `label` is the last table before the next segment change there — so
+    the segment's last byte is the table's last."""
+    openings = []
+    for path in sorted(glob.glob(os.path.join(source_root, "src", "**",
+                                              "*.asm"), recursive=True)):
+        with open(path, "r", encoding="utf-8") as fh:
+            lines = fh.readlines()
+        for i, raw in enumerate(lines):
+            match = _RE_SEGMENT_OPENING.match(common.strip_comment(raw)[0].strip())
+            if match is not None and match.group(1) == segment:
+                openings.append((path, lines, i))
+    if len(openings) != 1:
+        raise ParseError(source_root, 0, "segment {} is opened in {} places, "
+                         "expected one".format(segment, len(openings)))
+    path, lines, opened = openings[0]
+    last_label = None
+    for i in range(opened + 1, len(lines)):
+        text = common.strip_comment(lines[i])[0].strip()
+        if text.startswith(".segment") or text == ".popseg":
+            break
+        if text.endswith(":") and not text.startswith("@"):
+            last_label = text[:-1]
+    if last_label != label:
+        raise ParseError(path, opened + 1, "segment {} ends with {}, expected "
+                         "{}".format(segment, last_label, label))
+
+
+def read_level_one_rows(source_root, tables):
+    """The byte each curve's level-1 row holds: the last of the table before
+    it, the segments' order proved first."""
+    assert_curves_follow_their_neighbors(source_root)
+    for segment, label in CURVE_SEGMENTS[:2]:
+        assert_table_ends_its_segment(source_root, segment, label)
+    return {"hp": tables["blitz"][-1], "mp": tables["hp"][-1]}
+
+
+def check_level_one_bytes(source_root, tables, rom):
+    """Hard-errors unless the byte before each English curve on the cartridge
+    is the level-1 row emitted for it. Each curve's bytes must occur once in
+    the bank the English bank map loads its segment into."""
+    import parse_monster_sprites
+
+    asm = os.path.join(source_root, "src", "field", "event.asm")
+    for segment, key, level_one in (("level_up_hp", "hp", tables["hp_level_1"]),
+                                    ("level_up_mp", "mp_en",
+                                     tables["mp_level_1"])):
+        curve = bytes(tables[key])
+        bank = parse_monster_sprites.read_segment_bank(source_root, segment)
+        places = pbmt.places_in_bank(rom, bank, curve)
+        if len(places) != 1:
+            raise ParseError(asm, 0, "the {} curve's bytes occur {} times in "
+                             "bank ${:02X}, expected exactly once"
+                             .format(key, len(places), bank >> 16))
+        before = rom[common.hirom_file_offset(places[0] - 1)]
+        if before != level_one:
+            raise ParseError(asm, 0, "the byte before the {} curve (${:06X}) "
+                             "is {} on the cartridge, the level-1 row {}"
+                             .format(key, places[0] - 1, before, level_one))
+
+
+# --- the run the level check reads at a level of 0 -------------------------------
+
+# CheckLevelUp adds LevelUpExp's words with a sixteen-bit index that enters at
+# twice the level and steps down two until it is zero, reading from two bytes
+# before the table (battle/battle_main.asm:15717-15727). At a level of 0 the
+# index goes round through $FFFE, so the add reaches the 65,536 bytes from two
+# before the steps: the two bytes before them, the steps' 196 and the 65,338
+# after them, on into the next bank.
+LEVEL_UP_EXP_LEAD = 2
+LEVEL_UP_EXP_RUN = 0x10000
+
+
+def read_level_up_exp_bytes(source_root):
+    """The experience steps' 196 bytes, each word little-endian, in the
+    source's order."""
+    asm = os.path.join(source_root, "src", "field", "event.asm")
+    with open(asm, "r", encoding="utf-8") as fh:
+        lines = fh.readlines()
+    return bytes(b for word in pbmt.word_run(asm, lines, "LevelUpExp",
+                                             LEVEL_ROWS)
+                 for b in (word & 0xFF, word >> 8))
+
+
+def place_level_up_exp_run(source_root, rom):
+    """The run the level check reads at a level of 0: English only, read off
+    the cartridge.
+
+    The steps' 196 bytes must occur once in the bank the English bank map
+    loads `level_up_exp` into, and CheckLevelUp's `adc long,x` of the address
+    two bytes before them must occur once in the bank it loads `battle_code`
+    into. Returns one Placement of the 65,536 bytes, the steps' 196 proved.
+    """
+    import parse_font_metrics
+    import parse_monster_sprites
+
+    asm = os.path.join(source_root, "src", "field", "event.asm")
+    steps = read_level_up_exp_bytes(source_root)
+    if rom is None:
+        raise ParseError(asm, 0, "the experience steps' address is read off "
+                         "the cartridge — set FF6_VANILLA_ROM")
+    table_bank = parse_monster_sprites.read_segment_bank(source_root,
+                                                         "level_up_exp")
+    places = pbmt.places_in_bank(rom, table_bank, steps)
+    if len(places) != 1:
+        raise ParseError(asm, 0, "the experience steps' bytes occur {} times "
+                         "in bank ${:02X}, expected exactly once"
+                         .format(len(places), table_bank >> 16))
+    begin = places[0] - LEVEL_UP_EXP_LEAD
+    code_bank = parse_monster_sprites.read_segment_bank(source_root,
+                                                        "battle_code")
+    load = bytes([pbmt.ADC_LONG_X, begin & 0xFF, (begin >> 8) & 0xFF,
+                  (begin >> 16) & 0xFF])
+    loads = pbmt.places_in_bank(rom, code_bank, load)
+    if len(loads) != 1:
+        raise ParseError(asm, 0, "{} long adds of LevelUpExp-2 (${:06X}) in "
+                         "bank ${:02X}, expected CheckLevelUp's one"
+                         .format(len(loads), begin, code_bank >> 16))
+    return [parse_font_metrics.Placement(language="en", begin=begin,
+                                         size=LEVEL_UP_EXP_RUN,
+                                         proved=len(steps))]
 
 
 # --- rendering ---------------------------------------------------------------
@@ -221,11 +448,19 @@ _REGEN = ("//   python3 tools/asm_parser/parse_level_up.py \\\n"
           "//       --source-root  original-src\n")
 
 
-def _level_rows(entry, field, values):
+def _level_rows(entry, field, values, first=FIRST_LEVEL):
     return ",\n".join(
-        "    {}{{ .level = {}, .{} = {} }}".format(entry, FIRST_LEVEL + i,
+        "    {}{{ .level = {}, .{} = {} }}".format(entry, first + i,
                                                    field, v)
         for i, v in enumerate(values))
+
+
+def _curve_rows(level_one, source, values):
+    """A curve's rows from level 1: the byte before the table, named by the
+    table it is the last byte of, then the source's rows from level 2."""
+    return ("    // Level 1: the byte before the table, {}'s last.\n".format(source)
+            + _level_rows("LevelUpStatEntry", "gain", [level_one] + list(values),
+                          first=FIRST_CURVE_LEVEL))
 
 
 def render_inc(t):
@@ -285,24 +520,29 @@ def render_inc(t):
         "{{{{\n{}\n}}}};\n\n".format(
             LEVEL_ROWS, _level_rows("LevelUpExpEntry", "exp", t["exp"])))
 
+    curve_rows = LEVEL_ROWS + 1
     out.append(
         "// LevelUpHP (event.asm:1385, e6/f4a0): the max-HP gained on reaching\n"
-        "// each level.\n"
+        "// each level. A level-up to level 1 reads the byte before the table,\n"
+        "// the last of BlitzLevelTbl (the level the eighth blitz is learned at),\n"
+        "// which the bank map places directly before it.\n"
         "inline constexpr std::array<LevelUpStatEntry, {}> kLevelUpHp = "
         "{{{{\n{}\n}}}};\n\n".format(
-            LEVEL_ROWS, _level_rows("LevelUpStatEntry", "gain", t["hp"])))
+            curve_rows, _curve_rows(t["hp_level_1"], "BlitzLevelTbl", t["hp"])))
 
     out.append(
         "// LevelUpMP (event.asm:1441, e6/f502): the max-MP gained on reaching\n"
         "// each level. The Japanese release uses a different curve, so the\n"
-        "// table is selected by game version.\n"
+        "// table is selected by game version. A level-up to level 1 reads the\n"
+        "// byte before the table, the last of LevelUpHP (the HP gained on\n"
+        "// reaching 99), which the bank map places directly before it.\n"
         "inline constexpr std::array<LevelUpStatEntry, {}> kLevelUpMpEn = "
         "{{{{\n{}\n}}}};\n\n".format(
-            LEVEL_ROWS, _level_rows("LevelUpStatEntry", "gain", t["mp_en"])))
+            curve_rows, _curve_rows(t["mp_level_1"], "LevelUpHP", t["mp_en"])))
     out.append(
         "inline constexpr std::array<LevelUpStatEntry, {}> kLevelUpMpJp = "
         "{{{{\n{}\n}}}};\n".format(
-            LEVEL_ROWS, _level_rows("LevelUpStatEntry", "gain", t["mp_jp"])))
+            curve_rows, _curve_rows(t["mp_level_1"], "LevelUpHP", t["mp_jp"])))
 
     return "".join(out)
 
@@ -323,9 +563,12 @@ def render_fixture(t):
     out.append(pbmt._fixture_array("kExpectedBushidoLevel", t["bushido"]))
     out.append(pbmt._fixture_array("kExpectedBlitzLevel", t["blitz"]))
     out.append(pbmt._fixture_words("kExpectedLevelUpExp", t["exp"]))
-    out.append(pbmt._fixture_array("kExpectedLevelUpHP", t["hp"]))
-    out.append(pbmt._fixture_array("kExpectedLevelUpMPEn", t["mp_en"]))
-    out.append(pbmt._fixture_array("kExpectedLevelUpMPJp", t["mp_jp"]))
+    out.append(pbmt._fixture_array("kExpectedLevelUpHP",
+                                   [t["hp_level_1"]] + list(t["hp"])))
+    out.append(pbmt._fixture_array("kExpectedLevelUpMPEn",
+                                   [t["mp_level_1"]] + list(t["mp_en"])))
+    out.append(pbmt._fixture_array("kExpectedLevelUpMPJp",
+                                   [t["mp_level_1"]] + list(t["mp_jp"])))
     out.append("\n}  // namespace ostinato::test\n")
     return "".join(out)
 
@@ -334,10 +577,15 @@ def render_fixture(t):
 
 def run(paths, outs, check_only=False):
     t = read_tables(paths)
+    if common.find_vanilla_rom(paths["source_root"]) is not None:
+        check_level_one_bytes(paths["source_root"], t,
+                              common.load_vanilla_rom(paths["source_root"]))
     if check_only:
-        print("OK: level progression {} rows (exp/hp/mp-en/mp-jp), {} ability "
-              "slots x2, {} learn-flag rows, {} level modifiers; all resolve."
-              .format(LEVEL_ROWS, ABILITY_SLOTS, LEARN_FLAG_ROWS,
+        print("OK: {} experience steps from level {}, {} rows per curve "
+              "(hp/mp-en/mp-jp) from level {}, {} ability slots x2, {} "
+              "learn-flag rows, {} level modifiers; all resolve."
+              .format(LEVEL_ROWS, FIRST_LEVEL, LEVEL_ROWS + 1,
+                      FIRST_CURVE_LEVEL, ABILITY_SLOTS, LEARN_FLAG_ROWS,
                       LEVEL_MOD_ROWS))
         return 0
     _write(outs["inc"], render_inc(t))
@@ -367,6 +615,7 @@ def main(argv=None):
     root = args.source_root or "original-src"
     repo = args.repo_root
     paths = {
+        "source_root": root,
         "event_asm": os.path.join(root, "src", "field", "event.asm"),
         "battle_main_asm": os.path.join(root, "src", "battle",
                                         "battle_main.asm"),

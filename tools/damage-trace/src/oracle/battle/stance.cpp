@@ -1,21 +1,22 @@
-// A battler's advance wait ending, its ready stance among it, run on the cartridge over a laid loop step and
-// checked against the port.
+// A battler's advance wait ending, its ready stance among it, run on the cartridge over a laid loop step, on the
+// loop's own frame (the loop jumps to it, :130), and checked against the port.
 
 #include "oracle/damage_oracle.h"
 
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "oracle/routines.h"
+#include "cartridge/routines.h"
 #include "scenarios/battle/script_shown.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
-using namespace detail;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -26,20 +27,23 @@ std::string named(const std::string& what, const std::string& lines) {
 }  // namespace
 
 DamageOracle::StanceRun DamageOracle::stance(const StanceCase& c) {
-    byteAboveRngPosition_ = c.step.byteAboveRngPosition;
-    writeBattleState(c.step.state, c.step.boosts);
+    layer_.byteAboveRngPosition = c.step.byteAboveRngPosition;
+    writeBattleState(c.step.state);
     stanceScript_.clear();
     readingStanceScript_ = true;
     machine_.escapes()[kGraphicsKey].armed(true);
-    machine_.escapes()[kLoopHeadKey].armed(true);
+    // The loop jumps to the advance wait's end with the battler in X (:130) and the routine jumps back to the
+    // loop's head, where the call ends.
+    const RoutineOnTheLoopsFrame frame{.to = kGaugeFull,
+                                       .belowTheLoop = {},
+                                       .in = {.x = static_cast<std::uint8_t>(slotIndex(c.actor))},
+                                       .partyZLevel = c.step.state.partyZLevel,
+                                       .exitKey = kLoopHeadKey};
     StanceRun run;
-    run.cells = runAsItStands([] {}, [&] {
-        gaugeFull_(slotIndex(c.actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-    });
+    run.cells = runAsItStands([] {}, [&] { callOnItsFrame(frame); });
     machine_.escapes()[kGraphicsKey].armed(false);
-    machine_.escapes()[kLoopHeadKey].armed(false);
     readingStanceScript_ = false;
-    byteAboveRngPosition_.reset();
+    layer_.byteAboveRngPosition.reset();
     run.script = std::move(stanceScript_);
     stanceScript_.clear();
     return run;

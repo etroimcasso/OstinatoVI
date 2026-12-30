@@ -1,0 +1,20 @@
+# From first-fight.inputs's state: the first member's menu opens and waits, the cursor moves down to Item,
+# A opens the item list, the cursor moves down six times through the list, and B closes it.
+260 Down
+264 -
+300 A
+304 -
+340 Down
+344 -
+356 Down
+360 -
+372 Down
+376 -
+388 Down
+392 -
+404 Down
+408 -
+420 Down
+424 -
+460 B
+464 -

@@ -24,16 +24,16 @@
 #include "ostinato/character_prop_id.h"
 #include "ostinato/esper_id.h"
 
-#include "cells/ending/records.h"
+#include "cartridge/cells/ending/records.h"
 #include "oracle/ending/records_shared.h"
-#include "oracle/routines.h"
+#include "cartridge/routines.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/ending/records_shared.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
 
 namespace {
@@ -42,19 +42,6 @@ const TracedRoutine& kLearnGenjuMagicRoutine = kTracedRoutines[7];
 const TracedRoutine& kDoLevelUpRoutine = kTracedRoutines[8];
 }  // namespace
 
-namespace detail {
-
-std::optional<EsperId> esperOfByte(std::uint8_t value) {
-    if (value == kNoEsper) {
-        return std::nullopt;
-    }
-    if (value >= kEspers) {
-        throw std::runtime_error("the record's esper byte names no esper: " + std::to_string(value));
-    }
-    return static_cast<EsperId>(value + static_cast<std::uint8_t>(EsperId::RAMUH));
-}
-}  // namespace detail
-
 void DamageOracle::writeRecordScenario(const RecordScenario& scenario) {
     if (scenario.recordIndex >= game::kCharacterRecords) {
         throw std::logic_error("a record scenario names one of the sixteen records");
@@ -62,8 +49,7 @@ void DamageOracle::writeRecordScenario(const RecordScenario& scenario) {
     if (static_cast<std::size_t>(scenario.actor) >= game::kSpellLearners) {
         throw std::logic_error("a record scenario's spells are one of the first twelve characters'");
     }
-    const std::array<std::uint8_t, kRecordSize> bytes =
-        recordBytes(scenario.record, scenario.hpBoostBits, scenario.mpBoostBits);
+    const std::array<std::uint8_t, kRecordSize> bytes = recordBytes(scenario.record);
     writeBytes(retropp::MemoryRegion{.at = recordAt(scenario.recordIndex), .size = kRecordSize}, bytes);
     writeBytes(retropp::MemoryRegion{.at = spellListAt(scenario.actor),
                                          .size = static_cast<std::uint32_t>(game::kLearnableSpells)},
@@ -77,8 +63,8 @@ LevelUpResult DamageOracle::readLevelUpResult(std::size_t recordIndex) {
     return LevelUpResult{.level = readByte(at + kRecordLevel),
                          .maxHp = static_cast<std::uint16_t>(maxHp & kMaximumBits),
                          .maxMp = static_cast<std::uint16_t>(maxMp & kMaximumBits),
-                         .hpBoostBits = static_cast<std::uint8_t>(maxHp >> kBoostShift),
-                         .mpBoostBits = static_cast<std::uint8_t>(maxMp >> kBoostShift),
+                         .hpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(maxHp >> kBoostShift)),
+                         .mpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(maxMp >> kBoostShift)),
                          .vigor = readByte(at + kRecordVigor),
                          .speed = readByte(at + kRecordSpeed),
                          .stamina = readByte(at + kRecordStamina),
@@ -95,7 +81,7 @@ SpellLearningResult DamageOracle::readSpellLearningResult(CharacterPropId actor)
 }
 
 SpellLearningResult DamageOracle::learnFromEsper(const RecordScenario& scenario) {
-    if (!scenario.record.esper) {
+    if (!scenario.record.esper.isEquipped()) {
         throw std::logic_error("the spells learned from an esper are called for a record with one");
     }
     writeRecordScenario(scenario);
@@ -104,7 +90,7 @@ SpellLearningResult DamageOracle::learnFromEsper(const RecordScenario& scenario)
     writeByte(kPartyHasMagicite, kMagiciteBit);
     writeByte(kWinFlags, 0);
     call([&] {
-        learnGenjuMagic_(esperByte(scenario.record.esper),
+        routines_.learnGenjuMagic(scenario.record.esper.byte(),
                          static_cast<std::uint16_t>(recordAt(scenario.recordIndex) - kCharacterRecords),
                          kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
     });
@@ -118,7 +104,7 @@ LevelUpResult DamageOracle::levelUp(const RecordScenario& scenario) {
     }
     writeRecordScenario(scenario);
     call([&] {
-        doLevelUp_(static_cast<std::uint16_t>(recordAt(scenario.recordIndex) - kCharacterRecords), kWideIndexStatus,
+        routines_.doLevelUp(static_cast<std::uint16_t>(recordAt(scenario.recordIndex) - kCharacterRecords), kWideIndexStatus,
                    kBattleDataBank, kBattleDirectPage);
     });
     trace_->returnToFrame(kDoLevelUpRoutine);
@@ -169,14 +155,14 @@ std::string DamageOracle::replayRecordCall(const TracedCall& call, const TracedR
             return static_cast<std::uint16_t>(field(offset) | field(offset + 1) << 8);
         };
         s.record.maxHp = static_cast<std::uint16_t>(word(kRecordMaxHp) & kMaximumBits);
-        s.hpBoostBits = static_cast<std::uint8_t>(word(kRecordMaxHp) >> kBoostShift);
+        s.record.maxHpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(word(kRecordMaxHp) >> kBoostShift));
         s.record.maxMp = static_cast<std::uint16_t>(word(kRecordMaxMp) & kMaximumBits);
-        s.mpBoostBits = static_cast<std::uint8_t>(word(kRecordMaxMp) >> kBoostShift);
+        s.record.maxMpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(word(kRecordMaxMp) >> kBoostShift));
         s.record.vigor = field(kRecordVigor);
         s.record.speed = field(kRecordSpeed);
         s.record.stamina = field(kRecordStamina);
         s.record.magicPower = field(kRecordMagicPower);
-        s.record.esper = esperOfByte(input(at + kRecordEsper).value_or(kNoEsper));
+        s.record.esper = EquippedEsper::fromByte(input(at + kRecordEsper).value_or(kNoEsper));
         const LevelUpResult port = portLevelUp(s);
         writeRecordScenario(s);
         overlayWrites();
@@ -226,7 +212,7 @@ std::string DamageOracle::replayRecordCall(const TracedCall& call, const TracedR
     s.actor = static_cast<CharacterPropId>(*actor);
     s.recordIndex = *actor;
     s.record.actor = s.actor;
-    s.record.esper = esper;
+    s.record.esper = EquippedEsper::of(*esper);
     s.magicPoints = *magicPoints;
     for (std::size_t spell = 0; spell < game::kLearnableSpells; ++spell) {
         s.spells.progress[spell] = input(spellListAt(s.actor) + static_cast<std::uint32_t>(spell)).value_or(0);

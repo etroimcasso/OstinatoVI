@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -16,15 +17,28 @@
 #include <vector>
 
 #include "battle/actions.h"
+#include "battle/automatic_actions.h"
 #include "battle/battle_end.h"
+#include "battle/battle_hooks.h"
 #include "battle/battle_sim.h"
+#include "battle/command_executor.h"
+#include "battle/past_a_table.h"
+#include "battle/presentation.h"
 #include "battle/morph.h"
 #include "data/battle_magic_points.h"
 #include "data/battle_tables.h"
 #include "data/formations.h"
 #include "game/battle_switches.h"
 #include "ostinato/text_class.h"
+#include "battle_test_support.h"
 #include "party_test_support.h"
+#include "vanilla_rom.h"
+
+#include "cartridge/battle.h"
+#include "cartridge/battle_run.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/read/shown_battle.h"
 
 namespace ostinato::test {
 namespace {
@@ -169,6 +183,59 @@ TEST(BattleSim, TimeRunsThroughAnAnimationWhileTheLoopWaits) {
     EXPECT_EQ(battle.state().rng.position(), rngBefore);
 }
 
+TEST(BattleSim, TheBytesTheFirstMembersSheetLeftAreTakenInBeforeTheStep) {
+    // The graphics program's frame comes before the loop's body (battle_main.asm:72-73, btlgfx_main.asm:392-409):
+    // what a load or a redraw of the first party member's sheet left past the records is what the step reads.
+    struct Watching : battle::NullExecutor {
+        std::optional<battle::PastTheRecords> seen;
+        std::vector<battle::BattleScriptCommand> execute(BattleState& state, std::optional<BattlerSlot>,
+                                                         const battle::Action&) override {
+            seen = state.pastTheRecords;
+            return {};
+        }
+    };
+    Watching executor;
+    BattleSim battle(startFor(FormationId::LOBO), threeMembers(), {}, noNames(), noSprites(), executor);
+    // An action for the loop's next step to run.
+    battle::addImmediateAction(battle.state(),
+                               battle::SpellWithoutCaster{.spell = AttackId::LIFE, .target = BattlerSlot::monster(0)});
+    battle::PastTheRecords left;
+    left.weaponBelowTheFirst = static_cast<ItemId>(0xA7);
+    left.recordForNoRecord.hp = 0x1234;
+    battle.tick(BattleInput{.pastTheRecords = left});
+    ASSERT_TRUE(executor.seen.has_value());
+    EXPECT_EQ(*executor.seen, left);
+    EXPECT_EQ(battle.state().pastTheRecords, left);
+
+    // A tick with none leaves the battle's own bytes.
+    battle.state().pastTheRecords.maxHpHighByteBelowTheFirst = 0x40;
+    battle.tick(BattleInput{});
+    EXPECT_EQ(battle.state().pastTheRecords.maxHpHighByteBelowTheFirst, 0x40);
+
+    // They are taken on a tick the loop does not step, too.
+    battle::PastTheRecords later;
+    later.maxMpHighByteBelowTheFirst = 0x80;
+    battle.tick(BattleInput{.presentationIdle = false, .pastTheRecords = later});
+    EXPECT_EQ(battle.state().pastTheRecords, later);
+}
+
+TEST(BattleSim, TheActorTheFrameLeavesIsTakenEachTick) {
+    // A refresh reads the byte last left below the first record (RecordBelowTheFirst::actor): the frame's work's
+    // when the host hands one, the frame interrupt's when it hands none. Each tick takes the frame's own, before
+    // its step, and keeps none from a tick before.
+    constexpr std::uint8_t kCommandTheClockTookIn = 0x1D;
+    battle::NullExecutor executor;
+    BattleSim battle(startFor(FormationId::LOBO), threeMembers(), {}, noNames(), noSprites(), executor);
+    EXPECT_EQ(battle.state().actorLeftBelowTheRecords, std::nullopt);
+    battle.tick(BattleInput{.actorLeftBelowTheRecords = kCommandTheClockTookIn});
+    EXPECT_EQ(battle.state().actorLeftBelowTheRecords, kCommandTheClockTookIn);
+    battle.tick(BattleInput{});
+    EXPECT_EQ(battle.state().actorLeftBelowTheRecords, std::nullopt);
+    // On a tick the loop does not step, too.
+    battle.tick(BattleInput{.presentationIdle = false, .actorLeftBelowTheRecords = kCommandTheClockTookIn});
+    EXPECT_EQ(battle.state().actorLeftBelowTheRecords, kCommandTheClockTookIn);
+}
+
 TEST(BattleSim, StoppedTimeHoldsTheGaugesButTheLoopStillSteps) {
     battle::NullExecutor executor;
     BattleSim battle(startFor(FormationId::LOBO), threeMembers(), {}, noNames(), noSprites(), executor);
@@ -178,6 +245,105 @@ TEST(BattleSim, StoppedTimeHoldsTheGaugesButTheLoopStillSteps) {
     battle.tick(BattleInput{.timeRunning = false, .presentationIdle = true});
     EXPECT_EQ(battle.state().turnCounter, turnsBefore);
     EXPECT_NE(battle.state().rng.position(), rngBefore);
+}
+
+TEST(BattleSim, ARandomRageTakenInOnAnOpeningFramePicksFromTheStartsPosition) {
+    // The opening's frames run the clock (WaitFrame btlgfx_main.asm:425-439), so a record that lands on one is taken
+    // in with the random numbers where the start's rolls left them; the loop's first advance comes as the loop is
+    // entered (BattleLoop :67-68), on the first frame the presentation is idle, before that frame's clock.
+    struct Rager : battle::NullExecutor {
+        AttackId chooseRageAttack(BattleState& state, BattlerSlot rager, AttackId) override {
+            return battle::chooseRageAttack(state, rager);
+        }
+    };
+    Rager executor;
+    const battle::BattleStart start = startFor(FormationId::LOBO);
+    BattleSim battle(start, threeMembers(), {}, noNames(), noSprites(), executor);
+    battle.takeRequests();
+    const std::uint8_t startsPosition = positionTheStartsRollsLeave(start, battle.state());
+    const std::vector<MonsterId> known{MonsterId::GUARD, MonsterId::SOLDIER, MonsterId::TEMPLAR};
+    battle.state().ragesKnown = known;
+
+    const BattlerSlot terra = BattlerSlot::character(0);
+    battle.tick(BattleInput{.timeRunning = true,
+                            .presentationIdle = false,
+                            .playerActions = {{.character = terra,
+                                               .command = BattleCommandId::RAGE,
+                                               .attack = AttackId::NONE,
+                                               .targets = BattlerSet::of(BattlerSlot::monster(0))}}});
+    const std::size_t pick = (rngByte(static_cast<std::uint8_t>(startsPosition + 1)) * known.size()) >> 8;
+    EXPECT_EQ(battle.state().at(terra).fightsAs, known[pick]);
+    // The pick and its coin.
+    EXPECT_EQ(battle.state().rng.position(), static_cast<std::uint8_t>(startsPosition + 2));
+
+    // The first idle tick enters the loop, and its step plays Terra's ready stance, waiting on its script.
+    battle.tick(BattleInput{.timeRunning = true, .presentationIdle = true});
+    ASSERT_TRUE(battle.state().waitingForScript.has_value());
+    EXPECT_EQ(battle.state().rng.position(), static_cast<std::uint8_t>(startsPosition + 3));
+    // The script done, the step ends with its own advance.
+    battle.tick(BattleInput{.timeRunning = true, .presentationIdle = true});
+    EXPECT_FALSE(battle.state().waitingForScript.has_value());
+    EXPECT_EQ(battle.state().rng.position(), static_cast<std::uint8_t>(startsPosition + 4));
+}
+
+TEST(BattleSim, AJumpAnsweredInTheOpeningFacesTheBattleMessagesTargets) {
+    // A Jump's ready stance faces the targets the top place holds (_gaugefull :5773-5780). Through the opening the
+    // start's battle message holds it (InitBattle :6158-6161), storing the slots the setup in force seats — Gau
+    // coming back takes the first empty one (InitParty :7812-7830) — over the byte the field left above them.
+    constexpr std::uint8_t kFieldsByte = 0x8F;
+    std::optional<FormationId> roomForGau;
+    for (const FormationEntry& entry : formations()) {
+        const FormationAux& aux = getFormationAux(entry.id);
+        if (entry.id < FormationId::UNUSED_574 && entry.record.slotEmpty(battle::kMonsterSlots - 1) &&
+            !entry.record.slotEmpty(0) && static_cast<int>(entry.record.monsterId(0)) < 256 &&
+            !aux.characterAiEnabled() && !aux.preemptiveDisabled() && (aux.backPossible() || aux.pincerPossible())) {
+            roomForGau = entry.id;
+            break;
+        }
+    }
+    ASSERT_TRUE(roomForGau.has_value());
+    game::Party party = threeMembers();
+    party.characters[7] = startingRecord(CharacterPropId::GAU);
+    const BattlerSlot terra = BattlerSlot::character(0);
+    battle::NullExecutor executor;
+    for (std::uint8_t frames = 0; frames < 60; ++frames) {
+        battle::BattleStart start = startFor(*roomForGau);
+        start.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, /*onTheVeldt=*/true, false);
+        start.targetsMonstersByteAtEntry = kFieldsByte;
+        start.playTimeFrames = frames;
+        BattleSim battle(start, party, {}, noNames(), noSprites(), executor);
+        if (battle.state().immediateActions.empty()) {
+            continue;
+        }
+        battle.takeRequests();
+        battle.state().at(terra).gauge.setNearlyFull();
+        battle.tick(BattleInput{.timeRunning = true,
+                                .presentationIdle = false,
+                                .playerActions = {{.character = terra,
+                                                   .command = BattleCommandId::JUMP,
+                                                   .targets = BattlerSet::of(BattlerSlot::monster(0))}}});
+        std::optional<BattlerSet> faced;
+        for (int frame = 0; frame < 200 && !faced; ++frame) {
+            battle.tick(BattleInput{.timeRunning = true, .presentationIdle = true});
+            for (const BattleRequest& request : battle.takeRequests()) {
+                const auto* script = std::get_if<battle::RunBattleScript>(&request);
+                if (script == nullptr) {
+                    continue;
+                }
+                for (const battle::BattleScriptCommand& command : script->commands) {
+                    const auto* stance = std::get_if<battle::ReadyStance>(&command);
+                    if (stance != nullptr && stance->actor == terra && stance->command == BattleCommandId::JUMP) {
+                        faced = stance->targets;
+                    }
+                }
+            }
+        }
+        ASSERT_TRUE(faced.has_value());
+        EXPECT_EQ(faced->characters.bits, 0x08);  // Gau's slot
+        EXPECT_EQ(faced->monsters.bits, kFieldsByte);
+        return;
+    }
+    FAIL() << "no start made a battle message";
 }
 
 TEST(BattleSim, AScriptedBattleToAWin) {
@@ -265,6 +431,52 @@ TEST(BattleSim, AWonFinalBattleStageScrollsOnToTheNext) {
     EXPECT_TRUE(std::holds_alternative<battle::BattleEnded>(executor.ends[0]));
 }
 
+TEST(BattleSim, TheNextStageStartsAsTheScrollsFramesEndWithTheClocksStepped) {
+    // BtlGfx_0c btlgfx_main.asm:120-149 spends kFinalBattleScrollFrames frames with battle time stopped, and the
+    // next stage's start, entered as it returns, crosses one more frame's interrupt before it seeds its random
+    // numbers from the play clock (InitBattle :6056-6067, :6088-6090): the stage starts on the tick
+    // kFramesFromTheScrollToTheNextStage ticks after the stage's end, the play clock and the frame count stepped
+    // on every one of them and nothing else of battle time run.
+    HitsExecutor executor;
+    executor.partyDamage = 65535;
+    executor.monsterDamage = 0;
+    battle::BattleStart start = startFor(kFinalBattleFormations[0]);
+    start.finalBattleOrder = {0, 1, 2};
+    BattleSim battle(start, threeMembers(), {}, noNames(), noSprites(), executor);
+    std::vector<battle::PlayerAction> answers;
+    bool scrolled = false;
+    for (int frame = 0; frame < 20000 && !scrolled; ++frame) {
+        battle.tick(BattleInput{.playerActions = std::exchange(answers, {})});
+        for (BattleRequest& request : battle.takeRequests()) {
+            if (const auto* menu = std::get_if<battle::OpenBattleMenu>(&request)) {
+                answers.push_back({.character = menu->character, .command = BattleCommandId::FIGHT,
+                                   .targets = battle.state().alive.monstersOnly()});
+            }
+            scrolled = scrolled || std::holds_alternative<battle::ScrollFinalBattleBackground>(request);
+        }
+    }
+    ASSERT_TRUE(scrolled);
+    ASSERT_EQ(battle.state().formation, kFinalBattleFormations[0]);
+    const std::uint8_t frameCountAtTheEnd = battle.state().frameCount;
+    const std::uint8_t gaugeAtTheEnd = battle.state().at(BattlerSlot::character(0)).gauge.meter();
+    for (int tick = 1; tick < battle::kFramesFromTheScrollToTheNextStage; ++tick) {
+        battle.tick(BattleInput{.timeRunning = true, .presentationIdle = true});
+        EXPECT_EQ(battle.state().formation, kFinalBattleFormations[0]) << tick;
+        EXPECT_TRUE(battle.takeRequests().empty()) << tick;
+    }
+    EXPECT_EQ(battle.state().frameCount,
+              static_cast<std::uint8_t>(frameCountAtTheEnd + battle::kFramesFromTheScrollToTheNextStage - 1));
+    EXPECT_EQ(battle.state().at(BattlerSlot::character(0)).gauge.meter(), gaugeAtTheEnd);
+    battle.tick(BattleInput{.timeRunning = true, .presentationIdle = true});
+    EXPECT_EQ(battle.state().formation, kFinalBattleFormations[1]);
+    EXPECT_EQ(battle.state().frameCount,
+              static_cast<std::uint8_t>(frameCountAtTheEnd + battle::kFramesFromTheScrollToTheNextStage));
+    const std::vector<BattleRequest> requests = battle.takeRequests();
+    ASSERT_EQ(requests.size(), 1u);
+    EXPECT_TRUE(std::holds_alternative<battle::RunBattleScript>(requests.front()));
+    EXPECT_FALSE(battle.result().has_value());
+}
+
 // HitsExecutor's hits, with the Morph meter run down on every time update and the battle's end played by
 // the battle's own rules (battle/morph.h, battle/battle_end.h).
 struct EndingExecutor : HitsExecutor {
@@ -274,13 +486,19 @@ struct EndingExecutor : HitsExecutor {
     }
 };
 
-// The frames a script holding one Wait and nothing else asks for; nothing for any other script.
+// The frames a script holding one wait and nothing else asks for, the graphics program's own or the
+// battle's; nothing for any other script.
 std::optional<int> waitFrames(const battle::RunBattleScript& script) {
     if (script.commands.size() != 1) {
         return std::nullopt;
     }
-    const auto* wait = std::get_if<battle::Wait>(&script.commands.front());
-    return wait != nullptr ? std::optional<int>{wait->frames} : std::nullopt;
+    if (const auto* wait = std::get_if<battle::Wait>(&script.commands.front())) {
+        return wait->frames;
+    }
+    if (const auto* wait = std::get_if<battle::BattleWait>(&script.commands.front())) {
+        return wait->frames;
+    }
+    return std::nullopt;
 }
 
 TEST(BattleSim, TheNextFinalBattleStageCountsOnFromThePlayClockTheEndLeft) {
@@ -564,6 +782,450 @@ TEST(BattleSim, NothingRunsOnceTheBattleIsOver) {
     battle.tick(BattleInput{});
     EXPECT_EQ(battle.state().turnCounter, turns);
     EXPECT_TRUE(battle.takeRequests().empty());
+}
+
+
+// --- a battle that can jump past a table --------------------------------------------------------
+
+// Terra against Lobo, her record holding a command row past the battle's fifty-two command bodies, so the battle can
+// reach a jump past the command table (battle::jumpsArePossible()).
+game::Party terraWithACommandPastTheTable() {
+    game::Party party = battleWithParty({CharacterPropId::TERRA}).party;
+    party.characters[static_cast<std::size_t>(CharacterPropId::TERRA)].commands[3] =
+        static_cast<BattleCommandId>(battle::kCommandTableRows);
+    return party;
+}
+
+battle::BattleStart againstLobo() {
+    battle::BattleStart start;
+    start.formation = FormationRef::of(FormationId::LOBO);
+    return start;
+}
+
+// A battle that can reach a jump is run on the cartridge's battle program beside the port's from the first tick: the
+// run begins before that tick's frame, parks at the opening's graphics call and spends the tick's frame on it, and a
+// battle that cannot reach one has no run.
+TEST(BattleSimRun, ARunKeptInStepBeginsOnTheFirstTick) {
+    const IngestedCartridge cartridge = ingestVanilla();
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge);
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor(hooks, noNames(), noSprites());
+    battle::BattleStart start = againstLobo();
+    start.cartridgeImage = cartridge.content->image;
+    start.aiScriptPointers = cartridge.content->aiScriptPointers;
+
+    BattleSim none(start, battleWithParty({CharacterPropId::TERRA}).party, {}, noNames(),
+                   noSprites(), executor);
+    EXPECT_EQ(none.run(), nullptr);
+
+    BattleSim battle(start, terraWithACommandPastTheTable(), {}, noNames(), noSprites(), executor);
+    ASSERT_NE(battle.run(), nullptr);
+    EXPECT_FALSE(battle.run()->begun());
+    battle.tick(BattleInput{.timeRunning = false, .presentationIdle = false});
+    EXPECT_TRUE(battle.run()->begun());
+    EXPECT_EQ(battle.run()->course(), cartridge::HandedCourse::Running);
+    EXPECT_EQ(battle.run()->parkedAnswer(), cartridge::Battle::Answer::TheOpening);
+    EXPECT_EQ(battle.run()->framesSpent(), 1u);
+    EXPECT_EQ(battle.run()->framesRun(), 1u);
+    EXPECT_FALSE(battle.shownFromTheCartridge());
+}
+
+// A battle whose step jumps past a table with no cartridge image to run on from there throws, naming the image.
+TEST(BattleSimRun, AHandOverWithNoImageThrows) {
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor(hooks, noNames(), noSprites());
+    BattleSim battle(againstLobo(), terraWithACommandPastTheTable(), {}, noNames(), noSprites(),
+                     executor);
+    ASSERT_EQ(battle.run(), nullptr);
+    const auto past = static_cast<BattleCommandId>(battle::kCommandTableRows);
+    std::vector<battle::PlayerAction> answers;
+    bool threw = false;
+    for (int frame = 0; frame < 2000 && !threw; ++frame) {
+        try {
+            battle.tick(BattleInput{.playerActions = std::exchange(answers, {})});
+        } catch (const std::logic_error& error) {
+            threw = std::string{error.what()}.find("BattleStart::cartridgeImage") != std::string::npos;
+            break;
+        }
+        for (const BattleRequest& request : battle.takeRequests()) {
+            if (const auto* menu = std::get_if<battle::OpenBattleMenu>(&request)) {
+                answers.push_back({.character = menu->character,
+                                   .command = past,
+                                   .targets = BattlerSet::of(BattlerSlot::monster(0))});
+            }
+        }
+    }
+    EXPECT_TRUE(threw);
+}
+
+
+// A presentation that plays each request's frames as the graphics program spends them: the opening's eight with no
+// clock, a script's four-frame tail with a look refreshed on each (and the celebration's two fanfare frames before
+// battle event 1), a wait's own frames, a name redraw's one frame with no look, the final battle's scroll with no
+// clock, and the loop's frame wait with a look refreshed while the battle has no outcome. It is idle on a request's
+// last frame and on a frame with nothing to play. Each frame names the graphics call whose answer the cartridge spends
+// it on.
+class FramesPlayed {
+public:
+    using Answer = cartridge::Battle::Answer;
+
+    struct Next {
+        BattleInput input;
+        std::vector<Answer> spentOn;
+    };
+
+    Next next(std::vector<battle::PlayerAction> answers, bool hasAnOutcome) {
+        Next next{.input = {.timeRunning = true, .presentationIdle = true, .playerActions = std::move(answers)}};
+        if (queue_.empty()) {
+            next.input.lookRefreshed = !hasAnOutcome;
+            next.spentOn = {Answer::TheLoopsWait};
+            return next;
+        }
+        const Frame frame = queue_.front();
+        queue_.erase(queue_.begin());
+        next.input.timeRunning = frame.clock;
+        next.input.lookRefreshed = frame.look;
+        next.input.presentationIdle = queue_.empty();
+        next.spentOn = frame.spentOn;
+        return next;
+    }
+
+    void play(const BattleRequest& request) {
+        if (std::holds_alternative<battle::OpenBattleScene>(request)) {
+            queue_.insert(queue_.end(), 8, Frame{.clock = false, .look = false, .spentOn = {Answer::TheOpening}});
+        } else if (const auto* names = std::get_if<battle::RefreshMonsterNames>(&request)) {
+            // A redraw spends one frame, the clock running and no look refreshed (UpdateMonsterNames
+            // btlgfx_main.asm:331-336); a name update that draws nothing spends none.
+            if (names->takesAFrame) {
+                queue_.push_back(Frame{.clock = true, .look = false, .spentOn = {Answer::ANamesRedraw}});
+            }
+        } else if (std::holds_alternative<battle::ScrollFinalBattleBackground>(request)) {
+            // The scroll's frames and the one the next stage's start crosses, battle time stopped and no look.
+            queue_.insert(queue_.end(), static_cast<std::size_t>(battle::kFramesFromTheScrollToTheNextStage),
+                          Frame{.clock = false, .look = false, .spentOn = {Answer::TheScroll}});
+        } else if (const auto* script = std::get_if<battle::RunBattleScript>(&request)) {
+            if (const std::optional<battle::OnlyAWait> wait = battle::onlyAWait(*script)) {
+                queue_.insert(queue_.end(), static_cast<std::size_t>(wait->frames),
+                              Frame{.clock = true,
+                                    .look = wait->theBattlesOwn,
+                                    .spentOn = {wait->theBattlesOwn ? Answer::AWrapUpWait : Answer::TheCelebration}});
+                return;
+            }
+            const auto* event = std::get_if<battle::BattleEventPlays>(&script->commands.front());
+            if (event != nullptr && event->event == battle::kVictoryEvent) {
+                queue_.insert(queue_.end(), 2, Frame{.clock = true, .look = false, .spentOn = {Answer::TheCelebration}});
+            }
+            queue_.insert(queue_.end(), static_cast<std::size_t>(battle::kScriptTailFrames),
+                          Frame{.clock = true, .look = true, .spentOn = {Answer::AScript, Answer::TheCelebration}});
+        }
+    }
+
+private:
+    struct Frame {
+        bool clock = true;
+        bool look = false;
+        std::vector<Answer> spentOn;
+    };
+    std::vector<Frame> queue_;
+};
+
+// A battle that can reach a jump and takes none: the run on the cartridge goes with it, a frame at a time, from the
+// opening to the close, closes on the field's stack on the frame the port's battle hands its result, and hands back
+// what the port's battle hands back.
+TEST(BattleSimRun, ARunKeptInStepGoesWithTheBattleToItsClose) {
+    const IngestedCartridge cartridge = ingestVanilla();
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge);
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor(hooks, noNames(), noSprites());
+    battle::BattleStart start = againstLobo();
+    start.cartridgeImage = cartridge.content->image;
+    start.aiScriptPointers = cartridge.content->aiScriptPointers;
+    BattleSim battle(start, terraWithACommandPastTheTable(), {}, noNames(), noSprites(), executor);
+    ASSERT_NE(battle.run(), nullptr);
+    FramesPlayed presentation;
+    std::vector<battle::PlayerAction> answers;
+    int frame = 0;
+    int outOfStep = 0;
+    for (; frame < 20000 && !battle.result(); ++frame) {
+        for (const BattleRequest& request : battle.takeRequests()) {
+            presentation.play(request);
+            if (const auto* menu = std::get_if<battle::OpenBattleMenu>(&request)) {
+                answers.push_back({.character = menu->character,
+                                   .command = BattleCommandId::FIGHT,
+                                   .targets = BattlerSet::of(BattlerSlot::monster(0))});
+            }
+        }
+        FramesPlayed::Next next = presentation.next(std::exchange(answers, {}), battle.state().outcome.has_value());
+        // From the second frame on, the run is parked at the call whose answer the frame is spent on; the first
+        // frame begins the run.
+        if (frame > 0 && std::find(next.spentOn.begin(), next.spentOn.end(), battle.run()->parkedAnswer()) ==
+                             next.spentOn.end()) {
+            ADD_FAILURE() << "frame " << frame << ": the run is parked at answer "
+                          << static_cast<int>(battle.run()->parkedAnswer()) << ", the frame is spent on answer "
+                          << static_cast<int>(next.spentOn.front());
+            if (++outOfStep == 3) {
+                break;
+            }
+        }
+        battle.tick(next.input);
+    }
+    ASSERT_TRUE(battle.result()) << frame;
+    EXPECT_FALSE(battle.shownFromTheCartridge());
+    EXPECT_EQ(battle.run()->course(), cartridge::HandedCourse::Ended)
+        << "frame " << battle.run()->framesSpent() << ", parked at answer "
+        << static_cast<int>(battle.run()->parkedAnswer());
+    // What the game keeps from the run is what it keeps from the port's battle, the win the end check decided.
+    ASSERT_TRUE(battle.run()->result());
+    EXPECT_TRUE(battle.run()->ending() && std::holds_alternative<battle::BattleWon>(*battle.run()->ending()));
+    EXPECT_EQ(cartridge::resultDifferences(*battle.result(), *battle.run()->result(),
+                                           battle.run()->beginning().fieldDirectPage),
+              "");
+}
+
+// The items the requests say were obtained, and the "Got" messages their scripts show, in order.
+std::vector<ItemId> itemsObtainedIn(const std::vector<BattleRequest>& requests) {
+    std::vector<ItemId> items;
+    for (const BattleRequest& request : requests) {
+        if (const auto* obtained = std::get_if<battle::AddItemObtained>(&request)) {
+            items.push_back(obtained->item);
+        }
+    }
+    return items;
+}
+
+std::vector<std::uint32_t> itemsToldOfIn(const std::vector<BattleRequest>& requests) {
+    std::vector<std::uint32_t> items;
+    for (const BattleRequest& request : requests) {
+        const auto* script = std::get_if<battle::RunBattleScript>(&request);
+        for (const battle::BattleScriptCommand& command : script != nullptr ? script->commands
+                                                                            : std::vector<battle::BattleScriptCommand>{}) {
+            const auto* message = std::get_if<battle::BattleMessage>(&command);
+            if (message != nullptr &&
+                (message->message == battle::kMessageGotItem || message->message == battle::kMessageGotItems)) {
+                items.push_back(message->firstNumber.value_or(0));
+            }
+        }
+    }
+    return items;
+}
+
+// A won battle's end as the run kept in step hands it on asks for what the port's own end asks for: the battle program
+// adds the M-TekArmor's drop, a Potion every time, through the graphics program's item-obtained command and merges it
+// at once (_c26279 :16088-16091), and the port's end obtains and merges a drop with its message alone (dropItems()),
+// so the drop asks for no item obtained on either.
+TEST(BattleSimRun, ADropInTheRunsEndAsksForNoItemObtained) {
+    const IngestedCartridge cartridge = ingestVanilla();
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge);
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor(hooks, noNames(), noSprites());
+    battle::BattleStart start;
+    start.formation = FormationRef::of(FormationId::M_TEKARMOR);
+    start.cartridgeImage = cartridge.content->image;
+    start.aiScriptPointers = cartridge.content->aiScriptPointers;
+    // Terra at level 99 with the Illumina, so the battle is won.
+    game::Party party = terraWithACommandPastTheTable();
+    game::CharacterRecord& terra = party.characters[static_cast<std::size_t>(CharacterPropId::TERRA)];
+    terra.level = 99;
+    terra.hp = terra.maxHp = 9999;
+    terra.vigor = 128;
+    terra.weapon = ItemId::ILLUMINA;
+    BattleSim battle(start, party, {}, noNames(), noSprites(), executor);
+    ASSERT_NE(battle.run(), nullptr);
+    FramesPlayed presentation;
+    std::vector<battle::PlayerAction> answers;
+    std::vector<BattleRequest> portsEnd;
+    std::vector<BattleRequest> runsEnd;
+    bool won = false;
+    // From the tick the port's battle has its outcome, the run's requests are taken before the port's battle takes
+    // them, as a run shown at a level-up's jump is.
+    const auto take = [&] {
+        if (won) {
+            for (BattleRequest& request : battle.run()->takeRequests()) {
+                runsEnd.push_back(std::move(request));
+            }
+        }
+        for (BattleRequest& request : battle.takeRequests()) {
+            presentation.play(request);
+            if (const auto* menu = std::get_if<battle::OpenBattleMenu>(&request)) {
+                answers.push_back({.character = menu->character,
+                                   .command = BattleCommandId::FIGHT,
+                                   .targets = BattlerSet::of(BattlerSlot::monster(0))});
+            }
+            if (won) {
+                portsEnd.push_back(std::move(request));
+            }
+        }
+    };
+    for (int frame = 0; frame < 20000 && !battle.result(); ++frame) {
+        take();
+        FramesPlayed::Next next = presentation.next(std::exchange(answers, {}), battle.state().outcome.has_value());
+        battle.tick(next.input);
+        if (!won && battle.state().outcome) {
+            won = true;
+            battle.run()->show();
+        }
+    }
+    take();
+    ASSERT_TRUE(battle.result());
+    ASSERT_TRUE(std::holds_alternative<battle::BattleWon>(battle.result()->outcome));
+    // Lobo drops an item, and both ends tell of it.
+    ASSERT_FALSE(itemsToldOfIn(portsEnd).empty());
+    EXPECT_EQ(itemsToldOfIn(runsEnd), itemsToldOfIn(portsEnd));
+    EXPECT_EQ(itemsObtainedIn(runsEnd), itemsObtainedIn(portsEnd));
+}
+
+// The picture's view of the battle, read off the cells of the run kept in step, is the port's own at every loop frame
+// wait the run parks at while the battle has no outcome: the same battle read two ways. The battle is played by the
+// presentation, which hands the battle the bytes the first party member's sheet leaves past the records, as a host
+// does.
+TEST(BattleSimRun, TheRunsViewIsThePortsAtEveryLoopFrameWait) {
+    const IngestedCartridge cartridge = ingestVanilla();
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge);
+    const assets::IngestedContent& content = *cartridge.content;
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor(hooks, content.text, content.monsterSprites);
+    battle::BattleStart start = againstLobo();
+    start.cartridgeImage = content.image;
+    start.aiScriptPointers = content.aiScriptPointers;
+    BattleSim battle(start, terraWithACommandPastTheTable(), {}, content.text, content.monsterSprites, executor);
+    ASSERT_NE(battle.run(), nullptr);
+    const battle::BattlePresentationContext context{
+        .text = content.text, .metrics = content.dialogFont.metrics, .sheets = content.characterSheets};
+    battle::BattlePresentationState presentation;
+    int compared = 0;
+    int differed = 0;
+    for (int frame = 0; frame < 20000 && !battle.result() && differed < 3; ++frame) {
+        const std::vector<BattleRequest> requests = battle.takeRequests();
+        std::vector<battle::PlayerAction> answers;
+        for (const BattleRequest& request : requests) {
+            if (const auto* menu = std::get_if<battle::OpenBattleMenu>(&request)) {
+                answers.push_back({.character = menu->character,
+                                   .command = BattleCommandId::FIGHT,
+                                   .targets = BattlerSet::of(BattlerSlot::monster(0))});
+            }
+        }
+        battle::tickBattlePresentation(presentation, battle.shown(), requests, context,
+                                       battle::awaitingKey(presentation));
+        BattleInput input = battle::battleInput(presentation);
+        input.playerActions = std::move(answers);
+        battle.tick(input);
+        if (battle.state().outcome || battle.run()->parkedAnswer() != cartridge::Battle::Answer::TheLoopsWait) {
+            continue;
+        }
+        const battle::ShownBattle port = battle.shown();
+        const battle::ShownBattle run =
+            cartridge::shownBattleFrom(battle.run()->machine(), start.version, port.endingPlayed);
+        ++compared;
+        if (run != port) {
+            ++differed;
+            ADD_FAILURE() << "frame " << frame << ": the run's view differs from the port's in" << battle::shownBattleDifferences(run, port);
+        }
+    }
+    ASSERT_TRUE(battle.result());
+    EXPECT_GT(compared, 100);
+}
+
+// A step that jumps past a table, the cartridge's image given: the cartridge's battle program kept in step takes the
+// same jump on the same frame, the port's step and the frame's clock are undone to the state the tick began with, and
+// the battle shown is the run's from then on.
+TEST(BattleSimRun, AStepThatJumpsPastATableIsUndoneAndTheRunShown) {
+    const IngestedCartridge cartridge = ingestVanilla();
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge);
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor(hooks, noNames(), noSprites());
+    battle::BattleStart start = againstLobo();
+    start.cartridgeImage = cartridge.content->image;
+    start.aiScriptPointers = cartridge.content->aiScriptPointers;
+    BattleSim battle(start, terraWithACommandPastTheTable(), {}, noNames(), noSprites(), executor);
+    const auto past = static_cast<BattleCommandId>(battle::kCommandTableRows);
+    FramesPlayed presentation;
+    std::vector<battle::PlayerAction> answers;
+    for (int frame = 0; frame < 20000 && !battle.shownFromTheCartridge() && !battle.result(); ++frame) {
+        for (const BattleRequest& request : battle.takeRequests()) {
+            presentation.play(request);
+            if (const auto* menu = std::get_if<battle::OpenBattleMenu>(&request)) {
+                answers.push_back({.character = menu->character,
+                                   .command = past,
+                                   .targets = BattlerSet::of(BattlerSlot::monster(0))});
+            }
+        }
+        const BattleState before = battle.state();
+        battle.tick(presentation.next(std::exchange(answers, {}), battle.state().outcome.has_value()).input);
+        if (battle.shownFromTheCartridge()) {
+            EXPECT_FALSE(battle.state().handedToTheCartridge);
+            EXPECT_EQ(battle.state().playClockFrames, before.playClockFrames);
+            EXPECT_EQ(battle.state().at(BattlerSlot::monster(0)).hp, before.at(BattlerSlot::monster(0)).hp);
+            // The picture reads the run from the frame it is shown.
+            EXPECT_EQ(battle.shown(), battle.run()->shownBattle());
+        }
+    }
+    ASSERT_TRUE(battle.shownFromTheCartridge());
+    ASSERT_EQ(battle.run()->jumps().size(), 1u);
+    EXPECT_EQ(battle.run()->jumps().front().jump,
+              (battle::JumpPastATable{.where = battle::PastATable::Command, .index = battle::kCommandTableRows}));
+    EXPECT_TRUE(battle.handedCourse().has_value());
+}
+
+// A battle shown from the cartridge's run plays on with the player: an action the player finishes on a tick is laid
+// into the player's records from the record the battle program reads next as the run's next loop frame wait's frame
+// begins, and that frame's clock takes it in (GetPlayerAction battle_main.asm:12620-12634, the first thing
+// UpdateBattleTime does, :2668-2671) — so at the loop frame wait after it the record holds the action's seven bytes
+// after its first, which the intake marks taken ($FF), and where the next record is read has moved on by one.
+TEST(BattleSimRun, AShownRunTakesThePlayersFinishedActions) {
+    const IngestedCartridge cartridge = ingestVanilla();
+    OSTINATO_REQUIRE_CARTRIDGE(cartridge);
+    battle::BattleHooks hooks;
+    battle::CommandExecutor executor(hooks, noNames(), noSprites());
+    battle::BattleStart start = againstLobo();
+    start.cartridgeImage = cartridge.content->image;
+    start.aiScriptPointers = cartridge.content->aiScriptPointers;
+    BattleSim battle(start, terraWithACommandPastTheTable(), {}, noNames(), noSprites(), executor);
+    ASSERT_NE(battle.run(), nullptr);
+    battle.showTheRunFromTheFirstTick();
+
+    constexpr std::uint32_t kRecords = cartridge::cells::kPlayerRecords - cartridge::cells::kWorkRam;
+    constexpr std::uint32_t kNext = cartridge::cells::kRecordsNext - cartridge::cells::kWorkRam;
+    constexpr std::uint8_t kRingPlaces = 0x18;
+    const battle::PlayerAction action{.character = BattlerSlot::character(0),
+                                      .command = BattleCommandId::FIGHT,
+                                      .targets = BattlerSet::of(BattlerSlot::monster(0))};
+    const std::array<std::uint8_t, cartridge::cells::kPlayerRecordSize - 1> after{
+        static_cast<std::uint8_t>(BattleCommandId::FIGHT), 0, 0, 0x01, 0, 0, 0};
+
+    FramesPlayed presentation;
+    std::vector<battle::PlayerAction> answers;
+    // Every loop frame wait the run reached, and the one the action is laid at: the wait the run is parked at when the
+    // action is handed, or the first it reaches after.
+    std::vector<cartridge::WaitReached> waits;
+    std::optional<std::size_t> laidAtWait;
+    for (int frame = 0; frame < 4000 && !(laidAtWait && waits.size() > *laidAtWait + 1); ++frame) {
+        for (const BattleRequest& request : battle.takeRequests()) {
+            presentation.play(request);
+            if (std::holds_alternative<battle::OpenBattleMenu>(request) && !laidAtWait) {
+                answers.push_back(action);
+            }
+        }
+        const bool handing = !answers.empty();
+        const bool atTheLoopsWait = battle.run()->parkedAnswer() == cartridge::Battle::Answer::TheLoopsWait;
+        if (handing) {
+            laidAtWait = atTheLoopsWait && !waits.empty() ? waits.size() - 1 : waits.size();
+        }
+        battle.tick(presentation.next(std::exchange(answers, {}), false).input);
+        for (cartridge::WaitReached& wait : battle.run()->takeWaitsReached()) {
+            waits.push_back(std::move(wait));
+        }
+    }
+    ASSERT_TRUE(laidAtWait) << "no menu was opened for the party";
+    ASSERT_GT(waits.size(), *laidAtWait + 1);
+    // Laid from where the wait reads the next record, and taken in on its frame: the wait after it finds it there.
+    const std::uint8_t laidAt = waits[*laidAtWait].cells[kNext];
+    const cartridge::WaitReached& taken = waits[*laidAtWait + 1];
+    const std::uint32_t record = kRecords + laidAt;
+    EXPECT_EQ(taken.cells[record], cartridge::cells::kNoRecordWaiting);
+    for (std::size_t k = 0; k < after.size(); ++k) {
+        EXPECT_EQ(taken.cells[record + 1 + k], after[k]) << "byte " << k + 1;
+    }
+    EXPECT_EQ(taken.cells[kNext], (laidAt + cartridge::cells::kPlayerRecordSize) & kRingPlaces);
 }
 
 }  // namespace

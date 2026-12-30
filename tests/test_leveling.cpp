@@ -8,7 +8,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <stdexcept>
 
 #include "battle/leveling.h"
 #include "data/character.h"
@@ -19,6 +21,8 @@
 #include "ostinato/esper_bonus.h"
 #include "ostinato/esper_id.h"
 #include "ostinato/game_version.h"
+
+#include <utility>
 
 namespace ostinato::test {
 namespace {
@@ -82,7 +86,7 @@ TEST(Leveling, WithNoEsperTheGainsAreTheCurves) {
 
 TEST(Leveling, AnEsperWithNoBonusAddsNothing) {
     CharacterRecord record = recordAt(69);
-    record.esper = EsperId::SHIVA;
+    record.esper = EquippedEsper::of(EsperId::SHIVA);
     levelUp(record, GameVersion::US_1_1);
     EXPECT_EQ(record.maxHp, 1162);
     EXPECT_EQ(record.maxMp, 108);
@@ -91,10 +95,109 @@ TEST(Leveling, AnEsperWithNoBonusAddsNothing) {
 TEST(Leveling, TheEquippedEspersBonusIsApplied) {
     // Bahamut: +50% HP, 162 + 81.
     CharacterRecord record = recordAt(69);
-    record.esper = EsperId::BAHAMUT;
+    record.esper = EquippedEsper::of(EsperId::BAHAMUT);
     levelUp(record, GameVersion::US_1_1);
     EXPECT_EQ(record.maxHp, 1243);
     EXPECT_EQ(record.maxMp, 108);
+}
+
+// The stat bonuses (GenjuBonus_09-10, battle_main.asm:15915-15940) raise the stat one byte further on per stat past
+// vigor from the leveled record's place. For the record past the records only vigor stays its own; speed, stamina
+// and magic power come round to the first record's vigor, speed and stamina.
+TEST(Leveling, TheRecordPastTheRecordsStatBonusesPastVigorRaiseTheFirstRecord) {
+    const std::pair<EsperBonus, std::uint8_t CharacterRecord::*> bonuses[] = {
+        {EsperBonus::SPEED_1, &CharacterRecord::vigor},
+        {EsperBonus::STAMINA_1, &CharacterRecord::speed},
+        {EsperBonus::MAGPWR_1, &CharacterRecord::stamina},
+    };
+    for (const auto& [bonus, firstRecordsStat] : bonuses) {
+        CharacterRecord past = recordAt(10);
+        CharacterRecord first = recordAt(20);
+        const CharacterRecord pastBefore = past;
+        const CharacterRecord firstBefore = first;
+        LevelUpGains gains{};
+        applyEsperBonus(bonus, gains, battle::statBonusTargetsPastTheRecords(past, first));
+        EXPECT_EQ(first.*firstRecordsStat, firstBefore.*firstRecordsStat + 1) << static_cast<int>(bonus);
+        EXPECT_EQ(past.vigor, pastBefore.vigor);
+        EXPECT_EQ(past.speed, pastBefore.speed);
+        EXPECT_EQ(past.stamina, pastBefore.stamina);
+        EXPECT_EQ(past.magicPower, pastBefore.magicPower);
+    }
+    CharacterRecord past = recordAt(10);
+    CharacterRecord first = recordAt(20);
+    const std::uint8_t vigor = past.vigor;
+    LevelUpGains gains{};
+    applyEsperBonus(EsperBonus::STRENGTH_2, gains, battle::statBonusTargetsPastTheRecords(past, first));
+    EXPECT_EQ(past.vigor, vigor + 2);
+    EXPECT_EQ(first.vigor, recordAt(20).vigor);
+}
+
+// --- the esper number ----------------------------------------------------------------------------
+
+// Every esper number's properties with no spells and no bonus, but number `number`'s bonus `bonus`.
+EsperPropertiesByNumber withBonusAt(std::uint8_t number, EsperBonus bonus) {
+    EsperPropertiesByNumber espers{};
+    for (EsperProperties& esper : espers) {
+        esper.spells.fill(EsperSpell{.learnRate = 0, .spell = AttackId::NONE});
+        esper.bonus = EsperBonus::NONE;
+    }
+    espers[number].bonus = bonus;
+    return espers;
+}
+
+// DoLevelUp (battle_main.asm:15779-15786) reads the bonus at GenjuProp + 11 × the record's esper byte, so a
+// number past the twenty-seven reads that row of the bytes after the table.
+TEST(Leveling, AnEsperNumberPastTheTwentySevenReadsItsOwnRowsBonus) {
+    const EsperPropertiesByNumber espers = withBonusAt(40, EsperBonus::SPEED_2);
+    CharacterRecord record = recordAt(69);
+    record.esper = EquippedEsper::fromByte(40);
+    levelUp(record, GameVersion::US_1_1, espers);
+    EXPECT_EQ(record.speed, 52);
+}
+
+// An esper byte with bit 7 set is no esper: no row is read (:15779-15780).
+TEST(Leveling, AnEsperByteWithBitSevenSetGivesNoBonus) {
+    const EsperPropertiesByNumber espers = withBonusAt(0x10, EsperBonus::SPEED_2);
+    CharacterRecord record = recordAt(69);
+    record.esper = EquippedEsper::fromByte(0x90);
+    levelUp(record, GameVersion::US_1_1, espers);
+    EXPECT_EQ(record.speed, 50);
+    EXPECT_EQ(record.maxHp, 1162);
+}
+
+// A bonus byte from 17 to 127 jumps past the seventeen bonuses (DoLevelUp :15784-15786); one with bit 7 set is no
+// bonus (:15783).
+TEST(Leveling, JumpsPastTheBonusTable) {
+    EXPECT_FALSE(battle::jumpsPastTheBonusTable(static_cast<EsperBonus>(16)));
+    EXPECT_TRUE(battle::jumpsPastTheBonusTable(static_cast<EsperBonus>(17)));
+    EXPECT_TRUE(battle::jumpsPastTheBonusTable(static_cast<EsperBonus>(127)));
+    EXPECT_FALSE(battle::jumpsPastTheBonusTable(static_cast<EsperBonus>(128)));
+    EXPECT_FALSE(battle::jumpsPastTheBonusTable(EsperBonus::NONE));
+}
+
+// No level-up reaches a bonus past the table: the battle hands the battle to the cartridge first.
+TEST(Leveling, ApplyingABonusPastTheTableThrows) {
+    for (const std::uint8_t bonus : {0x11, 0x7F}) {
+        LevelUpGains gains{.hp = 10, .mp = 5};
+        CharacterRecord record = recordAt(69);
+        EXPECT_THROW(applyEsperBonus(static_cast<EsperBonus>(bonus), gains, record), std::logic_error)
+            << static_cast<int>(bonus);
+        const EsperPropertiesByNumber espers = withBonusAt(3, static_cast<EsperBonus>(bonus));
+        record.esper = EquippedEsper::fromByte(3);
+        EXPECT_THROW(levelUp(record, GameVersion::US_1_1, espers), std::logic_error) << static_cast<int>(bonus);
+    }
+}
+
+TEST(Leveling, ABonusByteWithBit7GivesNoBonus) {
+    for (const std::uint8_t bonus : {0x80, 0xFE}) {
+        const EsperPropertiesByNumber espers = withBonusAt(3, static_cast<EsperBonus>(bonus));
+        CharacterRecord record = recordAt(69);
+        record.esper = EquippedEsper::fromByte(3);
+        levelUp(record, GameVersion::US_1_1, espers);
+        EXPECT_EQ(record.maxHp, 1162) << static_cast<int>(bonus);
+        EXPECT_EQ(record.maxMp, 108) << static_cast<int>(bonus);
+        EXPECT_EQ(record.speed, 50) << static_cast<int>(bonus);
+    }
 }
 
 TEST(Leveling, MaximumHpStopsAt9999) {
@@ -104,7 +207,7 @@ TEST(Leveling, MaximumHpStopsAt9999) {
     EXPECT_EQ(record.maxHp, 9999);
     record.maxHp = 9999;
     record.level = 69;
-    record.esper = EsperId::BAHAMUT;
+    record.esper = EquippedEsper::of(EsperId::BAHAMUT);
     levelUp(record, GameVersion::US_1_1);
     EXPECT_EQ(record.maxHp, 9999);
 }
@@ -123,6 +226,33 @@ TEST(Leveling, ALevel98CharacterReaches99) {
     EXPECT_EQ(record.level, kMaxLevel);
     EXPECT_EQ(record.maxHp, 1088);
     EXPECT_EQ(record.maxMp, 113);
+}
+
+// A level-up from 0 (DoLevelUp, battle_main.asm:15761-15773) increments the level to 1 and reads
+// LevelUpMP-1 and LevelUpHP-1: the byte before each curve, LevelUpHP's last (88, the HP gained at 99) and
+// BlitzLevelTbl's last (70, the level the eighth blitz is learned at), on either language.
+TEST(Leveling, ALevelUpFromZeroGainsTheBytesBeforeTheCurves) {
+    for (const GameVersion version : {GameVersion::US_1_1, GameVersion::JP_1_0}) {
+        CharacterRecord record = recordAt(0);
+        levelUp(record, version);
+        EXPECT_EQ(record.level, 1);
+        EXPECT_EQ(record.maxHp, 1070);
+        EXPECT_EQ(record.maxMp, 188);
+    }
+}
+
+// The esper's bonus applies to a level-up from 0 as to any: +10% HP on 70 adds 70 × 26 / 256 = 7.
+TEST(Leveling, ALevelUpFromZeroTakesTheEspersBonus) {
+    const auto hp10 = std::find_if(kEsperProperties.begin(), kEsperProperties.end(), [](const EsperPropertiesEntry& entry) {
+        return entry.record.bonus == EsperBonus::HP_10;
+    });
+    ASSERT_NE(hp10, kEsperProperties.end());
+    CharacterRecord record = recordAt(0);
+    record.esper = EquippedEsper::of(hp10->id);
+    levelUp(record, GameVersion::US_1_1);
+    EXPECT_EQ(record.level, 1);
+    EXPECT_EQ(record.maxHp, 1077);
+    EXPECT_EQ(record.maxMp, 188);
 }
 
 // --- the esper's bonus ---------------------------------------------------------------------------
@@ -257,7 +387,7 @@ TEST(Leveling, NoCharacterPropertyRecordHoldsAStatAbove128) {
 TEST(Leveling, EveryEspersBonusLandsWhereItsRowSays) {
     for (const EsperPropertiesEntry& entry : kEsperProperties) {
         CharacterRecord record = recordAt(69);
-        record.esper = entry.id;
+        record.esper = EquippedEsper::of(entry.id);
         levelUp(record, GameVersion::US_1_1);
         int hp = 1162;
         int mp = 108;

@@ -36,8 +36,9 @@ BattleItem battleItem(const BattleState& state, ItemId item, std::uint8_t quanti
     entry.isTool = (merged & kToolBit) != 0;
     entry.isWeapon = (merged & kWeaponBit) != 0;
     entry.isShield = (merged & kShieldBit) != 0;
+    entry.handCheckMade = !typeFlags.skipsEquippableCheck();
 
-    if (!typeFlags.skipsEquippableCheck()) {
+    if (entry.handCheckMade) {
         for (int position = 0; position < kPartySlots; ++position) {
             const EquipPermissions& wearer = state.at(BattlerSlot::character(position)).equipsAs;
             if ((properties.equippableBy.bits() & wearer.bits()) != 0) {
@@ -50,40 +51,35 @@ BattleItem battleItem(const BattleState& state, ItemId item, std::uint8_t quanti
 
 void loadBattleInventory(BattleState& state) {
     BattleInventory& inventory = state.inventory;
-    for (int position = 0; position < kPartySlots; ++position) {
-        const Battler& battler = state.at(BattlerSlot::character(position));
-        if (!battler.record) {
-            inventory.weaponHands[position] = BattleItem{};
-            inventory.shieldHands[position] = BattleItem{};
-            continue;
-        }
-        const game::CharacterRecord& record = state.party.characters[*battler.record];
-        inventory.weaponHands[position] = battleItem(state, record.weapon, 1);
-        inventory.shieldHands[position] = battleItem(state, record.shield, 1);
-    }
     inventory.tools = ToolSet{};
-    for (std::size_t slot = 0; slot < inventory.items.size(); ++slot) {
-        const game::InventorySlot& held = state.party.inventory[slot];
-        inventory.items[slot] = battleItem(state, held.item, held.quantity);
-        inventory.tools.add(held.item);
-    }
-
-    // The records in the order InitInventory makes them (battle_main.asm:13914-13941); a record for no
-    // item leaves the targeting as it was (LoadItemProp :13992-13994).
     inventory.lastRecordTargeting.reset();
-    const auto made = [&](const BattleItem& item) {
-        if (item.item != ItemId::EMPTY) {
-            inventory.lastRecordTargeting = item.targeting;
+    // A record in the order InitInventory makes them (battle_main.asm:13914-13941). One for no item keeps the
+    // targeting the record before it left, the start's fill before any, and makes no hand check (LoadItemProp
+    // :13987-13994).
+    const auto make = [&](ItemId item, std::uint8_t quantity) {
+        BattleItem made = battleItem(state, item, quantity);
+        if (item == ItemId::EMPTY) {
+            made.targeting = inventory.lastRecordTargeting.value_or(kTargetingFilled);
+        } else {
+            inventory.lastRecordTargeting = made.targeting;
         }
+        return made;
     };
+    // Every slot's hands come through the record its loads go through: an empty slot's, and a member's no
+    // record holds, from the record past the party's records (:13917-13934). Each shield hand from the last
+    // party slot down, then each weapon hand, then the inventory from its last slot down.
     for (int position = kPartySlots - 1; position >= 0; --position) {
-        made(inventory.shieldHands[static_cast<std::size_t>(position)]);
+        inventory.shieldHands[static_cast<std::size_t>(position)] =
+            make(state.recordOf(BattlerSlot::character(position)).shield, 1);
     }
     for (int position = kPartySlots - 1; position >= 0; --position) {
-        made(inventory.weaponHands[static_cast<std::size_t>(position)]);
+        inventory.weaponHands[static_cast<std::size_t>(position)] =
+            make(state.recordOf(BattlerSlot::character(position)).weapon, 1);
     }
     for (std::size_t slot = inventory.items.size(); slot-- > 0;) {
-        made(inventory.items[slot]);
+        const game::InventorySlot& held = state.party.inventory[slot];
+        inventory.items[slot] = make(held.item, held.quantity);
+        inventory.tools.add(held.item);
     }
 }
 
@@ -114,7 +110,7 @@ void putAwayItemsObtained(BattleState& state) {
         if (!battler.itemInHand) {
             continue;
         }
-        state.requests.push_back(AddItemObtained{.character = slot, .item = *battler.itemInHand});
+        state.requests.push_back(AddItemObtained{.item = *battler.itemInHand});
         obtainItem(state, *battler.itemInHand, 1);
         battler.itemInHand.reset();
     }

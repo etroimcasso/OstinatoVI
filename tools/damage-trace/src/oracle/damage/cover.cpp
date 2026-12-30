@@ -12,19 +12,20 @@
 #include "battle/attack.h"
 #include "battle/battle_script.h"
 
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/routines.h"
 #include "oracle/status/attacker_effects_shared.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/status/attacker_effects_shared.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -41,7 +42,7 @@ ParamsInitResult DamageOracle::initParams(const DamageScenario& scenario) {
     writeStatusCells(scenario);
     writeAimCells(scenario);
     writeEffectCells(scenario);
-    call([&] { initGfxParams_(slotIndex(scenario.attacker), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.initGfxParams(slotIndex(scenario.attacker), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     EffectCells out;
     const std::vector<std::uint8_t> params = machine_.read(retropp::MemoryRegion{.at = kParamsFlags, .size = 8});
     out.put("params", paramsText(paramsFromBytes(params)));
@@ -68,7 +69,7 @@ CoverResult DamageOracle::coverEffect(const DamageScenario& scenario) {
               params.coveredAlly ? static_cast<std::uint8_t>(params.coveredAlly->index()) : kNoOne);
     writeByte(kAfterCoveredAlly, 0);
     call([&] {
-        coverEffect_(slotIndex(scenario.attacker), kWideAccumulatorStatus, kBattleDataBank, kBattleDirectPage);
+        routines_.coverEffect(slotIndex(scenario.attacker), kWideAccumulatorStatus, kBattleDataBank, kBattleDirectPage);
     });
     EffectCells out;
     out.put("targets", std::to_string(readWord(kTargets)));

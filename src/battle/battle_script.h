@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <deque>
 #include <optional>
+#include <span>
 #include <variant>
 #include <vector>
 
@@ -158,9 +159,9 @@ struct CommandNameShown {
     BattleCommandId command = BattleCommandId::FIGHT;
 };
 
-// A special attack, under the name the attacker's monster, or its rage, has for it. None for a battler
-// that is no monster and rages as none: a party member a scripted battle's AI has make the Special
-// attack.
+// A special attack, under the name the monster the attacker fights as (Battler::fightsAs) has for it.
+// None for a battler that fights as none: a party member a scripted battle's AI has make the Special
+// attack before it has raged.
 struct MonsterSpecialAttackNameShown {
     std::optional<MonsterId> monster;
 };
@@ -224,10 +225,24 @@ inline constexpr std::uint8_t kMessageGotMagicPoints = 53;      // "Got {n} Magi
 inline constexpr std::uint8_t kMessageMasteredADance = 64;      // "Mastered a new dance!"
 inline constexpr std::uint8_t kMessageMasteredATechnique = 66;  // "Mastered a new technique!"
 
-// Nothing new is shown for `frames` frames; the script goes on after them.
+// Nothing new is shown for `frames` frames; the script goes on after them. The wait is the script's own: no
+// party member's look is refreshed on its frames.
 struct Wait {
     int frames = 0;
 };
+
+// The battle itself waits `frames` frames, one at a time, as it does between its loop's steps: on each,
+// battle time runs and one party member's look is refreshed (battle/party_looks.h). The battle's end waits
+// this way before it puts the party's items away.
+struct BattleWait {
+    int frames = 0;
+};
+
+// Every script the battle asks for ends in four frames the battle waits on, after its last command
+// (btlgfx_main.asm:22413-22418): on each, one party member's look is refreshed, the fallen monsters' fade
+// plays on, and battle time runs. A script holding one Wait or one BattleWait and nothing else is not a
+// script of this kind and has no tail.
+inline constexpr int kScriptTailFrames = 4;
 
 // A party member goes back to standing normally.
 struct PoseReset {
@@ -320,7 +335,26 @@ using BattleScriptCommand =
     std::variant<ReadyStance, StepBack, FormationChanges, AttackAnimation, AttackNameShown, BushidoNameShown,
                  ItemNameShown, EsperNameShown, CommandNameShown, MonsterSpecialAttackNameShown, BattleMessage,
                  PoseReset, MonsterDialogShown, BattleEventPlays, MonstersEnterOrLeave, MonsterAnimationPlays,
-                 DamageNumbersShown, ReflectedAttackShown, ScatteredHitsShown, Wait>;
+                 DamageNumbersShown, ReflectedAttackShown, ScatteredHitsShown, Wait, BattleWait>;
+
+// The wait a script holding one wait and nothing else holds: its frames, and whose wait it is — the
+// graphics program's own (a Wait: the celebration's menus closing) or the battle's (a BattleWait: the
+// wrap-up's). Such a script has no tail (kScriptTailFrames).
+struct OnlyAWait {
+    int frames = 0;
+    bool theBattlesOwn = false;
+};
+
+struct RunBattleScript;  // battle/battle_requests.h
+
+// The wait `script` holds when it holds one wait and nothing else; nothing for any other script, an empty
+// one among them.
+//
+//     if (const std::optional<OnlyAWait> wait = onlyAWait(request.commands)) {
+//         // wait->frames frames, and no tail after them
+//     }
+std::optional<OnlyAWait> onlyAWait(std::span<const BattleScriptCommand> script);
+std::optional<OnlyAWait> onlyAWait(const RunBattleScript& script);
 
 // Builds one action's battle script.
 class BattleScriptBuilder {

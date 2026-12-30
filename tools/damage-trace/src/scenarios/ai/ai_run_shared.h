@@ -1,10 +1,8 @@
-// Every script step's place in the cartridge's script block, an action's cells as text, and the
-// bytes a script holds for an action of its own: shared with the cartridge's side of the AI's runs,
-// commands and replays, in namespace detail.
+// An action's cells as text, and the bytes a script holds for an action of its own: shared with the
+// cartridge's side of the AI's runs, commands and replays, in namespace detail.
 #pragma once
 
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -14,9 +12,6 @@
 #include "data/ai_scripts.h"
 
 namespace ostinato::trace::detail {
-
-// Every step's place in the cartridge's script block, from the fixture's parts and the steps' sizes.
-const std::map<const AiStep*, std::uint16_t>& stepPlaces();
 
 // An action's four values as the cartridge's lists hold them, with none for the bytes nothing reads:
 // a story event's targets, which its maker stores as the battle last aimed with.

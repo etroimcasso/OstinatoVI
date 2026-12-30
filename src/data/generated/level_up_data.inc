@@ -166,8 +166,12 @@ inline constexpr std::array<LevelUpExpEntry, 98> kLevelUpExp = {{
 }};
 
 // LevelUpHP (event.asm:1385, e6/f4a0): the max-HP gained on reaching
-// each level.
-inline constexpr std::array<LevelUpStatEntry, 98> kLevelUpHp = {{
+// each level. A level-up to level 1 reads the byte before the table,
+// the last of BlitzLevelTbl (the level the eighth blitz is learned at),
+// which the bank map places directly before it.
+inline constexpr std::array<LevelUpStatEntry, 99> kLevelUpHp = {{
+    // Level 1: the byte before the table, BlitzLevelTbl's last.
+    LevelUpStatEntry{ .level = 1, .gain = 70 },
     LevelUpStatEntry{ .level = 2, .gain = 11 },
     LevelUpStatEntry{ .level = 3, .gain = 12 },
     LevelUpStatEntry{ .level = 4, .gain = 14 },
@@ -270,8 +274,12 @@ inline constexpr std::array<LevelUpStatEntry, 98> kLevelUpHp = {{
 
 // LevelUpMP (event.asm:1441, e6/f502): the max-MP gained on reaching
 // each level. The Japanese release uses a different curve, so the
-// table is selected by game version.
-inline constexpr std::array<LevelUpStatEntry, 98> kLevelUpMpEn = {{
+// table is selected by game version. A level-up to level 1 reads the
+// byte before the table, the last of LevelUpHP (the HP gained on
+// reaching 99), which the bank map places directly before it.
+inline constexpr std::array<LevelUpStatEntry, 99> kLevelUpMpEn = {{
+    // Level 1: the byte before the table, LevelUpHP's last.
+    LevelUpStatEntry{ .level = 1, .gain = 88 },
     LevelUpStatEntry{ .level = 2, .gain = 4 },
     LevelUpStatEntry{ .level = 3, .gain = 4 },
     LevelUpStatEntry{ .level = 4, .gain = 5 },
@@ -372,7 +380,9 @@ inline constexpr std::array<LevelUpStatEntry, 98> kLevelUpMpEn = {{
     LevelUpStatEntry{ .level = 99, .gain = 13 }
 }};
 
-inline constexpr std::array<LevelUpStatEntry, 98> kLevelUpMpJp = {{
+inline constexpr std::array<LevelUpStatEntry, 99> kLevelUpMpJp = {{
+    // Level 1: the byte before the table, LevelUpHP's last.
+    LevelUpStatEntry{ .level = 1, .gain = 88 },
     LevelUpStatEntry{ .level = 2, .gain = 5 },
     LevelUpStatEntry{ .level = 3, .gain = 6 },
     LevelUpStatEntry{ .level = 4, .gain = 7 },

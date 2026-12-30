@@ -17,7 +17,9 @@
 #include "battle/attack.h"
 #include "battle/battle_core.h"
 #include "battle/battle_rng.h"
+#include "battle/battle_start.h"
 #include "battle/battle_state.h"
+#include "data/formations.h"
 #include "data/monster_sprites.h"
 #include "data/rng_table.h"
 #include "data/text_corpus.h"
@@ -205,6 +207,47 @@ inline int stepUntilIdle(battle::BattleState& state, battle::ActionExecutor& exe
         battle::stepBattle(state, executor);
     }
     return scripts;
+}
+
+// The random numbers' position once a battle's start has made every roll, counted from the start's seed (four
+// times the play clock's frames) and what the start left: the randomized formation's draw, one vigor for each
+// monster loaded, one damage-over-time phase for each of the ten slots, a Condemned count for each battler on
+// the field (the start's refresh starts every one, settleAfterAction()), the battle type's draw, the preemptive
+// roll in a front or side attack the menus and the formation allow, and InitGauge's draws (:6228-6299) — a place
+// for each of the ten slots, then a random start for every slot that takes one: all ten in a front attack, the
+// enemy side's in a back or pincer attack, none in a side attack or a preemptive strike. For a start with no
+// gauge set before InitGauge: no first-strike monster and no one coming down from a Jump.
+inline std::uint8_t positionTheStartsRollsLeave(const battle::BattleStart& start, const battle::BattleState& state) {
+    int rolls = start.formation.randomizePlus3() ? 1 : 0;
+    for (int position = 0; position < battle::kMonsterSlots; ++position) {
+        const battle::Battler& monster = state.at(battle::BattlerSlot::monster(position));
+        if (monster.monster) {
+            ++rolls;
+            EXPECT_FALSE(monster.monsterFlags.has(MonsterBattleFlag::FIRST_STRIKE))
+                << "a first strike sets a gauge before InitGauge";
+        }
+    }
+    rolls += battle::kBattlerSlots;  // the damage-over-time phases
+    for (const battle::Battler& battler : state.battlers) {
+        rolls += battler.present ? 1 : 0;  // the Condemned counts
+    }
+    ++rolls;                         // the battle type
+    const bool frontOrSide = state.battleType == battle::BattleType::Front || state.battleType == battle::BattleType::Side;
+    if (frontOrSide && !state.menusDisabled && !getFormationAux(state.formation).preemptiveDisabled()) {
+        ++rolls;
+    }
+    rolls += battle::kBattlerSlots;  // the gauges' places
+    if (!state.preemptive && state.battleType == battle::BattleType::Front) {
+        rolls += battle::kBattlerSlots;
+    } else if (!state.preemptive && state.battleType != battle::BattleType::Side) {
+        for (int index = 0; index < battle::kBattlerSlots; ++index) {
+            const battle::BattlerSlot slot = battle::BattlerSlot::fromIndex(index);
+            if (slot.isMonster() || state.at(slot).actsAsEnemy) {
+                ++rolls;
+            }
+        }
+    }
+    return static_cast<std::uint8_t>(start.playTimeFrames * 4 + rolls);
 }
 
 }  // namespace ostinato::test

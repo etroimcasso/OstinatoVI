@@ -124,6 +124,7 @@ AiCommandCase drawAiCommandCase(std::mt19937& rng) {
         battler.atbRate = static_cast<std::uint16_t>(rng() & 0xFFFF);
         if (index < battle::kPartySlots && battler.actor) {
             battler.record = rng() % game::kCharacterRecords;
+            battler.recordIndex = battle::RecordIndex::ofRecord(*battler.record);
         }
     }
     state.invincible = anyBattlers(rng);
@@ -157,6 +158,7 @@ AiCommandCase drawAiCommandCase(std::mt19937& rng) {
             battle::Battler& gau = state.at(c.scenario.actor);
             gau.actor = gau.actor.value_or(CharacterPropId::GAU);
             gau.record = rng() % game::kCharacterRecords;
+            gau.recordIndex = battle::RecordIndex::ofRecord(*gau.record);
         }
         break;
     }

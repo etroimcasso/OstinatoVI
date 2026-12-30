@@ -163,6 +163,73 @@ class EndToEndTests(unittest.TestCase):
         for pad in (0x1E, 0x1F):
             self.assertEqual((self.rows[pad][3], self.rows[pad][4]), (0x00, 0xFF))
 
+    def test_every_row_is_emitted_with_its_identity(self):
+        parsed = common.parse_ca65_constants(
+            os.path.join(_find_source_root(), "include", "const.inc"), skip_body_enums=pce.SKIP)
+        text = pbcp.render_inc(self.rows, parsed.enum("BATTLE_CMD"))
+        self.assertEqual(text.count("BattleCommandProperties{"), 32)
+        self.assertIn("{ BattleCommandId::MAGITEK, BattleCommandProperties{", text)
+        self.assertIn("{ BattleCommandId{0x1E}, BattleCommandProperties{", text)
+        self.assertIn("{ BattleCommandId{0x1F}, BattleCommandProperties{", text)
+
+
+@unittest.skipUnless(_find_source_root(),
+                     "original-src battle_cmd_prop.asm not present")
+class BattleCmdPropPlacementTests(unittest.TestCase):
+    """place_battle_cmd_prop() over an image of zeros holding the real source's
+    32 rows and the battle program's long loads of them, each where the case
+    puts it."""
+
+    IMAGE_SIZE = 0x300000
+    TABLE_AT = 0xCFFE00
+    OTHER_TABLE_AT = 0xCF0000
+    # The battle program's three loads of a row's flags and two of its
+    # targeting (battle/battle_main.asm:344, :419, :13593, :6474, :13792).
+    LOADS = ((0xC20151, 0), (0xC201A5, 0), (0xC254D0, 0), (0xC22792, 1), (0xC25560, 1))
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = _find_source_root()
+        const_inc = os.path.join(cls.root, "include", "const.inc")
+        parsed = common.parse_ca65_constants(const_inc, skip_body_enums=pce.SKIP)
+        flags = {m.name: m.value for m in parsed.enum("BATTLE_CMD_FLAG").members}
+        targets = {m.name: m.value for m in parsed.enum("TARGET").members}
+        rows = pbcp.read_rows(os.path.join(cls.root, "src", "battle", "battle_cmd_prop.asm"), flags, targets)
+        cls.table = bytes(b for _i, _f, _t, b0, b1 in rows for b in (b0, b1))
+
+    def _image(self, tables, loads):
+        rom = bytearray(self.IMAGE_SIZE)
+        for at in tables:
+            offset = common.hirom_file_offset(at)
+            rom[offset:offset + len(self.table)] = self.table
+        for load_at, load_offset in loads:
+            target = self.TABLE_AT + load_offset
+            load = bytes([pbcp.LDA_LONG_X, target & 0xFF, (target >> 8) & 0xFF, target >> 16])
+            offset = common.hirom_file_offset(load_at)
+            rom[offset:offset + len(load)] = load
+        return rom
+
+    def test_placed_once_for_every_command_byte_with_the_rows_proved(self):
+        placed = pbcp.place_battle_cmd_prop(self.root, self._image([self.TABLE_AT], self.LOADS))
+        self.assertEqual([(p.language, p.begin, p.size, p.proved) for p in placed],
+                         [("en", self.TABLE_AT, 128 * pbcp.ROW_BYTES, 32 * pbcp.ROW_BYTES)])
+
+    def test_not_placed_without_a_cartridge(self):
+        with self.assertRaises(ParseError) as caught:
+            pbcp.place_battle_cmd_prop(self.root, None)
+        self.assertIn("FF6_VANILLA_ROM", str(caught.exception))
+
+    def test_the_table_found_twice_is_refused(self):
+        rom = self._image([self.TABLE_AT, self.OTHER_TABLE_AT], self.LOADS)
+        with self.assertRaises(ParseError) as caught:
+            pbcp.place_battle_cmd_prop(self.root, rom)
+        self.assertIn("occur 2 times", str(caught.exception))
+
+    def test_a_missing_targeting_load_is_refused(self):
+        with self.assertRaises(ParseError) as caught:
+            pbcp.place_battle_cmd_prop(self.root, self._image([self.TABLE_AT], self.LOADS[:4]))
+        self.assertIn("1 long loads", str(caught.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

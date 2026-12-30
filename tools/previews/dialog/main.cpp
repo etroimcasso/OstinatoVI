@@ -50,6 +50,7 @@
 #include "assets/cartridge.h"
 #include "data/text_offsets.h"
 #include "dialog_preview.h"
+#include "game/configuration.h"
 #include "ostinato/game_version.h"
 #include "ostinato/item_id.h"
 #include "ostinato/ostinato.h"
@@ -58,7 +59,6 @@
 #include "text/font.h"
 #include "text/layout.h"
 #include "text/window_art.h"
-#include "ostinato/wallpaper_id.h"
 
 namespace {
 
@@ -73,14 +73,8 @@ constexpr std::uint32_t kPreviewGold = 500;
 
 // --- colors -----------------------------------------------------------------------------------
 
-// The font color is the player's to choose; this is its default, white. The shadow is always
-// black.
-constexpr retropp::Rgba8 kFontColor{.r = 255, .g = 255, .b = 255};
+// The shadow is always black. The backdrop stands in for the map behind the box.
 constexpr retropp::Rgba8 kShadowColor{.r = 0, .g = 0, .b = 0};
-
-// The window's wallpaper is the player's to choose; this is the one a new game starts with. The
-// backdrop stands in for the map behind the box.
-constexpr WallpaperId kPreviewWallpaper = WallpaperId::WALLPAPER_0;
 constexpr retropp::Rgba8 kBackdropColor{.r = 96, .g = 128, .b = 96};
 
 // --- pacing -----------------------------------------------------------------------------------
@@ -183,11 +177,20 @@ text::DialogContext dialogContext(const assets::IngestedContent& content) {
     return context;
 }
 
+// The configuration the messages are shown with: a new game's, the window palettes the cartridge's.
+game::Configuration newGameConfiguration(const assets::IngestedContent& content) {
+    game::Configuration config;
+    config.windowPalettes = text::defaultWindowPalettes(content.windowArt);
+    return config;
+}
+
 // Upload the font's sheets and the two palettes, the window's wallpaper and colors, and the
-// backdrop's one tile and color. Pixel value kBlankPixel is a hole in the font's sheets, so only
-// each palette's kInkPixel entry is ever drawn; the wallpaper has no hole.
+// backdrop's one tile and color. The wallpaper, the window's colors and the font color are the ones
+// `config` names. Pixel value kBlankPixel is a hole in the font's sheets, so only each palette's
+// kInkPixel entry is ever drawn; the wallpaper has no hole.
 preview::DialogSheets uploadSheets(retropp::Renderer& renderer,
-                                   const assets::IngestedContent& content) {
+                                   const assets::IngestedContent& content,
+                                   const game::Configuration& config) {
     const text::DialogFont& font = content.dialogFont;
     const auto hole = retropp::TransparentIndices::of({text::kBlankPixel});
     const retropp::AssetDimensions windowCell{text::kWindowTilePx, text::kWindowTilePx};
@@ -210,19 +213,19 @@ preview::DialogSheets uploadSheets(retropp::Renderer& renderer,
     }
 
     std::array<retropp::Rgba8, 2> ink{};
-    ink[text::kInkPixel] = kFontColor;
+    ink[text::kInkPixel] = config.fontColor.toRgba8();
     std::array<retropp::Rgba8, 2> shadow{};
     shadow[text::kInkPixel] = kShadowColor;
     sheets.ink = renderer.uploadPalette(ink);
     sheets.shadow = renderer.uploadPalette(shadow);
 
-    const text::IndexedImage wallpaper = text::buildWindowSheet(content.windowArt, kPreviewWallpaper);
+    const text::IndexedImage wallpaper = text::buildWindowSheet(content.windowArt, config.battleWallpaper());
     sheets.window = renderer.uploadAtlas(
         wallpaper.pixels.data(), wallpaper.width, wallpaper.height, windowCell,
         retropp::ContentKind::Tileset, retropp::ReadOrder::LeftRightThenDown,
         static_cast<int>(kWindowTileCount));
-    const text::WindowColors colors = text::defaultWindowColors(content.windowArt,
-                                                                kPreviewWallpaper);
+    const text::WindowColors colors =
+        text::windowColors(config.windowPalettes[static_cast<std::size_t>(config.battleWallpaper())]);
     std::array<retropp::Rgba8, text::kWindowColorCount + 1> windowPalette{};
     for (std::size_t i = 0; i < colors.size(); ++i) {
         windowPalette[i + 1] = colors[i];
@@ -352,7 +355,7 @@ int runCapture(std::optional<std::size_t> title, std::span<const Message> messag
     int status = 0;
     {
         retropp::Renderer renderer{device, nullptr};
-        const preview::DialogSheets sheets = uploadSheets(renderer, content);
+        const preview::DialogSheets sheets = uploadSheets(renderer, content, newGameConfiguration(content));
 
         if (title) {
             text::DialogState state;
@@ -435,7 +438,7 @@ int runWindow(std::optional<std::size_t> title, std::span<const Message> message
     retropp::RunLoop loop{clock};
     retropp::SdlPlatform platform;
     retropp::Renderer renderer{platform.device(), platform.sdlWindow()};
-    const preview::DialogSheets sheets = uploadSheets(renderer, content);
+    const preview::DialogSheets sheets = uploadSheets(renderer, content, newGameConfiguration(content));
 
     std::size_t current = 0;
     bool showingTitle = title.has_value();

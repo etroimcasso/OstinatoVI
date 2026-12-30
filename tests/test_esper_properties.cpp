@@ -5,9 +5,12 @@
 // $36-based GENJU index space; the semantic tests exercise the lookup, the
 // rate-first pair order, and the blank-slot / missing-bonus sentinels.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <span>
+#include <stdexcept>
 
 #include <gtest/gtest.h>
 
@@ -22,9 +25,8 @@
 namespace {
 
 // Full corpus: identity fields on both sides match the position (offset by
-// the parser-derived first esper id), and one memcmp per packed record
-// catches field-order, pair-order, and sentinel drift in a single
-// byte-for-byte comparison against the ROM.
+// the first esper id), and one memcmp per packed record compares its eleven
+// bytes with the source's, so a field, a pair or a sentinel out of place fails.
 TEST(EsperProperties, AllRecordsAreByteIdenticalToRom) {
     ASSERT_EQ(ostinato::kEsperProperties.size(),
               ostinato::test::kExpectedEsperEntries.size());
@@ -87,6 +89,33 @@ TEST(EsperProperties, BlankSlotAndMissingBonusSentinels) {
     const auto& shiva = getEsperProperties(EsperId::SHIVA);
     EXPECT_EQ(shiva.spells[4].spell, AttackId::CURE);
     EXPECT_EQ(shiva.bonus, EsperBonus::NONE);
+}
+
+// With no cartridge, the esper properties of every esper number are the twenty-seven records and zeros
+// past them.
+TEST(EsperProperties, TheCompiledPropertiesOfEveryNumberAreTheTablesThenZeros) {
+    const auto all = ostinato::compiledEsperProperties();
+    const ostinato::EsperProperties zeros{};
+    for (std::size_t number = 0; number < all.size(); ++number) {
+        const void* expected = number < ostinato::kEsperProperties.size()
+                                   ? static_cast<const void*>(&ostinato::kEsperProperties[number].record)
+                                   : static_cast<const void*>(&zeros);
+        EXPECT_EQ(std::memcmp(&all[number], expected, sizeof(ostinato::EsperProperties)), 0) << number;
+    }
+}
+
+// Read from bytes, number n's properties are the eleven bytes n records past the start (GetGenjuPropPtr,
+// battle_main.asm:16116).
+TEST(EsperProperties, ThePropertiesReadFromBytesAreElevenBytesPerNumber) {
+    std::array<std::uint8_t, ostinato::kEsperNumbers * sizeof(ostinato::EsperProperties)> bytes{};
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        bytes[i] = static_cast<std::uint8_t>(i * 5 + 1);
+    }
+    const ostinato::EsperPropertiesByNumber all = ostinato::esperPropertiesFrom(bytes);
+    for (std::size_t number = 0; number < all.size(); ++number) {
+        EXPECT_EQ(std::memcmp(&all[number], bytes.data() + number * 11, 11), 0) << number;
+    }
+    EXPECT_THROW((void)ostinato::esperPropertiesFrom(std::span(bytes).first(bytes.size() - 1)), std::invalid_argument);
 }
 
 }  // namespace

@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "battle/actions.h"
@@ -23,7 +24,9 @@
 #include "battle/battler_set.h"
 #include "battle/command_executor.h"
 #include "battle/command_menu.h"
+#include "battle/item_menu_writes.h"
 #include "battle/party_setup.h"
+#include "battle/record_index.h"
 #include "battle/spell_lists.h"
 #include "data/battle_commands.h"
 #include "data/item_properties.h"
@@ -60,8 +63,6 @@ const T& pick(std::mt19937& rng, const std::vector<T>& from) {
 constexpr std::uint8_t kChangedInTheMenu = 1;
 constexpr std::uint8_t kTwoStatusChanges = 2;
 constexpr std::uint8_t kStageStartFill = 0xFF;
-// The most of one item a place of the inventory holds (btlgfx_main.asm:21696-21699).
-constexpr std::uint8_t kMostOfAnItem = 99;
 // The Morph supply below which Morph is grayed (UpdateCmd_00 :13686-13689), and the most it holds.
 constexpr int kMorphSupplyMost = 255;
 // MP from which a spell's cost is compared against 255 (UpdateEnabledMagic :14369-14375).
@@ -72,7 +73,7 @@ enum class HandsChanged : std::uint8_t { Unchanged, Swapped, Traded, Emptied };
 
 // The hand rows name what the refresh meets: a member's hands against the items its record names, which the
 // refresh writes over (UpdateCharProp :5610-5618).
-constexpr std::array<std::string_view, 12> kChangeRows{{
+constexpr std::array<std::string_view, 18> kChangeRows{{
     "a member flagged with the hands its record names",
     "a member flagged with its record's hands swapped",
     "a member flagged holding an item its record does not name",
@@ -85,6 +86,12 @@ constexpr std::array<std::string_view, 12> kChangeRows{{
     "the last refreshed with nothing in its shield hand",
     "a member with a Genji Glove",
     "a member Imp",
+    "a slot with no record index refreshed with a byte left below the first record",
+    "a hand traded with the list item chosen first",
+    "a hand traded with the hand chosen first",
+    "a trade with the list full, the old record dropped",
+    "a trade with the list full, the first weapon hand written over",
+    "two places of the list swapped",
 }};
 
 enum ChangeRow : std::size_t {
@@ -100,8 +107,14 @@ enum ChangeRow : std::size_t {
     kNothingInTheShieldHandRow,
     kGenjiGloveRow,
     kImpRow,
+    kHandedRow,
+    kListItemFirstRow,
+    kHandFirstRow,
+    kListFullDroppedRow,
+    kListFullOverwrittenRow,
+    kListPlacesSwappedRow,
 };
-static_assert(kImpRow + 1 == kChangeRows.size(), "one enumerator per equipment row");
+static_assert(kListPlacesSwappedRow + 1 == kChangeRows.size(), "one enumerator per equipment row");
 
 // The rows a command made after the refresh reaches: one per command of kCommandsWithABody, after the rows
 // above.
@@ -143,76 +156,6 @@ bool standing(const battle::Battler& battler) {
     return battler.actor && battler.present && !battler.status.has(StatusId::DEAD);
 }
 
-// Whether the Item menu lets `item` go into one hand of the party member in `slot` beside `other` in the
-// other: an empty place always; otherwise a weapon or a shield the member can hold (btlgfx_main.asm
-// :21629-21638), and then, with nothing in the other hand, any; with a Genji Glove any but two shields; and
-// without one a weapon and a shield between the two (check_equip :20916-20950).
-bool menuLetsItGoIn(const battle::BattleState& state, battle::BattlerSlot slot, const battle::BattleItem& item,
-                    const battle::BattleItem& other) {
-    if (item.item == ItemId::EMPTY) {
-        return true;
-    }
-    if ((!item.isWeapon && !item.isShield) || !item.equippableBy.has(static_cast<std::uint8_t>(slot.position()))) {
-        return false;
-    }
-    if (other.item == ItemId::EMPTY) {
-        return true;
-    }
-    if (state.at(slot).mayHoldTwoWeapons) {
-        return !(item.isShield && other.isShield);
-    }
-    return (item.isWeapon || other.isWeapon) && (item.isShield || other.isShield);
-}
-
-// The menu's trade of the item in one hand for the one at `place` of the inventory (hand_r2item and
-// hand_l2item, btlgfx_main.asm:21621-21700, :21706-21782): the hand takes the place's item, one of it; the
-// place gives one up and is emptied when it had one; and what the hand held goes back on its stack, at most
-// 99, or, with none, into the first empty place — an empty hand's record too. Refused, leaving everything as
-// it was, when the inventory has no empty place for it: the menu then writes past the inventory's end.
-bool trade(battle::BattleState& state, battle::BattleItem& hand, std::size_t place) {
-    auto& items = state.inventory.items;
-    const battle::BattleItem old = hand;
-    const auto findStack = [&]() -> std::optional<std::size_t> {
-        if (old.item == ItemId::EMPTY) {
-            return std::nullopt;
-        }
-        for (std::size_t i = 0; i < items.size(); ++i) {
-            if (items[i].item == old.item) {
-                return i;
-            }
-        }
-        return std::nullopt;
-    };
-    const auto firstEmpty = [&]() -> std::optional<std::size_t> {
-        for (std::size_t i = 0; i < items.size(); ++i) {
-            if (items[i].item == ItemId::EMPTY) {
-                return i;
-            }
-        }
-        return std::nullopt;
-    };
-    std::array<battle::BattleItem, game::kInventorySlots> before = items;
-    battle::BattleItem taken = items[place];
-    taken.quantity = 1;
-    if (items[place].quantity >= 2) {
-        --items[place].quantity;
-    } else {
-        items[place] = battle::BattleItem{};
-    }
-    if (const std::optional<std::size_t> stack = findStack()) {
-        if (items[*stack].quantity < kMostOfAnItem) {
-            ++items[*stack].quantity;
-        }
-    } else if (const std::optional<std::size_t> empty = firstEmpty()) {
-        items[*empty] = old;
-    } else {
-        items = before;
-        return false;
-    }
-    hand = taken;
-    return true;
-}
-
 // The places of the inventory the menu lets into a hand of the member in `slot` beside `other`: every one
 // holding an item it may, and the empty places.
 std::vector<std::size_t> placesFor(const battle::BattleState& state, battle::BattlerSlot slot,
@@ -220,7 +163,7 @@ std::vector<std::size_t> placesFor(const battle::BattleState& state, battle::Bat
     std::vector<std::size_t> places;
     for (std::size_t i = 0; i < state.inventory.items.size(); ++i) {
         const battle::BattleItem& item = state.inventory.items[i];
-        if (emptyOnly ? item.item == ItemId::EMPTY : item.item != ItemId::EMPTY && menuLetsItGoIn(state, slot, item, other)) {
+        if (emptyOnly ? item.item == ItemId::EMPTY : item.item != ItemId::EMPTY && battle::theItemMenuLetsItIn(state, slot, item, other)) {
             places.push_back(i);
         }
     }
@@ -237,41 +180,92 @@ void wearAGenjiGlove(battle::BattleState& state, battle::BattlerSlot slot) {
     battle::applyDerivedStats(state, slot, battle::deriveEquipment(record));
 }
 
-// The member's hands as the Item menu leaves them, aimed at `aimed`: as they were, swapped, or one hand traded
-// with a place of the inventory — an empty one for a hand emptied, a weapon into the shield hand for a second
-// weapon, a shield for a shield. Nothing when the step offers no trade the row asks for.
-std::optional<HandsChanged> changeTheHands(std::mt19937& rng, battle::BattleState& state, battle::BattlerSlot slot,
-                                           std::string_view aimed) {
+// Every empty place of the list given two of an item the member's hand does not hold, and `place` two at least, so
+// that a trade with it leaves the old record no place.
+void fillTheList(battle::BattleState& state, ItemId inTheHand, std::size_t place) {
+    const ItemId filler = inTheHand == ItemId::POTION ? ItemId::ETHER : ItemId::POTION;
+    for (battle::BattleItem& held : state.inventory.items) {
+        if (held.item == ItemId::EMPTY) {
+            held = battle::battleItem(state, filler, 2);
+        }
+    }
+    battle::BattleItem& chosen = state.inventory.items[place];
+    chosen.quantity = std::max<std::uint8_t>(chosen.quantity, 2);
+}
+
+// The member's records as the Item menu leaves them, aimed at `aimed`, written through the menu's own writes
+// (battle/item_menu_writes.h): as they were one case in four (the menu sets the flag before anything is chosen), the
+// two hands swapped one in four, two places of the list swapped one in eight, and otherwise one hand traded with a
+// place of the list holding an item the member can hold there, or, one case in four, an empty place. A trade picks
+// the list item or the hand first one in two; one in eight takes the place holding the hand's own item, where one
+// does; and one in sixteen fills the list first, so the old record finds no place in either order. Nothing when the
+// step offers no trade the row asks for.
+std::optional<ItemMenuWrite> changeTheHands(std::mt19937& rng, battle::BattleState& state, battle::BattlerSlot slot,
+                                            std::string_view aimed) {
+    using Form = ItemMenuWrite::Form;
     const auto at = [&](ChangeRow row) { return aimed == kChangeRows[row]; };
     const auto position = static_cast<std::size_t>(slot.position());
-    battle::BattleItem& weaponHand = state.inventory.weaponHands[position];
-    battle::BattleItem& shieldHand = state.inventory.shieldHands[position];
-    if (at(kUnchangedRow) || (aimed.empty() && oneIn(rng, 4))) {
-        return HandsChanged::Unchanged;
+    auto& items = state.inventory.items;
+    const auto form = static_cast<std::uint32_t>(rng() % 8);
+    if (at(kUnchangedRow) || (aimed.empty() && form < 2)) {
+        return ItemMenuWrite{.form = Form::TheFlagAlone};
     }
-    if (at(kSwappedRow) || (aimed.empty() && oneIn(rng, 3))) {
-        std::swap(weaponHand, shieldHand);
-        return HandsChanged::Swapped;
+    if (at(kSwappedRow) || (aimed.empty() && form < 4)) {
+        battle::swapTheHands(state, slot);
+        return ItemMenuWrite{.form = Form::HandsSwapped};
     }
-    const bool emptied = at(kEmptiedRow) || at(kNothingInTheShieldHandRow) || (aimed.empty() && oneIn(rng, 4));
+    if (at(kListPlacesSwappedRow) || (aimed.empty() && form == 4)) {
+        battle::swapTwoListPlaces(state, rng() % items.size(), rng() % items.size());
+        return ItemMenuWrite{.form = Form::ListPlacesSwapped};
+    }
+    const bool listItemFirst = at(kListItemFirstRow) || at(kListFullOverwrittenRow);
+    const bool handFirst = at(kHandFirstRow) || at(kListFullDroppedRow);
+    const battle::ChosenFirst chosenFirst = listItemFirst ? battle::ChosenFirst::TheListItem
+                                            : handFirst   ? battle::ChosenFirst::TheHand
+                                            : oneIn(rng, 2) ? battle::ChosenFirst::TheListItem
+                                                            : battle::ChosenFirst::TheHand;
+    const bool full = at(kListFullDroppedRow) || at(kListFullOverwrittenRow);
+    const bool emptied = !full && (at(kEmptiedRow) || at(kNothingInTheShieldHandRow) || (aimed.empty() && oneIn(rng, 4)));
     const bool intoTheShieldHand = at(kSecondWeaponRow) || at(kShieldRow) || at(kNothingInTheShieldHandRow) || oneIn(rng, 2);
-    battle::BattleItem& hand = intoTheShieldHand ? shieldHand : weaponHand;
-    const battle::BattleItem& other = intoTheShieldHand ? weaponHand : shieldHand;
-    std::vector<std::size_t> places = placesFor(state, slot, other, emptied);
-    if (at(kSecondWeaponRow) || at(kShieldRow)) {
-        const bool weapon = at(kSecondWeaponRow);
-        std::erase_if(places, [&](std::size_t place) {
-            const battle::BattleItem& item = state.inventory.items[place];
-            return weapon ? !item.isWeapon : !item.isShield;
-        });
+    const battle::HandSide side = intoTheShieldHand ? battle::HandSide::Shield : battle::HandSide::Weapon;
+    const battle::BattleItem& hand = intoTheShieldHand ? state.inventory.shieldHands[position] : state.inventory.weaponHands[position];
+    const battle::BattleItem& other = intoTheShieldHand ? state.inventory.weaponHands[position] : state.inventory.shieldHands[position];
+    const bool sameItem = !emptied && !full && aimed.empty() && oneIn(rng, 8);
+    const bool filled = full || (!emptied && !sameItem && aimed.empty() && oneIn(rng, 16));
+    std::vector<std::size_t> places;
+    if (sameItem && hand.item != ItemId::EMPTY) {
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            if (items[i].item == hand.item) {
+                places.push_back(i);
+            }
+        }
+    }
+    if (places.empty()) {
+        places = placesFor(state, slot, other, emptied);
+        if (at(kSecondWeaponRow) || at(kShieldRow)) {
+            const bool weapon = at(kSecondWeaponRow);
+            std::erase_if(places, [&](std::size_t place) {
+                const battle::BattleItem& item = items[place];
+                return weapon ? !item.isWeapon : !item.isShield;
+            });
+        }
     }
     if (places.empty()) {
         return std::nullopt;
     }
-    if (!trade(state, hand, pick(rng, places))) {
-        return std::nullopt;
+    const std::size_t place = pick(rng, places);
+    if (filled) {
+        fillTheList(state, hand.item, place);
     }
-    return emptied ? HandsChanged::Emptied : HandsChanged::Traded;
+    // The old record finds no place: its item held nowhere (an empty hand's counts as held nowhere), no place empty,
+    // and the place traded keeping one at least.
+    const bool sameItemChosen = items[place].item == hand.item;
+    const bool heldElsewhere = hand.item != ItemId::EMPTY &&
+                               std::any_of(items.begin(), items.end(), [&](const battle::BattleItem& held) { return held.item == hand.item; });
+    const bool anEmptyPlace = std::any_of(items.begin(), items.end(), [](const battle::BattleItem& held) { return held.item == ItemId::EMPTY; });
+    const bool listFull = !sameItemChosen && !heldElsewhere && !anEmptyPlace && items[place].quantity >= 2;
+    battle::tradeAHandForAListPlace(state, slot, side, place, chosenFirst);
+    return ItemMenuWrite{.form = Form::HandTraded, .chosenFirst = chosenFirst, .sameItem = sameItemChosen, .listFull = listFull};
 }
 
 // The slot the refresh takes last: the lowest whose flag is set (UpdateCharProp :5597-5631).
@@ -306,7 +300,7 @@ std::optional<EquipmentChangeCase> drawChangeOnce(std::mt19937& rng, const TextC
                                                   const MonsterSprites& sprites, BattleBackgroundId noDanceBackground,
                                                   const assets::HiRomImage& cartridge, std::string_view aimed) {
     const auto at = [&](ChangeRow row) { return aimed == kChangeRows[row]; };
-    const bool laterStage = at(kEmptySlotRow) || (aimed.empty() && oneIn(rng, 8));
+    const bool laterStage = at(kEmptySlotRow) || at(kHandedRow) || (aimed.empty() && oneIn(rng, 8));
     std::optional<LoopStep> drawn = laterStage
                                         ? drawLaterFinalStageStep(rng, text, sprites, noDanceBackground, cartridge)
                                         : std::optional<LoopStep>{drawLoopStep(rng, text, sprites, noDanceBackground, cartridge)};
@@ -336,7 +330,10 @@ std::optional<EquipmentChangeCase> drawChangeOnce(std::mt19937& rng, const TextC
     // row of two refreshed.
     const battle::BattlerSlot actor = pick(rng, standingMembers);
     const bool handRow = at(kUnchangedRow) || at(kSwappedRow) || at(kTradedRow) || at(kEmptiedRow) ||
-                         at(kSecondWeaponRow) || at(kShieldRow) || at(kNothingInTheShieldHandRow) || at(kGenjiGloveRow);
+                         at(kSecondWeaponRow) || at(kShieldRow) || at(kNothingInTheShieldHandRow) || at(kGenjiGloveRow) ||
+                         at(kListItemFirstRow) || at(kHandFirstRow) || at(kListFullDroppedRow) ||
+                         at(kListFullOverwrittenRow) || at(kListPlacesSwappedRow);
+    std::array<std::optional<ItemMenuWrite>, battle::kPartySlots> menuWrites{};
     for (const battle::BattlerSlot slot : seated) {
         const bool flagged = slot == actor || at(kTwoRefreshedRow) || oneIn(rng, 2);
         if (!flagged) {
@@ -360,9 +357,11 @@ std::optional<EquipmentChangeCase> drawChangeOnce(std::mt19937& rng, const TextC
         } else if (aimed.empty() && oneIn(rng, 16)) {
             wearAGenjiGlove(state, slot);
         }
-        if (!changeTheHands(rng, state, slot, slot == actor ? aimed : std::string_view{})) {
+        const std::optional<ItemMenuWrite> written = changeTheHands(rng, state, slot, slot == actor ? aimed : std::string_view{});
+        if (!written) {
             return std::nullopt;
         }
+        menuWrites[static_cast<std::size_t>(slot.position())] = *written;
         state.equipmentChangeFlags[static_cast<std::size_t>(slot.position())] = kChangedInTheMenu;
     }
     // The hand rows want the actor refreshed last: no member below it flagged.
@@ -378,7 +377,22 @@ std::optional<EquipmentChangeCase> drawChangeOnce(std::mt19937& rng, const TextC
     if (!made) {
         return std::nullopt;
     }
-    return EquipmentChangeCase{.step = std::move(made->step), .actor = made->actor, .command = made->command};
+    EquipmentChangeCase drawnCase{
+        .step = std::move(made->step), .actor = made->actor, .command = made->command, .menuWrites = menuWrites};
+    // A slot flagged whose record index reaches no record is refreshed from the record below the first: one case
+    // in two the frame's work left its actor byte.
+    const battle::BattleState& flagged = drawnCase.step.state;
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        const battle::Battler& slot = flagged.at(battle::BattlerSlot::character(position));
+        if (flagged.equipmentChangeFlags[static_cast<std::size_t>(position)] != 0 &&
+            std::holds_alternative<battle::TheRecordBelowTheFirst>(slot.recordIndex.refreshRecordPlace())) {
+            if (at(kHandedRow) || oneIn(rng, 2)) {
+                drawnCase.actorLeftByTheFrame = byte(rng);
+            }
+            break;
+        }
+    }
+    return drawnCase;
 }
 
 // The command rows the lists sweep aims at, and the commands they need in a menu.
@@ -526,7 +540,7 @@ std::optional<CommandListsCase> drawListsOnce(std::mt19937& rng, const TextCorpu
                                         .targeting = battleCommandProperties(*command).targeting};
             }
             if (at(kEmptyRowRow)) {
-                member.commands[static_cast<std::size_t>(upTo(rng, 3))] = battle::MenuCommand{};
+                member.commands[static_cast<std::size_t>(upTo(rng, 3))] = battle::kMenuRowRemoved;
             }
         }
         if (given({kListsImpRow, kImpsOwnSpellRow})) {
@@ -582,6 +596,20 @@ std::optional<CommandListsCase> drawListsOnce(std::mt19937& rng, const TextCorpu
 
 }  // namespace
 
+ItemMenuWrite drawHandsAsTheItemMenuLeavesThem(std::mt19937& rng, battle::BattleState& state, battle::BattlerSlot slot) {
+    return changeTheHands(rng, state, slot, {}).value_or(ItemMenuWrite{});
+}
+
+bool flagsTheMember(const ItemMenuWrite& written) {
+    switch (written.form) {
+        case ItemMenuWrite::Form::TheFlagAlone:
+        case ItemMenuWrite::Form::HandsSwapped: return true;
+        case ItemMenuWrite::Form::ListPlacesSwapped: return false;
+        case ItemMenuWrite::Form::HandTraded: return !(written.sameItem && written.chosenFirst == battle::ChosenFirst::TheListItem);
+    }
+    return false;
+}
+
 EquipmentChangeCase drawEquipmentChangeCase(std::mt19937& rng, const TextCorpus& text, const MonsterSprites& sprites,
                                             BattleBackgroundId noDanceBackground, const assets::HiRomImage& cartridge) {
     while (true) {
@@ -618,9 +646,9 @@ PortEquipmentChange portEquipmentChange(const EquipmentChangeCase& c) {
     battle::CommandExecutor executor{hooks, noText(), sprites};
     PortEquipmentChange port;
     port.refreshed = c.step.state;
+    port.refreshed.actorLeftBelowTheRecords = c.actorLeftByTheFrame;
     battle::applyEquipmentChanges(port.refreshed, executor);
     const CommandCase after{.step = LoopStep{.state = port.refreshed,
-                                             .boosts = c.step.boosts,
                                              .byteAboveRngPosition = c.step.byteAboveRngPosition},
                             .actor = c.actor,
                             .command = c.command};
@@ -641,6 +669,9 @@ std::string describe(const EquipmentChangeCase& c) {
     }
     if (state.finalBattleChain && state.formation != state.startingFormation) {
         text += ", a later final stage";
+    }
+    if (c.actorLeftByTheFrame) {
+        text += ", " + std::to_string(*c.actorLeftByTheFrame) + " left below the first record";
     }
     const CommandCase after{.step = c.step, .actor = c.actor, .command = c.command};
     return text + "; then " + describe(after);
@@ -681,6 +712,17 @@ std::vector<std::string_view> equipmentChangeReached(const EquipmentChangeCase& 
             reached.push_back(kChangeRows[kFlagOfTwoRow]);
             continue;
         }
+        if (const std::optional<ItemMenuWrite>& written = c.menuWrites[at]) {
+            const bool listItemFirst = written->chosenFirst == battle::ChosenFirst::TheListItem;
+            if (written->form == ItemMenuWrite::Form::ListPlacesSwapped) {
+                reached.push_back(kChangeRows[kListPlacesSwappedRow]);
+            } else if (written->form == ItemMenuWrite::Form::HandTraded && !written->sameItem) {
+                reached.push_back(kChangeRows[listItemFirst ? kListItemFirstRow : kHandFirstRow]);
+            }
+            if (written->listFull) {
+                reached.push_back(kChangeRows[listItemFirst ? kListFullOverwrittenRow : kListFullDroppedRow]);
+            }
+        }
         const game::CharacterRecord& record = state.party.characters[*member.record];
         const battle::BattleItem& weaponHand = state.inventory.weaponHands[at];
         const battle::BattleItem& shieldHand = state.inventory.shieldHands[at];
@@ -695,6 +737,9 @@ std::vector<std::string_view> equipmentChangeReached(const EquipmentChangeCase& 
     }
     if (refreshed >= 2) {
         reached.push_back(kChangeRows[kTwoRefreshedRow]);
+    }
+    if (c.actorLeftByTheFrame) {
+        reached.push_back(kChangeRows[kHandedRow]);
     }
     if (const std::optional<battle::BattlerSlot> last = refreshedLast(state); last && state.at(*last).actor) {
         const battle::Hand& shield = port.refreshed.at(*last).shieldHand;

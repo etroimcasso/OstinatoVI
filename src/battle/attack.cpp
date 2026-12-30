@@ -3,9 +3,12 @@
 #include <cstddef>
 #include <optional>
 #include <utility>
+#include <variant>
 
+#include "battle/battle_layout.h"
 #include "battle/commands.h"
 #include "battle/targeting.h"
+#include "data/attack_animations.h"
 #include "data/attack_properties.h"
 #include "ostinato/attack_flags.h"
 #include "ostinato/character_prop_id.h"
@@ -114,7 +117,7 @@ void showAttackName(BattleState& state, BattleScriptBuilder& script, AttackInFli
         break;
     case AttackNameKind::MonsterSpecialAttack: {
         const Battler& battler = state.at(attacker);
-        script.add(MonsterSpecialAttackNameShown{.monster = battler.monster ? battler.monster : battler.rage});
+        script.add(MonsterSpecialAttackNameShown{.monster = battler.fightsAs});
         break;
     }
     case AttackNameKind::JokerDoom:
@@ -181,9 +184,9 @@ void absorbWithRunic(BattleState& state, AttackInFlight& attack) {
     if (absorbers.empty()) {
         return;
     }
-    rememberTargets(attack);
+    rememberTargets(state, attack);
     attack.scratch.randomizeTargets = true;
-    attack.targets = absorbers;
+    setAttackTargets(state, attack, absorbers);
     attack.record.statuses = {};
     attack.record.flags1 = AttackFlags1::of(AttackFlag1::AFFECT_MP, AttackFlag1::IGNORE_REFLECT);
     attack.record.flags2 = AttackFlags2::of(AttackFlag2::UNDODGEABLE, AttackFlag2::RESTORE_HP_MP);
@@ -417,9 +420,14 @@ void loadAttackRecord(AttackInFlight& attack, AttackId id) {
     attack.recordLoaded = true;
 }
 
-void rememberTargets(AttackInFlight& attack) {
+void setAttackTargets(BattleState& state, AttackInFlight& attack, BattlerSet targets) {
+    attack.targets = targets;
+    state.targetsBeingMade = TargetsBeingMade{.characters = targets.characters.bits, .monsters = targets.monsters.bits};
+}
+
+void rememberTargets(BattleState& state, AttackInFlight& attack) {
     if (attack.scratch.randomizeTargets) {
-        attack.targets = attack.scratch.currentTargets;
+        setAttackTargets(state, attack, attack.scratch.currentTargets);
         return;
     }
     attack.scratch.currentTargets = attack.targets;
@@ -546,10 +554,11 @@ void resolveAttack(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& 
     attack.scratch.hitInTheBack = {};
     attack.params = {};
     chooseTargets(state, attack, attacker, script.lastParamsAttacker());
+    setAttackTargets(state, attack, attack.targets);
     attack.scratch.targetCount = attack.targets.count();
     coverTarget(state, attack, attacker);
     initParams(attack, attacker);
-    rememberTargets(attack);
+    rememberTargets(state, attack);
 
     Battler& battler = state.at(attacker);
     if (attack.scratch.mpCost != 0) {
@@ -637,7 +646,13 @@ void resolveAttack(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& 
         attack.params.criticalFlash = true;
     }
 
-    script.addAnimation(animationOf(attack));
+    const AttackAnimation shown = animationOf(attack);
+    script.addAnimation(shown);
+    // R. Polarity's animation walks the party members it was aimed at to the other row in the picture.
+    if (const auto* command = std::get_if<BattleCommandId>(&shown.what);
+        command != nullptr && *command != kNothingShown && animationWalksTheTargetsToTheOtherRow(attack.attack)) {
+        walkTheTargetsToTheOtherRow(state, attack.params);
+    }
     hooks.scaleDamage(state, attack);
     if (attack.record.flags1.has(AttackFlag1::KILLS_ATTACKER)) {
         markToDie(state, attack, attacker);
@@ -715,6 +730,7 @@ void resolveReflectedAttack(BattleState& state, AttackHooks& hooks, BattleScript
         }
         do {
             chooseTargets(state, attack, from, script.lastParamsAttacker());
+            setAttackTargets(state, attack, attack.targets);
             const std::optional<BattlerSlot> target = highestIn(attack.targets);
             if (!target) {
                 break;
@@ -808,9 +824,13 @@ void attackOnce(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& scr
         if (attack.scratch.randomizeTargets) {
             attack.rules.randomTarget = true;
         }
+        // An attack that hits no one, and the AI's queued command below, empty the targets being made
+        // with its targets (ExecAttack :8059-8065, :8070-8076); they stand where the spell fizzles, and
+        // the attack's final targets replace them everywhere else.
         if (attack.hitsNoOne) {
             attack.rules.keepTargetsThatAreGone = true;
             attack.targets = {};
+            state.targetsBeingMade = TargetsBeingMade{};
         }
         showAttackName(state, script, attack, attacker);
         // The sketch cell names who makes the attack: the sketcher while it makes the attack its sketch
@@ -822,6 +842,7 @@ void attackOnce(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& scr
         if (attack.queuedCommand == kRouletteCommand) {
             attack.targets = {};
             attack.rules = AimingRules{.keepTargetsThatAreGone = true};
+            state.targetsBeingMade = TargetsBeingMade{};
         }
 
         if (fizzles(attack, state.at(maker))) {
@@ -837,7 +858,11 @@ void attackOnce(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& scr
             if (!attack.record.traits.has(AttackTrait::PHYSICAL) && !attack.params.reflectedOff.empty()) {
                 resolveReflectedAttack(state, hooks, script, attack, maker);
             }
+            // The attack's targets go back to the ones it was made at, which become the targets being made
+            // (ExecAttack :8106-8107).
             attack.targets = attack.scratch.currentTargets;
+            state.targetsBeingMade = TargetsBeingMade{.characters = attack.targets.characters.bits,
+                                                      .monsters = attack.targets.monsters.bits};
             hooks.applyPendingStatuses(state);
             weaponSpellcast(state, attack);
             if (attack.scratch.message) {
@@ -877,7 +902,7 @@ void runSelfAttack(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& 
     attack.scratch.awayFromTheFieldUnreachable = false;
     attack.rules.mayTargetTheFallen = true;
     attack.rules.keepTargetsThatAreGone = true;
-    attack.targets = BattlerSet::of(attacker);
+    setAttackTargets(state, attack, BattlerSet::of(attacker));
     runAttack(state, hooks, script, attack, attacker);
 }
 

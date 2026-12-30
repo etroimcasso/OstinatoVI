@@ -45,8 +45,12 @@ struct RunBattleScript {
     std::vector<BattleScriptCommand> commands;
 };
 
-// The monsters' names or numbers changed: redraw the list of them.
-struct RefreshMonsterNames {};
+// The monsters' names or numbers changed: redraw the list of them. The redraw takes one frame, the clock running and
+// no look refreshed, when the list differs from the names last drawn and no battle menu is open; the battle's pass
+// waits that frame out (ScriptResume::AfterTheNamesRefresh). Otherwise nothing is drawn and no frame passes.
+struct RefreshMonsterNames {
+    bool takesAFrame = false;
+};
 
 // The battle begins: its background, the party and the monsters come on screen.
 struct OpenBattleScene {};
@@ -60,8 +64,8 @@ struct CloseBattleScene {};
 // A party member came away holding an item — one kept after using it, a stolen or a metamorphed
 // one, or one still in hand when the battle ends: one of it joins the items obtained
 // (BattleState::itemsObtained), which reach the party's battle inventory when they are merged.
+// The request carries the item alone.
 struct AddItemObtained {
-    BattlerSlot character = BattlerSlot::character(0);
     ItemId item = ItemId::EMPTY;
 };
 

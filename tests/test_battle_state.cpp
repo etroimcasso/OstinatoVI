@@ -175,5 +175,29 @@ TEST(BattleConfig, MonsterSpeedFactorIs255LessTwentyFourPerStep) {
     }
 }
 
+TEST(MenuCommand, ADefaultRowIsTheStartsFill) {
+    // InitBattle :6061-6067 fills $2000-$341F with $FF, the four command menus ($202E-$205D) among it: a row
+    // nothing built reads NONE, gray, and targeting $FF.
+    const battle::MenuCommand row;
+    EXPECT_EQ(row.command, BattleCommandId::NONE);
+    EXPECT_FALSE(row.usable);
+    EXPECT_EQ(row.targeting.bits, battle::kTargetingFilled.bits);
+    EXPECT_EQ(battle::kTargetingFilled.bits, 0xFF);
+}
+
+TEST(MenuCommand, ARemovedRowHasNoTargeting) {
+    // InitCmdList :13790-13793 writes 0 as a removed command's targeting.
+    EXPECT_EQ(battle::kMenuRowRemoved.command, BattleCommandId::NONE);
+    EXPECT_FALSE(battle::kMenuRowRemoved.usable);
+    EXPECT_EQ(battle::kMenuRowRemoved.targeting.bits, 0x00);
+}
+
+TEST(Battler, MayHoldTwoWeaponsIsTheFillsUntilARefreshWritesIt) {
+    // The fill's $FF at $2E6E,y reads as a Genji Glove: the Item menu tests the byte for zero
+    // (btlgfx_main.asm:10720-10722, :20925-20927).
+    EXPECT_EQ(battle::Battler{}.mayHoldTwoWeapons, battle::kMayHoldTwoWeaponsFilled);
+    EXPECT_TRUE(battle::kMayHoldTwoWeaponsFilled);
+}
+
 }  // namespace
 }  // namespace ostinato::test

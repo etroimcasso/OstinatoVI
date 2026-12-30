@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <random>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -40,6 +41,9 @@ struct RoutineOnAStep {
     BattleCells after{};
     std::set<std::uint32_t> writes;
     std::vector<UnwrittenRead> reads;
+    // For a routine run on the frame its callers give it (DamageOracle::runOnTheLoopsFrame()), the lowest cell of
+    // the stack page the frame holds; a read below it is a byte the frame does not lay.
+    std::optional<std::uint16_t> frameBottom;
 };
 
 // Records waiting to be taken in: the step's state holds one to four in BattleState::chosenActions, each
@@ -48,6 +52,13 @@ struct RoutineOnAStep {
 struct IntakeCase {
     LoopStep step;
     std::uint8_t recordsNext = 0;
+    // The listing's reading of the byte the intake leaves below the records, when a row states one;
+    // DamageOracle::checkIntake() compares both sides with it.
+    std::optional<std::uint8_t> leftBelowTheRecords;
+    // The loop's X and Y as the loop calls the graphics program at its frame wait, both narrow, which ExecBtlGfx and
+    // BtlGfx_01 push on the frame the intake is called on: drawn, since nothing the intake does may hang on them.
+    std::uint8_t loopsX = 0;
+    std::uint8_t loopsY = 0;
 };
 
 // One case drawn over drawLoopStep()'s state: one to four records; one member in four of those with a record

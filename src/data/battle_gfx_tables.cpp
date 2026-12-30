@@ -4,6 +4,8 @@
 #include <cassert>
 #include <cstddef>
 
+#include "data/battle_backgrounds.h"
+
 namespace ostinato {
 
 namespace {
@@ -62,6 +64,10 @@ constexpr std::array<GaugeEmptyGlyphEntry, 2> kGaugeEmptyGlyphs = {{
 
 constexpr std::array<MessageSpeedEntry, kMessageSpeeds> kMessageSpeedFrames = {{
 #include "data/generated/battle_message_speed_data.inc"
+}};
+
+constexpr std::array<DanceKeptBackgroundEntry, kDanceKeptBackgroundCount> kDanceKeptBackgrounds = {{
+#include "data/generated/battle_dance_kept_backgrounds_data.inc"
 }};
 
 constexpr std::array<MonsterAlignOffsetEntry, 5> kMonsterAlignOffsets = {{
@@ -142,6 +148,12 @@ static_assert(identitiesMatchPositions(kGaugeEmptyGlyphs, [](const auto& e) { re
               "kGaugeEmptyGlyphs language fields must match array positions");
 static_assert(identitiesMatchPositions(kMessageSpeedFrames, [](const auto& e) { return e.setting; }),
               "kMessageSpeedFrames setting fields must match array positions");
+static_assert(identitiesMatchPositions(kDanceKeptBackgrounds, [](const auto& e) { return e.background; }),
+              "kDanceKeptBackgrounds background fields must match array positions");
+static_assert(kDanceKeptBackgroundCount == kBattleBackgroundCount,
+              "the dance's table holds one row per named background");
+static_assert(kDanceKeptRunBytes == std::size_t{1} << 8 * sizeof(BattleBackgroundId),
+              "the dance's run holds a byte for every value the background shown can hold");
 static_assert(identitiesMatchPositions(kMonsterAlignOffsets, [](const auto& e) { return e.alignment; }),
               "kMonsterAlignOffsets alignment fields must match array positions");
 static_assert(identitiesMatchPositions(kNumeralGlyphsEn, [](const auto& e) { return e.slot; }) &&
@@ -239,6 +251,24 @@ std::uint8_t messageHoldFrames(int setting) {
     assert(setting >= 0 && static_cast<std::size_t>(setting) < kMessageSpeedFrames.size() &&
            "no such message speed");
     return kMessageSpeedFrames[static_cast<std::size_t>(setting)].frames;
+}
+
+std::span<const DanceKeptBackgroundEntry> danceKeptBackgrounds() { return kDanceKeptBackgrounds; }
+
+DanceKeptRun compiledDanceKeptRun() {
+    static const std::array<std::uint8_t, kDanceKeptRunBytes> run = [] {
+        std::array<std::uint8_t, kDanceKeptRunBytes> bytes{};
+        bytes.fill(1);
+        for (std::size_t at = 0; at < kDanceKeptBackgrounds.size(); ++at) {
+            bytes[at] = kDanceKeptBackgrounds[at].kept ? 1 : 0;
+        }
+        return bytes;
+    }();
+    return run;
+}
+
+bool danceKeepsBackground(DanceKeptRun run, BattleBackgroundId backgroundShown) {
+    return run[static_cast<std::uint8_t>(backgroundShown)] != 0;
 }
 
 std::int8_t colosseumAlignOffset(MonsterVerticalAlignment alignment) {

@@ -560,14 +560,71 @@ class EndToEndTests(unittest.TestCase):
             # The dance table and the bytes after it a dance index reaches,
             # found by the table's bytes and its one long load; only English.
             ("DANCE_BG", "en"): (0xD1F9AB, 256),
+            # The character properties, found by their bytes and UpdateEquip's
+            # four long loads of them; only English.
+            ("CHAR_PROP", "en"): (0xED7CA0, 1408),
+            # The twelve calls whose returns lie on the stack the battle runs
+            # on, each the call instruction, found by its assembled window; only
+            # English. The last three are RandA's call of MultAB (the listing's
+            # @4b65 window, the call at $4B73), BtlGfx_02's call of the menu
+            # queue update and that update's second call of _c102b2, at $0279
+            # and $02A9, the addresses the listing's @0257 and @029f reach by
+            # the bytes after them.
+            ("FIELD_MAIN_EXEC_BATTLE_CALL", "en"): (0xC00113, 3),
+            ("EXEC_BATTLE_BATTLE_CALL", "en"): (0xC0C15E, 4),
+            ("BATTLE_MAIN_INIT_BATTLE_CALL", "en"): (0xC20016, 3),
+            ("INIT_CHARS_UPDATE_EQUIP_CALL", "en"): (0xC22560, 4),
+            ("BATTLE_LOOP_UPDATE_CHAR_PROP_CALL", "en"): (0xC20028, 3),
+            ("UPDATE_CHAR_PROP_UPDATE_EQUIP_CALL", "en"): (0xC220CB, 4),
+            ("BATTLE_LOOP_CHECK_BATTLE_END_CALL", "en"): (0xC20081, 3),
+            ("WIN_BATTLE_WRAP_UP_CALL", "en"): (0xC25D71, 3),
+            ("LOSE_BATTLE_WRAP_UP_CALL", "en"): (0xC25FD0, 3),
+            ("RAND_A_MULT_AB_CALL", "en"): (0xC24B73, 3),
+            ("BTL_GFX_02_MENU_QUEUE_CALL", "en"): (0xC10279, 3),
+            ("MENU_QUEUE_UPDATE_SLOT_CALL", "en"): (0xC102A9, 3),
+            # The esper properties of all 128 esper numbers and the battle
+            # command properties of all 128 command bytes, each found by its
+            # table's bytes and the battle program's long loads of it; the
+            # spell-order tables and the two bytes after them, found by their
+            # bytes and InitSpellList's three long adds; the random pick's two
+            # command tables and the twelve bytes its tests reach past them,
+            # found by their bytes and RandCharAction's two long ands; only
+            # English.
+            ("GENJU_PROP", "en"): (0xD86E00, 1408),
+            ("BATTLE_CMD_PROP", "en"): (0xCFFE00, 256),
+            ("MAGIC_ORDER", "en"): (0xC2574B, 20),
+            ("CONFUSED_CMD_TBL", "en"): (0xC204D0, 20),
+            # The 65,536 bytes the level check reads at a level of 0, from two
+            # bytes before the experience steps, found by the steps' bytes and
+            # CheckLevelUp's long add; only English.
+            ("LEVEL_UP_EXP_RUN", "en"): (0xED821E, 65536),
+            # The 65,536 bytes the win's drop reads from the monster item
+            # table's start, found by the table's bytes and WinBattle's long
+            # load from two bytes into it; only English.
+            ("MONSTER_ITEMS_RUN", "en"): (0xCF3000, 65536),
+            # The 256 bytes the dance's animation reads from the table of the
+            # backgrounds a dance keeps, found by the table's bytes and
+            # CmdAnim_13's long load of it; only English.
+            ("DANCE_NO_CHANGE_BG_RUN", "en"): (0xC2E462, 256),
+            # The monster scripts' pointer table, the table the source
+            # assembles compared with the cartridge whole; only English.
+            ("AI_SCRIPT_PTRS", "en"): (0xCF8400, 768),
         })
         # Every English byte of the first three is compared with the
         # cartridge, and every English monster record's stencil number; every
         # English pointer, the palette's bytes, the decompressor's bytes and the
-        # dance table's ten are checked; the Japanese rows are placed by their
-        # neighbors alone.
+        # dance table's ten are checked, and the twelve call windows' instructions,
+        # the 27 esper records', the 32
+        # command rows' and the three spell-order tables' bytes, and the random
+        # pick's two tables and the ten bytes after them, the 98 experience
+        # steps, the 384 monster item records, the 56 backgrounds a dance
+        # keeps or changes and the 384 script pointers; the Japanese rows are
+        # placed by their neighbors alone.
         self.assertEqual(checked,
-                         5294 + 256 + 12 + 416 + 504 + 224 + 32 + 147 + 10)
+                         5294 + 256 + 12 + 416 + 504 + 224 + 32 + 147 + 10 + 1408 +
+                         5 + 24 + 13 + 13 + 8 + 15 + 7 + 8 + 8 + 17 + 7 + 7 + 27 * 11 + 32 * 2 + 18 + 18 +
+                         98 * 2 +
+                         384 * 4 + 56 + 384 * 2)
 
     def test_run_check_only_ok(self):
         self.assertEqual(prr.run(self.root, self.repo, check_only=True), 0)

@@ -48,7 +48,10 @@ The rules, and the line of the original each is read from, are in
 | `src/battle/battle_state.h` | `AiResume`, `kNoResume`; `BattleState::battleVariables`, `monsterNamesListed`, `awayFromTheFieldUnreachable`; `Battler::turnScript`, `counterScript`, `turnResume`, `counterResume`, `aiVariable`, `turnTimer`, `targetingTarget`, `lastHit`, `lastAttacker`, `lastDamagedBy` |
 | `src/data/ai_scripts.h` | `AiTarget`, `AiMonsters`, `AiVariable`, `AiSwitch`, `AiCondition` and the `ai::` condition types |
 | `include/ostinato/ai_target_selector.h` | `AiTargetSelector`, the thirty selectors |
-| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::aiTargets()`, `aiCondition()`, `readyAi()`, `aiTurn()`, `nextAiTurn()`, `aiCounter()` and `aiCommand()`, the cartridge's routines over an `AiScenario`; the `port…` functions and `differences()`; `drawAiScenario()`, `drawAiTargetsCase()`, `drawAiConditionCase()`, `drawAiRunScenario()`, `drawAiCommandCase()` |
+| `tools/damage-trace/src/oracle/damage_oracle.h` | `DamageOracle::aiTargets()`, `aiCondition()`, `readyAi()`, `aiTurn()`, `nextAiTurn()`, `aiCounter()` and `aiCommand()`, the cartridge's routines over an `AiScenario`; `scriptPlaces()`, the script places read off the cartridge's pointer table |
+| `tools/damage-trace/src/scenarios/ai/ai_targets.h` | `portAiTargets()`, `portAiCondition()` and their `differences()`; `drawAiScenario()`, `drawAiTargetsCase()`, `drawAiConditionCase()` |
+| `tools/damage-trace/src/scenarios/ai/ai_run.h` | `portScriptPlaces()`, `portAiTurn()`, `portAiCounter()` and their `differences()`; `drawAiRunScenario()` |
+| `tools/damage-trace/src/scenarios/ai/ai_commands.h` | `portAiCommand()` and its `differences()`; `drawAiCommandCase()` |
 
 ## Readying a script
 
@@ -281,7 +284,7 @@ it in the block are aimed at them.
 | `ai::LevelAtLeast`, `ai::LevelBelow` | the target's level is at least, or below, the value; below also holds when the target names no one |
 | `ai::OneKindOfMonster` | the list of monster names holds one name or none |
 | `ai::MonstersAlive` | every monster named is alive |
-| `ai::MonstersDead` | every monster named is in its slot and not alive |
+| `ai::MonstersDead` | every monster named was loaded into its slot (`BattleState::monsterSlotsLoaded`, whose bits 6 and 7 are the old formation's first two slots after a formation change) and is not alive |
 | `ai::PartyAtLeast`, `ai::MonstersAtMost` | at least that many party members, or at most that many enemies, are still fighting |
 | `ai::TargetValid` | the target names anyone |
 | `ai::GauNotRecruited` | Gau has not joined the party |
@@ -339,19 +342,15 @@ trace::runOnLoop([&] {
 The condition is written into the cells the cartridge's script reader leaves a step in, and its
 routine is found through the cartridge's own table of conditions.
 
-A script's run is checked the same way. `DamageOracle::aiTurn()` and `aiCounter()` run the cartridge's
-turn and counterattack over a scenario whose battlers' scripts are readied, and `portAiTurn()` and
-`portAiCounter()` run the port's; the result holds the actions queued as the cartridge's lists hold
-them, the advance wait, the script's places and the counterattack's sets. `nextAiTurn()` runs the
-cartridge's next turn on its own state, so a turn after a turn is compared without the port's state
-written back:
+A script's run is checked the same way. `DamageOracle::aiTurn()` and `aiCounter()` run the cartridge's turn and counterattack over a scenario whose battlers' scripts are readied, and `portAiTurn()` and `portAiCounter()` run the port's; the result holds the actions queued as the cartridge's lists hold them, the advance wait, the script's places and the counterattack's sets. The port's run takes the script places the oracle read off the cartridge's pointer table (`DamageOracle::scriptPlaces()`), so both sides place a step the same way. `nextAiTurn()` runs the cartridge's next turn on its own state, so a turn after a turn is compared without the port's state written back:
 
 ```cpp
 trace::AiScenario s = trace::drawAiRunScenario(rng, static_cast<std::uint16_t>(MonsterId::LOBO),
                                                battle::BattlerSlot::monster(0));
 battle::BattleState port = s.state;
-const std::string first = trace::differences(trace::portAiTurn(port, s.actor), oracle.aiTurn(s));
-const std::string second = trace::differences(trace::portAiTurn(port, s.actor), oracle.nextAiTurn(s.actor));
+const cartridge::ScriptPlaces& places = oracle.scriptPlaces();
+const std::string first = trace::differences(trace::portAiTurn(port, s.actor, places), oracle.aiTurn(s));
+const std::string second = trace::differences(trace::portAiTurn(port, s.actor, places), oracle.nextAiTurn(s.actor));
 ```
 
 A place in a script is compared as the cartridge keeps it, a byte offset into its script block. A

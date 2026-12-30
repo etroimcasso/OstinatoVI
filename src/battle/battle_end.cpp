@@ -8,6 +8,7 @@
 #include <variant>
 #include <vector>
 
+#include "battle/actions.h"
 #include "battle/battle_inventory.h"
 #include "battle/battle_requests.h"
 #include "battle/battle_script.h"
@@ -33,9 +34,6 @@
 namespace ostinato::battle {
 
 namespace {
-
-// A monster drops something when it has fallen: dead, petrified or a zombie.
-constexpr StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
 
 // Battles numbered from here on give no magic points.
 constexpr std::uint16_t kBattlesWithMagicPoints = 512;
@@ -68,13 +66,13 @@ bool learnsSpells(CharacterPropId actor) {
 // (not when the field's music plays on) and battle event 1.
 void celebrate(BattleState& state) {
     for (int position = 0; position < kPartySlots; ++position) {
-        state.requests.push_back(CloseBattleMenu{.character = BattlerSlot::character(position)});
+        closeBattleMenu(state, BattlerSlot::character(position));
     }
     state.requests.push_back(RunBattleScript{.commands = {Wait{.frames = kCelebrationMenuCloseFrames}}});
     if (getFormationAux(state.formation).fanfareDisabled() || state.noVictoryFanfare) {
         return;
     }
-    if (!state.keepFieldMusic) {
+    if (!state.fieldFlags.keepFieldMusic()) {
         state.requests.push_back(VictoryFanfare{});
     }
     state.requests.push_back(RunBattleScript{.commands = {BattleEventPlays{.event = kVictoryEvent}}});
@@ -91,7 +89,7 @@ void rewardEachMember(BattleState& state, WinSoFar& win) {
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         const Battler& member = state.at(slot);
-        if (!state.alive.has(slot) || !member.record || !member.actor) {
+        if (!state.alive.has(slot) || !member.actor) {
             continue;
         }
         // A second Cat Hood does nothing.
@@ -103,7 +101,9 @@ void rewardEachMember(BattleState& state, WinSoFar& win) {
             win.magicPointsEarned = true;
             gainMorphSupply(state.party, win.magicPoints);
         }
-        game::CharacterRecord& record = state.party.characters[*member.record];
+        // Through the member's record offset: the record past the records for a member no record holds
+        // (:15389-15404).
+        game::CharacterRecord& record = state.recordOf(slot);
         addExperience(record, win.share);
         if (member.relicEffects5.has(RelicEffect5::DOUBLE_EXPERIENCE)) {
             addExperience(record, win.share);
@@ -115,8 +115,11 @@ void rewardEachMember(BattleState& state, WinSoFar& win) {
         const EquipmentLearning learning = learnFromEquipment(record, spells, state.switches, win.magicPoints);
         win.curseDispelled |= learning.curseDispelled;
         win.magicPointsEarned |= learning.progressed && win.partyHasMagicite;
-        if (record.esper) {
-            win.magicPointsEarned |= learnFromEsper(spells, *record.esper, win.magicPoints) && win.partyHasMagicite;
+        if (record.esper.isEquipped()) {
+            const EsperProperties& esper = state.esperProperties[record.esper.number()];
+            win.magicPointsEarned |=
+                learnFromEsper(state.party, static_cast<std::size_t>(*member.actor), esper, win.magicPoints) &&
+                win.partyHasMagicite;
         }
     }
 }
@@ -127,11 +130,14 @@ void levelEachMember(BattleState& state, WinSoFar& flags) {
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         const Battler& member = state.at(slot);
-        if (!state.alive.has(slot) || !member.record || !member.actor) {
+        if (!state.alive.has(slot) || !member.actor) {
             continue;
         }
         const auto partySlot = static_cast<std::uint32_t>(position);
-        reachEarnedLevels(state, state.party.characters[*member.record], partySlot, true, flags.abilityMessages);
+        reachEarnedLevels(state, state.recordOf(slot), partySlot, true, flags.abilityMessages);
+        if (state.handedToTheCartridge) {
+            return;
+        }
         if (!learnsSpells(*member.actor)) {
             continue;
         }
@@ -165,9 +171,11 @@ void learnTheRest(BattleState& state, const WinSoFar& flags) {
     }
 }
 
-// One random draw per fallen monster, highest slot first: below kRareDropBelow its rare drop,
-// otherwise its common one. Each item goes into the first place, highest first, already holding it
-// or empty; then each place, highest first, joins the items obtained, is merged and is told of.
+// One random draw per fallen monster slot, highest first: below kRareDropBelow its rare drop,
+// otherwise its common one, read from the item table's run through the slot's index word
+// (droppedItem()). A slot holding no monster, which a formation change leaves fallen, reads two bytes
+// 64 KB past the table. Each item goes into the first place, highest first, already holding it or
+// empty; then each place, highest first, joins the items obtained, is merged and is told of.
 void dropItems(BattleState& state) {
     std::array<DropPlace, kMonsterSlots> places{};
     for (int position = kMonsterSlots - 1; position >= 0; --position) {
@@ -176,11 +184,7 @@ void dropItems(BattleState& state) {
             continue;
         }
         const bool rare = state.rng.next() < kRareDropBelow;
-        if (!monster.monster) {
-            continue;
-        }
-        const MonsterItems& items = getMonsterItems(*monster.monster);
-        const ItemId drop = rare ? items.rareDrop : items.commonDrop;
+        const ItemId drop = droppedItem(state.monsterItemsRun, monsterIndexWord(monster.monster), rare);
         if (drop == ItemId::EMPTY) {
             continue;
         }
@@ -258,19 +262,19 @@ void closeTheMenus(BattleState& state) {
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         state.at(slot).morphGauge = 0;
-        state.requests.push_back(CloseBattleMenu{.character = slot});
+        closeBattleMenu(state, slot);
     }
     state.menusDisabled = true;
-    state.requests.push_back(RunBattleScript{.commands = {Wait{.frames = kWrapUpWaitFrames}}});
+    state.requests.push_back(RunBattleScript{.commands = {BattleWait{.frames = kWrapUpWaitFrames}}});
 }
 
 // The wrap-up's second half: every hand put away, the items obtained merged, and the equipment changed in
-// the battle's Item menu put on.
-void putEverythingAway(BattleState& state, ActionExecutor& executor) {
+// the battle's Item menu put on, through the frame of the call that reached the wrap-up.
+void putEverythingAway(BattleState& state, ActionExecutor& executor, WrapUpCaller caller) {
     state.holdingItem = state.holdingItem | BattlerSet::allCharacters();
     putAwayItemsObtained(state);
     mergeItemsObtained(state);
-    applyEquipmentChanges(state, executor);
+    applyEquipmentChanges(state, executor, caller);
 }
 
 // Gau leaves the party once the battle is handed back, and is no longer one of the characters the
@@ -339,7 +343,7 @@ void playPart(BattleState& state, ActionExecutor& executor, const BattleOutcome&
         case BattleEndPart::Celebration: celebrate(state); return;
         case BattleEndPart::CloseMenus: closeTheMenus(state); return;
         case BattleEndPart::PutAway:
-            putEverythingAway(state, executor);
+            putEverythingAway(state, executor, wrapUpCallerOf(outcome));
             if (const auto* lost = std::get_if<BattleLost>(&outcome); lost != nullptr && lost->message) {
                 tell(state, {.message = *lost->message});
             } else if (won(outcome) && state.colosseum) {
@@ -376,20 +380,45 @@ void learnLevelAbilities(BattleState& state, CharacterPropId actor, std::uint8_t
 
 bool reachEarnedLevels(BattleState& state, game::CharacterRecord& record, std::uint32_t partySlot, bool tellLevel,
                        AbilityMessagesShown& shown) {
-    while (earnedNextLevel(record)) {
+    while (earnedNextLevel(record, state.levelUpExpRun)) {
         if (tellLevel) {
             tellLevel = false;
             tell(state, {.message = kMessageGainedALevel, .secondNumber = partySlot});
         }
-        levelUp(record, state.version);
+        // A seated character no record holds levels up through the record past the records, whose speed, stamina and
+        // magic power bonuses raise the first record's stats (battle/leveling.h).
+        const StatBonusTargets stats = &record == &state.pastTheRecords.recordForNoRecord
+                                           ? statBonusTargetsPastTheRecords(record, state.party.characters.front())
+                                           : ownStatBonusTargets(record);
+        // A bonus past the esper bonuses jumps into the middle of other code (battle/past_a_table.h): the jump is
+        // recorded and nothing is leveled.
+        if (record.esper.isEquipped()) {
+            const EsperBonus bonus = state.esperProperties[record.esper.number()].bonus;
+            if (jumpsPastTheBonusTable(bonus)) {
+                state.handedToTheCartridge =
+                    JumpPastATable{.where = PastATable::LevelUpBonus, .index = static_cast<std::uint8_t>(bonus)};
+                return tellLevel;
+            }
+        }
+        levelUp(record, state.version, state.esperProperties, stats);
         learnLevelAbilities(state, record.actor, record.level, shown);
     }
     return tellLevel;
 }
 
-void wrapUpBattle(BattleState& state, ActionExecutor& executor) {
+void wrapUpBattle(BattleState& state, ActionExecutor& executor, WrapUpCaller caller) {
     closeTheMenus(state);
-    putEverythingAway(state, executor);
+    putEverythingAway(state, executor, caller);
+}
+
+WrapUpCaller wrapUpCallerOf(const BattleOutcome& outcome) {
+    if (std::holds_alternative<BattleWon>(outcome)) {
+        return WrapUpCaller::TheWin;
+    }
+    if (std::holds_alternative<BattleLost>(outcome)) {
+        return WrapUpCaller::TheLoss;
+    }
+    return WrapUpCaller::ASpecialEnding;
 }
 
 bool continueBattleEnd(BattleState& state, ActionExecutor& executor, const BattleOutcome& outcome) {

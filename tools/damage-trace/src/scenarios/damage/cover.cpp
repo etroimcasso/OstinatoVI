@@ -16,7 +16,7 @@
 #include "ostinato/item_effects.h"
 #include "ostinato/status_id.h"
 
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/damage/damage.h"
@@ -26,6 +26,7 @@
 namespace ostinato::trace {
 
 using namespace detail;
+using namespace cartridge::detail;
 
 ParamsInitResult portInitParams(DamageScenario scenario) {
     battle::AttackInFlight& attack = scenario.attack;

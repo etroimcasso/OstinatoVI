@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <variant>
 
 #include "battle/actions.h"
@@ -14,6 +15,7 @@
 #include "data/rng_table.h"
 #include "ostinato/battle_command_flags.h"
 #include "ostinato/esper_id.h"
+#include "ostinato/item_id.h"
 
 namespace ostinato::test {
 namespace {
@@ -127,6 +129,99 @@ TEST(BattleLoop, TheRandomPositionMovesOnOncePerStep) {
     readyToAct(state, kMonster, CommandAction{});
     battle::stepBattle(state, executor);  // parks on the script: no step yet
     EXPECT_EQ(state.rng.position(), 102);
+}
+
+// G:321-337 — a name update draws the names again and spends a frame when the data the pass builds differs from the
+// names last drawn and no menu is open; the pass waits that frame out and comes round only after it.
+TEST(BattleLoop, ANameUpdateThatDrawsParksThePassForItsFrame) {
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    state.rng = battle::BattleRng(100);
+    state.at(kMonster).nameGroup = MonsterId::LOBO;
+    state.countedInBattle.add(kMonster);
+    ASSERT_NE(state.monsterNamesDrawn, battle::monsterNameLines(state)) << "the power-on zeros are no list";
+    state.monsterListChanged = true;
+    battle::stepBattle(state, executor);
+    ASSERT_TRUE(state.waitingForScript.has_value());
+    EXPECT_EQ(state.waitingForScript->resume, battle::ScriptResume::AfterTheNamesRefresh);
+    ASSERT_EQ(state.requests.size(), 1u);
+    const auto* names = std::get_if<battle::RefreshMonsterNames>(&state.requests[0]);
+    ASSERT_NE(names, nullptr);
+    EXPECT_TRUE(names->takesAFrame);
+    EXPECT_EQ(state.monsterNameData, battle::monsterNameLines(state)) << "built by the pass";
+    EXPECT_EQ(state.monsterNamesDrawn, state.monsterNameData);
+    EXPECT_EQ(state.monsterNamesDrawn[0].name, MonsterId::LOBO);
+    EXPECT_EQ(state.monsterNamesDrawn[0].alive, 1);
+    EXPECT_EQ(state.rng.position(), 100) << "the pass has not come round";
+    battle::stepBattle(state, executor);  // the rest of the pass
+    EXPECT_FALSE(state.waitingForScript.has_value());
+    EXPECT_EQ(state.rng.position(), 101);
+}
+
+// G:324-330, :331 — with the names as last drawn, or a menu window open, nothing is drawn and no frame passes.
+TEST(BattleLoop, ANameUpdateWithTheNamesDrawnOrAMenuOpenTakesNoFrame) {
+    BattleState state = makeBattle();
+    battle::NullExecutor executor;
+    state.monsterNamesDrawn = battle::monsterNameLines(state);
+    state.monsterListChanged = true;
+    battle::stepBattle(state, executor);
+    EXPECT_FALSE(state.waitingForScript.has_value());
+    ASSERT_EQ(state.requests.size(), 1u);
+    EXPECT_FALSE(std::get<battle::RefreshMonsterNames>(state.requests[0]).takesAFrame);
+
+    state.requests.clear();
+    state.at(kMonster).nameGroup = MonsterId::LOBO;
+    state.countedInBattle.add(kMonster);
+    state.menuWindowOpen = true;
+    state.monsterListChanged = true;
+    battle::stepBattle(state, executor);
+    EXPECT_FALSE(state.waitingForScript.has_value());
+    ASSERT_EQ(state.requests.size(), 1u);
+    EXPECT_FALSE(std::get<battle::RefreshMonsterNames>(state.requests[0]).takesAFrame);
+    EXPECT_NE(state.monsterNamesDrawn, state.monsterNameData) << "nothing drawn while the window is open";
+}
+
+// The window's flag as the battle keeps it: set as it asks for a menu, cleared at the record's intake and as it closes
+// a menu; the window's own close frames are the presentation's to hand.
+TEST(BattleLoop, TheMenuWindowFlagFollowsTheBattlesOwnOpeningsAndClosings) {
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    state.at(kHero).takesMenuInput = true;
+    EXPECT_FALSE(state.menuWindowOpen);
+    EXPECT_TRUE(battle::openMenuOrJoinLine(state, kHero));
+    EXPECT_TRUE(state.menuWindowOpen);
+    state.chosenActions.push_back(battle::PlayerAction{.character = kHero,
+                                                       .command = BattleCommandId::FIGHT,
+                                                       .targets = BattlerSet::of(kMonster)});
+    battle::takePlayerActions(state, executor);
+    EXPECT_FALSE(state.menuWindowOpen);
+    state.menuWindowOpen = true;
+    battle::closeBattleMenu(state, kHero);
+    EXPECT_FALSE(state.menuWindowOpen);
+}
+
+// G:9434-9439 — the menu window closes on the record, and the closing draws the names as the data was last built: a
+// death since then reaches the data only when the next pass that finds the list changed rebuilds it.
+TEST(BattleLoop, ARecordsIntakeDrawsTheNamesAsTheDataWasBuilt) {
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    state.at(kMonster).nameGroup = MonsterId::LOBO;
+    state.at(kOtherMonster).nameGroup = MonsterId::LOBO;
+    state.countedInBattle.add(kMonster);
+    state.countedInBattle.add(kOtherMonster);
+    battle::refreshRunDifficulty(state);
+    ASSERT_EQ(state.monsterNameData[0].alive, 2);
+    state.monstersFallen.add(kOtherMonster);  // felled, the data not yet rebuilt
+    state.at(kHero).inBattleMenu = true;
+    state.chosenActions.push_back(battle::PlayerAction{.character = kHero,
+                                                       .command = BattleCommandId::FIGHT,
+                                                       .targets = BattlerSet::of(kMonster)});
+    battle::takePlayerActions(state, executor);
+    EXPECT_FALSE(state.at(kHero).inBattleMenu);
+    EXPECT_EQ(state.monsterNamesDrawn, state.monsterNameData);
+    EXPECT_EQ(state.monsterNamesDrawn[0].name, MonsterId::LOBO);
+    EXPECT_EQ(state.monsterNamesDrawn[0].alive, 2) << "the data as built, not the list as it stands";
+    EXPECT_EQ(battle::monsterNameLines(state)[0].alive, 1);
 }
 
 TEST(BattleLoop, AnEmptyActionLineLetsTheBattleEnd) {
@@ -249,6 +344,22 @@ TEST(Turn, AJumpLeavesTheFieldThenLands) {
     ASSERT_EQ(executor.executed.size(), 1u);
     EXPECT_EQ(std::get<CommandAction>(executor.executed[0].action).command, BattleCommandId::JUMP);
     EXPECT_FALSE(state.awayFromTheField.has(kHero));
+}
+
+TEST(Turn, AJumpsLeapTellsThePresentationThePartysStatuses) {
+    // The leap hides the jumper and copies the party's statuses at once (:5770-5773).
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    readyToAct(state, kHero, CommandAction{.command = BattleCommandId::JUMP});
+    stepUntilIdle(state, executor);
+    ASSERT_TRUE(state.advanceWaitQueue.contains(kHero));
+    state.at(kFriend).status.set(StatusId::IMP);  // changed outside any action
+    state.statusesForThePresentation = {};
+    stepUntilIdle(state, executor);
+    ASSERT_TRUE(executor.executed.empty());
+    ASSERT_TRUE(state.at(kHero).status.has(StatusId::HIDE));
+    EXPECT_TRUE(state.statusesForThePresentation[0].has(StatusId::HIDE));
+    EXPECT_TRUE(state.statusesForThePresentation[1].has(StatusId::IMP));
 }
 
 TEST(Turn, AnImpFightsWithCommandsAnImpCannotUse) {
@@ -572,6 +683,28 @@ TEST(AfterAction, AKilledMonsterFallsAndLeavesTheField) {
     EXPECT_EQ(state.enemyCount, 1);
 }
 
+TEST(AfterAction, TheChecksEndByTellingThePresentationThePartysStatuses) {
+    // AfterAction1 ends in UpdateCharGfxBuf (:1116, :15256-15275): the four party members' statuses as the
+    // checks leave them.
+    BattleState state = makeBattle();
+    RecordingExecutor executor;
+    state.at(kHero).status.set(StatusId::MORPH);
+    state.at(kFriend).status.set(StatusId::DEAD);
+    state.at(kFriend).status.set(StatusId::RERAISE);
+    battle::checkTheFallen(state, executor);
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        EXPECT_EQ(state.statusesForThePresentation[static_cast<std::size_t>(position)],
+                  state.at(BattlerSlot::character(position)).status)
+            << position;
+    }
+    EXPECT_TRUE(state.statusesForThePresentation[0].has(StatusId::MORPH));
+    EXPECT_FALSE(state.statusesForThePresentation[1].has(StatusId::RERAISE)) << "copied after Reraise is used up";
+
+    // A status that changes after the checks is not told until the next.
+    state.at(kHero).status.set(StatusId::IMP);
+    EXPECT_FALSE(state.statusesForThePresentation[0].has(StatusId::IMP));
+}
+
 TEST(AfterAction, AMonsterWithACounterLeftStaysStanding) {
     BattleState state = makeBattle();
     RecordingExecutor executor;
@@ -882,10 +1015,10 @@ TEST(BattleEnd, GauMayTurnUpOnTheVeldt) {
         BattleState state = makeBattle();
         state.enemyCount = 0;
         state.at(kFriend).actor = CharacterPropId::GAU;
-        state.gauMayAppear = true;
+        state.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, false, false);
         state.rng = battle::BattleRng(appears ? positionDrawing(96, 160) : positionDrawing(160, 256));
         const auto outcome = stepOnce(state);
-        EXPECT_FALSE(state.gauMayAppear);
+        EXPECT_FALSE(state.fieldFlags.gauMayAppear());
         if (!appears) {
             EXPECT_TRUE(std::holds_alternative<battle::BattleWon>(*outcome));
             continue;
@@ -907,7 +1040,7 @@ TEST(BattleEnd, GauTurnsUpForASmallPartyOnlyOnceHeHasJoined) {
         state.enemyCount = 0;
         state.allyCount = 1;
         state.at(kFriend).actor = CharacterPropId::GAU;
-        state.gauMayAppear = true;
+        state.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/true, false, false);
         state.gauObtained = obtained;
         state.gauRecruited = !obtained;  // the roster bit plays no part here
         state.rng = battle::BattleRng(positionDrawing(0, 160));
@@ -945,10 +1078,11 @@ TEST(BattleEnd, ShadowWalkingOffTakesHisRecordOutOfThePartyAsHeLeaves) {
     state.enemyCount = 0;
     state.at(kFriend).actor = CharacterPropId::SHADOW;
     state.at(kFriend).record = 3;
+    state.at(kFriend).recordIndex = battle::RecordIndex::ofRecord(*state.at(kFriend).record);
     state.party.characters[3].actor = CharacterPropId::SHADOW;
-    state.party.characters[3].esper = EsperId::RAMUH;
+    state.party.characters[3].esper = EquippedEsper::of(EsperId::RAMUH);
     state.party.membership[3] = {.party = 1, .slot = 1, .backRow = true};
-    state.party.characters[5].esper = EsperId::SIREN;
+    state.party.characters[5].esper = EquippedEsper::of(EsperId::SIREN);
     state.party.membership[5] = {.party = 1, .slot = 0};
     state.shadowAvailable = true;
     state.rng = battle::BattleRng(positionDrawing(8, 16));
@@ -957,9 +1091,28 @@ TEST(BattleEnd, ShadowWalkingOffTakesHisRecordOutOfThePartyAsHeLeaves) {
     EXPECT_EQ(state.party.membership[3].party, 0);
     EXPECT_EQ(state.party.membership[3].slot, 0);
     EXPECT_FALSE(state.party.membership[3].backRow);
-    EXPECT_FALSE(state.party.characters[3].esper.has_value());
+    EXPECT_FALSE(state.party.characters[3].esper.isEquipped());
     EXPECT_EQ(state.party.membership[5].party, 1);
-    EXPECT_EQ(state.party.characters[5].esper, EsperId::SIREN);
+    EXPECT_EQ(state.party.characters[5].esper, EquippedEsper::of(EsperId::SIREN));
+}
+
+TEST(BattleEnd, ShadowWithNoRecordLeavesThroughHisRecordIndexAndTheRecordPastTheRecords) {
+    // ShadowLeaves :11990-11997 with no record for him: RemoveChar clears the byte his record index reaches,
+    // inventory slot 230's item id for an index of none (:11879-11885), and the esper cleared through his record
+    // offset is the record past the records' (:11993-11996).
+    BattleState state = makeBattle();
+    state.enemyCount = 0;
+    state.at(kFriend).actor = CharacterPropId::SHADOW;
+    ASSERT_EQ(state.at(kFriend).recordIndex, battle::RecordIndex::none());
+    state.party.inventory[230] = {.item = ItemId::TONIC, .quantity = 3};
+    state.pastTheRecords.recordForNoRecord.esper = EquippedEsper::of(EsperId::SHIVA);
+    state.shadowAvailable = true;
+    state.rng = battle::BattleRng(positionDrawing(8, 16));
+    ASSERT_FALSE(stepOnce(state).has_value());
+    ASSERT_TRUE(state.shadowLeftParty);
+    EXPECT_EQ(static_cast<std::uint8_t>(state.party.inventory[230].item), 0);
+    EXPECT_EQ(state.party.inventory[230].quantity, 3);
+    EXPECT_FALSE(state.pastTheRecords.recordForNoRecord.esper.isEquipped());
 }
 
 TEST(BattleEnd, ShadowStaysAfterAnythingButAFrontAttack) {

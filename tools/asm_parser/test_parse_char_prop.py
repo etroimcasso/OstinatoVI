@@ -18,6 +18,7 @@ import os
 import tempfile
 import unittest
 
+import common
 import parse_char_prop as pcp
 from common import ParseError
 
@@ -351,6 +352,65 @@ class EndToEndTests(unittest.TestCase):
             rec = self.records[index]
             self.assertTrue(rec.empty, "record {} should be empty".format(index))
             self.assertEqual(rec.bytes, [0] * 22)
+
+
+@unittest.skipUnless(_find_source_root(),
+                     "original-src char_prop.asm not present")
+class CharPropPlacementTests(unittest.TestCase):
+    """place_char_prop() over an image of zeros holding the real source's 64
+    records and UpdateEquip's four long loads of them, each where the case puts
+    it."""
+
+    IMAGE_SIZE = 0x300000
+    TABLE_AT = 0xED7CA0
+    OTHER_TABLE_AT = 0xED0000
+    # Where the four loads sit in the battle program's bank, and the record offset each reads: battle
+    # power, defense, evade and the run factor (battle/battle_main.asm:2317, :2321, :2323, :2328).
+    LOADS_AT = (0xC20EA2, 0xC20EAE, 0xC20EB5, 0xC20EC2)
+    LOAD_OFFSETS = (10, 11, 13, 21)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = _find_source_root()
+        symbols = pcp._Symbols(os.path.join(cls.root, "include", "const.inc"))
+        records = pcp.parse_char_prop(os.path.join(cls.root, "src", "field", "char_prop.asm"), symbols)
+        cls.table = bytes(b for record in records for b in record.bytes)
+
+    def _image(self, tables, loads):
+        rom = bytearray(self.IMAGE_SIZE)
+        for at in tables:
+            offset = common.hirom_file_offset(at)
+            rom[offset:offset + len(self.table)] = self.table
+        for load_at, load_offset in loads:
+            target = self.TABLE_AT + load_offset
+            load = bytes([pcp.LDA_LONG_X, target & 0xFF, (target >> 8) & 0xFF, target >> 16])
+            offset = common.hirom_file_offset(load_at)
+            rom[offset:offset + len(load)] = load
+        return rom
+
+    def _all_loads(self):
+        return list(zip(self.LOADS_AT, self.LOAD_OFFSETS))
+
+    def test_placed_once_with_every_byte_proved(self):
+        placed = pcp.place_char_prop(self.root, self._image([self.TABLE_AT], self._all_loads()))
+        self.assertEqual([(p.language, p.begin, p.size, p.proved) for p in placed],
+                         [("en", self.TABLE_AT, 64 * pcp.RECORD_BYTES, 64 * pcp.RECORD_BYTES)])
+
+    def test_not_placed_without_a_cartridge(self):
+        with self.assertRaises(ParseError) as caught:
+            pcp.place_char_prop(self.root, None)
+        self.assertIn("FF6_VANILLA_ROM", str(caught.exception))
+
+    def test_the_table_found_twice_is_refused(self):
+        rom = self._image([self.TABLE_AT, self.OTHER_TABLE_AT], self._all_loads())
+        with self.assertRaises(ParseError) as caught:
+            pcp.place_char_prop(self.root, rom)
+        self.assertIn("occur 2 times", str(caught.exception))
+
+    def test_a_missing_long_load_is_refused(self):
+        with self.assertRaises(ParseError) as caught:
+            pcp.place_char_prop(self.root, self._image([self.TABLE_AT], self._all_loads()[:3]))
+        self.assertIn("0 long loads", str(caught.exception))
 
 
 if __name__ == "__main__":

@@ -22,21 +22,15 @@
 #include "battle/battle_script.h"
 #include "data/text_corpus.h"
 
+#include "cartridge/read/script.h"
+
 namespace ostinato::trace {
 
-// A Bushido animation's attack byte with this bit set plays the stance alone, with no technique: Bushido
-// readying Retort (Cmd_07 battle_main.asm:3911-3916, CmdAnim_07 btlgfx_main.asm:27456-27459), which the
-// port's animation holds as AttackAnimation::showsAttack false. Every other Bushido animation holds the
-// technique's index among the techniques', the attack less Dispatch's (Cmd_07 :3899-3904).
-inline constexpr std::uint8_t kBushidoStanceOnlyBit = 0x80;
-
-// One command of the cartridge's queue: its four bytes, and the port's command they read as. A command
-// no kind of the port's shows — one the battle program never writes ($00, $04, $05, $07, $08, $0A,
-// $16-$1A) or a name kind with no writer (3) — reads as none and is shown by its bytes.
-struct ScriptCommandRead {
-    std::array<std::uint8_t, 4> bytes{};
-    std::optional<battle::BattleScriptCommand> command;
-};
+// The cartridge's script read into the port's commands, a queue command at a time (cartridge/read/script.h).
+using cartridge::kBushidoStanceOnlyBit;
+using cartridge::readScript;
+using cartridge::ScriptBytes;
+using cartridge::ScriptCommandRead;
 
 // Whether an animation's fourth byte, its `secondary`, is the attack's own. The battle program writes
 // the byte ($B7, copied into the command by _c235d4 battle_main.asm:8562-8572) only for these, and

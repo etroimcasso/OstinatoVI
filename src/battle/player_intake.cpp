@@ -8,6 +8,7 @@
 #include "battle/action_executor.h"
 #include "battle/actions.h"
 #include "battle/battle_state.h"
+#include "battle/past_the_records.h"
 #include "data/battle_commands.h"
 #include "data/battle_tables.h"
 
@@ -66,8 +67,8 @@ CommandAction settleCommand(BattleState& state, ActionExecutor& executor, Battle
             attack = executor.chooseDanceStep(state, slot, attack);
             break;
         case BattleCommandId::RAGE:
-            battler.rage = attack == AttackId::NONE ? std::nullopt
-                                                    : std::optional<MonsterId>(static_cast<MonsterId>(attack));
+            battler.fightsAs = attack == AttackId::NONE ? std::nullopt
+                                                        : std::optional<MonsterId>(static_cast<MonsterId>(attack));
             attack = executor.chooseRageAttack(state, slot, attack);
             break;
         case BattleCommandId::BLITZ: {
@@ -113,21 +114,28 @@ void takePlayerAction(BattleState& state, ActionExecutor& executor, const Player
     joinAdvanceWaitLine(state, slot);
     battler.inBattleMenu = false;
     battler.menuMayOpen = false;
+    // The menu window closes on the command, and the graphics program draws the monsters' names again as it closes
+    // when the data built differs from the names drawn (btlgfx_main.asm:9434-9439).
+    state.menuWindowOpen = false;
+    state.monsterNamesDrawn = state.monsterNameData;
 
     const bool xMagic = chosen.command == BattleCommandId::X_MAGIC;
     const BattleCommandId first = xMagic ? BattleCommandId::MAGIC : chosen.command;
+    // Mimic's mark as the command comes in, which pricing its first action takes.
+    const bool mimicking = state.mimicking;
     addAction(state, slot, settleCommand(state, executor, slot, first, chosen.attack, chosen.targets));
-    if (!xMagic) {
-        return;
+    if (xMagic) {
+        // X-Magic's second spell takes none of the first's adjustments but the confused/zombie rule.
+        BattlerSet secondTargets = chosen.secondTargets;
+        if (battler.status.has(StatusId::ZOMBIE) || battler.status.has(StatusId::CONFUSE)) {
+            secondTargets = {};
+        }
+        addAction(state, slot,
+                  CommandAction{.command = BattleCommandId::X_MAGIC, .attack = chosen.secondAttack,
+                                .targets = secondTargets});
     }
-    // X-Magic's second spell takes none of the first's adjustments but the confused/zombie rule.
-    BattlerSet secondTargets = chosen.secondTargets;
-    if (battler.status.has(StatusId::ZOMBIE) || battler.status.has(StatusId::CONFUSE)) {
-        secondTargets = {};
-    }
-    addAction(state, slot,
-              CommandAction{.command = BattleCommandId::X_MAGIC, .attack = chosen.secondAttack,
-                            .targets = secondTargets});
+    // Taking the command in leaves its byte below the records; the last action taken in this tick stands.
+    state.actorLeftBelowTheRecords = actorTheIntakeLeaves(chosen.command, mimicking);
 }
 
 }  // namespace

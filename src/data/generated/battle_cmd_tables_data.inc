@@ -67,10 +67,10 @@ inline constexpr std::array<BattleCommandId, 6> kInitFunctionCommands = {{
     }};
 
 // CmdDelayTbl (battle_main.asm:1060, c2/067b): the ATB advance-wait (in
-// ticks) each command adds before its action runs. (ROM rows $1E/$1F
-// are unreachable behind the `cmp #$1e` guard — verified in the
-// fixture, not modeled.)
-inline constexpr std::array<CommandAdvanceWaitEntry, 30> kCommandAdvanceWait = {{
+// ticks) each command adds before its action runs, for all 32 of the
+// table's rows. Rows $1E and $1F have no command name; the battle reads
+// no row past $1D (`cmp #$1e`, :621).
+inline constexpr std::array<CommandAdvanceWaitEntry, 32> kCommandAdvanceWait = {{
     { BattleCommandId::FIGHT, 16 },
     { BattleCommandId::ITEM, 16 },
     { BattleCommandId::MAGIC, 32 },
@@ -100,7 +100,9 @@ inline constexpr std::array<CommandAdvanceWaitEntry, 30> kCommandAdvanceWait = {
     { BattleCommandId::HEALTH, 32 },
     { BattleCommandId::SHOCK, 32 },
     { BattleCommandId::POSSESS, 16 },
-    { BattleCommandId::MAGITEK, 16 }
+    { BattleCommandId::MAGITEK, 16 },
+    { BattleCommandId{0x1E}, 0 },
+    { BattleCommandId{0x1F}, 0 }
 }};
 
 // CmdTargetTbl (battle_main.asm:6594, c2/278a): the packed

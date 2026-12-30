@@ -376,6 +376,61 @@ def _render_fixture(records):
     return "".join(lines)
 
 
+# --- the table's place in the cartridge -----------------------------------
+
+RECORD_BYTES = 11
+# The esper numbers a record's esper byte can name: every byte under $80
+# (battle/battle_main.asm:15779, :14217-14231). The battle reads a number's
+# record that many records past the table's start, so the region runs on past
+# the 27 records for all 128.
+ESPER_NUMBERS = 128
+LDA_LONG_X = 0xBF
+# The battle program's three long loads of the table (battle/battle_main.asm):
+# LearnGenjuMagic's spell (:15666) and learn rate (:15671), and DoLevelUp's
+# bonus (:15782), each at its offset in a record.
+BATTLE_LOAD_OFFSETS = (1, 0, 10)
+
+
+def place_genju_prop(source_root, rom):
+    """GenjuProp: English only, read off the cartridge.
+
+    The table's 27 records must occur once in the memory area the English bank
+    map loads `genju_prop` into, and each of the battle program's three long
+    loads of it must occur once in the bank it loads `battle_code` into. Returns one
+    Placement of the 128 records an esper byte can name, the 27 records' bytes
+    proved.
+    """
+    import parse_battle_main_tables
+    import parse_font_metrics
+    import parse_monster_sprites
+
+    asm = os.path.join(source_root, "src", "menu", "genju_prop.asm")
+    if rom is None:
+        raise ParseError(asm, 0, "the esper properties' address is read off the "
+                         "cartridge — set FF6_VANILLA_ROM")
+    symbols = _Symbols(os.path.join(source_root, "include", "const.inc"))
+    records = parse_genju_prop(asm, symbols)
+    table = bytes(b for record in records for b in record.bytes)
+    area_start, area_size = parse_monster_sprites.read_segment_area(source_root, "genju_prop")
+    code_bank = parse_monster_sprites.read_segment_bank(source_root, "battle_code")
+    tables = parse_battle_main_tables.places_in_area(rom, area_start, area_size, table)
+    if len(tables) != 1:
+        raise ParseError(asm, 0, "GenjuProp's {} bytes occur {} times from ${:06X}, "
+                         "expected exactly once"
+                         .format(len(table), len(tables), area_start))
+    begin = tables[0]
+    for offset in BATTLE_LOAD_OFFSETS:
+        at = begin + offset
+        load = bytes([LDA_LONG_X, at & 0xFF, (at >> 8) & 0xFF, (at >> 16) & 0xFF])
+        loads = parse_battle_main_tables.places_in_bank(rom, code_bank, load)
+        if len(loads) != 1:
+            raise ParseError(asm, 0, "{} long loads of ${:06X} in bank ${:02X}, expected "
+                             "the battle program's one".format(len(loads), at, code_bank >> 16))
+    return [parse_font_metrics.Placement(language="en", begin=begin,
+                                         size=ESPER_NUMBERS * RECORD_BYTES,
+                                         proved=len(table))]
+
+
 # --- driver ----------------------------------------------------------------
 
 def run(genju_prop_asm, const_inc, inc_out, fixture_out, check_only=False):

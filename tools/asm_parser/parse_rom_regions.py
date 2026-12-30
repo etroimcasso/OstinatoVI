@@ -20,8 +20,13 @@ Sources:
     assembly and proved against the cartridge instead (see _ASM_REGIONS). The
     dialog font's width table, the choice-cursor arrow, the monster graphics
     properties, the battle backgrounds' two pointer tables, the dying
-    monster's palette, the decompressor routine and the dance table are eight
-    more.
+    monster's palette, the decompressor routine, the dance table and the
+    character properties are nine more; the esper properties, the battle
+    command properties, the spell-order tables, the random pick's command
+    tables, the run the level check reads, the run the win's drop reads, the
+    run the dance's animation reads and the monster scripts' pointer table are
+    eight more; six calls whose returns lie on the stack the battle runs on are
+    placed the same way (parse_call_sites.py).
   * tools/extract_assets.py — the three CRC32 branches that name a ROM, the
     language each maps to, and the copier-header size its diagnostic names.
   * cfg/ff6-en.cfg — the linker's bank map, whose ROM-region extent gives the
@@ -78,9 +83,16 @@ import re
 import sys
 
 import common
+import parse_ai_scripts
+import parse_battle_cmd_prop
 import parse_battle_gfx_tables
 import parse_battle_main_tables
+import parse_call_sites
+import parse_char_prop
 import parse_font_metrics
+import parse_genju_prop
+import parse_level_up
+import parse_monster_items
 import parse_monster_sprites
 import parse_world_anim
 from common import ParseError
@@ -192,6 +204,72 @@ def _resolve_dance_bg(source_root, _rip_rows):
         source_root, _load_rom_if_present(source_root))
 
 
+def _resolve_char_prop(source_root, _rip_rows):
+    """The character properties: English only, found by the table's bytes and
+    UpdateEquip's four long loads of it."""
+    return parse_char_prop.place_char_prop(source_root, _load_rom_if_present(source_root))
+
+
+def _resolve_genju_prop(source_root, _rip_rows):
+    """The esper properties of every esper number: English only, found by the
+    table's bytes and the battle program's three long loads of it."""
+    return parse_genju_prop.place_genju_prop(source_root, _load_rom_if_present(source_root))
+
+
+def _resolve_battle_cmd_prop(source_root, _rip_rows):
+    """The battle command properties of every command byte: English only,
+    found by the table's bytes and the battle program's five long loads of
+    it."""
+    return parse_battle_cmd_prop.place_battle_cmd_prop(source_root,
+                                                       _load_rom_if_present(source_root))
+
+
+def _resolve_magic_order(source_root, _rip_rows):
+    """The spell-order tables and the two bytes after them: English only, found
+    by the tables' bytes and InitSpellList's three long adds of them."""
+    return parse_battle_main_tables.place_magic_order(source_root,
+                                                      _load_rom_if_present(source_root))
+
+
+def _resolve_confused_cmd_tbl(source_root, _rip_rows):
+    """The random pick's two command tables and the twelve bytes its tests
+    reach past them: English only, found by the tables' bytes and
+    RandCharAction's two long ands of them."""
+    return parse_battle_main_tables.place_confused_cmd_tbl(source_root,
+                                                           _load_rom_if_present(source_root))
+
+
+def _resolve_level_up_exp_run(source_root, _rip_rows):
+    """The 65,536 bytes the level check reads at a level of 0, from two before
+    the experience steps: English only, found by the steps' bytes and
+    CheckLevelUp's long add from two bytes before them."""
+    return parse_level_up.place_level_up_exp_run(source_root,
+                                                 _load_rom_if_present(source_root))
+
+
+def _resolve_monster_items_run(source_root, _rip_rows):
+    """The 65,536 bytes the win's drop reads from the monster item table's
+    start: English only, found by the table's bytes and WinBattle's long load
+    from two bytes into it."""
+    return parse_monster_items.place_monster_items_run(source_root,
+                                                       _load_rom_if_present(source_root))
+
+
+def _resolve_dance_no_change_bg_run(source_root, _rip_rows):
+    """The 256 bytes the dance's animation reads from the table of the
+    backgrounds a dance keeps: English only, found by the table's bytes and
+    CmdAnim_13's long load of it."""
+    return parse_battle_gfx_tables.place_dance_no_change_bg_run(
+        source_root, _load_rom_if_present(source_root))
+
+
+def _resolve_ai_script_ptrs(source_root, _rip_rows):
+    """The monster scripts' pointer table: English only, the table the source
+    assembles compared with the cartridge whole."""
+    return parse_ai_scripts.place_ai_script_ptrs(source_root,
+                                                 _load_rom_if_present(source_root))
+
+
 # The families sourced from the assembly: the world animation frames, whose
 # artwork upstream rips but whose arrangements it leaves in the assembly; the
 # dialog font's width table, between two ripped fonts; the choice-cursor
@@ -201,7 +279,19 @@ def _resolve_dance_bg(source_root, _rip_rows):
 # monster's palette, inside the battle graphics code; the decompressor the
 # battle backgrounds are decoded by, a routine of that same code; and the
 # battlefield each dance changes to, with the 246 bytes after it a dance index
-# also reaches.
+# also reaches; the character properties, which the battle reads past their
+# sixty-four records for an actor byte of 64 and up; the six calls whose
+# returns the battle reads as the record below the first; the esper properties
+# and the battle command properties, which the battle reads past their rows for
+# an esper number or a command byte past them; the spell-order tables, which
+# the last two settings read past; the random pick's two command tables,
+# which its tests read past for a command byte of 32 and up; the experience
+# steps with the two bytes before them, which the level check reads on into
+# the next bank for a level of 0; the monster item table, which the win's drop
+# reads on into the next bank for a slot holding no monster; the table of
+# the backgrounds a dance keeps, which the dance's animation reads past for a
+# background shown of 56 and up; and the monster scripts' pointer table, from
+# which the battle works out where each script part starts.
 _ASM_REGIONS = (
     AsmRegion(asset="WORLD_ANIM_FRAMES",
               path="src/world/world_anim.asm",
@@ -230,6 +320,36 @@ _ASM_REGIONS = (
     AsmRegion(asset="DANCE_BG",
               path="src/battle/battle_main.asm",
               resolve=_resolve_dance_bg),
+    AsmRegion(asset="CHAR_PROP",
+              path="src/field/char_prop.asm",
+              resolve=_resolve_char_prop),
+) + tuple(AsmRegion(asset=site.asset, path=site.path,
+                    resolve=parse_call_sites.resolver(site.asset))
+          for site in parse_call_sites.CALL_SITES) + (
+    AsmRegion(asset="GENJU_PROP",
+              path="src/menu/genju_prop.asm",
+              resolve=_resolve_genju_prop),
+    AsmRegion(asset="BATTLE_CMD_PROP",
+              path="src/battle/battle_cmd_prop.asm",
+              resolve=_resolve_battle_cmd_prop),
+    AsmRegion(asset="MAGIC_ORDER",
+              path="src/battle/battle_main.asm",
+              resolve=_resolve_magic_order),
+    AsmRegion(asset="CONFUSED_CMD_TBL",
+              path="src/battle/battle_main.asm",
+              resolve=_resolve_confused_cmd_tbl),
+    AsmRegion(asset="LEVEL_UP_EXP_RUN",
+              path="src/field/event.asm",
+              resolve=_resolve_level_up_exp_run),
+    AsmRegion(asset="MONSTER_ITEMS_RUN",
+              path="src/battle/monster_items.asm",
+              resolve=_resolve_monster_items_run),
+    AsmRegion(asset="DANCE_NO_CHANGE_BG_RUN",
+              path="src/btlgfx/btlgfx_main.asm",
+              resolve=_resolve_dance_no_change_bg_run),
+    AsmRegion(asset="AI_SCRIPT_PTRS",
+              path="src/battle/ai_script.asm",
+              resolve=_resolve_ai_script_ptrs),
 )
 
 # Upstream ROM names -> the GameVersion enumerator each is. Every name the CRC

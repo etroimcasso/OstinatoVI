@@ -303,6 +303,48 @@ TEST(BattleGfxTables, MessageHoldsMatchTheCartridge) {
     EXPECT_EQ(messageHoldFrames(7), 144);
 }
 
+TEST(BattleGfxTables, EveryDanceKeptBackgroundMatchesTheCartridge) {
+    ASSERT_EQ(danceKeptBackgrounds().size(), test::kExpectedDanceKeptBackgrounds.size());
+    for (std::size_t b = 0; b < kDanceKeptBackgroundCount; ++b) {
+        const auto background = static_cast<BattleBackgroundId>(b);
+        EXPECT_EQ(danceKeptBackgrounds()[b].background, background) << b;
+        EXPECT_EQ(danceKeepsBackground(compiledDanceKeptRun(), background), test::kExpectedDanceKeptBackgrounds[b] != 0)
+            << b;
+    }
+}
+
+// DanceNoChangeBGTbl :45292-45296, read by the Dance command's animation at :27730-27733: fifteen
+// backgrounds stay shown through a dance's change of the battlefield.
+TEST(BattleGfxTables, HandTracedDanceKeptBackgrounds) {
+    using enum BattleBackgroundId;
+    for (const BattleBackgroundId kept :
+         {CLOUDS, RIVER, TRAIN_EXT, WATERFALL, OWZERS_HOUSE, TRAIN_TRACKS, AIRSHIP_CENTER, AIRSHIP_WOR,
+          MAGITEK_TRAIN, GHOST_TRAIN, FINAL_BATTLE_1, FINAL_BATTLE_2, FINAL_BATTLE_3, FINAL_BATTLE_4,
+          TENTACLES}) {
+        EXPECT_TRUE(danceKeepsBackground(compiledDanceKeptRun(), kept)) << static_cast<int>(kept);
+    }
+    EXPECT_FALSE(danceKeepsBackground(compiledDanceKeptRun(), FIELD_WOB));
+    EXPECT_FALSE(danceKeepsBackground(compiledDanceKeptRun(), CAVES));
+    EXPECT_FALSE(danceKeepsBackground(compiledDanceKeptRun(), TRAIN_INT));
+    const auto keptCount = std::count_if(danceKeptBackgrounds().begin(), danceKeptBackgrounds().end(),
+                                         [](const DanceKeptBackgroundEntry& e) { return e.kept; });
+    EXPECT_EQ(keptCount, 15);
+}
+
+// The dance's read reaches 256 bytes from the table's start (CmdAnim_13 :27728-27738, the background shown one byte
+// under an accumulator high byte of 0). With no cartridge the run is the table's rows, then a byte that keeps the
+// background shown to the end, so every background shown past the table is kept.
+TEST(BattleGfxTables, TheCompiledDanceKeptRunIsTheTableThenKept) {
+    const DanceKeptRun run = compiledDanceKeptRun();
+    for (std::size_t b = 0; b < kDanceKeptBackgroundCount; ++b) {
+        EXPECT_EQ(run[b], test::kExpectedDanceKeptBackgrounds[b]) << b;
+    }
+    for (std::size_t b = kDanceKeptBackgroundCount; b < kDanceKeptRunBytes; ++b) {
+        EXPECT_EQ(run[b], 1) << b;
+        EXPECT_TRUE(danceKeepsBackground(run, static_cast<BattleBackgroundId>(b))) << b;
+    }
+}
+
 TEST(BattleGfxTables, ColosseumOffsetsMatchTheCartridge) {
     for (std::size_t a = 1; a < test::kExpectedMonsterAlignOffsets.size(); ++a) {
         EXPECT_EQ(static_cast<std::uint8_t>(colosseumAlignOffset(static_cast<MonsterVerticalAlignment>(a))),

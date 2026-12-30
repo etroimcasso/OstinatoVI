@@ -7,7 +7,11 @@
 
 #include "battle/actions.h"
 #include "battle/battle_core.h"
+#include "battle/past_the_records.h"
 #include "battle/player_intake.h"
+#include "data/rom_regions.h"
+#include "ostinato/game_version.h"
+#include "ostinato/rom_asset.h"
 
 namespace ostinato::battle {
 
@@ -36,6 +40,14 @@ constexpr int kEscapeJob = 15;
 constexpr std::uint8_t kEscapeRetryPhases = 0x70;
 
 const StatusSet kOutOfTheFight = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY);
+
+// Whether `call` has a known place on the battle's cartridge. The cartridge leaves a byte of the call's own return
+// below the records, which the battle can name only from a placed call; where the call has no place (the Japanese
+// cartridge) the battle writes nothing and the cell is left as it was. Every refresh that reads that cell asks for
+// the field's own call sites first and throws there (battle/past_the_records.h).
+bool callIsPlaced(const BattleState& state, RomAsset call) {
+    return romRegion(call, language(state.version)).has_value();
+}
 
 // The advance wait: the battler, gauge full, waits out the pause before its action is ready.
 void advanceTheWait(BattleState& state, BattlerSlot slot) {
@@ -71,7 +83,10 @@ void fillTheGauge(BattleState& state, BattlerSlot slot) {
         }
     }
     battler.menuMayOpen = true;
-    openMenuOrJoinLine(state, slot);
+    if (openMenuOrJoinLine(state, slot) && callIsPlaced(state, RomAsset::MENU_QUEUE_UPDATE_SLOT_CALL)) {
+        // The menu queue update the opening runs leaves its page below the records.
+        state.actorLeftBelowTheRecords = actorAMenuOpeningLeaves(state.version);
+    }
 }
 
 // Whether a fleeing party holds this battler's advance wait: a character running with the party,
@@ -82,7 +97,10 @@ bool fleeingWithTheParty(const BattleState& state, BattlerSlot slot) {
            !state.awayFromTheField.has(slot) && !battler.actsAsEnemy;
 }
 
-// The status timers that run out on their own: Reflect, Freeze and Sleep.
+// The status timers that run out on their own: Reflect, Freeze and Sleep. Every tick writes which
+// ran out, Stop among them, as the party's byte of the targets being made, whether or not one did
+// (_c25b06 :14939-14963); the monsters' byte stays as it was. An action is added only when one ran
+// out, and it stores that byte.
 void tickStatusTimers(BattleState& state, BattlerSlot slot, bool stopRanOut) {
     Battler& battler = state.at(slot);
     auto step = [](std::uint8_t& timer) {
@@ -95,6 +113,7 @@ void tickStatusTimers(BattleState& state, BattlerSlot slot, bool stopRanOut) {
     expired.reflect = step(battler.reflectTimer);
     expired.freeze = step(battler.freezeTimer);
     expired.sleep = step(battler.sleepTimer);
+    state.targetsBeingMade.characters = expired.ranOut();
     if (expired.stop || expired.reflect || expired.freeze || expired.sleep) {
         addImmediateAction(state, expired);
     }
@@ -115,6 +134,10 @@ void tryToEscape(BattleState& state, BattlerSlot slot) {
         state.partyJustEscaped.add(slot);
         startPartyEscape(state, slot);
         return;
+    }
+    // The roll's call of the multiplication leaves the low byte of its return below the records.
+    if (callIsPlaced(state, RomAsset::RAND_A_MULT_AB_CALL)) {
+        state.actorLeftBelowTheRecords = actorTheRunRollLeaves(state.version);
     }
     battler.runProgress += 1 + state.rng.below(battler.runFactor);
     if (battler.runProgress >= state.runDifficulty) {
@@ -148,6 +171,8 @@ void queueDamageOverTime(BattleState& state, BattlerSlot slot) {
     } else {
         return;
     }
+    // The action queued leaves the battler's slot offset below the records.
+    state.actorLeftBelowTheRecords = actorADamageOverTimeActionLeaves(slot);
     battler.dotActionPending = true;
 }
 
@@ -293,7 +318,8 @@ void recalcAtbRate(BattleState& state, BattlerSlot slot) {
         step = kHasteTimerStep;
     }
     battler.statusTimerStep = step;
-    int speed = battler.speed + kSpeedBase;
+    // The speed and its 20 are added in a byte: a speed of 236 or more comes round.
+    int speed = static_cast<std::uint8_t>(battler.speed + kSpeedBase);
     if (slot.isMonster()) {
         speed = (speed * state.config.monsterSpeedFactor()) >> 8;
     }

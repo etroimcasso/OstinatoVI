@@ -3,11 +3,14 @@
 // at launch (assets::ingestCartridge) and this is the view over what it held.
 //
 // A wallpaper's art draws through seven colors: every pixel is 1 to 7, and pixel value v takes the
-// window's v-th color. The colors are the player's to choose; the cartridge's are the defaults.
+// window's v-th color. The colors are the player's to choose and the saved game keeps them, one window
+// palette per wallpaper (game::Configuration::windowPalettes); a new game writes the cartridge's.
 //
 //     const WindowArt& art = content.windowArt;
-//     const IndexedImage sheet = buildWindowSheet(art, WallpaperId::WALLPAPER_0);
-//     const WindowColors colors = defaultWindowColors(art, WallpaperId::WALLPAPER_0);
+//     const game::Configuration& config = party.config;
+//     const IndexedImage sheet = buildWindowSheet(art, config.battleWallpaper());
+//     const WindowColors colors =
+//         windowColors(config.windowPalettes[static_cast<std::size_t>(config.battleWallpaper())]);
 //     // tile WindowTile::X is cell static_cast<int>(X) of the sheet
 #pragma once
 
@@ -18,6 +21,7 @@
 
 #include "retropp/palette.h"
 
+#include "game/configuration.h"
 #include "ostinato/wallpaper_id.h"
 #include "ostinato/window_tile.h"
 #include "text/font.h"
@@ -56,7 +60,24 @@ struct WindowArt {
 // color number 1 to 7; no pixel is blank.
 IndexedImage buildWindowSheet(const WindowArt& art, WallpaperId wallpaper);
 
-// The cartridge's colors for `wallpaper`: colors 1 to 7 of its palette.
+// --- the colors ---------------------------------------------------------------------------------
+
+// The colors a window palette draws in: each color word's three five-bit channels spread over 0 to
+// 255, fully opaque. A word's top bit draws nothing, so any word the saved game holds is a color.
+WindowColors windowColors(const game::WindowPalette& palette);
+
+// The cartridge's window palette for `wallpaper`, as a new game writes it into the saved game: colors
+// 1 to 7 of the wallpaper's palette, each word whole.
+game::WindowPalette defaultWindowPalette(const WindowArt& art, WallpaperId wallpaper);
+
+// The cartridge's eight window palettes, wallpaper w's at index w: what a new game writes into
+// game::Configuration::windowPalettes.
+//
+//     game::Configuration config;  // a new game's settings, its palettes not yet written
+//     config.windowPalettes = defaultWindowPalettes(content.windowArt);
+std::array<game::WindowPalette, kWallpaperCount> defaultWindowPalettes(const WindowArt& art);
+
+// The cartridge's colors for `wallpaper`: windowColors(defaultWindowPalette(art, wallpaper)).
 WindowColors defaultWindowColors(const WindowArt& art, WallpaperId wallpaper);
 
 // How much brighter a battle draws its windows than the field: each channel of each color is
@@ -64,10 +85,12 @@ WindowColors defaultWindowColors(const WindowArt& art, WallpaperId wallpaper);
 inline constexpr int kBattleWindowBrightening = 8;
 
 // The colors a battle's windows draw in, given the window colors the field draws in. `colors`
-// holds channels as the cartridge's five-bit colors expand to eight bits, as defaultWindowColors
-// returns them.
+// holds channels as the cartridge's five-bit colors expand to eight bits, as windowColors returns
+// them. A battle draws the palette of the wallpaper the configuration names:
 //
-//     const WindowColors battle = battleWindowColors(defaultWindowColors(art, wallpaper));
+//     const game::Configuration& config = party.config;
+//     const WindowColors battle = battleWindowColors(
+//         windowColors(config.windowPalettes[static_cast<std::size_t>(config.battleWallpaper())]));
 WindowColors battleWindowColors(const WindowColors& colors);
 
 }  // namespace ostinato::text

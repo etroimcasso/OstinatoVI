@@ -21,7 +21,7 @@ struct ExpectedRomRegion {
     std::uint32_t size;
 };
 
-inline constexpr std::array<ExpectedRomRegion, 322>
+inline constexpr std::array<ExpectedRomRegion, 343>
 kExpectedRomRegions = {{
     { .asset =   0, .language = 0, .at = 0xD1F000, .size =   1299 },
     { .asset =   0, .language = 1, .at = 0xD1F000, .size =   1873 },
@@ -345,6 +345,27 @@ kExpectedRomRegions = {{
     { .asset = 162, .language = 1, .at = 0xC2B05D, .size =     32 },
     { .asset = 163, .language = 1, .at = 0xC2FF6D, .size =    147 },
     { .asset = 164, .language = 1, .at = 0xD1F9AB, .size =    256 },
+    { .asset = 165, .language = 1, .at = 0xED7CA0, .size =   1408 },
+    { .asset = 166, .language = 1, .at = 0xC00113, .size =      3 },
+    { .asset = 167, .language = 1, .at = 0xC0C15E, .size =      4 },
+    { .asset = 168, .language = 1, .at = 0xC20016, .size =      3 },
+    { .asset = 169, .language = 1, .at = 0xC22560, .size =      4 },
+    { .asset = 170, .language = 1, .at = 0xC20028, .size =      3 },
+    { .asset = 171, .language = 1, .at = 0xC220CB, .size =      4 },
+    { .asset = 172, .language = 1, .at = 0xC20081, .size =      3 },
+    { .asset = 173, .language = 1, .at = 0xC25D71, .size =      3 },
+    { .asset = 174, .language = 1, .at = 0xC25FD0, .size =      3 },
+    { .asset = 175, .language = 1, .at = 0xC24B73, .size =      3 },
+    { .asset = 176, .language = 1, .at = 0xC10279, .size =      3 },
+    { .asset = 177, .language = 1, .at = 0xC102A9, .size =      3 },
+    { .asset = 178, .language = 1, .at = 0xD86E00, .size =   1408 },
+    { .asset = 179, .language = 1, .at = 0xCFFE00, .size =    256 },
+    { .asset = 180, .language = 1, .at = 0xC2574B, .size =     20 },
+    { .asset = 181, .language = 1, .at = 0xC204D0, .size =     20 },
+    { .asset = 182, .language = 1, .at = 0xED821E, .size =  65536 },
+    { .asset = 183, .language = 1, .at = 0xCF3000, .size =  65536 },
+    { .asset = 184, .language = 1, .at = 0xC2E462, .size =    256 },
+    { .asset = 185, .language = 1, .at = 0xCF8400, .size =    768 },
 }};
 
 }  // namespace ostinato::test

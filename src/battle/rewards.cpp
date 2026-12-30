@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <bitset>
-#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -28,12 +27,6 @@ namespace {
 
 // Experience and gil are kept in three bytes.
 constexpr std::uint32_t kLow24Bits = 0xFFFFFF;
-
-// A monster gives its experience and gold when it has fallen: dead, petrified or a zombie.
-constexpr StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
-
-// The experience a level needs is this many times the sum of the steps up to it.
-constexpr std::uint32_t kLevelExperienceScale = 8;
 
 // The Morph supply holds at most this.
 constexpr int kMostMorphSupply = 255;
@@ -103,7 +96,7 @@ BattleSpoils spoilsOf(const BattleState& state) {
         if (!monster.status.hasAny(kFallen)) {
             continue;
         }
-        if (!state.onTheVeldt) {
+        if (!state.fieldFlags.onTheVeldt()) {
             spoils.experience += monster.experience;
         }
         spoils.gold += monster.gold;
@@ -126,16 +119,11 @@ void addExperience(game::CharacterRecord& record, std::uint32_t share) {
     record.experience = std::min(sum, kMaxExperience);
 }
 
-bool earnedNextLevel(const game::CharacterRecord& record) {
-    assert(record.level >= 1 && "a character's level is 1 or more");
+bool earnedNextLevel(const game::CharacterRecord& record, LevelUpExpRun run) {
     if (record.level >= kMaxLevel) {
         return false;
     }
-    std::uint32_t steps = 0;
-    for (int level = kFirstProgressionLevel; level <= record.level + 1; ++level) {
-        steps += levelUpExp(static_cast<std::uint8_t>(level));
-    }
-    return (record.experience & kLow24Bits) >= steps * kLevelExperienceScale;
+    return (record.experience & kLow24Bits) >= experienceNeededToLevelUp(run, record.level);
 }
 
 AbilitiesLearned learnAbilitiesAtLevel(game::Party& party, CharacterPropId actor, std::uint8_t level) {

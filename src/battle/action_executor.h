@@ -89,7 +89,7 @@ public:
     virtual void initAi(BattleState&, BattlerSlot) {}
 
     // Choose the attack a menu choice comes down to: the step of the dance a dancer dances
-    // (Battler::dance), the attack of the monster a character rages as (Battler::rage), and the
+    // (Battler::dance), the attack of the monster a character rages as (Battler::fightsAs), and the
     // esper a slot reel's "summon" outcome calls. Each returns `chosen` by default.
     virtual AttackId chooseDanceStep(BattleState&, BattlerSlot /*dancer*/, AttackId chosen) { return chosen; }
     virtual AttackId chooseRageAttack(BattleState&, BattlerSlot /*rager*/, AttackId chosen) { return chosen; }

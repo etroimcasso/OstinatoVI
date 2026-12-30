@@ -2,8 +2,8 @@
 //
 // Every random choice a battle makes reads the next entry of the shipped 256-entry RNG table
 // (rngByte), from a position that advances one entry per draw and wraps after the last. The
-// battle loop also moves the position on by one entry on every step it takes, without drawing,
-// so the numbers a battle sees depend on how many steps it has run.
+// battle loop also moves the position on by one entry, without drawing, as it is entered and on
+// every step it takes, so the numbers a battle sees depend on how many steps it has run.
 //
 //     BattleRng rng(seed);
 //     std::uint8_t r = rng.next();       // 0-255

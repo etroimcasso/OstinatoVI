@@ -33,7 +33,7 @@
 //   2. for party slots 3 to 0, the Morph meter shown is emptied and the slot's battle menu closes
 //      (a CloseBattleMenu request each);
 //   3. no battle menu may open again (BattleState::menusDisabled);
-//   4. 32 frames pass (a Wait script of kWrapUpWaitFrames), battle time running: a morph whose meter
+//   4. 32 frames pass (a BattleWait script of kWrapUpWaitFrames), battle time running: a morph whose meter
 //      runs out in them leaves the Morph supply at nothing;
 //   5. every party member with an item still in hand puts it with the items obtained, whether or
 //      not it was marked as holding one, so an item chosen for Item or Throw and never used comes
@@ -41,7 +41,9 @@
 //   6. the items obtained are merged into the inventory (mergeItemsObtained() in
 //      battle/items_obtained.h);
 //   7. equipment changed in the battle's Item menu takes effect (applyEquipmentChanges() in
-//      battle/party_setup.h).
+//      battle/party_setup.h), through the frame of the call that reached the wrap-up: a slot whose
+//      record index is none is refreshed through the record below the first as that call leaves it
+//      (WrapUpCaller and recordBelowTheFirstAtTheWrapUp() in battle/past_the_records.h).
 //
 // The win, in order: the acting battler steps back; the party celebrates (every menu closes and a Wait
 // script of kCelebrationMenuCloseFrames passes, battle time running, then, unless the formation turns the
@@ -64,6 +66,7 @@
 
 #include "battle/action_executor.h"
 #include "battle/battle_state.h"
+#include "battle/past_the_records.h"
 #include "game/character_record.h"
 #include "ostinato/character_prop_id.h"
 
@@ -75,11 +78,26 @@ inline constexpr int kCelebrationMenuCloseFrames = 1;
 // The frames the wrap-up waits between closing the menus and putting the items away.
 inline constexpr int kWrapUpWaitFrames = 32;
 
+// The frames the final battle's scroll into its next stage spends (BtlGfx_0c btlgfx_main.asm:120-149), battle time
+// and the party's running stopped, no look refreshed: the graphics program's own frames.
+inline constexpr int kFinalBattleScrollFrames = 129;
+
+// The frames from the scroll's call to the next stage's start: the next stage's start, entered as the scroll
+// returns, fills the battle's cells across one more frame's interrupt before it seeds its random numbers from the
+// play clock (InitBattle :6056-6067, :6088-6090).
+inline constexpr int kFramesFromTheScrollToTheNextStage = kFinalBattleScrollFrames + 1;
+
 // Below this, a monster's random draw at the win gives its rare drop; otherwise its common one.
 inline constexpr std::uint8_t kRareDropBelow = 32;
 
-// The wrap-up's two parts in a row, with no frame between them.
-void wrapUpBattle(BattleState& state, ActionExecutor& executor);
+// The wrap-up's two parts in a row, with no frame between them, as `caller` reached it.
+void wrapUpBattle(BattleState& state, ActionExecutor& executor, WrapUpCaller caller);
+
+// The call that reaches the wrap-up in `outcome`'s end: the win's, the loss's, or a special ending's for
+// every other end. A Leap and the end that teaches the rages run no wrap-up.
+//
+//     const WrapUpCaller caller = wrapUpCallerOf(BattleOutcome{BattleLost{}});  // WrapUpCaller::TheLoss
+WrapUpCaller wrapUpCallerOf(const BattleOutcome& outcome);
 
 // The abilities `actor` learns on reaching `level` (learnAbilitiesAtLevel() in battle/rewards.h),
 // and the first technique and the first blitz of the win told of; `shown` records which have been.
@@ -89,7 +107,9 @@ void learnLevelAbilities(BattleState& state, CharacterPropId actor, std::uint8_t
 // abilities learned with learnLevelAbilities(). While `tellLevel` is set, the first level gained is
 // told of as "gained a level" naming party slot `partySlot` — the win sets it for each member, so
 // one message covers every level that member gains. Returns whether the message is still to tell:
-// `tellLevel` when no level was earned, false otherwise.
+// `tellLevel` when no level was earned, false otherwise. A level reached through an equipped esper whose bonus is
+// past the esper bonuses (jumpsPastTheBonusTable() in battle/leveling.h) records the jump in
+// BattleState::handedToTheCartridge and returns without leveling.
 //
 //     battle::AbilityMessagesShown shown;
 //     battle::reachEarnedLevels(state, state.party.characters[record], slot, true, shown);

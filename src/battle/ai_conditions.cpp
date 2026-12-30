@@ -28,15 +28,10 @@ BattleSlotMask ownMonsterSlot(BattlerSlot actor) {
     return actor.isMonster() ? BattleSlotMask(static_cast<std::uint8_t>(1u << actor.position())) : BattleSlotMask();
 }
 
-// The monster slots that hold a monster of the formation, on the field or not.
+// The monster slots the battle loaded a monster into, on the field or not, whole: after a formation
+// change its two top bits are the first two slots of the formation before (BattleState::monsterSlotsLoaded).
 BattleSlotMask monsterSlotsHeld(const BattleState& state) {
-    BattleSlotMask held;
-    for (int position = 0; position < kMonsterSlots; ++position) {
-        if (state.at(BattlerSlot::monster(position)).monster) {
-            held.bits = static_cast<std::uint8_t>(held.bits | (1u << position));
-        }
-    }
-    return held;
+    return BattleSlotMask(state.monsterSlotsLoaded);
 }
 
 // The conditions, one rule each, in the order the game numbers them; Never stands for the two
@@ -169,7 +164,7 @@ struct ConditionRules {
 
     bool operator()(const ai::MonstersAlive& c) { return allOf(c.monsters, state.alive.monsters); }
 
-    // A monster of the formation that is not alive: held in its slot, and not among the alive.
+    // A monster that is not alive: loaded into its slot, and not among the alive.
     bool operator()(const ai::MonstersDead& c) {
         run.restricted = false;
         const BattleSlotMask dead(static_cast<std::uint8_t>(monsterSlotsHeld(state).bits ^ state.alive.monsters.bits));

@@ -472,6 +472,54 @@ def _render_fixture(records):
     return "".join(lines)
 
 
+# --- the table's place in the cartridge -----------------------------------
+
+RECORD_BYTES = 22
+LDA_LONG_X = 0xBF
+# UpdateEquip's four long loads of an actor's properties (battle/battle_main.asm
+# :2317, :2321, :2323, :2328): battle power, defense and magic defense, evade and
+# magic block, and the run factor, each at its offset in a record.
+UPDATE_EQUIP_LOAD_OFFSETS = (10, 11, 13, 21)
+
+
+def place_char_prop(source_root, rom):
+    """CharProp: English only, read off the cartridge.
+
+    The table's 64 records must occur once in the bank the English bank map loads
+    `char_prop` into, and each of UpdateEquip's four long loads of it must occur
+    once in the bank it loads `battle_code` into. Returns one Placement of the
+    table, every byte proved.
+    """
+    import parse_battle_main_tables
+    import parse_font_metrics
+    import parse_monster_sprites
+
+    asm = os.path.join(source_root, "src", "field", "char_prop.asm")
+    if rom is None:
+        raise ParseError(asm, 0, "the character properties' address is read off the "
+                         "cartridge — set FF6_VANILLA_ROM")
+    symbols = _Symbols(os.path.join(source_root, "include", "const.inc"))
+    records = parse_char_prop(asm, symbols)
+    table = bytes(b for record in records for b in record.bytes)
+    table_bank = parse_monster_sprites.read_segment_bank(source_root, "char_prop")
+    code_bank = parse_monster_sprites.read_segment_bank(source_root, "battle_code")
+    tables = parse_battle_main_tables.places_in_bank(rom, table_bank, table)
+    if len(tables) != 1:
+        raise ParseError(asm, 0, "CharProp's {} bytes occur {} times in bank ${:02X}, "
+                         "expected exactly once"
+                         .format(len(table), len(tables), table_bank >> 16))
+    begin = tables[0]
+    for offset in UPDATE_EQUIP_LOAD_OFFSETS:
+        at = begin + offset
+        load = bytes([LDA_LONG_X, at & 0xFF, (at >> 8) & 0xFF, (at >> 16) & 0xFF])
+        loads = parse_battle_main_tables.places_in_bank(rom, code_bank, load)
+        if len(loads) != 1:
+            raise ParseError(asm, 0, "{} long loads of ${:06X} in bank ${:02X}, expected "
+                             "UpdateEquip's one".format(len(loads), at, code_bank >> 16))
+    return [parse_font_metrics.Placement(language="en", begin=begin, size=len(table),
+                                         proved=len(table))]
+
+
 # --- driver ----------------------------------------------------------------
 
 def run(char_prop_asm, const_inc, inc_out, fixture_out, check_only=False):

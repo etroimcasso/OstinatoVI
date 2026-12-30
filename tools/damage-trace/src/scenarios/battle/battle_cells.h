@@ -53,6 +53,8 @@ struct CellsNotCompared {
 // Whether `cell` is the stack's or the interrupts' jump code ($7E:1500-15FF): a return reads back what
 // its own call pushed, so a read there is never carried from a comparison point.
 [[nodiscard]] bool onTheStack(std::uint32_t cell);
+// Whether `cell` lies on the battle's stack page below `frameBottom`, the lowest cell a frame laid there holds.
+[[nodiscard]] bool onTheStackBelow(std::uint32_t cell, std::uint16_t frameBottom);
 
 // Cells a routine reads that no scenario writes, left as the machine has them: `count` cells from
 // `at`, `stride` apart. Each is a cell whose value reaches nothing the battle holds — read and put back,
@@ -66,7 +68,7 @@ struct CellsLeftAsTheMachineHasThem {
     const char* why = "";
     bool startOnly = false;
 };
-inline constexpr std::array<CellsLeftAsTheMachineHasThem, 19> kCellsLeftAsTheMachineHasThem{{
+inline constexpr std::array<CellsLeftAsTheMachineHasThem, 20> kCellsLeftAsTheMachineHasThem{{
     {.at = 0x7E01FE, .count = 2, .why = "the return landing the engine plants for the call, read by its last rts"},
     {.at = 0x7E01EE, .count = 8,
      .why = "the return landing the engine plants for a graphics command the oracle runs inside a call, read by "
@@ -92,7 +94,8 @@ inline constexpr std::array<CellsLeftAsTheMachineHasThem, 19> kCellsLeftAsTheMac
      .why = "the byte above the start's party-member test, read by a sixteen-bit bit test against a party member's "
             "bit whose high byte is zero (LoadCharProp battle_main.asm:6622-6623), called from InitBattle (:6217) at "
             "a battle's start and at each final-battle stage's, which a whole battle's check passes as a start's "
-            "(checkBattle()); a step's other reads of it are held by CreateAction's copy alone (carriedReads())",
+            "(checkBattle()); at every loop wait the byte is laid and compared as the monsters' byte of the targets "
+            "being made",
      .startOnly = true},
     {.at = 0x7E00B7,
      .why = "the fourth byte of the script command being made, which ExecCmd does not reset (:3096-3109): set by the "
@@ -136,6 +139,10 @@ inline constexpr std::array<CellsLeftAsTheMachineHasThem, 19> kCellsLeftAsTheMac
      .why = "the high byte of the count of the monsters' names, read and stored back by the count's sixteen-bit "
             "step (UpdateMonsterGfxBuf :15221, :15227), which never carries into it; the flags the step sets are "
             "set again by the next instruction's cmp (:15228)"},
+    {.at = 0x7E201E,
+     .why = "the graphics program's monsters shown (btlgfx_main.asm:2204, :2519, :2552, :22048, :22140, :22166), "
+            "which a formation change reads into the scene change's second byte (:13239) and the graphics program "
+            "overwrites with the mask itself before it reads the byte (GfxCmd_12 :22125-22127)"},
 }};
 
 // Whether `cell` is one of kCellsLeftAsTheMachineHasThem; in a whole battle's step, the rows not

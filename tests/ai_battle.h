@@ -72,6 +72,7 @@ inline trace::AiScenario aiBattle() {
         battle::Battler& battler = state.at(slot);
         battler.present = slot != kHidden;
         battler.monster = MonsterId::LOBO;
+        state.monsterSlotsLoaded = static_cast<std::uint8_t>(state.monsterSlotsLoaded | 1u << slot.position());
         battler.level = 10;
         battler.hp = 1000;
         battler.mp = 10;

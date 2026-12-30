@@ -30,8 +30,8 @@
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
 #include "battle/party_setup.h"
-#include "cells/battle/state.h"
-#include "cells/ending/records.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/ending/records.h"
 #include "data/battle_commands.h"
 #include "data/item_properties.h"
 #include "game/character_record.h"
@@ -85,8 +85,11 @@ protected:
 std::vector<std::uint8_t>* EquipmentChangeOracleTest::image_ = nullptr;
 assets::IngestedContent* EquipmentChangeOracleTest::content_ = nullptr;
 
+ItemId aWeaponFor(const battle::BattleState& state, BattlerSlot slot, WeaponFlags flag, bool with);
+
 // The step every hand case starts from: the first drawn loop step whose first two party slots hold members
-// seated and standing with records, the first holding a spell and an esper, with a monster present; every
+// seated and standing with records, the first holding a spell and an esper, neither an imp nor silenced and able to
+// hold a Runic weapon and a Bushido weapon (the command rows' set-ups), with a monster present; every
 // equipment-change flag cleared.
 trace::LoopStep baseStep(const DamageOracle& oracle, const assets::IngestedContent& content) {
     std::mt19937 rng{trace::kSweepSeed};
@@ -105,7 +108,14 @@ trace::LoopStep baseStep(const DamageOracle& oracle, const assets::IngestedConte
         for (int position = 0; position < battle::kMonsterSlots; ++position) {
             monster = monster || state.at(BattlerSlot::monster(position)).present;
         }
-        if (!ready(0) || !ready(1) || !holdsASpell || !first.spells.esper || !monster) {
+        // A first member no other check grays: an imp's rows and spells are grayed but those an imp may use, and a
+        // silenced member's Magic, X-Magic and Lore (UpdateCmdList, refreshCommandMenu(), refreshCastableSpells()).
+        const bool grayedByAStatus = first.status.has(StatusId::IMP) || first.status.has(StatusId::SILENCE);
+        const BattlerSlot firstSlot = BattlerSlot::character(0);
+        const bool holdsTheRowsWeapons = aWeaponFor(state, firstSlot, WeaponFlags::RUNIC, true) != ItemId::EMPTY &&
+                                         aWeaponFor(state, firstSlot, WeaponFlags::SWDTECH, true) != ItemId::EMPTY;
+        if (!ready(0) || !ready(1) || !holdsASpell || !first.spells.esper || !monster || grayedByAStatus ||
+            !holdsTheRowsWeapons) {
             continue;
         }
         step.state.equipmentChangeFlags.fill(0);
@@ -177,8 +187,8 @@ ItemId aWeaponFor(const battle::BattleState& state, BattlerSlot slot, WeaponFlag
 // The record cells a refresh writes for the member in `slot` (UpdateCharProp :5614-5620): the weapon, the
 // shield and the first status byte.
 std::uint32_t recordCell(const battle::BattleState& state, BattlerSlot slot, std::size_t field) {
-    return trace::cells::kCharacterRecords +
-           static_cast<std::uint32_t>(*state.at(slot).record) * trace::cells::kRecordSize + static_cast<std::uint32_t>(field);
+    return cartridge::cells::kCharacterRecords +
+           static_cast<std::uint32_t>(*state.at(slot).record) * cartridge::cells::kRecordSize + static_cast<std::uint32_t>(field);
 }
 
 // One refresh read against the listing: what the step is given, and what the refresh and the Possess after it
@@ -189,14 +199,9 @@ struct ChangeRow {
     // (laterStageStep()).
     bool atALaterFinalStage = false;
     std::function<void(battle::BattleState&)> setUp;
-    // The last attack's level and stat the refresh leaves ($11AF, $11AE) on the cartridge, and on the port
-    // unless the two below are given.
+    // The last attack's level and stat the refresh leaves ($11AF, $11AE), on the cartridge and on the port.
     std::function<std::uint8_t(const battle::BattleState&)> level;
     std::function<std::uint8_t(const battle::BattleState&)> stat;
-    // The port's, where they part from the cartridge's: a refresh that ends on an empty slot leaves that slot's
-    // sums on the cartridge and the refresh before's on the port (docs/Bugs.md).
-    std::function<std::uint8_t(const battle::BattleState&)> portLevel = {};
-    std::function<std::uint8_t(const battle::BattleState&)> portStat = {};
 };
 
 std::uint8_t hitRate(ItemId item) { return getItemProperties(item).hitRateOrDefense; }
@@ -286,10 +291,10 @@ std::vector<ChangeRow> changeRows() {
                     .stat = [=](const battle::BattleState& state) { return hitRate(aWeaponFor(state, first)); }});
     // At a later final stage every empty slot's flag stands at the fill's $FF, and the refresh takes the slots
     // from 3 down, so it ends on the lowest empty slot, below the member flagged (:5597-5631). The empty slot's
-    // sums are of the bytes below the first character record (UpdateEquip :2295-2348): zeros on the harness's
-    // machine, so the shield hand's item is item 0 and $11AF its hit rate, and $11AE the hit rate of the item
-    // bank $7F's byte at $15FA names, item 0 too. Possess after it is made with both (Cmd_1c :3847-3854); the
-    // port keeps the refresh before the empty slot's, the flagged member's, and makes Possess with that.
+    // sums are of the record below the first character record (UpdateEquip :2295-2348), whose shield is the
+    // field's direct page's high byte, item 0, so $11AF is its hit rate, and whose weapon is bank $7F's byte at
+    // $15FA, item 0 on this step, so $11AE is that hit rate too. Possess after it is made with both (Cmd_1c
+    // :3847-3854), on both sides.
     rows.push_back({.name = "an empty slot refreshed last at a later final stage",
                     .atALaterFinalStage = true,
                     .setUp = [](battle::BattleState& state) {
@@ -301,14 +306,8 @@ std::vector<ChangeRow> changeRows() {
                         state.equipmentChangeFlags[static_cast<std::size_t>(memberAboveAnEmptySlot(state)->position())] = 1;
                     },
                     .level = [](const battle::BattleState&) { return hitRate(ItemId::DIRK); },
-                    .stat = [](const battle::BattleState&) { return hitRate(ItemId::DIRK); },
-                    .portLevel = [](const battle::BattleState& state) {
-                        const auto at = static_cast<std::size_t>(memberAboveAnEmptySlot(state)->position());
-                        return handsHitRate(state.inventory.shieldHands[at].item);
-                    },
-                    .portStat = [](const battle::BattleState& state) {
-                        const auto at = static_cast<std::size_t>(memberAboveAnEmptySlot(state)->position());
-                        return handsHitRate(state.inventory.weaponHands[at].item);
+                    .stat = [](const battle::BattleState& state) {
+                        return handsHitRate(state.pastTheRecords.weaponBelowTheFirst);
                     }});
     return rows;
 }
@@ -316,8 +315,7 @@ std::vector<ChangeRow> changeRows() {
 // Each row's refresh and the Possess after it on both sides: the flags cleared, the record's hands and status,
 // the member's menu marked to be drawn again ($3A58, UpdateCmdList :13568-13569), the level and stat the
 // refresh leaves, Possess made with that stat (Cmd_1c :3847-3854 writes none), and the two sides the same
-// throughout (checkEquipmentChange()). After an empty slot refreshed last the two sides' level and stat part,
-// and the comparison passes the Possess's read of them; the cartridge's are recorded as the test's properties.
+// throughout (checkEquipmentChange()), an empty slot refreshed last included.
 TEST_F(EquipmentChangeOracleTest, EachRefreshAndTheCommandAfterItRunAsTheListingSays) {
     OSTINATO_SKIP_WHEN_BRIEF();
     trace::runOnLoop([&] {
@@ -340,9 +338,9 @@ TEST_F(EquipmentChangeOracleTest, EachRefreshAndTheCommandAfterItRunAsTheListing
             const battle::BattleState& before = c.step.state;
             const DamageOracle::EquipmentChangeRun guest = oracle.equipmentChange(c);
             const trace::PortEquipmentChange port = trace::portEquipmentChange(c);
-            const auto cell = [&](const trace::BattleCells& cells, std::uint32_t at) { return cells[at - trace::cells::kWorkRam]; };
+            const auto cell = [&](const trace::BattleCells& cells, std::uint32_t at) { return cells[at - cartridge::cells::kWorkRam]; };
             for (int position = 0; position < battle::kPartySlots; ++position) {
-                EXPECT_EQ(cell(guest.refresh.after, trace::cells::kWorkRam + 0x2F30 + static_cast<std::uint32_t>(position)), 0);
+                EXPECT_EQ(cell(guest.refresh.after, cartridge::cells::kWorkRam + 0x2F30 + static_cast<std::uint32_t>(position)), 0);
                 EXPECT_EQ(port.refreshed.equipmentChangeFlags[static_cast<std::size_t>(position)], 0);
             }
             for (int position = 0; position < battle::kPartySlots; ++position) {
@@ -351,37 +349,29 @@ TEST_F(EquipmentChangeOracleTest, EachRefreshAndTheCommandAfterItRunAsTheListing
                     continue;
                 }
                 EXPECT_TRUE(port.refreshed.menusToRefresh.has(slot));
-                EXPECT_NE(cell(guest.refresh.after, trace::cells::kMenusToRefresh) & (1u << position), 0u);
+                EXPECT_NE(cell(guest.refresh.after, cartridge::cells::kMenusToRefresh) & (1u << position), 0u);
                 if (!before.at(slot).actor) {
                     continue;
                 }
                 const auto at = static_cast<std::size_t>(position);
                 const ItemId weapon = before.inventory.weaponHands[at].item;
                 const ItemId shield = before.inventory.shieldHands[at].item;
-                EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, trace::cells::kRecordEquipment)),
+                EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, cartridge::cells::kRecordEquipment)),
                           static_cast<std::uint8_t>(weapon));
-                EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, trace::cells::kRecordEquipment + 1)),
+                EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, cartridge::cells::kRecordEquipment + 1)),
                           static_cast<std::uint8_t>(shield));
                 const game::CharacterRecord& record = port.refreshed.party.characters[*before.at(slot).record];
                 EXPECT_EQ(record.weapon, weapon);
                 EXPECT_EQ(record.shield, shield);
-                EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, trace::cells::kRecordFirstStatus)),
-                          cell(guest.refresh.before, trace::cells::kStatus12 + static_cast<std::uint32_t>(slot.index()) * 2));
+                EXPECT_EQ(cell(guest.refresh.after, recordCell(before, slot, cartridge::cells::kRecordFirstStatus)),
+                          cell(guest.refresh.before, cartridge::cells::kStatus12 + static_cast<std::uint32_t>(slot.index()) * 2));
             }
-            const std::uint8_t portLevel = row.portLevel ? row.portLevel(before) : row.level(before);
-            const std::uint8_t portStat = row.portStat ? row.portStat(before) : row.stat(before);
-            if (row.atALaterFinalStage) {
-                RecordProperty("cartridge_level_after_an_empty_slots_refresh",
-                               cell(guest.refresh.after, trace::cells::kLastAttackLevel));
-                RecordProperty("cartridge_stat_after_an_empty_slots_refresh",
-                               cell(guest.refresh.after, trace::cells::kLastAttackStat));
-            }
-            EXPECT_EQ(cell(guest.refresh.after, trace::cells::kLastAttackLevel), row.level(before));
-            EXPECT_EQ(cell(guest.refresh.after, trace::cells::kLastAttackStat), row.stat(before));
-            EXPECT_EQ(port.refreshed.lastAttackLevel, portLevel);
-            EXPECT_EQ(port.refreshed.lastAttackStat, portStat);
-            EXPECT_EQ(cell(guest.command.cells.after, trace::cells::kLastAttackStat), row.stat(before));
-            EXPECT_EQ(port.command.state.lastAttackStat, portStat);
+            EXPECT_EQ(cell(guest.refresh.after, cartridge::cells::kLastAttackLevel), row.level(before));
+            EXPECT_EQ(cell(guest.refresh.after, cartridge::cells::kLastAttackStat), row.stat(before));
+            EXPECT_EQ(port.refreshed.lastAttackLevel, row.level(before));
+            EXPECT_EQ(port.refreshed.lastAttackStat, row.stat(before));
+            EXPECT_EQ(cell(guest.command.cells.after, cartridge::cells::kLastAttackStat), row.stat(before));
+            EXPECT_EQ(port.command.state.lastAttackStat, row.stat(before));
             EXPECT_EQ(oracle.checkEquipmentChange(c), "");
         }
     });
@@ -541,12 +531,12 @@ TEST_F(EquipmentChangeOracleTest, EachCommandRowAndSpellIsGrayedAsTheListingSays
             SCOPED_TRACE(row.name);
             trace::CommandListsCase c{.step = base};
             row.setUp(c.step.state);
-            const auto cell = [](const trace::BattleCells& cells, std::uint32_t at) { return cells[at - trace::cells::kWorkRam]; };
+            const auto cell = [](const trace::BattleCells& cells, std::uint32_t at) { return cells[at - cartridge::cells::kWorkRam]; };
             if (row.commandRow) {
                 const trace::RoutineOnAStep guest = oracle.commandList(c, first);
                 const battle::BattleState port = trace::portCommandList(c, first);
-                const std::uint32_t at = trace::cells::kCommandMenus + static_cast<std::uint32_t>(*row.commandRow) * trace::cells::kCommandRowSize;
-                EXPECT_EQ((cell(guest.after, at + 1) & trace::cells::kGrayBit) != 0, row.grayed);
+                const std::uint32_t at = cartridge::cells::kCommandMenus + static_cast<std::uint32_t>(*row.commandRow) * cartridge::cells::kCommandRowSize;
+                EXPECT_EQ((cell(guest.after, at + 1) & cartridge::cells::kGrayBit) != 0, row.grayed);
                 EXPECT_EQ(port.at(first).commands[*row.commandRow].usable, !row.grayed);
                 if (row.targeting) {
                     EXPECT_EQ(cell(guest.after, at + 2), *row.targeting);
@@ -556,8 +546,8 @@ TEST_F(EquipmentChangeOracleTest, EachCommandRowAndSpellIsGrayedAsTheListingSays
                 const trace::RoutineOnAStep guest = oracle.enabledMagic(c, first);
                 const battle::BattleState port = trace::portEnabledMagic(c, first);
                 const std::size_t entry = row.spellEntry(c.step.state);
-                const std::uint32_t at = trace::cells::kSpellLists + static_cast<std::uint32_t>(entry) * trace::cells::kSpellEntrySize;
-                EXPECT_EQ((cell(guest.after, at + 1) & trace::cells::kNotCastableBit) != 0, row.grayed);
+                const std::uint32_t at = cartridge::cells::kSpellLists + static_cast<std::uint32_t>(entry) * cartridge::cells::kSpellEntrySize;
+                EXPECT_EQ((cell(guest.after, at + 1) & cartridge::cells::kNotCastableBit) != 0, row.grayed);
                 const battle::SpellList& list = port.at(first).spells;
                 const bool castable = entry == 0 ? list.summon.castable : list.magic[entry - 1]->castable;
                 EXPECT_EQ(castable, !row.grayed);
@@ -581,12 +571,12 @@ TEST_F(EquipmentChangeOracleTest, EveryCellTheRefreshAndTheListsWriteIsCovered) 
             rng, content().text, content().monsterSprites, *content().noDanceBackground, oracle.cartridge());
         const DamageOracle::EquipmentChangeRun refresh = oracle.equipmentChange(change);
         const auto actor = static_cast<std::uint32_t>(change.actor.position());
-        EXPECT_TRUE(refresh.refresh.writes.contains(trace::cells::kWorkRam + 0x2F30 + actor));
+        EXPECT_TRUE(refresh.refresh.writes.contains(cartridge::cells::kWorkRam + 0x2F30 + actor));
         const trace::PortEquipmentChange portRefresh = trace::portEquipmentChange(change);
-        EXPECT_EQ(oracle.uncoveredWrites(portRefresh.refreshed, change.step.boosts, refresh.refresh.writes,
+        EXPECT_EQ(oracle.uncoveredWrites(portRefresh.refreshed, refresh.refresh.writes,
                                          &refresh.refresh.after),
                   "");
-        EXPECT_EQ(oracle.carriedReads(change.step.state, change.step.boosts, refresh.refresh.reads,
+        EXPECT_EQ(oracle.carriedReads(change.step.state, refresh.refresh.reads,
                                       &refresh.refresh.before, DamageOracle::CarriedFrom::AStep),
                   "");
 
@@ -594,16 +584,16 @@ TEST_F(EquipmentChangeOracleTest, EveryCellTheRefreshAndTheListsWriteIsCovered) 
             rng, content().text, content().monsterSprites, *content().noDanceBackground, oracle.cartridge());
         const BattlerSlot member = trace::listedMembers(c).front();
         const trace::RoutineOnAStep rows = oracle.commandList(c, member);
-        EXPECT_TRUE(rows.writes.contains(trace::cells::kMenusToRefresh));
+        EXPECT_TRUE(rows.writes.contains(cartridge::cells::kMenusToRefresh));
         const battle::BattleState portRows = trace::portCommandList(c, member);
-        EXPECT_EQ(oracle.uncoveredWrites(portRows, c.step.boosts, rows.writes, &rows.after), "");
-        EXPECT_EQ(oracle.carriedReads(c.step.state, c.step.boosts, rows.reads, &rows.before,
+        EXPECT_EQ(oracle.uncoveredWrites(portRows, rows.writes, &rows.after), "");
+        EXPECT_EQ(oracle.carriedReads(c.step.state, rows.reads, &rows.before,
                                       DamageOracle::CarriedFrom::AStep),
                   "");
         const trace::RoutineOnAStep spells = oracle.enabledMagic(c, member);
         const battle::BattleState portSpells = trace::portEnabledMagic(c, member);
-        EXPECT_EQ(oracle.uncoveredWrites(portSpells, c.step.boosts, spells.writes, &spells.after), "");
-        EXPECT_EQ(oracle.carriedReads(c.step.state, c.step.boosts, spells.reads, &spells.before,
+        EXPECT_EQ(oracle.uncoveredWrites(portSpells, spells.writes, &spells.after), "");
+        EXPECT_EQ(oracle.carriedReads(c.step.state, spells.reads, &spells.before,
                                       DamageOracle::CarriedFrom::AStep),
                   "");
     });

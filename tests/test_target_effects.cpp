@@ -524,8 +524,14 @@ TEST_F(TargetEffectTest, EvilTootEmptiesTheWaitingStatusesAndGivesOne) {
 }
 
 TEST_F(TargetEffectTest, RPolarityTurnsTheRowOver) {
+    // TargetEffect_2b battle_main.asm:9280-9285 toggles the battle's row alone; the picture's row and the
+    // place are the animation's (btlgfx_main.asm:30661-30712).
     DamageScenario s = scenarioWith(SpecialEffect::of(AttackSpecialEffect::R_POLARITY), kHero, kAlly);
-    EXPECT_TRUE(checked(s, kAlly).after.state.at(kAlly).backRow);
+    const auto turned = checked(s, kAlly).after.state.at(kAlly);
+    EXPECT_TRUE(turned.backRow);
+    EXPECT_FALSE(turned.backRowShown);
+    EXPECT_EQ(turned.partyPlace, s.state.at(kAlly).partyPlace);
+    EXPECT_EQ(turned.center, s.state.at(kAlly).center);
     s.state.at(kAlly).backRow = true;
     EXPECT_FALSE(checked(s, kAlly).after.state.at(kAlly).backRow);
 }

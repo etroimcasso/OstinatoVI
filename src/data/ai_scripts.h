@@ -58,6 +58,10 @@ namespace ostinato {
 // How many scripts there are: one per MonsterId.
 inline constexpr std::size_t kAiScriptCount = 384;
 
+// How many bytes the cartridge's script pointer table holds: one little-endian word per script, the place
+// the script's turn part starts at in the cartridge's script block (cartridge/lay/script_places.h).
+inline constexpr std::size_t kAiScriptPointerBytes = 2 * kAiScriptCount;
+
 // How many variables a battle keeps for its scripts to share. They are 0 as the battle starts.
 inline constexpr std::size_t kAiBattleVariables = 4;
 

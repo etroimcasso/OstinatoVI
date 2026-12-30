@@ -16,9 +16,9 @@
 #include "battle/battle_state.h"
 #include "battle/items_obtained.h"
 
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/damage/attack.h"
 #include "scenarios/damage/damage.h"
@@ -29,7 +29,7 @@
 
 namespace ostinato::trace::detail {
 
-using namespace cells;
+using namespace cartridge::cells;
 
 // A params block as the frame's animations read it: paramsText()'s fields with the battlers a spell
 // bounced off and the battlers stepping in as the one set they share, then the critical flash, a
@@ -63,9 +63,8 @@ void putStatusChanges(EffectCells& out, const StatusChangesResult& changes);
 // Reflect it holds the bounce's block.
 void putEffectCells(EffectCells& out, const std::map<std::string, std::string>& cells);
 
-std::uint8_t firstFlagsByte(const battle::AttackInFlight& attack);
-
-std::uint8_t secondFlagsByte(const battle::AttackInFlight& attack);
+using cartridge::detail::firstFlagsByte;
+using cartridge::detail::secondFlagsByte;
 
 // What the command's next attack starts from, field by field, out of the two flag bytes.
 void putNextAttack(EffectCells& out, std::uint8_t first, std::uint8_t second);

@@ -37,6 +37,8 @@ Two goals coexist by design:
 
 **The dev surface is clean C++; ROM fidelity is byte VALUES in backing data, never instruction shapes.** No 65C816 idioms; no magic numbers ever (sole carve-out: a documented preserved original-game bug, tracked in `docs/Bugs.md` when the first one appears). The two principles: (1) C++ pleasant in C++ terms; (2) data tables self-labeling — designated initializers at every nesting level, never positional.
 
+Where the battle program jumps through one of its tables past the table's end — a level-up's esper bonus or a command, whose landings run whatever code or data lies there — the port runs the cartridge's own battle program from the jump, on a machine hosting the player's cartridge, kept beside the port's battle from that battle's start ([`docs/engine/battle/handed-to-the-cartridge.md`](engine/battle/handed-to-the-cartridge.md)).
+
 65C816 offender classes to watch for:
 
 - Accumulator/index width residue — masking or branching that transcribes `REP`/`SEP` 8↔16-bit mode juggling where the C++ type already fixes the width.

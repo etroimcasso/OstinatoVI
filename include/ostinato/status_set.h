@@ -72,6 +72,8 @@ struct StatusSet {
         (result.set(ids), ...);
         return result;
     }
+
+    friend constexpr bool operator==(const StatusSet&, const StatusSet&) = default;
 };
 
 static_assert(sizeof(StatusSet) == 4, "StatusSet must be byte-identical to the ROM's four status bytes");

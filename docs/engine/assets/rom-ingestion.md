@@ -105,7 +105,11 @@ content.titleProgram;                  // the title and cutscene program, compre
 content.monsterDeathColors;            // the colors a dying monster fades out in
 content.noDanceBackground;             // the battlefield a dance of none changes to
 content.routines;                      // the cartridge's decompressor, on a machine of its own
+content.image;                         // the whole image, for a battle that runs the cartridge's battle program
+content.aiScriptPointers;              // the monster scripts' pointer table, which places each script step
 ```
+
+`image` and `aiScriptPointers` are what a battle that can jump past one of its tables takes as `BattleStart::cartridgeImage` and `BattleStart::aiScriptPointers`: it hosts the image on a machine of its own and runs the cartridge's battle program beside its own ([../battle/handed-to-the-cartridge.md](../battle/handed-to-the-cartridge.md)). The battle reads neither itself. `aiScriptPointers` is empty on the Japanese cartridge, whose table has no known place.
 
 `dialogFont` is described in [../text/font.md](../text/font.md), `windowArt` in
 [../text/window.md](../text/window.md), `monsterSprites` in

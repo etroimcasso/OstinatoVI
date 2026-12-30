@@ -275,7 +275,7 @@ or not. The party's half goes and **a monster's own bit, in the high byte, stays
 | `$0f` | `ai::LevelAtLeast` | `:4778-4784` | the target test, and Y's level `≥` the operand | the target test's |
 | `$10` | `ai::OneKindOfMonster` | `:4798-4801` | the names listed (`$3eca`) number 1 or 0 | — |
 | `$11` | `ai::MonstersAlive` | `:4818-4821`, `_1cef :4832-4837` | every monster of the mask is alive (`$3a75`); a mask of 0 is the battler's own monster bit (`GetAITargetMask :5038-5043`, `$3019,y`), which for a party member is 0 — every one of no monsters is alive | — |
-| `$12` | `ai::MonstersDead` | `:4827-4837` | every monster of the mask is in `$3a73` (its slot holds a monster) exclusive-or `$3a75` (alive); a mask of 0 as `$11`. **Whatever the answer, the restriction is lifted first** (`stz $f8`, `:4828`) | — |
+| `$12` | `ai::MonstersDead` | `:4827-4837` | every monster of the mask is in `$3a73` (a monster was loaded into its slot; after a formation change bits 6 and 7 are the old formation's slots 0 and 1, `BattleState::monsterSlotsLoaded`) exclusive-or `$3a75` (alive); a mask of 0 as `$11`. **Whatever the answer, the restriction is lifted first** (`stz $f8`, `:4828`) | — |
 | `$13` | `ai::PartyAtLeast` / `ai::MonstersAtMost` | `:4843-4851` | first operand 0: the party members alive (`$3a76`) `≥` the second; otherwise the second `≥` the enemies alive (`$3a77`) | — |
 | `$14` | `ai::SwitchSet` | `:4755-4764` | the variable's bit is set | — |
 | `$15` | `ai::SwitchClear` | `:4770-4772` | `$14` does not hold | — |

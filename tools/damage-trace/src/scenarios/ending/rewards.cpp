@@ -34,10 +34,11 @@
 #include "ostinato/item_id.h"
 #include "ostinato/monster_id.h"
 
-#include "cells/damage/frame.h"
-#include "cells/ending/party.h"
-#include "cells/ending/records.h"
-#include "cells/status/effects.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/ending/party.h"
+#include "cartridge/cells/ending/records.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/status/effects.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/ending/records_shared.h"
@@ -45,62 +46,11 @@
 
 namespace ostinato::trace {
 
-using namespace cells;
+using namespace cartridge::cells;
 using namespace detail;
 
-namespace {
-
-// Each bit `bits` holds, laid into bytes a bit per place: bit n is bit n % 8 of byte n / 8.
-template <std::size_t N>
-void putBits(std::vector<PartyCell>& out, std::uint32_t at, const std::bitset<N>& bits) {
-    for (std::size_t byte = 0; byte < (N + 7) / 8; ++byte) {
-        std::uint8_t value = 0;
-        for (std::size_t bit = 0; bit < 8 && byte * 8 + bit < N; ++bit) {
-            value = static_cast<std::uint8_t>(value | (bits.test(byte * 8 + bit) ? 1u << bit : 0u));
-        }
-        out.push_back({.at = at + static_cast<std::uint32_t>(byte), .value = value});
-    }
-}
-}  // namespace
 
 namespace detail {
-
-std::vector<PartyCell> partyImage(const PartyCells& cells) {
-    const game::Party& party = cells.party;
-    std::vector<PartyCell> out;
-    for (std::size_t record = 0; record < game::kCharacterRecords; ++record) {
-        const std::array<std::uint8_t, kRecordSize> bytes =
-            recordBytes(party.characters[record], cells.hpBoostBits[record], cells.mpBoostBits[record]);
-        for (std::size_t i = 0; i < bytes.size(); ++i) {
-            out.push_back({.at = recordAt(record) + static_cast<std::uint32_t>(i), .value = bytes[i]});
-        }
-    }
-    for (std::size_t record = 0; record < game::kCharacterRecords; ++record) {
-        const game::PartyMembership& m = party.membership[record];
-        out.push_back({.at = kRecordPartyBytes + static_cast<std::uint32_t>(record),
-                       .value = static_cast<std::uint8_t>((m.party & kPartyNumberMask) |
-                                                          (m.slot & kPartySlotMask) << kPartySlotPlace |
-                                                          (m.backRow ? kPartyBackRowBit : 0) |
-                                                          (m.enabled ? kPartyEnabledBit : 0) |
-                                                          (m.visible ? kPartyVisibleBit : 0))});
-    }
-    for (std::uint32_t i = 0; i < kGilSize; ++i) {
-        out.push_back({.at = kGil + i, .value = static_cast<std::uint8_t>(party.gil >> (8 * i) & 0xFF)});
-    }
-    for (std::size_t actor = 0; actor < game::kSpellLearners; ++actor) {
-        for (std::size_t spell = 0; spell < game::kLearnableSpells; ++spell) {
-            out.push_back({.at = spellListAt(static_cast<CharacterPropId>(actor)) + static_cast<std::uint32_t>(spell),
-                           .value = party.spells[actor].progress[spell]});
-        }
-    }
-    out.push_back({.at = kMorphSupply, .value = party.morphSupply});
-    out.push_back({.at = kSwdtechsKnown, .value = party.swdtechsKnown.bits});
-    out.push_back({.at = kBlitzesKnown, .value = party.blitzesKnown.bits});
-    putBits(out, kLoresKnown, party.loresKnown);
-    putBits(out, kRagesKnown, party.ragesKnown);
-    out.push_back({.at = kDancesKnown, .value = static_cast<std::uint8_t>(party.dancesKnown.to_ulong())});
-    return out;
-}
 
 std::string partyCellName(std::uint32_t at) {
     const auto hex = [](std::uint32_t value) {
@@ -116,6 +66,19 @@ std::string partyCellName(std::uint32_t at) {
         const std::uint32_t offset = at - kSpellsKnown;
         return "actor " + std::to_string(offset / game::kLearnableSpells) + " spell " +
                std::to_string(offset % game::kLearnableSpells);
+    }
+    if (at >= kSwdTechNames && at < kSwdTechNames + kSwdTechNameBytes) {
+        const std::uint32_t offset = at - kSwdTechNames;
+        return "SwdTech name " + std::to_string(offset / game::kNameBytes) + " byte " +
+               std::to_string(offset % game::kNameBytes);
+    }
+    if (at >= kConfiguration && at < kConfiguration + kConfigurationSettingsBytes) {
+        return "configuration byte " + std::to_string(at - kConfiguration);
+    }
+    if (at >= kWindowPalettes && at < kWindowPalettes + kWindowPaletteBytes) {
+        const std::uint32_t offset = at - kWindowPalettes;
+        return "window palette " + std::to_string(offset / (2 * game::kWindowPaletteColors)) + " color " +
+               std::to_string(offset % (2 * game::kWindowPaletteColors) / 2) + (offset % 2 == 0 ? " low" : " high");
     }
     return "$7E:" + hex(at);
 }
@@ -243,9 +206,10 @@ RewardResult portLearnFromEquipment(const RewardScenario& scenario) {
     return result;
 }
 
-RewardResult portLevelUps(const RewardScenario& scenario) {
+RewardResult portLevelUps(const RewardScenario& scenario, LevelUpExpRun run) {
     RewardResult result = startingResult(scenario);
     battle::BattleState state = battleHolding(result);
+    state.levelUpExpRun = run;
     battle::AbilityMessagesShown shown = abilityMessagesOf(result);
     result.levelMessageToTell = battle::reachEarnedLevels(state, state.party.characters[scenario.recordIndex],
                                                           scenario.partySlot, scenario.levelMessageToTell, shown);
@@ -307,6 +271,10 @@ namespace {
 
 constexpr std::uint32_t kLargestShare = 0xFFFFFF;
 
+// Every experience three bytes hold, and one level draw in this many at a level of 0.
+constexpr std::uint32_t kAnyThreeBytes = 0xFFFFFF;
+constexpr unsigned kOneLevelZeroIn = 8;
+
 // A spell's learned percentage: below 100, just learned or learned.
 std::uint8_t drawProgress(std::mt19937& rng) {
     switch (rng() % 6) {
@@ -326,14 +294,6 @@ namespace detail {
 
 ItemId drawItem(std::mt19937& rng) {
     return static_cast<ItemId>(rng() % kItemsBelowEmpty);
-}
-
-std::uint32_t experienceForNextLevel(std::uint8_t level) {
-    std::uint32_t steps = 0;
-    for (int at = kFirstProgressionLevel; at <= level + 1; ++at) {
-        steps += levelUpExp(static_cast<std::uint8_t>(at));
-    }
-    return steps * 8;
 }
 
 PartyCells drawPartyCells(std::mt19937& rng) {
@@ -362,15 +322,15 @@ PartyCells drawPartyCells(std::mt19937& rng) {
         record.stamina = static_cast<std::uint8_t>(upTo(rng, 128));
         record.magicPower = static_cast<std::uint8_t>(upTo(rng, 128));
         if (!oneIn(rng, 4)) {
-            record.esper = static_cast<EsperId>(static_cast<std::uint8_t>(EsperId::RAMUH) + rng() % kEspers);
+            record.esper = EquippedEsper::fromByte(static_cast<std::uint8_t>(rng() % kEspers));
         }
         ItemId* const equipment[] = {&record.weapon, &record.shield, &record.helmet,
                                      &record.armor,  &record.relic1, &record.relic2};
         for (ItemId* slot : equipment) {
             *slot = oneIn(rng, 3) ? ItemId::EMPTY : drawItem(rng);
         }
-        cells.hpBoostBits[r] = static_cast<std::uint8_t>(upTo(rng, 3));
-        cells.mpBoostBits[r] = static_cast<std::uint8_t>(upTo(rng, 3));
+        record.maxHpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(upTo(rng, 3)));
+        record.maxMpBoost = game::boostInARecordsMaximum(static_cast<std::uint8_t>(upTo(rng, 3)));
         party.membership[r] = game::PartyMembership{.party = static_cast<std::uint8_t>(upTo(rng, 3)),
                                                     .slot = static_cast<std::uint8_t>(upTo(rng, 3)),
                                                     .backRow = oneIn(rng, 2),
@@ -465,20 +425,41 @@ RewardScenario drawEquipmentScenario(std::mt19937& rng) {
     return s;
 }
 
-RewardScenario drawLevelScenario(std::mt19937& rng) {
+RewardScenario drawLevelScenario(std::mt19937& rng, LevelUpExpRun run) {
     RewardScenario s = drawRewardScenario(rng);
     game::CharacterRecord& record = s.cells.party.characters[s.recordIndex];
     record.actor = static_cast<CharacterPropId>(rng() % kActors);
+    if (oneIn(rng, kOneLevelZeroIn)) {
+        // A level of 0, which in a battle only the record for no record holds.
+        record.level = 0;
+        const std::uint32_t need = experienceNeededToLevelUp(run, 0);
+        switch (rng() % 3) {
+            case 0:
+                // Just short of the need.
+                record.experience =
+                    need - 1 - std::min<std::uint32_t>(need - 1, static_cast<std::uint32_t>(upTo(rng, 100)));
+                break;
+            case 1:
+                // At the need or up to 1,000 past it: the record climbs to 99.
+                record.experience = need + static_cast<std::uint32_t>(upTo(rng, 1000));
+                break;
+            default:
+                // Any three bytes, as the field's map can leave in the record for no record.
+                record.experience = rng() & kAnyThreeBytes;
+                break;
+        }
+        return s;
+    }
     record.level = static_cast<std::uint8_t>(1 + upTo(rng, kPartyMaxLevel - 1));
     if (record.level < kPartyMaxLevel) {
         if (oneIn(rng, 4)) {
             // Just short of the next level.
-            const std::uint32_t need = experienceForNextLevel(record.level);
+            const std::uint32_t need = experienceNeededToLevelUp(run, record.level);
             record.experience = need - 1 - std::min<std::uint32_t>(need - 1, static_cast<std::uint32_t>(upTo(rng, 100)));
         } else {
             // At the next level or up to five past it.
             const int reached = std::min<int>(record.level + upTo(rng, 5), kPartyMaxLevel - 1);
-            record.experience = experienceForNextLevel(static_cast<std::uint8_t>(reached)) +
+            record.experience = experienceNeededToLevelUp(run, static_cast<std::uint8_t>(reached)) +
                                 static_cast<std::uint32_t>(upTo(rng, 1000));
         }
     }

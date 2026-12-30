@@ -13,9 +13,13 @@
 //
 // Every action added or taken off goes through these functions, which also keep
 // BattleState::topActionSlot: the first action added while no waiting action holds the top place
-// takes it, and writes the targets storedTargets() knows for it there. Adding an action writes
-// BattleState::commandBeingMade and attackBeingMade with what storedWord() gives for it, as
-// addAdvanceWait() does with the command it is handed; addActionAtFront() writes neither.
+// takes it, and writes the targets storedTargets() gives for it there. Adding an action writes
+// BattleState::commandBeingMade and attackBeingMade with what storedWord() gives for it, and
+// BattleState::targetsBeingMade with what storedTargets() gives, as addAdvanceWait() writes all three
+// from the command it is handed. An action that knows no targets of its own takes the ones being made as
+// it is added, so it stores them: a battle message, a pose reset, Scan, a story event, damage over
+// time and the party's escape both bytes, a spell no one cast and status timers running out the
+// monsters' byte. addActionAtFront() writes none of the three.
 //
 // The rules are specified in docs/contracts/battle_core.md.
 #pragma once
@@ -30,24 +34,31 @@
 namespace ostinato::battle {
 
 // The two bytes an action's place in the shipped game's table holds as its targets, as the routine
-// that made the action stored them: both, the party's byte alone, or neither when the maker stored
-// whatever the battle last aimed with. `counterattack`: the action is among a battler's
-// counterattacks.
+// that made the action stored them.
 struct StoredTargets {
-    std::optional<std::uint8_t> characters;
-    std::optional<std::uint8_t> monsters;
+    std::uint8_t characters = 0;
+    std::uint8_t monsters = 0;
 };
 
-// What each kind of action stores: a command its targets, and a Revert among the counterattacks
-// neither (the one a morph running out makes); an AI's turn the battler it answers; a spell no one
+// What each kind of action stores: a command its targets (a Revert a morph running out makes is
+// given the targets being made as it runs out); an AI's turn the battler it answers; a spell no one
 // cast its spell as the party's byte; status timers running out which ran out as the party's byte;
 // Seize's drain the battler held; showing or hiding monsters the mode and the monsters; a monster
 // animation the pan and the sound, or the monsters and 0; a formation change and a switch the third
 // and fourth bytes of the script step that queued them; a dialog its number's high byte and the
 // first byte of the step after it; a variable change and an effect the step's third byte and the
 // first byte of the step after it (battle/action_queue.h, nextStepByte). Damage over time, the
-// party's escape, a pose reset, a story event, a battle message and Scan store neither.
-StoredTargets storedTargets(const Action& action, bool counterattack);
+// party's escape, a pose reset, a story event, a battle message and Scan store the targets being made
+// as they were made (`targetsStored`), and a spell no one cast and status timers running out store
+// that word's monsters' byte as theirs (`monstersByteStored`).
+StoredTargets storedTargets(const Action& action);
+
+// An action about to run loads the targets it stores as the targets being made (InitPlayerAction
+// :390-393); a command aimed again loads its new targets the same way. The battle loop does this as
+// it takes an action to run, before the action's body, so a body reads the word as its action
+// stored it.
+void loadTargetsBeingMade(BattleState& state, const Action& action);
+void loadTargetsBeingMade(BattleState& state, BattlerSet targets);
 
 // The command and attack an action's place in the shipped game's table holds, as the routine that
 // made the action stored them.
@@ -92,7 +103,8 @@ Action takeImmediateAction(BattleState& state);
 // Lengthen the battler's advance wait by the command's wait and have the command aimed. The wait
 // adds to whatever is already set — one for each pending command — and stops at 254; a wait not
 // yet set counts as 255. A command past the menu's thirty takes neither. The command and its attack
-// become the attack being made first, whatever the command.
+// become the attack being made first, whatever the command, and its targets, as aimed, the targets
+// being made last.
 void addAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot slot, CommandAction& command);
 
 // Give a battle command chosen for the battler its advance wait and aim, and add it to the
@@ -100,7 +112,8 @@ void addAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot sl
 void addAutomaticAction(BattleState& state, ActionExecutor& executor, BattlerSlot slot, CommandAction command);
 
 // The battler's turn comes with actions already chosen: each command in its list takes its advance
-// wait and is aimed again, its new targets stored in its place.
+// wait and is aimed again, its new targets stored in its place. The last action's targets are left as
+// the targets being made.
 void retimeChosenActions(BattleState& state, ActionExecutor& executor, BattlerSlot slot);
 
 // The battler's first chosen action was rewritten where it waits (Mimic copying what it repeats):
@@ -126,8 +139,13 @@ void removeAllActions(BattleState& state, BattlerSlot slot);
 void joinAdvanceWaitLine(BattleState& state, BattlerSlot slot);
 
 // A battler whose gauge has filled: a party member's battle menu opens, if it is on the ground
-// and menus are allowed; a monster joins the advance-wait line.
-void openMenuOrJoinLine(BattleState& state, BattlerSlot slot);
+// and menus are allowed; a monster joins the advance-wait line. Returns whether it asked the
+// presentation to open the menu (OpenBattleMenu).
+bool openMenuOrJoinLine(BattleState& state, BattlerSlot slot);
+
+// A party member's battle menu closed by the battle (CloseBattleMenu). The menu window's closing draws the monsters'
+// names again as the data was last built (btlgfx_main.asm:9434-9439), so the names drawn become the data.
+void closeBattleMenu(BattleState& state, BattlerSlot slot);
 
 // While the party is running and a character has just got away, start the party's escape — once.
 // Not in the colosseum. `member` is the party member whose gauge filled or who got away on a try;

@@ -15,24 +15,17 @@
 #include "battle/items_obtained.h"
 
 #include "scenarios/ai/ai_targets.h"
+#include "cartridge/lay/laid.h"
+#include "cartridge/lay/script_places.h"
 
 namespace ostinato::trace {
 
-// One battler's script as the cartridge keeps it: where its turn part and its counterattack part
-// start, each counted in bytes from the start of the cartridge's script block ($FFFF for none), and
-// for each part the blocks skipped and the place to go on from when it last stopped at a wait (the
-// place 0 when it has never stopped at one).
-struct AiScriptPlaces {
-    std::uint16_t turn = 0;
-    std::uint16_t counter = 0;
-    std::uint8_t turnSkipped = 0;
-    std::uint16_t turnWaitPlace = 0;
-    std::uint8_t counterSkipped = 0;
-    std::uint16_t counterWaitPlace = 0;
-};
+using cartridge::AiScriptPlaces;
 
-// The port's script for `slot` over the scenario, as the cartridge keeps it.
-[[nodiscard]] AiScriptPlaces portScriptPlaces(const battle::BattleState& state, battle::BattlerSlot slot);
+
+// The port's script for `slot` over the scenario, as the cartridge keeps it at `places`.
+[[nodiscard]] AiScriptPlaces portScriptPlaces(const battle::BattleState& state, battle::BattlerSlot slot,
+                                              const cartridge::ScriptPlaces& places);
 
 [[nodiscard]] std::string differences(const AiScriptPlaces& port, const AiScriptPlaces& guest);
 
@@ -58,13 +51,15 @@ struct AiRunResult {
 [[nodiscard]] std::string listedActionText(const battle::Action& action);
 
 // The port's turn (battle::runAiTurn) and counterattack (battle::runAiCounter, with a counterattack
-// running) over the scenario, read back as an AiRunResult. The commands are aimed by CommandExecutor.
-[[nodiscard]] AiRunResult portAiTurn(AiScenario scenario);
-[[nodiscard]] AiRunResult portAiCounter(AiScenario scenario);
+// running) over the scenario, read back as an AiRunResult with the script's places at `places`. The commands are
+// aimed by CommandExecutor.
+[[nodiscard]] AiRunResult portAiTurn(AiScenario scenario, const cartridge::ScriptPlaces& places);
+[[nodiscard]] AiRunResult portAiCounter(AiScenario scenario, const cartridge::ScriptPlaces& places);
 
 // The port's turn for `actor` on `state`, which keeps what the run leaves — for turns run one after
 // another.
-[[nodiscard]] AiRunResult portAiTurn(battle::BattleState& state, battle::BattlerSlot actor);
+[[nodiscard]] AiRunResult portAiTurn(battle::BattleState& state, battle::BattlerSlot actor,
+                                     const cartridge::ScriptPlaces& places);
 
 [[nodiscard]] std::string differences(const AiRunResult& port, const AiRunResult& guest);
 

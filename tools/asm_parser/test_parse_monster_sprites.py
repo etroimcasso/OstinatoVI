@@ -282,6 +282,17 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(pms.read_segment_bank(self.root, self.segment),
                          0xC20000)
 
+    def test_an_area_is_its_start_and_size_and_may_span_banks(self):
+        # bank_d5 is nine banks (cfg/ff6-en.cfg:16); bank_c2 one.
+        self.assertEqual(pms.read_segment_area(self.root, "genju_prop"),
+                         (0xD50000, 0x90000))
+        self.assertEqual(pms.read_segment_area(self.root, "battle_code"),
+                         (0xC20000, 0x10000))
+
+    def test_an_area_for_a_segment_the_bank_map_lacks_is_an_error(self):
+        with self.assertRaises(ParseError):
+            pms.read_segment_area(self.root, "no_such_segment")
+
     def test_both_languages_align_the_records_on_a_512_byte_boundary(self):
         self.assertEqual(pms.read_segment_align(self.root, "en"), 0x200)
         self.assertEqual(pms.read_segment_align(self.root, "jp"), 0x200)

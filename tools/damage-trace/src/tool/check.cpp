@@ -24,12 +24,18 @@
 #include "assets/cartridge.h"
 #include "battle/ai.h"
 #include "battle/damage.h"
+#include "battle/past_a_table.h"
+#include "cartridge/course.h"
 #include "data/ai_scripts.h"
+#include "oracle/battle/measured_start.h"
 #include "oracle/damage_oracle.h"
 #include "scenarios/battle/battle_draw.h"
 #include "scenarios/battle/commands.h"
 #include "scenarios/battle/intake.h"
+#include "scenarios/battle/played.h"
+#include "scenarios/battle/start.h"
 #include "scenarios/battle/start_draw.h"
+#include "scenarios/battle/whole_battle.h"
 #include "scenarios/battle/whole_battle.h"
 
 namespace damage_trace {
@@ -40,7 +46,9 @@ using namespace ostinato;
 namespace {
 
 // One drawn battle checked whole, with the rows it reached and what it was aimed at.
-DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& drawn) {
+DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& drawn,
+                         std::vector<std::string_view> (*reachedBy)(const trace::BattleScenario&,
+                                                                    const trace::BattleCheck&) = trace::battleReached) {
     const trace::BattleScenario& s = drawn.scenario;
     trace::BattleCheck check;
     try {
@@ -51,7 +59,7 @@ DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& 
     }
     std::vector<std::string_view> reached;
     if (check.differences.empty()) {
-        reached = trace::battleReached(s, check);
+        reached = reachedBy(s, check);
     }
     const bool aimed = drawn.aim != trace::BattleAim::None;
     std::string described = trace::describe(s);
@@ -59,8 +67,34 @@ DrawResult checkedBattle(trace::DamageOracle& oracle, const trace::AimedBattle& 
         described += std::string{", aimed at "} + std::string{trace::aimName(drawn.aim)} +
                      (drawn.reached ? "" : " (missed)");
     }
+    // A battle handed to the cartridge's battle program at a jump past a table: the jump, how the battle settled and
+    // the cells its landing read first, counted by holder.
+    if (check.port.handedOver) {
+        const cartridge::HandedCourse course = check.cartridge.course;
+        described += std::string{", handed to the cartridge at "} +
+                     (check.port.handedOver->where == battle::PastATable::LevelUpBonus ? "a level up's bonus "
+                                                                                       : "a command ") +
+                     std::to_string(check.port.handedOver->index) + ", " +
+                     (course == cartridge::HandedCourse::Ended     ? "ended"
+                      : course == cartridge::HandedCourse::Stalled ? (check.cartridge.stalledAtTheGuard
+                                                                          ? "stalled at the engine's guard"
+                                                                          : "stalled at a loop frame wait")
+                      : course == cartridge::HandedCourse::Reset   ? "reset"
+                                                                   : "running") +
+                     "; " + trace::landingReadsByHolderLine(check.landingReadsByHolder);
+    }
+    // A battle with a player: the records its menus handed and the Item menu's trades.
+    std::string answers = " in " + std::to_string(check.cartridge.frames) + " frames";
+    std::size_t records = 0;
+    for (const auto& [frame, handed] : check.port.played.records) {
+        records += handed.size();
+    }
+    if (records > 0 || !check.port.played.trades.empty() || !check.port.played.timeStops.empty()) {
+        answers += ", " + std::to_string(records) + " records, " + std::to_string(check.port.played.trades.size()) +
+                   " trades and " + std::to_string(check.port.played.timeStops.size()) + " stopped frames handed";
+    }
     return DrawResult{.described = std::move(described),
-                      .answers = " in " + std::to_string(check.cartridge.frames) + " frames",
+                      .answers = std::move(answers),
                       .differences = std::move(check.differences),
                       .reached = std::move(reached),
                       .aimedAt = aimed ? std::optional(trace::aimName(drawn.aim)) : std::nullopt,
@@ -92,7 +126,7 @@ std::string numberAnswers(long port, long cartridge) {
 
 }  // namespace
 
-constexpr std::array<Sweep, 41> kSweeps{{
+constexpr std::array<Sweep, 42> kSweeps{{
     {.name = "base-damage",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const trace::DamageScenario s = trace::drawScenario(rng);
@@ -211,14 +245,14 @@ constexpr std::array<Sweep, 41> kSweeps{{
          s.state.at(slot).aiScript = static_cast<std::uint16_t>(rng() % kAiScriptCount);
          const trace::AiScriptPlaces guest = oracle.readyAi(s, slot);
          battle::readyAi(s.state, slot);
-         return DrawResult{trace::describe(s), "", trace::differences(trace::portScriptPlaces(s.state, slot), guest)};
+         return DrawResult{trace::describe(s), "", trace::differences(trace::portScriptPlaces(s.state, slot, oracle.scriptPlaces()), guest)};
      }},
     {.name = "ai-turns",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
          const auto actor = battle::BattlerSlot::fromIndex(static_cast<int>(rng() % battle::kBattlerSlots));
          const trace::AiScenario s =
              trace::drawAiRunScenario(rng, static_cast<std::uint16_t>(rng() % kAiScriptCount), actor);
-         return DrawResult{trace::describe(s), "", trace::differences(trace::portAiTurn(s), oracle.aiTurn(s))};
+         return DrawResult{trace::describe(s), "", trace::differences(trace::portAiTurn(s, oracle.scriptPlaces()), oracle.aiTurn(s))};
      }},
     {.name = "ai-counters",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
@@ -229,7 +263,7 @@ constexpr std::array<Sweep, 41> kSweeps{{
          const auto guard = static_cast<trace::CounterGuard>(rng() % trace::kCounterGuards);
          const trace::AiScenario s = trace::drawAiRunScenario(
              rng, script, battle::BattlerSlot::monster(static_cast<int>(rng() % battle::kMonsterSlots)), guard);
-         return DrawResult{trace::describe(s), "", trace::differences(trace::portAiCounter(s), oracle.aiCounter(s))};
+         return DrawResult{trace::describe(s), "", trace::differences(trace::portAiCounter(s, oracle.scriptPlaces()), oracle.aiCounter(s))};
      }},
     {.name = "ai-commands",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
@@ -271,8 +305,9 @@ constexpr std::array<Sweep, 41> kSweeps{{
      }},
     {.name = "level-ups",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::RewardScenario s = trace::drawLevelScenario(rng);
-         return DrawResult{trace::describe(s), "", trace::differences(trace::portLevelUps(s), oracle.levelUps(s))};
+         const LevelUpExpRun run = trace::levelUpExpRunOf(oracle.cartridge());
+         const trace::RewardScenario s = trace::drawLevelScenario(rng, run);
+         return DrawResult{trace::describe(s), "", trace::differences(trace::portLevelUps(s, run), oracle.levelUps(s))};
      }},
     {.name = "abilities",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
@@ -301,21 +336,21 @@ constexpr std::array<Sweep, 41> kSweeps{{
      }},
     {.name = "wrap-up",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::EndingScenario s = trace::drawEndingScenario(rng);
+         const trace::EndingScenario s = trace::drawEndingScenario(rng, oracle.cartridge());
          std::string differences = trace::differences(trace::portWrapUp(s), oracle.wrapUp(s));
          differences += unwrittenReadLines(oracle);
          return DrawResult{trace::describe(s), "", differences};
      }},
     {.name = "win",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::EndingScenario s = trace::drawWinScenario(rng);
+         const trace::EndingScenario s = trace::drawWinScenario(rng, oracle.cartridge());
          std::string differences = trace::differences(trace::portWin(s), oracle.win(s));
          differences += unwrittenReadLines(oracle);
          return DrawResult{trace::describe(s), "", differences};
      }},
     {.name = "loss",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::EndingScenario s = trace::drawWinScenario(rng);
+         const trace::EndingScenario s = trace::drawWinScenario(rng, oracle.cartridge());
          // The annihilated message, Banon's, or none.
          const std::optional<std::uint8_t> message =
              rng() % 3 == 0 ? std::nullopt
@@ -327,7 +362,7 @@ constexpr std::array<Sweep, 41> kSweeps{{
      }},
     {.name = "write-back",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
-         const trace::EndingScenario s = trace::drawWinScenario(rng);
+         const trace::EndingScenario s = trace::drawWinScenario(rng, oracle.cartridge());
          std::string differences = trace::differences(trace::portWriteBack(s), oracle.writeBack(s));
          differences += unwrittenReadLines(oracle);
          return DrawResult{trace::describe(s), "", differences};
@@ -361,7 +396,26 @@ constexpr std::array<Sweep, 41> kSweeps{{
          }
          return checkedBattle(oracle, trace::drawAimedBattleScenario(rng, oracle.text(), oracle.monsterSprites(),
                                                                      oracle.noDanceBackground(), oracle.cartridge(),
-                                                                     *aim));
+                                                                     *aim, trace::measuredStartFor(*aim, oracle.cartridge())));
+     },
+},
+    {.name = "battle-played",
+     .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
+         return checkedBattle(oracle, trace::drawPlayedBattle(rng, oracle.text(), oracle.monsterSprites(),
+                                                              oracle.noDanceBackground(), oracle.cartridge()),
+                              trace::playedBattleReached);
+     },
+     .reach = trace::playedBattleReachRows,
+     .briefDraws = 2,
+     .aim = [](trace::DamageOracle& oracle, std::mt19937& rng, std::string_view row) -> std::optional<DrawResult> {
+         const std::optional<trace::BattleAim> aim = trace::playedAimFor(row);
+         if (!aim) {
+             return std::nullopt;
+         }
+         return checkedBattle(oracle,
+                              trace::drawAimedPlayedBattle(rng, oracle.text(), oracle.monsterSprites(),
+                                                           oracle.noDanceBackground(), oracle.cartridge(), *aim),
+                              trace::playedBattleReached);
      }},
     {.name = "intake",
      .draw = [](trace::DamageOracle& oracle, std::mt19937& rng) {
@@ -548,6 +602,14 @@ int runCheck(std::span<const std::uint8_t> image, const std::filesystem::path& d
                     log << sweep.name << " reached " << row << ": " << count << '\n';
                     if (count == 0) {
                         ++unreached;
+                    }
+                }
+                // What a draw reached that is no row of the table: a course no drawn battle is aimed at.
+                for (const auto& [row, count] : reachCounts) {
+                    const std::span<const std::string_view> rows = sweep.reach();
+                    if (count > 0 && std::find(rows.begin(), rows.end(), row) == rows.end()) {
+                        std::printf("  %6d  %s  (no row of the table)\n", count, std::string{row}.c_str());
+                        log << sweep.name << " reached " << row << ": " << count << '\n';
                     }
                 }
                 for (const auto& [row, counts] : aimCounts) {

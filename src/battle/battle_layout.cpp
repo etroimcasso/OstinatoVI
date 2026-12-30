@@ -1,10 +1,11 @@
 #include "battle/battle_layout.h"
 
 #include <bit>
+#include <cstddef>
+#include <optional>
 #include <variant>
 
 #include "data/battle_gfx_tables.h"
-#include "data/char_ai.h"
 #include "data/formations.h"
 #include "data/monster_align.h"
 
@@ -39,35 +40,6 @@ constexpr int kMonsterCenterYReadFrom = kMonsterSlots;
 
 // A party number past the four is read as the member that number less four names.
 constexpr int kPartyNumberMask = kPartySlots - 1;
-
-// A setup's cast entry with this x gives its member no place of its own.
-constexpr std::uint8_t kNoCastPlace = 0xFF;
-
-// The scripted battle's cast member standing in `member`, and the place its setup gives it: by slot
-// when the setup hides the party, else the first cast entry naming the member's character. None
-// when the setup gives the member no place.
-std::optional<PartyPlace> castPlace(const BattleState& state, int member, CharAiId scriptedSetup) {
-    const CharAiSetup& setup = charAiSetup(scriptedSetup);
-    const auto placeOf = [](const CharAiSlot& cast) -> std::optional<PartyPlace> {
-        if (cast.x == kNoCastPlace) {
-            return std::nullopt;
-        }
-        return PartyPlace{.angle = 2 * cast.x + kCastAngleBase, .y = 2 * cast.y};
-    };
-    if (setup.flags.hidesPartyCharacters()) {
-        return placeOf(setup.slots[static_cast<std::size_t>(member)]);
-    }
-    const std::optional<CharacterPropId>& actor = state.at(BattlerSlot::character(member)).actor;
-    if (!actor) {
-        return std::nullopt;
-    }
-    for (const CharAiSlot& cast : setup.slots) {
-        if (!cast.isEmpty() && cast.character.characterProperties() == *actor) {
-            return placeOf(cast);
-        }
-    }
-    return std::nullopt;
-}
 
 }  // namespace
 
@@ -136,19 +108,16 @@ void layOutMonsters(BattleState& state, const MonsterSprites& sprites) {
     }
 }
 
-void layOutParty(BattleState& state, std::optional<CharAiId> scriptedSetup) {
+void layOutParty(BattleState& state) {
     const PartyLayoutRow& row = partyLayout(state.battleType);
-    const bool magitekTrain = state.background == BattleBackgroundId::MAGITEK_TRAIN;
+    // The train's places go by the background the scene shows (InitCharGfxMain btlgfx_main.asm:8205-8208).
+    const bool magitekTrain = state.backgroundShown == BattleBackgroundId::MAGITEK_TRAIN;
     for (int position = 0; position < kPartySlots; ++position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         Battler& battler = state.at(slot);
         const auto at = static_cast<std::size_t>(position);
-        battler.partyPlace = partyPlace(state.battleType, at, battler.backRow, magitekTrain, state.colosseum);
-        if (scriptedSetup) {
-            if (const std::optional<PartyPlace> cast = castPlace(state, position, *scriptedSetup)) {
-                battler.partyPlace = *cast;
-            }
-        }
+        battler.partyPlace = state.castPlaces[at].value_or(
+            partyPlace(state.battleType, at, battler.backRowShown, magitekTrain, state.colosseum));
         battler.center = partyMemberCenter(battler.partyPlace);
         const PartyLayoutSlot& place = row.slots[at];
         battler.side = sideOfSlope(place.slope);
@@ -158,15 +127,29 @@ void layOutParty(BattleState& state, std::optional<CharAiId> scriptedSetup) {
 
 void changeRow(BattleState& state, BattlerSlot member) {
     Battler& battler = state.at(member);
+    battler.backRow = !battler.backRow;
+}
+
+void walkToTheOtherRow(BattleState& state, BattlerSlot member) {
     if (member.isMonster()) {
-        battler.backRow = !battler.backRow;  // a monster's row moves nothing on the screen
         return;
     }
+    Battler& battler = state.at(member);
     const PartySlotPlacement& place =
         partyPlacement(static_cast<std::size_t>(state.battleType))[static_cast<std::size_t>(member.position())];
-    battler.backRow = !battler.backRow;
-    battler.partyPlace.angle += battler.backRow ? place.backRowAngle : -place.backRowAngle;
+    battler.backRowShown = !battler.backRowShown;
+    battler.partyPlace.angle += battler.backRowShown ? place.backRowAngle : -place.backRowAngle;
     battler.center = partyMemberCenter(battler.partyPlace);
+}
+
+void walkTheTargetsToTheOtherRow(BattleState& state, const AttackAnimationParams& params) {
+    for (int position = 0; position < kPartySlots; ++position) {
+        const BattlerSlot member = BattlerSlot::character(position);
+        if (params.targets.has(member) && !params.reflectedOff.has(member) &&
+            params.blocks[static_cast<std::size_t>(position)] != BlockShown::Shield) {
+            walkToTheOtherRow(state, member);
+        }
+    }
 }
 
 std::optional<FacedTarget> facedTarget(BattlerSet targets) {
@@ -242,9 +225,12 @@ void turnToFaceTargets(BattleState& state, std::span<const BattleScriptCommand> 
             if (turnsNoOne(shown)) {
                 continue;
             }
+            // A Jump's landing turns twice: CmdAnim_16 (G:27540) runs the turn before anything sets the animation's
+            // targets, so the jumper turns by the word the last animation left — the stance's, when nothing played
+            // between — and then its animation (set_caster_animation G:27306-27318, SetAnimTargets) takes the Jump's
+            // own targets and turns the jumper by them.
             if (shown == BattleCommandId::JUMP) {
                 turn(params.attacker, state.animationTargets);
-                continue;
             }
         }
         state.animationTargets = params.targets;

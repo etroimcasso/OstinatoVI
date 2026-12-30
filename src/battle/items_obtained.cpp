@@ -113,8 +113,19 @@ BattleItem battleItemFromRecord(std::span<const std::uint8_t, kItemRecordBytes> 
         .isShield = (flags & kShieldFlag) != 0,
         .targeting = Targeting{record[2]},
         .quantity = record[3],
-        .equippableBy = BattleSlotMask{static_cast<std::uint8_t>(~record[4] & kPartySlotBits)},
+        .equippableBy = BattleSlotMask{static_cast<std::uint8_t>(~record[kRecordHandsByte] & kPartySlotBits)},
+        // The hand check's byte has its four high bits clear; 0xFF is the byte of a record made with none.
+        .handCheckMade = (record[kRecordHandsByte] & static_cast<std::uint8_t>(~kPartySlotBits)) == 0,
     };
+}
+
+std::uint8_t handCheckByte(const BattleItem& item) {
+    // A record made with no hand check keeps the byte LoadItemProp starts with (:13989-13994, :14016-14020). A
+    // broken weapon's hand keeps the weapon's (AttackerEffect_0e :10210-10218).
+    if (!item.handCheckMade) {
+        return kNoHandCheck;
+    }
+    return static_cast<std::uint8_t>(~item.equippableBy.bits & kPartySlotBits);
 }
 
 ItemRecord recordOf(const BattleItem& item) {
@@ -127,7 +138,7 @@ ItemRecord recordOf(const BattleItem& item) {
         flags = kBrokenHandFlags;
     }
     return ItemRecord{static_cast<std::uint8_t>(item.item), flags, item.targeting.bits, item.quantity,
-                      static_cast<std::uint8_t>(~item.equippableBy.bits & kPartySlotBits)};
+                      handCheckByte(item)};
 }
 
 ItemRecord itemRecordFor(const BattleState& state, ItemId item, std::uint8_t quantity) {

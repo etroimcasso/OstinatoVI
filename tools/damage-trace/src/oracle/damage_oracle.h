@@ -38,9 +38,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <optional>
+#include <ostream>
 #include <set>
 #include <span>
 #include <string>
@@ -62,6 +64,7 @@
 #include "battle/battle_script.h"
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
+#include "battle/party_looks.h"
 #include "battle/battler_set.h"
 #include "battle/damage.h"
 #include "battle/items_obtained.h"
@@ -77,7 +80,14 @@
 #include "ostinato/battle_background_id.h"
 #include "ostinato/character_prop_id.h"
 
-#include "cells/damage/per_target.h"
+#include "cartridge/battle.h"
+#include "cartridge/cell_writer.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/frame/field_stack.h"
+#include "cartridge/machine.h"
+#include "cartridge/lay/script_places.h"
+#include "cartridge/lay/state_layer.h"
 #include "scenarios/ai/ai_commands.h"
 #include "scenarios/ai/ai_run.h"
 #include "scenarios/ai/ai_targets.h"
@@ -89,6 +99,7 @@
 #include "scenarios/battle/intake.h"
 #include "scenarios/battle/script_shown.h"
 #include "scenarios/battle/start.h"
+#include "scenarios/battle/recording.h"
 #include "scenarios/battle/whole_battle.h"
 #include "scenarios/damage/attack.h"
 #include "scenarios/damage/cover.h"
@@ -103,6 +114,8 @@
 #include "trace/trace_parse.h"
 
 namespace ostinato::trace {
+
+using cartridge::formationBytesAsTheBattleKeepsThem;
 
 // A clock that moves one tick per reading, so a loop run with it steps as fast as the host allows
 // instead of waiting for the wall clock.
@@ -119,7 +132,23 @@ private:
     mutable std::chrono::nanoseconds now_{};
 };
 
-class DamageOracle {
+// What the game keeps as the port's battle leaves it, in the write-back's form (cartridge::WriteBackResult) so it
+// compares with what the cartridge's cells hold: the party's records, the inventory, the switches, what lies past the
+// records, the field's byte after the background, flags and bytes after them, the field's equipment effects, the
+// Veldt's battles as they stood before with the one the battle adds, and the field's direct page as it was saved
+// before the battle with the port's writes laid over.
+[[nodiscard]] WriteBackResult keptByThePort(const battle::BattleResult& result,
+                                            const std::array<std::uint8_t, battle::kFieldDirectPageCells>& fieldDirectPageBefore,
+                                            const std::bitset<512>& veldtBattlesBefore);
+
+// Every byte where two tails of the items obtained part, one line each naming the place, the byte and both values;
+// empty when they agree.
+[[nodiscard]] std::string itemsObtainedTailDifferences(const battle::ItemsObtainedTail& port,
+                                                       const battle::ItemsObtainedTail& cartridge);
+
+class DamageOracle : private cartridge::CellWriter,
+                     private cartridge::MachineHooks,
+                     private cartridge::BattleHooks {
 public:
     // Host `image` (a cartridge image without a copier header), declare the escape and the watches,
     // and bind the routines. Throws std::runtime_error when a routine is not where the US cartridges
@@ -200,7 +229,7 @@ public:
     [[nodiscard]] SpellLearningResult learnFromEsper(const RecordScenario& scenario);
 
     // One level-up of the scenario's record (DoLevelUp), called as a won battle's end calls it: the
-    // record written at its place with the boosts in the top of its maximum HP and MP words. The
+    // record written at its place with its boosts in the top of its maximum HP and MP words. The
     // record's level must be below 99.
     [[nodiscard]] LevelUpResult levelUp(const RecordScenario& scenario);
 
@@ -239,13 +268,19 @@ public:
     const std::vector<GraphicsCall>& graphicsCommand(std::uint8_t command);
 
     // The battle's end as every ending but two begins it (_c24903), from the scenario's cells, both
-    // register widths narrow, with the graphics program answered as above.
+    // register widths narrow, with the graphics program answered as above: on the frame BattleEnd_04's call
+    // lays below the loop's call of the end check, its waits at a stack pointer of $15E3. Each ending ends at
+    // the write-back's entry, where the end check goes on after it, and the trace logs its return as the guest
+    // passes it. A slot whose equipment-change flag the scenario has pending is refreshed, the whole battle
+    // laid under the ending's cells for it, and the refresh read back (EndingResult::refresh).
     [[nodiscard]] EndingResult wrapUp(const EndingScenario& scenario);
 
-    // The win, whole (WinBattle), the same way, the accumulator narrow.
+    // The win, whole (WinBattle), the same way, on the frame the end check's call of it lays, the wrap-up's
+    // waits at a stack pointer of $15E0.
     [[nodiscard]] EndingResult win(const EndingScenario& scenario);
 
-    // The loss (LoseBattle), the message in the accumulator — $FF for none.
+    // The loss (LoseBattle), the message in the accumulator — $FF for none — on the frame the end check's call
+    // of it lays, the wrap-up's waits at a stack pointer of $15E0.
     [[nodiscard]] EndingResult loss(const EndingScenario& scenario, std::optional<std::uint8_t> message);
 
     // What the game keeps from the battle (UpdateSRAM), from the scenario's cells, both register widths
@@ -320,7 +355,9 @@ public:
     // and the battle's time stopped. At the loop's first frame wait (BattleLoop's graphics command $01,
     // battle/battle_main.asm:72-73) the battle's cells are read, and the battle is then ended by the
     // cartridge's own end-of-battle event 4, "end the battle now" (:11892-11897, :11983-11985): the
-    // wrap-up, what the game keeps and the close run, and the call returns.
+    // wrap-up, what the game keeps and the close run, and the call returns. The start is laid over the machine as
+    // start() parked it (cartridge::Machine::parkedState()), so nothing a battle before it left in the machine's
+    // memory reaches it.
     [[nodiscard]] StartResult battleStart(const StartScenario& scenario);
 
     // The same from the cells as they stand: for a machine restored to the tick before a battle.
@@ -328,7 +365,10 @@ public:
 
     // The monsters' sprites a whole battle's opening lays the monsters out by, for the sides of a
     // pincer. Required before battleStart(); kept by reference.
-    void useMonsterSprites(const MonsterSprites& sprites) { monsterSprites_ = &sprites; }
+    void useMonsterSprites(const MonsterSprites& sprites) {
+        monsterSprites_ = &sprites;
+        battle_.useMonsterSprites(sprites);
+    }
 
     // The game's text the port's start reads in checkStart(). Kept by reference.
     void useText(const TextCorpus& text) { text_ = &text; }
@@ -346,6 +386,9 @@ public:
     // The image the oracle hosts, read as the cartridge addresses it: where a drawn scenario takes the
     // Chain Saw's entries from (setByteAboveRngPosition()). The image must outlive the oracle.
     [[nodiscard]] const assets::HiRomImage& cartridge() const { return cartridge_; }
+    // Where the cartridge keeps every monster script step, worked out of its pointer table: what the laying and the
+    // port's side of every script check read.
+    [[nodiscard]] const cartridge::ScriptPlaces& scriptPlaces() const { return scriptPlaces_; }
 
     // The cartridge's start over `scenario` (battleStart()) against the port's (portStart()): the
     // cells compared (compareBattleState()), then the three gates — every cell the start wrote is
@@ -370,11 +413,16 @@ public:
     // timed out. With `facings` — the port's battle's (PortBattle::facings), a mask a frame — each frame
     // writes its mask to $2F50-$2F51 before the clock is called, as the graphics program writes its
     // sprites' facings on every frame wait (UpdateFacingDir btlgfx_main.asm:39958-39976, from BtlGfx_01
-    // :403 and WaitFrame :433); past the last mask, the last. Needs useMonsterSprites().
+    // :403 and WaitFrame :433); past the last mask, the last. The start is laid over the machine as start() parked
+    // it, as battleStart()'s is. Needs useMonsterSprites().
+    // With `played`, the port's battle's answers (PortBattle::played), each record is laid into the player's records,
+    // each time stop into $2F41 and each trade into the hands, the inventory and the member's flag as its frame begins.
     [[nodiscard]] WholeBattleResult wholeBattle(const BattleScenario& scenario,
-                                                std::span<const std::uint16_t> facings = {});
+                                                std::span<const std::uint16_t> facings = {},
+                                                const PlayedAnswers& played = {});
 
-    // The same from the cells as they stand, for a machine restored to the tick before a battle.
+    // The same from the cells as they stand, for a machine restored to the tick before a battle: nothing is
+    // restored or laid first.
     [[nodiscard]] WholeBattleResult wholeBattleAsItStands(const PresentationModel& model, std::uint64_t frameCap);
 
     // The same battle as one call of the battle program's entry (Battle_ext), as the field makes it, with
@@ -386,33 +434,58 @@ public:
     // The cartridge's whole battle over `scenario` (wholeBattle()) against the port's (portBattle()):
     // the steps counted alike, each step's state compared (compareBattleState()) with the write-set and
     // carried-read gates, the requests compared in order, and the battle's end — one line per difference,
-    // stopping at the first step that parts. Needs useMonsterSprites() and useText().
-    [[nodiscard]] BattleCheck checkBattle(const BattleScenario& scenario);
+    // stopping at the first step that parts. A battle past the frame cap on either side is one line, naming the
+    // frame the port's battle had its outcome on when it had one (PortBattle::outcomeFrame). Needs
+    // useMonsterSprites() and useText(). With `handedToTheCartridge`, the cartridge's side is handed what it makes of
+    // the port's player's answers in their place: a record, a trade or a stop taken out shows the battle differing
+    // where the player's answer is the cartridge's to take in.
+    [[nodiscard]] BattleCheck checkBattle(
+        const BattleScenario& scenario,
+        const std::function<PlayedAnswers(PlayedAnswers)>& handedToTheCartridge = {});
+
+    // A fight recorded on the running cartridge (`--whole`, trace/whole_parse.h) replayed through the port: the
+    // recording's start laid into the parked machine and read as the field left it, the port's battle built on it and
+    // ticked once per run of the graphics program's interrupt with each run's facts read off the recording — the
+    // clock, the body's turn, a look refreshed, a sheet loaded, the records landed, the menu's time stop, the party's
+    // running, the bytes past the records and the tool's writes — and at every loop step the state compared with the
+    // cells the recording holds (compareBattleState()) with the write-set and carried-read gates, the requests since
+    // the step before against the calls, the facings and the byte below the records; at the recording's end, the
+    // requests to the close and what the game keeps (keptByThePort()). The first difference ends the replay, naming
+    // the step. Every step is logged to `log` when given. Needs useMonsterSprites() and useText().
+    [[nodiscard]] RecordingCheck replayRecording(const Recording& recording, std::ostream* log = nullptr);
 
     // The case's records taken in (GetPlayerAction), called as the battle's clock calls it on every frame
-    // it runs (UpdateBattleTime :2671): the case's step laid (writeBattleState()), the records' ring read
-    // from the case's place in it, both register widths narrow.
+    // it runs (UpdateBattleTime :2671), on the frame the loop's frame wait gives it — the loop's call of the
+    // graphics program, BtlGfx_01's call of the clock and the clock's call of the intake, with the registers and
+    // statuses each saves — its return landing on the clock's next instruction (runOnTheLoopsFrame()): the case's
+    // step laid (writeBattleState()), the records' ring read from the case's place in it, both register widths
+    // narrow.
     [[nodiscard]] RoutineOnAStep intake(const IntakeCase& c);
 
     // The case's command given its advance wait and aimed (CalcCmdDelay), called as a party member's
-    // automatic chooser and a monster's script call it: the case's step laid, the command's targets where
-    // the chooser leaves them ($B8-$B9), the command in the accumulator's low byte and its attack in the
-    // high byte, the actor in X, both register widths narrow.
+    // automatic chooser and a monster's script call it, on that caller's frame: QueueAction's routines' call
+    // (:567), the call the Rage, Dance and Magitek choosers share (:607), or a monster's script command's
+    // (:4442) under ExecMonsterAction's and ExecAI's, its return landing on the caller's next instruction. The
+    // case's step laid, the command's targets where the chooser leaves them ($B8-$B9), the command in the
+    // accumulator's low byte and its attack in the high byte, the actor in X, both register widths narrow.
     [[nodiscard]] RoutineOnAStep aim(const AimCase& c);
 
     // The cartridge's intake over the case (intake()) against the port's (portIntake()), and the
     // cartridge's aim (aim()) against the port's (portAim()): the state after it (compareBattleState()),
-    // the aim's command, attack and targets as the call leaves them, and the two gates — every cell the
-    // routine wrote is covered (uncoveredWrites()), and every cell it read that the laying did not write is
-    // one the step's state holds (carriedReads()) — one line per difference, each gate's lines named.
+    // the aim's command, attack and targets as the call leaves them, and the three gates — every cell the
+    // routine wrote is covered (uncoveredWrites()), every cell it read that the laying did not write is one
+    // the step's state holds (carriedReads()), and it read nothing on the stack page below the frame it ran on
+    // (readsBelowTheFrame()) — one line per difference, each gate's lines named.
     [[nodiscard]] std::string checkIntake(const IntakeCase& c);
     [[nodiscard]] std::string checkAim(const AimCase& c);
 
     // The case's command run by its body alone, as the command call runs it (ExecCmd :3089-3113): the case's
     // step laid, a command's start (writeCommandStart()), the action's cells as InitPlayerAction leaves them —
     // the command and attack ($B5-$B6, $3A7C-$3A7D), the targets ($B8-$B9) and the cost's low byte ($3A4C) —
-    // the body called from the cartridge's table with the actor in Y, both register widths narrow. The script
-    // is the queue as the body left it, read as the graphics program reads it (readScript()).
+    // the body called from the cartridge's table on ExecCmd's frame (ExecAction's return under the loop's,
+    // ExecCmd's saved index and status, its call of the body) with the actor in X and Y, both register widths
+    // narrow, ending at ExecCmd's first store after the body's return (cartridge::routines::kExecCmdAfterTheBody). The
+    // script is the queue as the body left it, read as the graphics program reads it (readScript()).
     struct CommandRun {
         RoutineOnAStep cells;
         std::vector<ScriptCommandRead> script;
@@ -421,13 +494,13 @@ public:
 
     // The cartridge's command (command()) against the port's (portCommand()): the state after it
     // (compareBattleState()), the script a command at a time as both sides show it (scriptShown()), and the
-    // two gates — one line per difference, each part's lines named. Needs useText().
+    // three gates — one line per difference, each part's lines named. Needs useText().
     [[nodiscard]] std::string checkCommand(const CommandCase& c);
 
     // A battler's advance wait ending (_gaugefull), as the loop runs it for the battler it takes from the
-    // front of the advance-wait line: the case's step laid, the battler in X, both register widths narrow;
-    // the graphics program's calls answered as a whole battle's are, with no frames, and the call ended where
-    // the routine jumps back to the loop's head. The script is the one it asked the graphics program to play
+    // front of the advance-wait line, on the loop's own frame (the loop jumps to it, :130): the case's step laid,
+    // the battler in X, both register widths narrow; the graphics program's calls answered as a whole battle's
+    // are, with no frames, and the call ended where the routine jumps back to the loop's head. The script is the one it asked the graphics program to play
     // (command $04), read as the graphics program reads it; none when it asked for none.
     struct StanceRun {
         RoutineOnAStep cells;
@@ -436,17 +509,21 @@ public:
     [[nodiscard]] StanceRun stance(const StanceCase& c);
 
     // The cartridge's stance (stance()) against the port's (portStance()): the script a command at a time as
-    // both sides show it (scriptShown()), the state after it (compareBattleState()) and the two gates, one
+    // both sides show it (scriptShown()), the state after it (compareBattleState()) and the three gates, one
     // line per difference, each part's lines named. Needs useText().
     [[nodiscard]] std::string checkStance(const StanceCase& c);
 
     // A command run by its body on the cells as they stand, with nothing laid: the action's cells written as
-    // command() writes them, then the body called as command() calls it.
-    [[nodiscard]] CommandRun commandAsItStands(battle::BattlerSlot actor, const battle::CommandAction& command);
+    // command() writes them, then the body called as command() calls it, on the frame of a battle the field
+    // called with the party at `partyZLevel`.
+    [[nodiscard]] CommandRun commandAsItStands(battle::BattlerSlot actor, const battle::CommandAction& command,
+                                               std::uint8_t partyZLevel);
 
-    // The case's equipment refresh (UpdateCharProp) as the loop's head makes it (BattleLoop :74): the case's
-    // step laid, its flags among it, both register widths narrow; then the case's command, made by a member
-    // the refresh took, on the cells the refresh left (commandAsItStands()).
+    // The case's equipment refresh (UpdateCharProp) as the loop's head makes it (BattleLoop :74), on the loop's
+    // frame, its return landing on the loop's next instruction: the case's step laid, its flags among it, the
+    // byte the case's frame work left below the first record (EquipmentChangeCase::actorLeftByTheFrame) laid over
+    // the interrupt's, both register widths narrow; then the case's command, made by a member the refresh took,
+    // on the cells the refresh left (commandAsItStands()).
     struct EquipmentChangeRun {
         RoutineOnAStep refresh;
         CommandRun command;
@@ -454,29 +531,21 @@ public:
     [[nodiscard]] EquipmentChangeRun equipmentChange(const EquipmentChangeCase& c);
 
     // The cartridge's refresh and command after it (equipmentChange()) against the port's
-    // (portEquipmentChange()): the state after the refresh and the two gates; then the command after it as
-    // checkCommand() checks one, from the state the port's refresh left. Where the refresh takes an empty
-    // party slot last, the last attack's level and physical bit are left out until the command writes the
-    // level (theRefreshEndsOnAnEmptySlot()). One line per difference, each part's lines named. Needs
-    // useText().
+    // (portEquipmentChange()): the state after the refresh and the three gates; then the command after it as
+    // checkCommand() checks one, from the state the port's refresh left. One line per difference, each part's
+    // lines named. Needs useText().
     [[nodiscard]] std::string checkEquipmentChange(const EquipmentChangeCase& c);
 
-    // Whether the equipment refresh at the head of the loop step after `state` takes an empty party slot
-    // last: it refreshes every slot whose flag is not zero, the fourth first, so the last it takes is the
-    // lowest of them (UpdateCharProp :5597-5631). At a final-battle stage after the first an empty slot's
-    // flag is the start's fill, and its refresh works the last attack's level and physical bit out from the
-    // bytes below the first character record (docs/Bugs.md).
-    [[nodiscard]] static bool theRefreshEndsOnAnEmptySlot(const battle::BattleState& state);
-
     // `member`'s command rows enabled or grayed (UpdateCmdList) and its spells, esper and lores enabled or
-    // grayed (UpdateEnabledMagic), each called as the refresh and the end of an action call them: the case's
-    // step laid, X the member's index times two, both register widths narrow.
+    // grayed (UpdateEnabledMagic), each called as AfterAction2 calls it after the action ExecCmd made (:1360,
+    // :1344), on that frame, its return landing on AfterAction2's next instruction: the case's step laid, X the
+    // member's index times two, both register widths narrow. The refresh's own calls of them are not laid.
     [[nodiscard]] RoutineOnAStep commandList(const CommandListsCase& c, battle::BattlerSlot member);
     [[nodiscard]] RoutineOnAStep enabledMagic(const CommandListsCase& c, battle::BattlerSlot member);
 
     // For each party member of the case (listedMembers()), the cartridge's rows (commandList()) against the
     // port's (portCommandList()) and the cartridge's spells (enabledMagic()) against the port's
-    // (portEnabledMagic()): the state after each and the two gates, one line per difference, each part's
+    // (portEnabledMagic()): the state after each and the three gates, one line per difference, each part's
     // lines named by the routine and the member.
     [[nodiscard]] std::string checkCommandLists(const CommandListsCase& c);
 
@@ -484,30 +553,38 @@ public:
     // start reads.
     void writeStartScenario(const StartScenario& scenario);
 
+    // `past` laid into work RAM's second bank past the party's records — the record for a slot no record
+    // holds and the three bytes of the record below the first there — and read back from it. The cells laid
+    // are held by the gate on reads past the battle's cells.
+    void writePastTheRecords(const battle::PastTheRecords& past);
+    [[nodiscard]] battle::PastTheRecords readPastTheRecords();
+    // The same bytes read as they stand, leaving the read-set gate's view of them alone.
+    [[nodiscard]] battle::PastTheRecords pastTheRecordsAsTheyStand();
+
     // The start as the cells hold it, read the way writeStartScenario() writes one: for a machine
     // restored to the tick before a battle, or one a scenario was written into.
     [[nodiscard]] StartScenario readStartScenario();
 
     // `state` laid into the battle's cells: the cells a BattleState field determines, through the
     // writers every routine's scenario is written by — the attack frame's, the AI's, the scripts' and
-    // the ending's — with none of the attack, command or script those writers also lay, and the
-    // party's records holding `boosts`' HP and MP boost bits — and the cells no routine's scenario
+    // the ending's — with none of the attack, command or script those writers also lay, the party's
+    // records with their boosts — and the cells no routine's scenario
     // writes: the party's menus, spell lists and skills, each battler's clocks and counters, and the
     // battle's flags, lines, records and Mimic's memory. Where a field says a place holds nothing, the
     // cell holds what the cartridge's start leaves there.
-    void writeBattleState(const battle::BattleState& state, const PartyCells& boosts);
+    void writeBattleState(const battle::BattleState& state);
 
     // The cells writeBattleState() lays `state` into, each by the bits of it that have meaning
     // (kCellMeanings), against the cells a cartridge's battle holds: one line per cell where they part,
     // naming the cell and both bytes, and one per cell two writers lay differently at a bit with
     // meaning. Empty when they agree.
-    [[nodiscard]] std::string compareBattleState(const battle::BattleState& state, const PartyCells& boosts,
-                                                 const BattleCells& cartridge);
-    // Whether the targeting a record made for no item carries is unknown for `state`: the start read an
-    // empty party slot's hands, from bank $7F (InitInventory :13918-13934, docs/Bugs.md), and made no
-    // record for an item after them. The comparison leaves that targeting out wherever a record carries
-    // it at a loop step.
-    [[nodiscard]] static bool lastRecordsTargetingUnknown(const battle::BattleState& state);
+    //
+    // With `beforeTheRoutine`, the cells as a routine check laid them before its routine ran and `cartridge` the
+    // cells after: the graphics program's cells (LaidState::graphicsProgramsCells) are compared with themselves
+    // across the routine instead of with `state`, one line per cell the routine changed. No routine of the battle
+    // program writes them; the graphics program's code, which writes them, runs at the start and between steps.
+    [[nodiscard]] std::string compareBattleState(const battle::BattleState& state, const BattleCells& cartridge,
+                                                 const BattleCells* beforeTheRoutine = nullptr);
 
     // The write-set gate: every cell in `written` that compareBattleState() does not cover in full —
     // its bits with meaning and its bits on kCellsNotCompared between them short of the whole byte,
@@ -515,7 +592,7 @@ public:
     // naming it and the bits left. Empty when every cell written is covered. The lines are laid from
     // the ring positions in `cartridge` where given (a whole battle's step), else from the machine as it
     // stands (the start, parked at its point).
-    [[nodiscard]] std::string uncoveredWrites(const battle::BattleState& state, const PartyCells& boosts,
+    [[nodiscard]] std::string uncoveredWrites(const battle::BattleState& state,
                                               const std::set<std::uint32_t>& written,
                                               const BattleCells* cartridge = nullptr);
 
@@ -530,7 +607,7 @@ public:
     // kCellsLeftAsTheMachineHasThem a step holds (leftAsTheMachineHasItInAStep()); one carried from the
     // start, every row.
     enum class CarriedFrom { TheStart, AStep };
-    [[nodiscard]] std::string carriedReads(const battle::BattleState& state, const PartyCells& boosts,
+    [[nodiscard]] std::string carriedReads(const battle::BattleState& state,
                                            const std::vector<UnwrittenRead>& reads,
                                            const BattleCells* cartridge = nullptr,
                                            CarriedFrom from = CarriedFrom::TheStart);
@@ -591,30 +668,25 @@ public:
     [[nodiscard]] std::vector<std::string> takeTrace() { return std::exchange(traced_, {}); }
 
     // Where the machine is parked: the first instructions of the game's reset code, in native mode.
-    [[nodiscard]] bool atReset() const { return reset_; }
+    [[nodiscard]] bool atReset() const { return cartridgeMachine_.atReset(); }
 
     // The machine, parked.
     [[nodiscard]] retropp::Vm& machine() { return machine_; }
 
     // The cells, for callers that read them back.
-    static constexpr std::uint32_t kWorkRam = cells::kWorkRam;
-    static constexpr std::uint32_t kRecord = kWorkRam + 0x11A0;  // the attack's 14-byte record
-    static constexpr std::uint32_t kPower = kWorkRam + 0x11A6;   // the record's power
-    static constexpr std::uint32_t kAttackerStat = kWorkRam + 0x11AE;
-    static constexpr std::uint32_t kAttackerLevel = kWorkRam + 0x11AF;
-    static constexpr std::uint32_t kDamage = kWorkRam + 0x11B0;
-    static constexpr std::uint32_t kAttackFlags = kWorkRam + 0x00B3;  // the second attack-flags byte
-    static constexpr std::uint32_t kMultiplier = kWorkRam + 0x00BC;
+    static constexpr std::uint32_t kWorkRam = cartridge::cells::kWorkRam;
+    static constexpr std::uint32_t kRecord = cartridge::cells::kRecord;  // the attack's 14-byte record
+    static constexpr std::uint32_t kPower = cartridge::cells::kPower;    // the record's power
+    static constexpr std::uint32_t kAttackerStat = cartridge::cells::kAttackerStat;
+    static constexpr std::uint32_t kAttackerLevel = cartridge::cells::kAttackerLevel;
+    static constexpr std::uint32_t kDamage = cartridge::cells::kDamage;
+    static constexpr std::uint32_t kAttackFlags = cartridge::cells::kAttackFlags;  // the second attack-flags byte
+    static constexpr std::uint32_t kMultiplier = cartridge::cells::kMultiplier;
     // Per battler, a word at twice the battler's index.
-    static constexpr std::uint32_t kRelicEffects1And3 = cells::kRelicEffects1And3;
-    static constexpr std::uint32_t kRelicEffects4And5 = cells::kRelicEffects4And5;
+    static constexpr std::uint32_t kRelicEffects1And3 = cartridge::cells::kRelicEffects1And3;
+    static constexpr std::uint32_t kRelicEffects4And5 = cartridge::cells::kRelicEffects4And5;
 
 private:
-    using Call = void(std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    using Multiply = std::uint16_t(std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    using TargetCall = void(std::uint16_t, std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    using PassCall = void(std::uint8_t, std::uint8_t, std::uint16_t);
-
     // Run `routine` with the watches recording.
     void call(const std::function<void()>& routine);
 
@@ -654,39 +726,46 @@ private:
     [[nodiscard]] RewardResult callReward(const std::function<void()>& routine);
     [[nodiscard]] RewardScenario readRewardScenario();
     [[nodiscard]] std::string replayRewardCall(const TracedCall& call, const TracedRoutine& routine);
-    void answerGraphics(const GraphicsCall& call);
+    // `call` answered, and the frames a whole battle's answer of it spent (cartridge::Battle::Answer::None outside
+    // a whole battle).
+    cartridge::Battle::Answer answerGraphics(const GraphicsCall& call);
+    // The machine's finds (cartridge::MachineHooks): BattleMain begun, a step resumed at the loop's head, a step's
+    // end, a graphics call recorded and answered — after a whole battle's first jump past a table, parked where its
+    // answer spent frames, as a battle kept running beside the port's parks — a sound call recorded and its command cell
+    // zeroed as the sound program's return zeroes it (Exit sound/sound_main.asm:290), and the reset vector's code
+    // reached, which ends a whole battle's run in the console's reset.
+    void battleProgramBegan() override;
+    void loopResumed() override;
+    std::uint16_t endTheStep(std::uint16_t stackPointer, bool closed) override;
+    std::uint16_t graphicsCalled(const GraphicsCall& call) override;
+    void soundCalled(const SoundCall& call) override;
+    std::uint16_t resetVectorReached(std::uint16_t stackPointer) override;
     // What the game keeps from a battle as the party's cells now hold it (after UpdateSRAM).
     [[nodiscard]] WriteBackResult readWriteBack();
-    // What the graphics program does for the battle program in a whole battle, beyond answering.
+    // What the graphics program does for the battle program at a battle's start, beyond answering.
     void answerInBattle(const GraphicsCall& call);
-    // What the opening ($00) lays into the battle's cells for the battle program to read: the monsters
-    // (layTheMonsters()), the equipment-changed flags cleared and the items obtained emptied.
-    void layTheOpening();
-    // What the opening and the final battle's scroll ($04 holding $12, GfxCmd_12 btlgfx_main.asm:22118-22167
-    // and _c10076 :155-174 after it) both lay: the monsters standing, the monsters that can be aimed at, and
-    // the monsters on each side of a pincer.
-    void layTheMonsters();
-    // A whole battle's answer: the frames its command takes, and at a loop step's frame wait the step's
-    // cells read.
-    void answerInWholeBattle(const GraphicsCall& call);
-    // One frame of a whole battle, as the interrupt's body and the frame wait run it.
-    void runFrame(Frame frame);
+    // The party's looks as the graphics program's cells hold them: each slot's sheet loaded ($7B6C, none for
+    // the graphics byte of no graphics), Clear look ($7B70) and vanish count ($61CD), the fade under way
+    // ($7B6A), the slot the next look refresh is for ($7B78's low two bits) and the slot whose vanish fade
+    // counts next (the one after the frame counter's low two bits, UpdateCharPal :6441-6445). The first
+    // slot's tiles are left as PartyLooks starts them.
+    [[nodiscard]] battle::PartyLooks looksAsTheyStand();
+    // The graphics program's cells that show the party as they stand (cells/battle/shown_party.h): the slots shown
+    // in the party, the HUD's four lines and the cast's four places.
+    [[nodiscard]] ShownPartyCells shownPartyAsItStands();
     // The loop's frame wait is next: its graphics call reads the step's cells.
-    void reachedTheFrameWait();
-    // CreateAction's copy of the targets is next (kCreateActionTargetsCopy): its reads of $B8-$B9 and its
-    // store into the new action's slot follow.
-    void targetsCopyNext();
-    // CreateAction's copy as it runs: its two reads of $B8-$B9, then its two writes into the slot's targets.
-    struct TargetsCopy {
-        enum class Stage { None, Reading, Storing };
-        Stage stage = Stage::None;
-        int accesses = 0;                 // the reads, then the writes, of this stage made so far
-        std::array<bool, 2> carried{};    // $B8 and $B9: which read found its byte carried into the step
-    };
-    TargetsCopy targetsCopy_;
-    // The copy's part in an access the battle program makes: true where the access is the copy's read of a
-    // carried byte, which the carried-read gate leaves to the copy rule.
-    bool noteTargetsCopy(std::uint32_t cell, std::uint8_t value, bool write);
+    void reachedTheFrameWait() override;
+    // A whole battle's answer (cartridge::Battle) at the loop's frame wait, before its frame runs: the step's cells,
+    // its pasts, looks and shown party read, the first step laid at the first, the scenario's cell writes for the
+    // step, the loop's head armed and the frame cap's end.
+    void atTheLoopsFrameWait(const GraphicsCall& call) override;
+    // After it: what stands at $15DB once the frame's work is done, which the step's refresh reads.
+    void afterTheLoopsFrame() override;
+    // A script a whole battle played, kept by its call's place.
+    void scriptRead(const std::vector<ScriptCommandRead>& script) override;
+    // The clock run inside an answer: its reads and writes are the battle program's.
+    void clockRuns(bool running) override;
+    bool answeringBeforeTheClock_ = false;
     // Magic's `tsb $11a4` after it queues the battle event $06 is next (kMagicEventUndodgeable): its read of
     // $11A4 sets a bit in what the last record left, which the spell's own record then replaces before any
     // read, so a carried byte read there reaches nothing (Cmd_02 :3671-3672; InitCmdTarget :4150-4152;
@@ -695,12 +774,6 @@ private:
     bool magicEventUndodgeablePending_ = false;
     // While equipmentChange() runs the command after the refresh, on the cells the refresh left.
     bool commandAfterARefresh_ = false;
-    // The copy rule at a step: a targets byte a copy of a carried $B8 or $B9 filled must be one `state`
-    // leaves out. A line per byte that is compared, naming its slot and command.
-    [[nodiscard]] std::string carriedTargetsCompared(const battle::BattleState& state, const PartyCells& boosts,
-                                                     const CartridgeStep& step);
-    // `laid` written into the battlers' status and HP cells, as layFirstStep() lays it onto the port's state.
-    void writeFirstStep(const FirstStepLaid& laid);
     // `routine` called on `step` laid into the cells, with `inFlight` writing what the routine's caller leaves
     // for it once the step is laid; the guest's writes kept while it runs.
     [[nodiscard]] RoutineOnAStep runOnALaidStep(const LoopStep& step, const std::function<void()>& inFlight,
@@ -709,11 +782,17 @@ private:
     [[nodiscard]] RoutineOnAStep runAsItStands(const std::function<void()>& inFlight,
                                                const std::function<void()>& routine);
     // A command's run (command()) against the port's over it (portCommand()), from `step`, the state the
-    // command was made on: the script a command at a time, then the state after it and the two gates.
+    // command was made on: the script a command at a time, then the state after it and the three gates.
     [[nodiscard]] std::string commandDifferences(const LoopStep& step, const CommandRun& cartridge,
                                                  const PortCommand& port);
-    // `after`, the port's state once its side of the routine ran, against the cells `run` left: the state
-    // and the two gates.
+    // The below-the-frame gate: every read in `run` of a cell of the stack page below the frame the routine ran on
+    // (RoutineOnAStep::frameBottom), one line per cell naming it and the byte it found; empty for a routine run on
+    // no frame.
+    [[nodiscard]] static std::string readsBelowTheFrame(const RoutineOnAStep& run);
+    // `after`, the port's state once its side of the routine ran, against the cells `run` left: the state —
+    // the graphics program's cells held to what the routine found (compareBattleState() with `run.before`) —
+    // and the three gates — the write-set gate (uncoveredWrites()), the carried-read gate (carriedReads()) and
+    // the below-the-frame gate (readsBelowTheFrame()).
     [[nodiscard]] std::string stepRoutineDifferences(const LoopStep& step, const battle::BattleState& after,
                                                      const RoutineOnAStep& run);
     // While runOnALaidStep() calls its routine: the guest's writes are kept in writtenSincePoint_.
@@ -723,12 +802,23 @@ private:
     [[nodiscard]] WholeBattleResult runWholeBattle(const PresentationModel& model, const FirstStepLaid& firstStep,
                                                    std::uint64_t frameCap, bool inOneCall,
                                                    std::span<const std::uint16_t> facings = {},
-                                                   std::span<const StepCellWrite> cartridgeWrites = {});
+                                                   std::span<const StepCellWrite> cartridgeWrites = {},
+                                                   const PlayedAnswers& played = {});
     // The loop's head reached, or TerminateBattle's return, with the stack pointer found there.
     void stepEnded(std::uint16_t stackPointer, bool closed);
-    // The script a graphics call of command $04 asks to play, read from the buffers as they stand at the
-    // call, as the graphics program reads it.
-    [[nodiscard]] std::vector<ScriptCommandRead> scriptAsItStands(const GraphicsCall& call);
+    // An index about to be taken for a jump through a table, or the random pick about to test its rows: where the
+    // cells say it reads past the table's end, the jump is recorded with the step whose body takes it
+    // (WholeBattleResult::jumpsPastATable), and the battle program goes on into what lies past the table. From the
+    // first jump on the battle runs inside one call of the field's: no step ends at the loop's head, and its loop frame
+    // waits are read as steps until it closes, stalls or resets.
+    void indexAboutToBeTaken(PastATable where, bool pushesAReturn);
+    // A return site the trace watches, or the level-up dispatch's return, reached in a whole battle: after a jump past
+    // a table taken by a `jsr`, the dispatch is returned through when `site` is the dispatch's next instruction and the
+    // two accesses before it read the two bytes the `jsr` pushed (WholeBattleResult::dispatchReturnedAfterSteps).
+    void dispatchReturnReached(std::uint32_t site);
+    // A BRK or a COP taken in a whole battle (routines::kBreakLanding): after a jump past a table, the battle program's
+    // reads are gated no further (WholeBattleResult::breakTaken).
+    void breakTaken();
     void writeItemsObtained(const battle::ItemsObtained& list);
     [[nodiscard]] battle::ItemsObtained readItemsObtained();
     // The items-obtained list's last three places, which a battle's start leaves as they are
@@ -740,8 +830,12 @@ private:
     [[nodiscard]] ItemsObtainedResult callItemsObtained(const ItemsObtainedScenario& scenario, std::uint8_t command);
     void writeEndingScenario(const EndingScenario& scenario);
     [[nodiscard]] EndingResult readEndingResult();
-    [[nodiscard]] EndingResult callEnding(const EndingScenario& scenario, const SnapshotRoutine& snapshot,
-                                          const std::function<void()>& routine);
+    // What the wrap-up's equipment refresh left for the party slots in `refreshed` (EndingRefresh), read from the
+    // cells it writes.
+    [[nodiscard]] EndingRefresh readEndingRefresh(const std::vector<int>& refreshed);
+    // `routine` run over the scenario with the graphics program answered, its result read back; the trace logs
+    // the ending's entry and return itself as the guest passes them.
+    [[nodiscard]] EndingResult callEnding(const EndingScenario& scenario, const std::function<void()>& routine);
     void writeAiCells(const AiScenario& scenario);
     // The field's party played ($1A6D) and each record's party byte ($1850-$185F), which Gau's joining
     // reads and writes (MiscAIEffect_03 :5213-5227).
@@ -769,32 +863,21 @@ private:
     void writeInFlightBytes(const retropp::MemoryRegion& place, std::span<const std::uint8_t> bytes);
     void writeInFlightByte(std::uint32_t at, std::uint8_t value);
     void writeInFlightWord(std::uint32_t at, std::uint16_t value);
-    // What a write lays: the state, something in flight, or the state as the cartridge holds it where
-    // an existing writer's encoding differs (which overrules every other writer of the cell).
-    enum class CellWrite : std::uint8_t { State, InFlight, AsTheCartridgeHoldsIt };
+    using CellWrite = cartridge::CellWrite;
     void writeCells(const retropp::MemoryRegion& place, std::span<const std::uint8_t> bytes, CellWrite kind);
-    // writeBattleState()'s last pass: the cells where the cartridge's encoding of the state is not the
-    // existing writers', laid as the cartridge holds them, and the cells no field determines left out.
-    void writeStateAsTheCartridgeHoldsIt(const battle::BattleState& state);
-    // The cells of that pass no routine's scenario writes: the party's command menus, spell lists and
-    // skills; each battler's clocks and counters; the battle's flags, lines, records and memory.
-    void layMenusAsTheCartridgeHoldsIt(const battle::BattleState& state);
-    void layBattlersAsTheCartridgeHoldsIt(const battle::BattleState& state);
-    void layBattleAsTheCartridgeHoldsIt(const battle::BattleState& state);
-    // The battle's one list of actions: the interrupting actions, and each battler's turn actions and
-    // counterattacks (oracle/battle/state_actions.cpp states where each list's slots go).
-    void layActionsAsTheCartridgeHoldsIt(const battle::BattleState& state);
-    // One line, laid from the start the machine holds at `startCell`: its slots in `ring` from there,
-    // and its end in the byte after the start.
-    void layLine(std::uint32_t startCell, std::uint32_t ring, const battle::BattlerQueue& line);
-    // A ring's position as the machine holds it: the cartridge's cells a comparison is made against,
-    // or the machine the state is written into.
-    [[nodiscard]] std::uint8_t positionByte(std::uint32_t at);
-    void layAsTheCartridgeHoldsIt(std::uint32_t at, std::span<const std::uint8_t> bytes);
-    void layByteAsTheCartridgeHoldsIt(std::uint32_t at, std::uint8_t value);
-    void layWordAsTheCartridgeHoldsIt(std::uint32_t at, std::uint16_t value);
+    // The laying's writer (cartridge::CellWriter): the machine's cells, or, while layState() lays a state out, the
+    // cells laid kept in LaidState with nothing written. Cells laid past the battle's are held by the gate on reads
+    // past the battle's cells.
+    void write(std::uint32_t at, std::span<const std::uint8_t> bytes, CellWrite kind) override;
+    [[nodiscard]] std::uint8_t read(std::uint32_t at) override;
+    void layPastTheBattlesCells(std::uint32_t at, std::span<const std::uint8_t> bytes) override;
+    void holdPastTheBattlesCells(std::uint32_t at, std::uint32_t count) override;
+    void forgetWhatWasLaidPastTheBattlesCells() override;
+    void keptByTheGraphicsProgram(std::uint32_t at) override;
+    [[nodiscard]] bool laysNothing() const override;
+    [[nodiscard]] const cartridge::BattleCells* positionsFrom() const override;
     // Leave `count` cells from `at` out of what writeBattleState() lays: no field determines them.
-    void leaveOut(std::uint32_t at, std::uint32_t count);
+    void leaveOut(std::uint32_t at, std::uint32_t count) override;
     // The cells writeBattleState() would lay `state` into, with the cells two writers lay differently,
     // with nothing written to the machine.
     struct LaidState {
@@ -804,128 +887,119 @@ private:
         // The rings' positions: where a line starts and where the next record is read. Each is the
         // machine's own, and what follows it is laid from it, so the comparison holds it.
         std::set<std::uint32_t> positions;
-        // Cells left out whose value a later read carries to nothing the battle holds, for the state laid:
-        // the carried-read gate passes a read of one.
-        std::set<std::uint32_t> carriedToNothing;
         // Bits of laid cells that have no meaning in the state laid, left out of the comparison and the
         // write-set gate for it.
         std::map<std::uint32_t, std::uint8_t> bitsLeftOut;
+        // The graphics program's cells laid from the state (layByteTheGraphicsProgramKeeps()): compared with the
+        // state at the start and at a step, and with themselves across a routine (compareBattleState()).
+        std::set<std::uint32_t> graphicsProgramsCells;
     };
     // The bits of `cell` the comparison holds for the state laid: its meaning (meaningBits()) less any
     // the state leaves out.
     [[nodiscard]] static std::uint8_t comparedBits(const LaidState& laid, std::uint32_t cell);
     // Leave `bits` of the cell at `at` out of the comparison for the state being laid (LaidState::bitsLeftOut).
-    void leaveOutBits(std::uint32_t at, std::uint8_t bits);
+    void leaveOutBits(std::uint32_t at, std::uint8_t bits) override;
     // Hold `count` cells from `at` as a ring's position (LaidState::positions).
-    void holdPosition(std::uint32_t at, std::uint32_t count);
-    // Leave `count` cells from `at` out, as cells a later read carries to nothing
-    // (LaidState::carriedToNothing).
-    void leaveOutAsCarriedToNothing(std::uint32_t at, std::uint32_t count);
+    void holdPosition(std::uint32_t at, std::uint32_t count) override;
     // `cartridge`, where given, holds the ring positions the lines and records are laid from.
-    [[nodiscard]] LaidState layState(const battle::BattleState& state, const PartyCells& boosts,
+    [[nodiscard]] LaidState layState(const battle::BattleState& state,
                                      const BattleCells* cartridge = nullptr);
     [[nodiscard]] std::uint8_t readByte(std::uint32_t at);
     [[nodiscard]] std::uint16_t readWord(std::uint32_t at);
 
-    retropp::Vm::SNES machine_;
-    bool reset_ = false;
+    // The cartridge on its machine (cartridge/machine.h), handing its escapes' finds to this oracle; the machine
+    // itself and its routines by the names the oracle's code uses.
+    cartridge::Machine cartridgeMachine_;
+    retropp::Vm::SNES& machine_ = cartridgeMachine_.vm();
+    cartridge::Machine::Routines& routines_ = cartridgeMachine_.routines();
+    // The battle run on the field's stack and the routines run on their callers' frames, writing through this oracle's
+    // cells and laying what the interrupt and the check's frame work leave below the records at the loop's wait.
+    cartridge::FieldStack frames_{cartridgeMachine_, static_cast<cartridge::CellWriter&>(*this),
+                                  [this](std::uint16_t waitStackPointer) {
+                                      battle_.layTheInterruptsFrameAtAWait(waitStackPointer);
+                                  }};
     bool recording_ = false;
     std::vector<WatchedWrite> writes_;
     bool tracing_ = false;
     std::vector<std::string> traced_;
     std::unique_ptr<DamageTrace> trace_;
-    retropp::Routine<Call> calcMagicDmg_;
-    retropp::Routine<Call> calcDmg_;
-    retropp::Routine<Call> relicDmgEffect_;
-    retropp::Routine<Multiply> applyDmgMult_;
-    retropp::Routine<TargetCall> calcTargetDmg_;
-    retropp::Routine<Call> applyAndShowDmg_;
-    retropp::Routine<TargetCall> calcReflectDmg_;
-    retropp::Routine<PassCall> updateStatus_;
-    retropp::Routine<TargetCall> magicStatusEffect_;
-    retropp::Routine<Call> doAttackerEffect_;
-    retropp::Routine<TargetCall> doTargetEffect_;
-    retropp::Routine<Call> initGfxParams_;
-    retropp::Routine<Call> coverEffect_;
-    retropp::Routine<TargetCall> learnGenjuMagic_;
-    retropp::Routine<Call> doLevelUp_;
-    using TargetsCall = std::uint8_t(std::uint8_t, std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    using ConditionCall = std::uint8_t(std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    retropp::Routine<TargetsCall> checkAiTarget_;
-    // The condition routines by the game's numbering, each where the cartridge's table points.
-    std::vector<retropp::Routine<ConditionCall>> aiConditions_;
-    using SetupCall = void(std::uint16_t, std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    retropp::Routine<SetupCall> initAi_;
-    retropp::Routine<Call> execMonsterAction_;
-    retropp::Routine<Call> execAiRetal_;
-    // The three commands, by the command number less 0x2E.
-    std::array<retropp::Routine<Call>, 3> aiCommands_;
-    // Damage over time, a spell with no caster, status timers running out and Seize's drain.
-    std::array<retropp::Routine<Call>, 4> ownActions_;
-    // The bodies of the commands $00 to $1E, by the command.
-    std::array<retropp::Routine<Call>, 31> commandBodies_;
-    // The player's records taken in, and a command's advance wait and aim at choice.
-    retropp::Routine<Call> getPlayerAction_;
-    retropp::Routine<TargetCall> calcCmdDelay_;
-    // The equipment refresh, and a party member's command rows and spells enabled or grayed.
-    retropp::Routine<Call> updateCharProp_;
-    retropp::Routine<Call> updateCmdList_;
-    retropp::Routine<Call> updateEnabledMagic_;
-    retropp::Routine<Call> execSelfAttack_;
-    retropp::Routine<Call> execAttack_;
-    // A win's rewards, and the two graphics commands that keep the items obtained.
-    retropp::Routine<Call> addExp_;
-    retropp::Routine<Call> learnItemMagic_;
-    retropp::Routine<Call> checkLevelUp_;
-    using AbilitiesCall = void(std::uint16_t, std::uint8_t, std::uint8_t, std::uint16_t);
-    retropp::Routine<AbilitiesCall> learnAbilities_;
-    retropp::Routine<Call> learnRage_;
-    retropp::Routine<AbilitiesCall> execBtlGfx_;
-    retropp::Routine<Call> addItemObtained_;
-    retropp::Routine<Call> mergeItemsObtained_;
-    // The battle's end, and the title program's laying out.
-    retropp::Routine<Call> wrapUp_;
-    retropp::Routine<Call> winBattle_;
-    retropp::Routine<AbilitiesCall> loseBattle_;
-    retropp::Routine<Call> updateSram_;
-    retropp::Routine<Call> decompCutsceneProg_;
-    // The battle program's entry, called as the field calls it (a JSL, returning by RTL).
-    retropp::Routine<Call> battleMain_;
-    // A whole battle a step at a time: the start's two routines, the loop, and the clock the graphics
-    // program calls.
-    retropp::Routine<Call> initRam_;
-    retropp::Routine<Call> initBattle_;
-    retropp::Routine<Call> battleLoop_;
-    retropp::Routine<Call> gaugeFull_;
-    retropp::Routine<Call> updateBattleTime_;
+    // A routine run on the frame its callers give it, and a battle run on the field's stack (cartridge/frame/
+    // field_stack.h), the runner's helpers by the names the oracle's code uses.
+    using RoutineRegisters = cartridge::RoutineRegisters;
+    using RoutineOnTheLoopsFrame = cartridge::RoutineOnTheLoopsFrame;
+    using FieldStackRun = cartridge::FieldStackRun;
+    static std::vector<std::uint8_t> returnBytes(std::uint32_t call) { return cartridge::returnBytes(call); }
+    static std::vector<std::uint8_t> longReturnBytes(std::uint32_t call) { return cartridge::longReturnBytes(call); }
+    static RoutineOnTheLoopsFrame theRefreshOnTheLoopsFrame(std::uint8_t partyZLevel) {
+        return cartridge::theRefreshOnTheLoopsFrame(partyZLevel);
+    }
+    static std::vector<std::uint8_t> execCmdsFrame(std::uint8_t actorOffset) {
+        return cartridge::execCmdsFrame(actorOffset);
+    }
+    static std::vector<std::uint8_t> frameOf(std::initializer_list<std::vector<std::uint8_t>> parts) {
+        return cartridge::frameOf(parts);
+    }
+    // An ending's routine run over the scenario on the frame its callers give it (callEnding()), ended at the
+    // write-back's entry.
+    [[nodiscard]] EndingResult endingOnItsFrame(const EndingScenario& scenario, const RoutineOnTheLoopsFrame& routine);
+    // The run under way on the field's stack, the runner's (cartridge::FieldStack::run()).
+    std::optional<FieldStackRun>& fieldStack_ = frames_.run();
+    // The field-call escape's answer, with `stackPointer` the call's, below its return: the field's frame laid
+    // and its code entered for a battle's first step, the loop's head entered for every step after. Returns
+    // the stack pointer the return standing in at Battle_ext pops from.
+    std::uint16_t enterTheBattle(std::uint16_t stackPointer) override;
+    // The stack pointer a step's end returns from: the call's own return while a battle runs on the field's
+    // stack, `stackPointer` itself (the routine's own caller) otherwise.
+    std::uint16_t leaveTheStep(std::uint16_t stackPointer) override;
+    // One step of the battle being run on the field's stack: its first, from the field's call, or the next
+    // from the loop's head.
+    void stepOnTheFieldsStack();
+    // `work` with a battle run on the field's stack: the field's frame laid for its first step, and nothing
+    // of the run kept after.
+    void runOnTheFieldsStack(const std::function<void()>& work);
+    // `work` with `routine` entered on the frame its callers give it, as the shipped game runs it. `work` makes
+    // the call at Battle_ext (routines_.fieldCall) with the routine's registers; the field-call escape lays the field's
+    // frame, the field's call into the battle program, BattleMain's status, the bytes the routine's callers leave
+    // below them and the byte the frame interrupt leaves at $15DB, and enters the routine below them; the
+    // routine's return lands where the routine's exit escape stands, which ends the call. Nothing of the run is
+    // kept after.
+    void runOnTheLoopsFrame(RoutineOnTheLoopsFrame routine, const std::function<void()>& work);
+    // `routine` called at Battle_ext on its frame (runOnTheLoopsFrame()) with its registers, both register widths
+    // narrow, in the battle's data bank and direct page.
+    void callOnItsFrame(const RoutineOnTheLoopsFrame& routine);
+    // A routine of the loop's frame wait's own work, `to`, entered where BtlGfx_01 enters it from the loop's frame
+    // wait `call` (cartridge::FieldStack::frameWorkOnTheLoopsFrame()).
+    [[nodiscard]] RoutineOnTheLoopsFrame frameWorkOnTheLoopsFrame(const GraphicsCall& call,
+                                                                  const std::vector<std::uint8_t>& routineCall,
+                                                                  std::uint32_t to, const char* exitKey);
+    // `routine`, part of the loop's frame wait's own work, run on the loop's frame from inside the wait's answer, in
+    // `status`, so that its pushes land where the real machine's do: the call at Battle_ext is made again, the
+    // field-call escape lays the bytes below the graphics call and enters the routine below them, laying no byte of
+    // the interrupt's (the wait's answer laid it, and the frame's work before may have written over it since), and
+    // the routine's return lands on its exit, which ends the nested call. The step's run is left as it stood.
+    void runTheFrameWork(RoutineOnTheLoopsFrame routine, std::uint8_t status);
+    // The lowest cell of the stack page the last frame laid holds (RoutineOnAStep::frameBottom), until a routine
+    // run takes it: the runner's (cartridge::FieldStack::lastFrameBottom()).
+    std::optional<std::uint16_t>& lastFrameBottom_ = frames_.lastFrameBottom();
     // A whole battle being run (wholeBattle()): its model, what it has made so far, and the step under way.
     struct WholeBattleRun {
-        PresentationModel model;
+        // The model's frames and the facings written each frame (wholeBattle()), which the battle spends.
+        ModelFrames frames{PresentationModel{}, {}};
         FirstStepLaid firstStep;
         std::uint64_t frameCap = 0;
         WholeBattleResult result;
         CartridgeStep pending;        // the writes and reads since the last frame wait
         bool inOneCall = false;       // the battle is one call of Battle_ext, not a call per step
-        bool atFrameWait = false;     // the next graphics call is the loop's frame wait
         bool stepEnded = false;       // this step came back to the loop's head
         bool closed = false;          // TerminateBattle was reached
-        std::size_t scripts = 0;      // the scripts played so far
-        // The graphics program has stopped the party's running (w7e629a): from the celebration ($08) to
-        // the battle's close, and from the final battle's scroll ($0C) to the next stage's first frame wait.
-        bool runningStopped = false;
-        std::vector<std::uint16_t> facings;  // the facings written each frame (wholeBattle())
         std::vector<StepCellWrite> cartridgeWrites;  // BattleScenario::cartridgeWrites
     };
     std::optional<WholeBattleRun> whole_;
-    // While checkBattle() compares: the cartridge's frames were handed the port's facings, so the state
-    // laid compares them ($2F50-$2F51).
-    bool facingsHandedOver_ = false;
-    // While checkBattle() lays a step whose last attack's level and physical bit an empty party slot's
-    // equipment refresh left ($11AF, $11A2 bit 0): the state laid leaves the two out.
-    bool lastAttackFromAnEmptySlot_ = false;
-    // While checkStart() or checkBattle() compares: the scenario's byte above the random numbers'
-    // position ($00BF), which no step writes, laid at every step.
-    std::optional<std::uint8_t> byteAboveRngPosition_;
+    // A whole battle's first jump past a table taken by a `jsr`: the dispatch's next instruction, whether the `jsr`'s
+    // push is still to come, and the cell it pushed its return's high byte at once it has.
+    std::optional<std::uint32_t> dispatchReturn_;
+    bool dispatchPushNext_ = false;
+    std::optional<std::uint32_t> dispatchPushedAt_;
     // A whole battle's last accesses by the battle program, a ring, for naming the reader of a carried read.
     struct RecentAccess {
         std::uint32_t cell = 0;
@@ -941,7 +1015,23 @@ private:
     static constexpr std::size_t kStackPagesSize = 0x200;
     std::array<std::uint8_t, kStackPagesSize> stackPages_{};
     void keepTheStackPages();
+    // The machine put back as start() parked it, before a start is laid; the escapes, watches and routines are the
+    // host's and stay as they are.
+    void restoreTheParkedMachine();
+    // A whole battle whose model presses A from the hand-over on (PresentationModel::pressesAFromTheHandOver): at a
+    // menu opened for a party member after a jump past a table, the pressed A read off the machine's cells
+    // (pressedA()), handed to the battle at the loop's next frame wait. A menu opened in the step that jumps, before
+    // its jump, is kept and pressed at the jump, as the port presses at every menu of the frame a battle kept running
+    // on the cartridge is shown from; a step that ends with no jump drops what it kept.
+    void pressAAtAMenu(const GraphicsCall& call);
+    void pressAAtTheMenusKeptForTheJump();
+    void pressAAtTheMenuOf(std::uint8_t slot);
+    // The action the harness's player presses A to at the menu of party slot `slot`, off the cells as they stand.
+    [[nodiscard]] std::optional<battle::PlayerAction> pressedAAtTheMenuOf(std::uint8_t slot);
+    std::vector<std::uint8_t> menusKeptForTheJump_;
     std::vector<GraphicsCall> graphicsCalls_;
+    // The graphics program's calls of the sound program, answered at its entry (kSoundKey).
+    std::vector<SoundCall> soundCalls_;
     // A graphics command the oracle has no answer for was called (the menu queue's position, $0D).
     std::optional<std::uint8_t> unansweredGraphics_;
     // While stance() runs: the script it asks the graphics program to play, read at the call as a whole
@@ -958,6 +1048,9 @@ private:
     std::set<std::uint32_t> writtenSincePoint_;
     // The cells beyond $7E:3FFF the battle program wrote in the battle being run.
     std::set<std::uint32_t> writtenBeyond_;
+    // The cells past the battle's that a scenario holds, laid by writePastTheRecords() or read into it by
+    // readPastTheRecords(): what the battle reads there is the scenario's, as the cells it writes are its own.
+    std::set<std::uint32_t> laidBeyond_;
     // Whether the watch past the battle's own cells is armed. A whole battle arms it and leaves it
     // armed, so battles called one after another arm it once; any other call disarms it first, so it
     // runs as fast as it did. Arming and disarming it each walk the machine's every watched page.
@@ -966,6 +1059,7 @@ private:
     const TextCorpus* text_ = nullptr;
     std::optional<BattleBackgroundId> noDanceBackground_;
     assets::HiRomImage cartridge_;
+    cartridge::ScriptPlaces scriptPlaces_;
     // While layState() lays a state out: the cells laid, instead of writing the machine.
     LaidState* capture_ = nullptr;
     const BattleCells* positionsFrom_ = nullptr;  // while layState() captures against a cartridge
@@ -975,6 +1069,19 @@ private:
     std::map<std::uint32_t, std::uint8_t> unwrittenReads_;
     bool gateCalling_ = false;
     bool gateFresh_ = true;
+    // The battle's state laid into the cells, through this oracle's cells (write()). While checkStart() or
+    // checkBattle() compares, its byte above the random numbers' position is the scenario's, laid at every step,
+    // and while checkBattle() compares its facings were handed the port's ($2F50-$2F51).
+    cartridge::StateLayer layer_{static_cast<cartridge::CellWriter&>(*this), scriptPlaces_};
+    // The graphics program's side of a whole battle and a battle's start (cartridge/battle.h): its answers, its
+    // frames and its lays, writing through this oracle's cells and telling this oracle.
+    cartridge::Battle battle_{cartridgeMachine_, static_cast<cartridge::CellWriter&>(*this), frames_,
+                              static_cast<cartridge::BattleHooks&>(*this), danceKeptRunOf(cartridge_)};
+    // The byte a check's frame work left at $15DB after the interrupt's (EndingScenario::actorLeftByTheFrame,
+    // EquipmentChangeCase::actorLeftByTheFrame), laid over the interrupt's at every wait of the check and at the
+    // loop's when a routine is entered on its frame; none outside such a check: the battle's
+    // (cartridge::Battle::handedBelowTheRecords()).
+    std::optional<std::uint8_t>& actorLeftByTheFrame_ = battle_.handedBelowTheRecords();
 };
 
 // Run `work` from the one tick of a run loop on the console's cadence, with no window, stepped as

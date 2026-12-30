@@ -33,9 +33,12 @@ Structural guarantees, hard-errored at emit time:
     / ATTACK enumerator;
   * CmdDelayTbl rows $1E/$1F are the expected unused ($00) padding.
 
-It also places DanceBG in the cartridge for parse_rom_regions.py
-(place_dance_bg): the 256 bytes a dance index reaches from the table, which
-the game reads out of the player's cartridge.
+It also places three runs in the cartridge for parse_rom_regions.py, each of
+which the game reads out of the player's cartridge: DanceBG and the 256 bytes a
+dance index reaches from it (place_dance_bg); the three spell-order tables and
+the two bytes the last settings reach past them (place_magic_order); and the
+random pick's two command tables and the twelve bytes its tests reach past them
+(place_confused_cmd_tbl).
 
 Python 3 standard library only; targets 3.9+.
 
@@ -309,6 +312,14 @@ _REGEN = ("//   python3 tools/asm_parser/parse_battle_main_tables.py \\\n"
           "//       --source-root  original-src\n")
 
 
+def command_identity(names, index):
+    """A command row's identity: its BATTLE_CMD name, or for a row past the
+    named commands the command byte itself."""
+    if index < len(names):
+        return "BattleCommandId::{}".format(names[index])
+    return "BattleCommandId{{0x{:02X}}}".format(index)
+
+
 def _cmd_list(names):
     return ", ".join("BattleCommandId::" + n for n in names)
 
@@ -371,15 +382,16 @@ def render_inc(t):
 
     # --- CmdDelayTbl: command -> advance-wait ticks (decimal) ---
     delay_rows = ",\n".join(
-        "    {{ BattleCommandId::{}, {} }}".format(t["cmd_names"][i], t["delay"][i])
-        for i in range(REAL_CMDS))
+        "    {{ {}, {} }}".format(command_identity(t["cmd_names"], i), t["delay_raw"][i])
+        for i in range(CMD_DELAY_ROWS))
     out.append(
         "// CmdDelayTbl (battle_main.asm:1060, c2/067b): the ATB advance-wait (in\n"
-        "// ticks) each command adds before its action runs. (ROM rows $1E/$1F\n"
-        "// are unreachable behind the `cmp #$1e` guard — verified in the\n"
-        "// fixture, not modeled.)\n"
-        "inline constexpr std::array<CommandAdvanceWaitEntry, 30> "
-        "kCommandAdvanceWait = {{{{\n{}\n}}}};\n\n".format(delay_rows))
+        "// ticks) each command adds before its action runs, for all {} of the\n"
+        "// table's rows. Rows $1E and $1F have no command name; the battle reads\n"
+        "// no row past $1D (`cmp #$1e`, :621).\n"
+        "inline constexpr std::array<CommandAdvanceWaitEntry, {}> "
+        "kCommandAdvanceWait = {{{{\n{}\n}}}};\n\n".format(
+            CMD_DELAY_ROWS, CMD_DELAY_ROWS, delay_rows))
 
     # --- CmdTargetTbl: command -> packed targeting-init byte ---
     tgt_rows = ",\n".join(
@@ -988,7 +1000,20 @@ def read_dance_bg_bytes(source_root):
                           bg_by_name))
 
 
-def _places_in_bank(rom, bank, wanted):
+def places_in_area(rom, start, size, wanted):
+    """The SNES address of every place `wanted` begins in the `size` bytes from
+    `start`, which may span several banks."""
+    base = common.hirom_file_offset(start)
+    data = bytes(rom[base:base + size])
+    places = []
+    found = data.find(wanted)
+    while found >= 0:
+        places.append(start + found)
+        found = data.find(wanted, found + 1)
+    return places
+
+
+def places_in_bank(rom, bank, wanted):
     """The SNES address of every place `wanted` begins in `bank`."""
     base = common.hirom_file_offset(bank)
     data = bytes(rom[base:base + BANK_SIZE])
@@ -1020,7 +1045,7 @@ def place_dance_bg(source_root, rom):
     table_bank = parse_monster_sprites.read_segment_bank(source_root, "dance_bg")
     code_bank = parse_monster_sprites.read_segment_bank(source_root,
                                                         "battle_code")
-    tables = _places_in_bank(rom, table_bank, table)
+    tables = places_in_bank(rom, table_bank, table)
     if len(tables) != 1:
         raise ParseError(asm, 0, "DanceBG's bytes occur {} times in bank "
                          "${:02X}, expected exactly once"
@@ -1028,7 +1053,7 @@ def place_dance_bg(source_root, rom):
     begin = tables[0]
     load = bytes([LDA_LONG_X, begin & 0xFF, (begin >> 8) & 0xFF,
                   (begin >> 16) & 0xFF])
-    loads = _places_in_bank(rom, code_bank, load)
+    loads = places_in_bank(rom, code_bank, load)
     if len(loads) != 1:
         raise ParseError(asm, 0, "{} long loads of ${:06X} in bank ${:02X}, "
                          "expected Cmd_13's one"
@@ -1036,6 +1061,129 @@ def place_dance_bg(source_root, rom):
     return [parse_font_metrics.Placement(language="en", begin=begin,
                                          size=DANCE_INDEX_REACH,
                                          proved=len(table))]
+
+
+ADC_LONG_X = 0x7F           # adc long,x
+# The spell-order setting is three bits (battle_main.asm:14101-14103), so each
+# of the three tables is read up to seven bytes past its start: the run is the
+# three six-byte tables and the two bytes after them, the first address of
+# AddToSpellListTbl (:14353-14354).
+MAGIC_ORDER_TABLES = ("BlackMagicOrderTbl", "EffectMagicOrderTbl",
+                      "WhiteMagicOrderTbl")
+MAGIC_ORDER_SETTINGS = 8
+MAGIC_ORDER_RUN = len(MAGIC_ORDER_TABLES) * MAGIC_ORDER_LEN + \
+    (MAGIC_ORDER_SETTINGS - MAGIC_ORDER_LEN)
+
+
+def read_magic_order_bytes(source_root):
+    """The three spell-order tables' eighteen bytes, in the source's order."""
+    asm = os.path.join(source_root, "src", "battle", "battle_main.asm")
+    with open(asm, "r", encoding="utf-8") as fh:
+        lines = fh.readlines()
+    return bytes(b for label in MAGIC_ORDER_TABLES
+                 for b in byte_run_ext(asm, lines, label, MAGIC_ORDER_LEN))
+
+
+def place_magic_order(source_root, rom):
+    """The spell-order tables and the two bytes the last setting reaches past
+    them: English only, read off the cartridge.
+
+    The three tables' eighteen bytes must occur once in the bank the English
+    bank map loads `battle_code` into, and InitSpellList's `adc long,x` of each
+    table must occur once there. Returns one Placement of the twenty bytes, the
+    tables' eighteen proved.
+    """
+    import parse_font_metrics
+    import parse_monster_sprites
+
+    asm = os.path.join(source_root, "src", "battle", "battle_main.asm")
+    tables = read_magic_order_bytes(source_root)
+    if rom is None:
+        raise ParseError(asm, 0, "the spell-order tables' address is read off "
+                         "the cartridge — set FF6_VANILLA_ROM")
+    code_bank = parse_monster_sprites.read_segment_bank(source_root,
+                                                        "battle_code")
+    places = places_in_bank(rom, code_bank, tables)
+    if len(places) != 1:
+        raise ParseError(asm, 0, "the spell-order tables' bytes occur {} times "
+                         "in bank ${:02X}, expected exactly once"
+                         .format(len(places), code_bank >> 16))
+    begin = places[0]
+    for which, label in enumerate(MAGIC_ORDER_TABLES):
+        at = begin + which * MAGIC_ORDER_LEN
+        load = bytes([ADC_LONG_X, at & 0xFF, (at >> 8) & 0xFF,
+                      (at >> 16) & 0xFF])
+        loads = places_in_bank(rom, code_bank, load)
+        if len(loads) != 1:
+            raise ParseError(asm, 0, "{} long adds of {} (${:06X}) in bank "
+                             "${:02X}, expected InitSpellList's one"
+                             .format(len(loads), label, at, code_bank >> 16))
+    return [parse_font_metrics.Placement(language="en", begin=begin,
+                                         size=MAGIC_ORDER_RUN,
+                                         proved=len(tables))]
+
+
+AND_LONG_X = 0x3F           # and long,x
+# The random pick skips a command byte with bit 7 and tests the rest against
+# ConfusedCmdTbl and BerserkCmdTbl at byte n >> 3 (battle_main.asm:692-703,
+# GetBitPtr :13474-13489), so each test reaches sixteen bytes from its table's
+# start: a byte of $20-$7F reads past the four. The run is the two tables,
+# RandCmdIDTbl's ten bytes after them and the first address of RandCmdTbl
+# (:754-768), the last of them the sixteenth byte from BerserkCmdTbl.
+RANDOM_PICK_TABLES = (("ConfusedCmdTbl", 4), ("BerserkCmdTbl", 4),
+                      ("RandCmdIDTbl", 10))
+RANDOM_PICK_TESTED_BYTES = 0x80 >> 3
+RANDOM_PICK_RUN = RANDOM_PICK_TABLES[0][1] + RANDOM_PICK_TESTED_BYTES
+
+
+def read_random_pick_bytes(source_root):
+    """The random pick's two tables and RandCmdIDTbl after them: eighteen
+    bytes, in the source's order."""
+    asm = os.path.join(source_root, "src", "battle", "battle_main.asm")
+    with open(asm, "r", encoding="utf-8") as fh:
+        lines = fh.readlines()
+    return bytes(b for label, count in RANDOM_PICK_TABLES
+                 for b in byte_run(asm, lines, label, count))
+
+
+def place_confused_cmd_tbl(source_root, rom):
+    """The random pick's two tables and the twelve bytes its tests reach past
+    them: English only, read off the cartridge.
+
+    The source's eighteen bytes (the two tables and RandCmdIDTbl) must occur
+    once in the bank the English bank map loads `battle_code` into, and
+    RandCharAction's `and long,x` of each table must occur once there. Returns
+    one Placement of the twenty bytes, the eighteen proved.
+    """
+    import parse_font_metrics
+    import parse_monster_sprites
+
+    asm = os.path.join(source_root, "src", "battle", "battle_main.asm")
+    tables = read_random_pick_bytes(source_root)
+    if rom is None:
+        raise ParseError(asm, 0, "the random pick's tables' address is read off "
+                         "the cartridge — set FF6_VANILLA_ROM")
+    code_bank = parse_monster_sprites.read_segment_bank(source_root,
+                                                        "battle_code")
+    places = places_in_bank(rom, code_bank, tables)
+    if len(places) != 1:
+        raise ParseError(asm, 0, "the random pick's tables' bytes occur {} "
+                         "times in bank ${:02X}, expected exactly once"
+                         .format(len(places), code_bank >> 16))
+    begin = places[0]
+    at = begin
+    for label, count in RANDOM_PICK_TABLES[:2]:
+        load = bytes([AND_LONG_X, at & 0xFF, (at >> 8) & 0xFF,
+                      (at >> 16) & 0xFF])
+        loads = places_in_bank(rom, code_bank, load)
+        if len(loads) != 1:
+            raise ParseError(asm, 0, "{} long ands of {} (${:06X}) in bank "
+                             "${:02X}, expected RandCharAction's one"
+                             .format(len(loads), label, at, code_bank >> 16))
+        at += count
+    return [parse_font_metrics.Placement(language="en", begin=begin,
+                                         size=RANDOM_PICK_RUN,
+                                         proved=len(tables))]
 
 
 # --- driver ------------------------------------------------------------------

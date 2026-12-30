@@ -1,18 +1,25 @@
 // What the player sees of a battle over time: the battle's requests played out frame by frame.
 //
 // The battle asks for things to be shown (battle/battle_requests.h); the presentation plays them
-// and tells the battle when it may take its next step. Each frame the host ticks the battle, hands
-// its requests to the presentation, ticks the presentation, and gives the battle what the
-// presentation reports:
+// and tells the battle when it may take its next step. It reads the battle through the view of it in force
+// (battle/shown_battle.h): the port's own battle, or the cartridge's battle program once it has taken the battle
+// over. Each frame the host ticks the presentation with the requests the battle has made, then ticks the battle
+// with what the presentation reports:
 //
 //     BattlePresentationState shown;
-//     const BattlePresentationContext context{.text = cartridge.text, .metrics = cartridge.dialogFont.metrics};
-//     while (!battle.result()) {
+//     const BattlePresentationContext context{.text = cartridge.text,
+//                                             .metrics = cartridge.dialogFont.metrics,
+//                                             .sheets = cartridge.characterSheets};
+//     while (!shown.sceneClosed) {
+//         tickBattlePresentation(shown, battle.shown(), battle.takeRequests(), context, confirmPressed);
 //         BattleInput input = battleInput(shown);
 //         input.playerActions = menu.finishedActions();
 //         battle.tick(input);
-//         tickBattlePresentation(shown, battle.state(), battle.takeRequests(), context, confirmPressed);
 //     }
+//
+// The presentation's tick comes first in a frame. The first frame opens the scene before the battle
+// takes its first step, so that step reads what the first party member's sheet left past the party's
+// records; and a script the battle asks for in its tick starts playing on the next frame.
 //
 // The state holds what is on screen and nothing about how it is drawn: the message in the window
 // at the top and how much of it has appeared, the damage numerals and how far each has bounced,
@@ -31,16 +38,24 @@
 //   - damage numerals bounce for 64 frames each; one numeral at a time lets the script carry on
 //     after two frames, and every target's numeral at once holds the script until all are gone;
 //   - a ready stance, a step back or a pose reset changes a party member's waiting pose at once;
-//   - a wait holds the script for its frames, the frame it starts counting as the first;
+//   - a wait holds the script for its frames, the frame it starts counting as the first; on each frame of
+//     the battle's own wait (BattleWait) one party member's look is refreshed, and on a script's own (Wait)
+//     none is;
 //   - a won battle's celebration (battle event 1, asked for by the battle's end) holds the script for
 //     kCelebrationFanfareFrames frames before its event, as the fanfare starts;
 //   - attack animations, battle events and monster animations show nothing here.
 //
+// Once a script's last command has finished, its tail plays: kScriptTailFrames frames the battle waits on
+// (battle/battle_script.h), counted in tailLeft. The next script starts after the tail, and the battle goes
+// on from the tail's last frame. A script holding one Wait or one BattleWait and nothing else has no tail.
+//
 // Battle time runs on every frame the presentation plays: what stops it — the opening, a battle event,
 // the final battle's scroll — takes no frames here.
 //
-// Between scripts, monsters that have fallen fade out together: one frame as they were, then 32
-// frames in the death palette, darker each frame, added over what is behind them.
+// On each frame the battle waits on — between scripts and in a script's tail — one party member's look is
+// refreshed, then the monsters that have fallen fade out together: one frame as they were, then 32 frames in
+// the death palette, darker each frame, added over what is behind them. The fade's own frames refresh no
+// look and hold the tail where it is.
 //
 // The behavior, and the line in the original each rule comes from, is specified in
 // docs/contracts/battle_presentation.md.
@@ -60,6 +75,9 @@
 #include "battle/battle_sim.h"
 #include "battle/battle_state.h"
 #include "battle/battler_set.h"
+#include "battle/party_looks.h"
+#include "battle/shown_battle.h"
+#include "data/character_battle_sheet.h"
 #include "data/text_corpus.h"
 #include "ostinato/game_version.h"
 #include "ostinato/monster_id.h"
@@ -69,8 +87,9 @@ namespace ostinato::battle {
 
 // --- the player's message speed ---------------------------------------------------------------
 
-// The message speed a new game starts with, and the slowest the config menu offers. The setting
-// picks how long a message stays up (messageHoldFrames, data/battle_gfx_tables.h).
+// The message speed a new game starts with, and the slowest the config menu offers. The party's
+// setting (game::Configuration::messageSpeed, 0 to 7) picks how long each message stays up
+// (messageHoldFrames, data/battle_gfx_tables.h), read as each message is shown.
 inline constexpr std::uint8_t kNewGameMessageSpeed = 2;
 inline constexpr std::uint8_t kSlowestMessageSpeed = 5;
 
@@ -82,14 +101,19 @@ inline constexpr int kSpecialAttackNameFrames = 32;
 // (kCelebrationMenuCloseFrames in battle/battle_end.h).
 inline constexpr int kCelebrationFanfareFrames = 2;
 
+// What a load of the party's sheets starts each party member's pose counter at: the slots two counts
+// apart, so their poses step two frames apart.
+inline constexpr std::array<std::uint8_t, kPartySlots> kPoseCountersAtALoad{0, 2, 4, 6};
+
 // --- what the presentation reads --------------------------------------------------------------
 
 // What the presentation needs beyond the battle: the game text, the dialog font's widths (to
-// center a name), and the player's message speed.
+// center a name) and the party's sprite sheets (to load a member's look). The message speed is the
+// configuration's (ShownBattle::messageSpeed).
 struct BattlePresentationContext {
     const TextCorpus& text;
     const ostinato::text::FontMetrics& metrics;
-    std::uint8_t messageSpeed = kNewGameMessageSpeed;  // 0 to kSlowestMessageSpeed
+    const CharacterBattleSheets& sheets;
 };
 
 // --- the window at the top of the screen ------------------------------------------------------
@@ -203,6 +227,8 @@ struct BattlePresentationState {
     std::optional<MessagePlayback> message;
     int waitLeft = 0;          // frames left of a numeral command's wait
     int pauseLeft = 0;         // frames left of a Wait command
+    int tailLeft = 0;          // frames left of the script tail playing now (kScriptTailFrames)
+    int scrollLeft = 0;        // frames left of the final battle's scroll (kFinalBattleScrollFrames)
     bool waitingForNumerals = false;  // held until every numeral has gone
     std::deque<DamageNumber> numeralsToShow;  // numerals still to start, one at a time
 
@@ -216,24 +242,35 @@ struct BattlePresentationState {
 
     // The pose each party member waits in before acting, set by its ready stance.
     std::array<std::optional<std::uint8_t>, kPartySlots> waitingPoses{};
-    // Each party member's pose counter: a pose takes its next step every eight counts.
-    std::array<std::uint8_t, kPartySlots> poseCounters{0, 2, 4, 6};
+    // Each party member's pose counter: a pose takes its next step every eight counts. A load of the
+    // party's sheets — the scene's opening, and the formation change that scrolls the final battle on
+    // to its next stage — starts them again from kPoseCountersAtALoad.
+    std::array<std::uint8_t, kPartySlots> poseCounters = kPoseCountersAtALoad;
+    // The sheet each party member is drawn from and its Clear look (battle/party_looks.h).
+    PartyLooks looks;
 
-    // Whether battle time runs this frame, and whether nothing is playing.
+    // Whether battle time runs this frame — stopped on the final battle's scroll — and whether nothing is playing: no
+    // command, no script waiting, no script's tail, no scroll and no fade.
     bool timeRunning = true;
     bool idle = true;
+    // Whether a party member's look was refreshed this frame: a frame the battle waits on or one of a script's tail,
+    // with the scene open and no fade under way. A script's own frames and a fade's refresh none.
+    bool lookRefreshed = false;
 };
 
 // --- running it -------------------------------------------------------------------------------
 
 // Play one frame: take in `requests` (the battle's, in the order it made them), then advance what
 // is playing. `confirmPressed` is the player confirming a message that waits for a key.
-void tickBattlePresentation(BattlePresentationState& shown, const BattleState& battle,
+void tickBattlePresentation(BattlePresentationState& shown, const ShownBattle& battle,
                             std::span<const BattleRequest> requests, const BattlePresentationContext& context,
                             bool confirmPressed);
 
-// What the presentation tells the battle for its next frame. The player's actions are the menu's
-// to add.
+// What the presentation tells the battle for its tick of this frame, once the presentation has
+// ticked: whether time runs, whether nothing is playing, whether it refreshed a party member's look, what the first
+// party member's sheet left past the party's records this frame (PartyLooks::pastTheRecordsFromTheSheet), and the
+// data bank a look refresh's sheet load left below the first record this frame
+// (PartyLooks::actorLeftBelowTheRecords). The player's actions are the menu's to add.
 BattleInput battleInput(const BattlePresentationState& shown);
 
 // Whether the message shown is waiting for the player to confirm it.
@@ -244,20 +281,30 @@ bool awaitingKey(const BattlePresentationState& shown);
 // The list of monster names: each monster standing and shown in the list gets its name group's
 // line, in the order the monsters stand in their slots, and a name group takes one line however
 // many share it. At most kMonsterNameLines lines.
-MonsterNameList monsterNameList(const BattleState& battle);
+MonsterNameList monsterNameList(const ShownBattle& battle);
+
+// The party slots the HUD shows a line for, line 0 first: in slot order, each slot whose member has a graphics
+// index, is shown in the party (BattleState::slotsShownInTheParty) and is not the slot shown as an enemy; none
+// when the scene hides the party's lines (BattleState::partyLinesHidden, which six setups set, among them Terra's
+// flashback). A seat no record holds has no graphics index, so has no line. ShownBattle::hudLines holds it for the
+// port's battle.
+//
+//     const std::vector<int> lines = hudLineOrder(battle);
+//     // lines[n] is the party slot shown on line n
+std::vector<int> hudLineOrder(const BattleState& battle);
 
 // The pose a party member stands in: fallen, asleep, confused, chanting, poisoned or near death
 // show their own; otherwise the pose it waits in before acting, or the idle pose.
-std::uint8_t partyMemberPose(const Battler& member, std::optional<std::uint8_t> waitingPose);
+std::uint8_t partyMemberPose(const ShownBattler& member, std::optional<std::uint8_t> waitingPose);
 
 // The pose step a party member's counter shows: 0 to 3.
 constexpr int poseStep(std::uint8_t counter) { return (counter >> 3) & 3; }
 
 // The text of a message as the presentation plays it: its letters in the dialog font with every
 // name and number filled in, and its pauses, key waits and line breaks.
-std::vector<MessageStep> battleMessageSteps(const BattleMessage& message, const BattleState& battle,
+std::vector<MessageStep> battleMessageSteps(const BattleMessage& message, const ShownBattle& battle,
                                             const TextCorpus& text);
-std::vector<MessageStep> monsterDialogSteps(const MonsterDialogShown& dialog, const BattleState& battle,
+std::vector<MessageStep> monsterDialogSteps(const MonsterDialogShown& dialog, const ShownBattle& battle,
                                             const TextCorpus& text);
 
 }  // namespace ostinato::battle

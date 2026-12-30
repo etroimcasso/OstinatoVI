@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <initializer_list>
 #include <cstdint>
@@ -20,7 +21,13 @@
 #include "battle/battle_inventory.h"
 #include "battle/battle_start.h"
 #include "battle/items_obtained.h"
+#include "battle/party_setup.h"
+#include "battle/past_a_table.h"
+#include "battle/past_the_records.h"
+#include "battle/record_index.h"
+#include "battle/spell_lists.h"
 #include "data/battle_magic_points.h"
+#include "data/esper_properties.h"
 #include "data/formations.h"
 #include "data/level_up.h"
 #include "data/monster_items.h"
@@ -28,6 +35,10 @@
 #include "game/battle_switches.h"
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
+#include "ostinato/character_gfx_id.h"
+#include "ostinato/equipped_esper.h"
+#include "ostinato/esper_bonus.h"
+#include "ostinato/game_version.h"
 #include "ostinato/item_effects.h"
 #include "ostinato/item_id.h"
 #include "ostinato/status_id.h"
@@ -45,9 +56,9 @@ BattleItem itemOf(ItemId id, std::uint8_t quantity) {
     return battle::battleItem(noParty, id, quantity);
 }
 
-BattleState wrappedUp(BattleState state) {
+BattleState wrappedUp(BattleState state, battle::WrapUpCaller caller = battle::WrapUpCaller::TheWin) {
     battle::NullExecutor executor;
-    battle::wrapUpBattle(state, executor);
+    battle::wrapUpBattle(state, executor, caller);
     return state;
 }
 
@@ -66,7 +77,9 @@ TEST(WrapUp, ItClosesEveryMenuLastSlotFirstAndWaits32Frames) {
     }
     const auto& script = std::get<battle::RunBattleScript>(state.requests[4]);
     ASSERT_EQ(script.commands.size(), 1u);
-    EXPECT_EQ(std::get<battle::Wait>(script.commands[0]).frames, 32);
+    // The wait is the battle's own, thirty-two one-frame commands (:12076-12080).
+    ASSERT_TRUE(std::holds_alternative<battle::BattleWait>(script.commands[0]));
+    EXPECT_EQ(std::get<battle::BattleWait>(script.commands[0]).frames, 32);
     EXPECT_TRUE(state.menusDisabled);
     for (int position = 0; position < battle::kPartySlots; ++position) {
         EXPECT_EQ(state.at(BattlerSlot::character(position)).morphGauge, 0) << position;
@@ -117,6 +130,7 @@ TEST(WrapUp, EquipmentTheItemMenuChangedTakesEffect) {
     BattleState state = battleWithParty({CharacterPropId::TERRA});
     battle::Battler& terra = state.at(BattlerSlot::character(0));
     terra.record = 0;
+    terra.recordIndex = battle::RecordIndex::ofRecord(*terra.record);
     terra.actor = CharacterPropId::TERRA;
     terra.present = true;
     state.equipmentChangeFlags[0] = 1;
@@ -126,6 +140,98 @@ TEST(WrapUp, EquipmentTheItemMenuChangedTakesEffect) {
     EXPECT_EQ(state.equipmentChangeFlags[0], 0);
 }
 
+// Terra in the first slot and the other three empty, at z-level 2, as a battle's start leaves them.
+BattleState terraWithThreeEmptySlots() {
+    BattleState state = battleWithParty({CharacterPropId::TERRA});
+    state.partyZLevel = 2;
+    battle::placeParty(state, {});
+    battle::loadParty(state, {}, {});
+    battle::loadBattleInventory(state);
+    return state;
+}
+
+// The record below the first as UpdateEquip reads it: the bytes `below` names and the weapon past the records.
+game::CharacterRecord recordBelowTheFirst(const battle::RecordBelowTheFirst& below, ItemId weapon) {
+    game::CharacterRecord record = battle::zeroedRecord();
+    record.actor = static_cast<CharacterPropId>(below.actor);
+    record.vigor = below.vigor;
+    record.speed = below.speed;
+    record.stamina = below.stamina;
+    record.magicPower = below.magicPower;
+    record.status.bytes[0] = below.status1;
+    record.weapon = weapon;
+    record.shield = below.shield;
+    record.helmet = below.helmet;
+    record.armor = below.armor;
+    record.relic1 = below.relic1;
+    record.relic2 = below.relic2;
+    return record;
+}
+
+// The sums `below` gives a slot refreshed through it, for the actor it names.
+battle::DerivedStats sumsThrough(const BattleState& state, const battle::RecordBelowTheFirst& below) {
+    return battle::deriveEquipment(recordBelowTheFirst(below, state.pastTheRecords.weaponBelowTheFirst),
+                                   state.characterProperties[below.actor]);
+}
+
+void expectRefreshedWith(const battle::Battler& slot, const battle::DerivedStats& sums) {
+    EXPECT_EQ(slot.vigor, std::min(255, 2 * sums.vigor));
+    EXPECT_EQ(slot.speed, sums.speed);
+    EXPECT_EQ(slot.stamina, sums.stamina);
+    EXPECT_EQ(slot.magicPower, sums.magicPower);
+    EXPECT_EQ(slot.defense, sums.defense);
+    EXPECT_EQ(slot.magicDefense, sums.magicDefense);
+    EXPECT_EQ(slot.runFactor, sums.runFactor);
+    EXPECT_EQ(slot.weaponHand.battlePower, sums.weaponHand.battlePower);
+    EXPECT_EQ(slot.shieldHand.battlePower, sums.shieldHand.battlePower);
+}
+
+TEST(WrapUp, ASlotWithNoRecordIndexIsRefreshedThroughTheWrapUpsFrame) {
+    // _c24903 ends with `jmp UpdateCharProp` (:12086), so the wrap-up's refresh reads the frame of the call that
+    // reached it. After a win the first status byte of the record below the first is the low byte of WinBattle's
+    // `jsr _c24903` return, $73 (:15296), whose Imp bit is set, so an empty slot is summed as an Imp (UpdateEquip
+    // :2340 on: every item below the first is a weapon, which counts a power of 1 on an Imp, so the hands' battle
+    // power is an Imp's), where a loop step's is $CE. Handed the byte the frame's work left at $15DB, the actor whose
+    // properties the slot's battle power, defenses, evade, magic block and run factor come from is that byte.
+    constexpr std::uint8_t kGaugeStepsReturnByte = 0x68;
+    const battle::BattlerSlot empty = BattlerSlot::character(3);
+    BattleState state = terraWithThreeEmptySlots();
+    ASSERT_FALSE(state.at(empty).actor.has_value());
+    state.equipmentChangeFlags[3] = battle::kEquipmentChangeFlagFilled;
+
+    const battle::RecordBelowTheFirst afterAWin =
+        battle::recordBelowTheFirstAtTheWrapUp(battle::WrapUpCaller::TheWin, std::nullopt, 2, GameVersion::US_1_1);
+    const battle::DerivedStats winSums = sumsThrough(state, afterAWin);
+    const battle::DerivedStats loopSums =
+        sumsThrough(state, battle::recordBelowTheFirstAtALoopStep(std::nullopt, 2, GameVersion::US_1_1));
+    ASSERT_NE(winSums.weaponHand.battlePower, loopSums.weaponHand.battlePower);
+    const BattleState won = wrappedUp(state, battle::WrapUpCaller::TheWin);
+    EXPECT_EQ(won.equipmentChangeFlags[3], 0);
+    expectRefreshedWith(won.at(empty), winSums);
+
+    state.actorLeftBelowTheRecords = kGaugeStepsReturnByte;
+    battle::RecordBelowTheFirst handed = afterAWin;
+    handed.actor = kGaugeStepsReturnByte;
+    const battle::DerivedStats handedSums = sumsThrough(state, handed);
+    ASSERT_NE(handedSums.defense, winSums.defense);
+    expectRefreshedWith(wrappedUp(state, battle::WrapUpCaller::TheWin).at(empty), handedSums);
+}
+
+TEST(BattleEnd, EachOutcomeNamesItsWrapUpsCaller) {
+    // CheckBattleEnd calls WinBattle (:11960) and LoseBattle (:11921), each of which calls the wrap-up; every other
+    // ending with a wrap-up reaches it from BattleEnd_04 (:11984) or BattleEnd_06 (:12206).
+    using battle::BattleEndReason;
+    EXPECT_EQ(battle::wrapUpCallerOf(battle::BattleWon{}), battle::WrapUpCaller::TheWin);
+    EXPECT_EQ(battle::wrapUpCallerOf(battle::BattleLost{}), battle::WrapUpCaller::TheLoss);
+    EXPECT_EQ(battle::wrapUpCallerOf(battle::BattleLost{.message = battle::kMessageAnnihilated}),
+              battle::WrapUpCaller::TheLoss);
+    for (const BattleEndReason reason : {BattleEndReason::RanOutOfTime, BattleEndReason::EndNow,
+                                         BattleEndReason::TimerExpired, BattleEndReason::EatenByZoneEater,
+                                         BattleEndReason::FinalBattleNextStage}) {
+        EXPECT_EQ(battle::wrapUpCallerOf(battle::BattleEnded{.reason = reason}), battle::WrapUpCaller::ASpecialEnding)
+            << static_cast<int>(reason);
+    }
+}
 
 // --- what each ending runs -----------------------------------------------------------------------
 
@@ -142,6 +248,8 @@ std::vector<std::string> shown(const BattleState& state) {
             for (const battle::BattleScriptCommand& command : script->commands) {
                 if (const auto* wait = std::get_if<battle::Wait>(&command)) {
                     out.push_back("wait " + std::to_string(wait->frames));
+                } else if (const auto* own = std::get_if<battle::BattleWait>(&command)) {
+                    out.push_back("battle wait " + std::to_string(own->frames));
                 } else if (std::holds_alternative<battle::StepBack>(command)) {
                     out.push_back("step back");
                 } else if (const auto* event = std::get_if<battle::BattleEventPlays>(&command)) {
@@ -162,7 +270,7 @@ std::vector<std::string> shown(const BattleState& state) {
     return out;
 }
 
-const std::vector<std::string> kWrapUpShown{"close 3", "close 2", "close 1", "close 0", "wait 32"};
+const std::vector<std::string> kWrapUpShown{"close 3", "close 2", "close 1", "close 0", "battle wait 32"};
 
 std::vector<std::string> ended(battle::BattleOutcome outcome) {
     BattleState state;
@@ -239,6 +347,7 @@ struct Win {
             member.present = true;
             member.actor = actor;
             member.record = static_cast<std::size_t>(position);
+            member.recordIndex = battle::RecordIndex::ofRecord(*member.record);
             state.alive.add(slot);
             ++position;
         }
@@ -314,14 +423,30 @@ TEST(Win, ItStepsBackCelebratesAndWrapsUpBeforeAnythingElse) {
     std::vector<std::string> all = win.play();
     const std::vector<std::string> opening{"step back", "close 0", "close 1", "close 2", "close 3",
                                            "wait 1",    "fanfare", "event 1", "close 3", "close 2",
-                                           "close 1",   "close 0", "wait 32"};
+                                           "close 1",   "close 0", "battle wait 32"};
     ASSERT_GE(all.size(), opening.size());
     EXPECT_EQ(std::vector<std::string>(all.begin(), all.begin() + static_cast<std::ptrdiff_t>(opening.size())), opening);
 }
 
+// Under spell order 6 a known Cure 2 (46) is written over the field's flags as the spell lists are built
+// (InitSpellList :14119-14120): 46 has the field's music bit, so the win plays no fanfare (btlgfx_main.asm:259-261).
+TEST(Win, ACure2OverTheFieldsFlagsUnderOrderSixPlaysNoFanfare) {
+    Win cured({CharacterPropId::LOCKE});
+    const std::vector<std::string> plain = Win({CharacterPropId::LOCKE}).play();
+    cured.state.config.magicOrder = 6;
+    cured.state.magicOrderRun = kCartridgesMagicOrderRun;
+    cured.state.party.spells[static_cast<std::size_t>(CharacterPropId::LOCKE)]
+        .progress[static_cast<std::size_t>(AttackId::CURE_2)] = game::SpellProgress::kSpellLearned;
+    battle::buildSpellLists(cured.state, {});
+    ASSERT_TRUE(cured.state.fieldFlags.keepFieldMusic());
+    const std::vector<std::string> played = cured.play();
+    EXPECT_NE(std::find(plain.begin(), plain.end(), "fanfare"), plain.end());
+    EXPECT_EQ(std::find(played.begin(), played.end(), "fanfare"), played.end());
+}
+
 TEST(Win, NoFanfareWhenTheFieldsMusicPlaysOnAndNoEventWhenItIsOff) {
     Win music({CharacterPropId::LOCKE});
-    music.state.keepFieldMusic = true;
+    music.state.fieldFlags = battle::FieldBattleFlags::of(false, false, /*keepFieldMusic=*/true);
     const std::vector<std::string> withMusic = music.play();
     EXPECT_EQ(withMusic[6], "event 1");
     for (const bool off : {true, false}) {
@@ -440,6 +565,39 @@ TEST(Win, DropsComeByOneDrawPerFallenMonsterHighestSlotFirst) {
     }
 }
 
+// :15482-15497: the drop takes every fallen slot, its item read through the slot's index word. A slot a formation
+// change emptied keeps its Wound and holds no monster (Cmd_20 :13219-13228), its word $FFFF, so its drop is read 64 KB
+// past the table: the run's second-to-last byte for a common drop, its last for a rare one.
+TEST(Win, AFallenSlotWithNoMonsterDropsTheByteReadPastTheTable) {
+    static const std::array<std::uint8_t, kMonsterItemsRunBytes> pastTheTable = [] {
+        std::array<std::uint8_t, kMonsterItemsRunBytes> bytes{};
+        bytes.fill(static_cast<std::uint8_t>(ItemId::EMPTY));
+        bytes[0xFFFE] = static_cast<std::uint8_t>(ItemId::THUNDERBLADE);
+        bytes[0xFFFF] = static_cast<std::uint8_t>(ItemId::JEWEL_RING);
+        return bytes;
+    }();
+    const auto emptied = [](Win& win) {
+        win.monster(2, monsterWithNoDrops(), 0, 0);
+        battle::Battler& slot = win.state.at(BattlerSlot::monster(2));
+        slot.present = false;
+        slot.monster.reset();
+    };
+    for (const bool rare : {false, true}) {
+        Win win({CharacterPropId::LOCKE});
+        emptied(win);
+        win.state.monsterItemsRun = MonsterItemsRun{pastTheTable};
+        win.state.rng = battle::BattleRng(drawingRare(rare));
+        const ItemId dropped = rare ? ItemId::JEWEL_RING : ItemId::THUNDERBLADE;
+        EXPECT_EQ(messages(win.play()),
+                  (std::vector<std::string>{"message 32 first " + std::to_string(static_cast<int>(dropped))}))
+            << rare;
+    }
+    // Over the compiled run the bytes past the table are nothing.
+    Win compiled({CharacterPropId::LOCKE});
+    emptied(compiled);
+    EXPECT_TRUE(messages(compiled.play()).empty());
+}
+
 TEST(Win, NoGoldEndsTheWinUntoldAndTheGilIsHeldToItsCap) {
     Win none({CharacterPropId::LOCKE});
     none.monster(0, monsterWithNoDrops(), 0, 0);
@@ -480,6 +638,7 @@ TEST(WriteBack, ATakenPartyMembersWholePartyByteIsCleared) {
     battle::Battler& edgar = state.at(BattlerSlot::character(1));
     edgar.actor = CharacterPropId::EDGAR;
     edgar.record = 1;
+    edgar.recordIndex = battle::RecordIndex::ofRecord(*edgar.record);
     state.takenFromTheParty.add(BattlerSlot::character(1));
     state.outcome = battle::BattleWon{};
     const battle::BattleResult result = battle::writeBack(state);
@@ -488,6 +647,150 @@ TEST(WriteBack, ATakenPartyMembersWholePartyByteIsCleared) {
     EXPECT_FALSE(result.party.membership[1].backRow);
     EXPECT_FALSE(result.party.membership[1].enabled);
     EXPECT_FALSE(result.party.membership[1].visible);
+}
+
+// --- a member no record holds ----------------------------------------------------------------------------
+
+// Member `position` of `state` seated with no record, keeping `index`: its record's place holds no one.
+void seatWithNoRecord(BattleState& state, int position, battle::RecordIndex index) {
+    battle::Battler& member = state.at(BattlerSlot::character(position));
+    if (member.record) {
+        state.party.characters[*member.record].actor = static_cast<CharacterPropId>(0xFF);
+    }
+    member.record.reset();
+    member.recordIndex = index;
+}
+
+TEST(Win, AMemberNoRecordHoldsGainsExperienceAndLevelsInTheRecordPastTheRecords) {
+    // AddExp :15389-15394 and the level check :15418-15424 on go through the record offset, the fill's $FFFF
+    // for a member no record holds: the record past the records.
+    Win win({CharacterPropId::LOCKE, CharacterPropId::CYAN});
+    seatWithNoRecord(win.state, 1, battle::RecordIndex::ofSetupGraphics(CharacterGfxId::CYAN));
+    game::CharacterRecord& past = win.state.pastTheRecords.recordForNoRecord;
+    past.level = 10;
+    std::uint32_t needed = 0;
+    for (int level = 2; level <= 11; ++level) needed += levelUpExp(static_cast<std::uint8_t>(level));
+    past.experience = needed * 8 - 1;
+    const std::uint32_t lockeBefore = win.state.party.characters[0].experience;
+    const std::uint32_t recordOneBefore = win.state.party.characters[1].experience;
+    win.monster(0, monsterWithNoDrops(), 301, 0);
+    win.play();
+    EXPECT_EQ(past.experience, needed * 8 - 1 + 150);
+    EXPECT_EQ(past.level, 11);
+    EXPECT_EQ(win.state.party.characters[0].experience, lockeBefore + 150);
+    EXPECT_EQ(win.state.party.characters[1].experience, recordOneBefore);
+}
+
+// How many times `state`'s requests tell "gained a level".
+int levelMessagesTold(const BattleState& state) {
+    int told = 0;
+    for (const auto& request : state.requests) {
+        if (const auto* script = std::get_if<battle::RunBattleScript>(&request)) {
+            for (const auto& command : script->commands) {
+                const auto* message = std::get_if<battle::BattleMessage>(&command);
+                if (message != nullptr && message->message == battle::kMessageGainedALevel) ++told;
+            }
+        }
+    }
+    return told;
+}
+
+// CheckLevelUp at a level of 0 (battle_main.asm:15717-15735) sums every word of the run from two bytes before
+// the steps. Over the compiled run that is 8 × the 98 steps, 2,637,112 — level 98's need too, so a record that
+// reaches it climbs on to 99, the message told once (:15744-15747).
+TEST(Win, TheRecordPastTheRecordsAtLevelZeroNeedsEveryWordOfTheRun) {
+    Win win({CharacterPropId::LOCKE});
+    game::CharacterRecord& past = win.state.pastTheRecords.recordForNoRecord;
+    past.level = 0;
+    past.experience = 2'637'111;
+    battle::AbilityMessagesShown shown;
+    EXPECT_TRUE(battle::reachEarnedLevels(win.state, past, 1, true, shown));
+    EXPECT_EQ(past.level, 0);
+    EXPECT_EQ(levelMessagesTold(win.state), 0);
+
+    past.experience = 2'637'112;
+    EXPECT_FALSE(battle::reachEarnedLevels(win.state, past, 1, true, shown));
+    EXPECT_EQ(past.level, kMaxLevel);
+    EXPECT_EQ(levelMessagesTold(win.state), 1);
+}
+
+// A level reached through an esper whose bonus byte is past the seventeen jumps through the bonus table past its end
+// (DoLevelUp :15784-15786): the jump is recorded and nothing is leveled.
+TEST(Win, ReachingALevelThroughABonusPastTheTableRecordsTheJumpAndLevelsNothing) {
+    Win win({CharacterPropId::LOCKE});
+    constexpr std::uint8_t kEsperPastTheEspers = 40;
+    constexpr std::uint8_t kBonusPastTheTable = 0x11;
+    EsperPropertiesByNumber espers{};
+    std::copy(win.state.esperProperties.begin(), win.state.esperProperties.end(), espers.begin());
+    espers[kEsperPastTheEspers].bonus = static_cast<EsperBonus>(kBonusPastTheTable);
+    win.state.esperProperties = espers;
+    game::CharacterRecord& past = win.state.pastTheRecords.recordForNoRecord;
+    past.level = 10;
+    past.experience = 9'000'000;
+    past.esper = EquippedEsper::fromByte(kEsperPastTheEspers);
+    const game::CharacterRecord before = past;
+    battle::AbilityMessagesShown shown;
+    battle::reachEarnedLevels(win.state, past, 1, true, shown);
+    ASSERT_TRUE(win.state.handedToTheCartridge);
+    EXPECT_EQ(*win.state.handedToTheCartridge,
+              (battle::JumpPastATable{.where = battle::PastATable::LevelUpBonus, .index = kBonusPastTheTable}));
+    EXPECT_EQ(past.level, before.level);
+    EXPECT_EQ(past.maxHp, before.maxHp);
+    EXPECT_EQ(past.maxMp, before.maxMp);
+}
+
+TEST(WriteBack, AMemberNoRecordHoldsHandsItsStatusHpAndMpBackToTheRecordPastTheRecords) {
+    // UpdateSRAM :12107-12119 writes through the record offset.
+    BattleState state = battleWithParty({CharacterPropId::LOCKE});
+    battle::Battler& kefka = state.at(BattlerSlot::character(1));
+    kefka.actor = CharacterPropId::KEFKA_1;
+    kefka.recordIndex = battle::RecordIndex::ofSetupGraphics(CharacterGfxId::KEFKA);
+    kefka.hp = 777;
+    kefka.mp = 55;
+    kefka.maxMp = 60;
+    kefka.status = StatusSet::of(StatusId::POISON, StatusId::FLOAT);
+    state.outcome = battle::BattleWon{};
+    const battle::BattleResult result = battle::writeBack(state);
+    EXPECT_EQ(result.pastTheRecords.recordForNoRecord.hp, 777);
+    EXPECT_EQ(result.pastTheRecords.recordForNoRecord.mp, 55);
+    EXPECT_EQ(result.pastTheRecords.recordForNoRecord.status, StatusSet::of(StatusId::POISON, StatusId::FLOAT));
+}
+
+TEST(WriteBack, TheBytesPastTheRecordsAreHandedBackWhole) {
+    // The battle writes $7F:1630-$7F:1633 nowhere: what the start holds there is what it hands back.
+    BattleState state = battleWithParty({CharacterPropId::LOCKE});
+    state.pastTheRecords.weaponBelowTheFirst = ItemId::MITHRILKNIFE;
+    state.pastTheRecords.upperPlanesOfTheEquipmentRows = {0x12, 0x34, 0x56, 0x78};
+    state.outcome = battle::BattleWon{};
+    const battle::BattleResult result = battle::writeBack(state);
+    EXPECT_EQ(result.pastTheRecords, state.pastTheRecords);
+    EXPECT_EQ(result.pastTheRecords.upperPlanesOfTheEquipmentRows,
+              (std::array<std::uint8_t, battle::kUpperPlaneBytesOfTheEquipmentRows>{0x12, 0x34, 0x56, 0x78}));
+}
+
+TEST(WriteBack, AMemberNoRecordHoldsIsRemovedThroughTheirRecordIndex) {
+    // UpdateSRAM :12094-12106 removes a possessor through RemoveChar, which clears the byte the record index
+    // reaches; the battle's list is copied over the inventory after it (:12123-12134).
+    BattleState state = battleWithParty({CharacterPropId::LOCKE});
+    state.party.playTimeAtLastSave.seconds = 42;
+    state.party.steps = 0x010203;
+    state.party.membership[2] = {.party = 1, .slot = 2, .enabled = true, .visible = true};
+    state.inventory.items[230] = itemOf(ItemId::ETHER, 4);
+    battle::Battler& seat = state.at(BattlerSlot::character(1));
+    seat.actor = CharacterPropId::KEFKA_1;
+    state.takenFromTheParty.add(BattlerSlot::character(1));
+    state.outcome = battle::BattleWon{};
+
+    seat.recordIndex = battle::RecordIndex::ofSetupGraphics(CharacterGfxId::KEFKA);
+    EXPECT_EQ(battle::writeBack(state).party.playTimeAtLastSave.seconds, 0);
+    seat.recordIndex = battle::RecordIndex::ofSetupGraphics(CharacterGfxId::GESTAHL);
+    EXPECT_EQ(battle::writeBack(state).party.steps, 0x010200u);
+    seat.recordIndex = battle::RecordIndex::ofSetupGraphics(CharacterGfxId::CYAN);
+    EXPECT_EQ(battle::writeBack(state).party.membership[2], game::PartyMembership{});
+    seat.recordIndex = battle::RecordIndex::none();
+    const battle::BattleResult none = battle::writeBack(state);
+    EXPECT_EQ(none.party.inventory[230].item, ItemId::ETHER);  // the list overwrites the cleared item id
+    EXPECT_EQ(none.party.inventory[230].quantity, 4);
 }
 
 TEST(WriteBack, AWagerHeldInTwoSlotsIsTakenFromTheLastUntilItRunsOut) {

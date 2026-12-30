@@ -5,11 +5,11 @@
 //   python3 tools/asm_parser/parse_battle_cmd_prop.py \
 //       --source-root  original-src
 
-// A mapping from each of the 30 real commands to its properties,
+// A mapping from each of the table's 32 rows to its properties,
 // #included inside the array in src/data/battle_commands.cpp. flags
 // and targeting are built from named enumerators, matching the upstream
-// make_battle_cmd_prop args token-for-token. (ROM rows $1E/$1F are
-// unused NONE/MENU padding — verified in the fixture, not modeled.)
+// make_battle_cmd_prop args token-for-token. Rows $1E and $1F have no
+// command name and hold no flags and MENU targeting.
 
     { BattleCommandId::FIGHT, BattleCommandProperties{
         FlagSet<BattleCommandFlags>::of(BattleCommandFlags::GOGO, BattleCommandFlags::MIMIC, BattleCommandFlags::IMP, BattleCommandFlags::UNKNOWN),
@@ -100,4 +100,10 @@
         Targeting::of(TargetFlags::MANUAL, TargetFlags::ONE_SIDE, TargetFlags::INIT_SINGLE, TargetFlags::ENEMY) } },
     { BattleCommandId::MAGITEK, BattleCommandProperties{
         FlagSet<BattleCommandFlags>::of(BattleCommandFlags::MIMIC, BattleCommandFlags::UNKNOWN),
+        Targeting::of(TargetFlags::MENU) } },
+    { BattleCommandId{0x1E}, BattleCommandProperties{
+        FlagSet<BattleCommandFlags>::of(BattleCommandFlags::NONE),
+        Targeting::of(TargetFlags::MENU) } },
+    { BattleCommandId{0x1F}, BattleCommandProperties{
+        FlagSet<BattleCommandFlags>::of(BattleCommandFlags::NONE),
         Targeting::of(TargetFlags::MENU) } },

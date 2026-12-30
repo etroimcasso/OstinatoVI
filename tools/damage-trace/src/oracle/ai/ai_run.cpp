@@ -3,6 +3,7 @@
 #include "oracle/damage_oracle.h"
 
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -16,18 +17,20 @@
 #include "data/ai_scripts.h"
 #include "data/char_ai.h"
 
-#include "cells/ai/ai.h"
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/ai/ai.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/routines.h"
+#include "oracle/traced_routines.h"
 #include "scenarios/ai/ai_run_shared.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -43,20 +46,6 @@ constexpr std::uint32_t kSpellListPlaceCount = 256;
 constexpr std::uint32_t kQuickTurnsLeft = kWorkRam + 0x3402;
 constexpr std::uint32_t kAiRestrictedOnEntry = kWorkRam + 0x3A98;
 }  // namespace
-
-void DamageOracle::writeAiScriptCells(const battle::BattleState& state) {
-    for (int index = 0; index < battle::kBattlerSlots; ++index) {
-        const battle::BattlerSlot slot = battle::BattlerSlot::fromIndex(index);
-        const auto at = static_cast<std::uint32_t>(index * 2);
-        const AiScriptPlaces places = portScriptPlaces(state, slot);
-        writeWord(kTurnPlace + at, places.turn);
-        writeWord(kCounterPlace + at, places.counter);
-        writeByte(kTurnSkipped + at, places.turnSkipped);
-        writeByte(kCounterSkipped + at, places.counterSkipped);
-        writeWord(kTurnWaitPlace + at, places.turnWaitPlace);
-        writeWord(kCounterWaitPlace + at, places.counterWaitPlace);
-    }
-}
 
 void DamageOracle::emptyActionLists(battle::BattlerSlot actor) {
     const std::vector<std::uint8_t> free(kActionEntries, kNoEntry);
@@ -149,14 +138,14 @@ AiRunResult DamageOracle::readAiRunResult(battle::BattlerSlot actor) {
 AiScriptPlaces DamageOracle::readyAi(const AiScenario& scenario, battle::BattlerSlot slot) {
     writeAiScriptCells(scenario.state);
     const std::uint16_t script = scenario.state.at(slot).aiScript.value_or(0);
-    call([&] { initAi_(script, slotIndex(slot), kWideIndexStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.initAi(script, slotIndex(slot), kWideIndexStatus, kBattleDataBank, kBattleDirectPage); });
     trace_->returnToFrame(kTracedInitAi);
     return readScriptPlaces(slot);
 }
 
 AiRunResult DamageOracle::aiTurn(const AiScenario& scenario) {
     writeAiRunCells(scenario, false);
-    call([&] { execMonsterAction_(slotIndex(scenario.actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.execMonsterAction(slotIndex(scenario.actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     trace_->returnToFrame(kTracedExecMonsterAction);
     return readAiRunResult(scenario.actor);
 }
@@ -165,14 +154,14 @@ AiRunResult DamageOracle::nextAiTurn(battle::BattlerSlot actor) {
     emptyActionLists(actor);
     writeWord(kTargets, 0);
     writeByte(kBattleFlags, 0);
-    call([&] { execMonsterAction_(slotIndex(actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.execMonsterAction(slotIndex(actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     trace_->returnToFrame(kTracedExecMonsterAction);
     return readAiRunResult(actor);
 }
 
 AiRunResult DamageOracle::aiCounter(const AiScenario& scenario) {
     writeAiRunCells(scenario, true);
-    call([&] { execAiRetal_(slotIndex(scenario.actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.execAiRetal(slotIndex(scenario.actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
     trace_->returnToFrame(kTracedExecAiRetal);
     return readAiRunResult(scenario.actor);
 }

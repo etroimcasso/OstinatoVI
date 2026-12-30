@@ -23,7 +23,10 @@
 
 #include "assets/cartridge_routines.h"
 #include "data/battle_background_art.h"
+#include "data/battle_commands.h"
+#include "data/character.h"
 #include "data/character_battle_sheet.h"
+#include "data/esper_properties.h"
 #include "data/monster_image.h"
 #include "data/monster_sprites.h"
 #include "data/text_corpus.h"
@@ -114,6 +117,58 @@ struct IngestedContent {
     // of none indexes, past the table's own rows. A battle takes it as BattleStart::noDanceBackground.
     // RomAsset::DANCE_BG; empty on a cartridge where the table has no known place (the Japanese one).
     std::optional<BattleBackgroundId> noDanceBackground;
+
+    // The character properties a battle reads for every actor byte (data/character.h): the table's records
+    // and, for an actor byte past them, the bytes that far on. RomAsset::CHAR_PROP; empty on a cartridge where
+    // the table has no known place (the Japanese one). A battle takes it as BattleStart::characterProperties.
+    std::unique_ptr<const CharacterPropertiesByActor> characterProperties;
+
+    // The esper properties a battle reads for every esper number (data/esper_properties.h): the table's 27
+    // records and, for a number past them, the bytes that far on. RomAsset::GENJU_PROP; empty on a cartridge
+    // where the table has no known place (the Japanese one). A battle takes it as BattleStart::esperProperties.
+    std::unique_ptr<const EsperPropertiesByNumber> esperProperties;
+
+    // The battle command properties a battle reads for every command byte (data/battle_commands.h): the
+    // table's 32 rows and, for a byte past them, the bytes that far on. RomAsset::BATTLE_CMD_PROP; empty on
+    // a cartridge where the table has no known place (the Japanese one). A battle takes it as
+    // BattleStart::commandProperties.
+    std::unique_ptr<const BattleCommandPropertiesByCommand> commandProperties;
+
+    // The three spell-order tables and the two bytes after them, which the battle reads for each spell-order
+    // setting (battle/spell_lists.h). RomAsset::MAGIC_ORDER; empty on a cartridge where the tables have no
+    // known place (the Japanese one). A battle takes it as BattleStart::magicOrderRun.
+    std::span<const std::uint8_t> magicOrderRun;
+
+    // The random pick's two command tables and the twelve bytes after them, which its tests read for a
+    // command byte of 32 and up (data/battle_tables.h). RomAsset::CONFUSED_CMD_TBL; empty on a cartridge where
+    // the tables have no known place (the Japanese one). A battle takes it as BattleStart::randomPickRun.
+    std::span<const std::uint8_t> randomPickRun;
+
+    // The experience steps and the bytes around them that the level check reads, 65,536 from two bytes before
+    // the first step (data/level_up.h). RomAsset::LEVEL_UP_EXP_RUN; empty on a cartridge where the steps have no
+    // known place (the Japanese one). A battle takes it as BattleStart::levelUpExpRun.
+    std::span<const std::uint8_t> levelUpExpRun;
+
+    // The monster item table and the bytes after it that the win's drop reads, 65,536 from the table's start
+    // (data/monster_items.h). RomAsset::MONSTER_ITEMS_RUN; empty on a cartridge where the table has no known
+    // place (the Japanese one). A battle takes it as BattleStart::monsterItemsRun.
+    std::span<const std::uint8_t> monsterItemsRun;
+
+    // The table of the backgrounds a dance keeps and the bytes after it that the dance reads, 256 from the
+    // table's start (data/battle_gfx_tables.h). RomAsset::DANCE_NO_CHANGE_BG_RUN; empty on a cartridge where the
+    // table has no known place (the Japanese one). A battle takes it as BattleStart::danceKeptRun.
+    std::span<const std::uint8_t> danceKeptRun;
+
+    // The monster scripts' pointer table, kAiScriptPointerBytes (data/ai_scripts.h): each script's place in the
+    // cartridge's script block, from which every step's place is worked out (cartridge/lay/script_places.h).
+    // RomAsset::AI_SCRIPT_PTRS; empty on a cartridge where the table has no known place (the Japanese one). A
+    // battle takes it as BattleStart::aiScriptPointers.
+    std::span<const std::uint8_t> aiScriptPointers;
+
+    // The whole image, as the data library holds it. A battle that can jump past a table hosts it on a machine of
+    // its own and runs the cartridge's battle program beside its own; a battle takes it as
+    // BattleStart::cartridgeImage.
+    std::span<const std::uint8_t> image;
 
     // The cartridge's decompressor on a machine of its own, which the backgrounds decode through.
     // Empty on a cartridge whose decompressor has no known place (the Japanese one).

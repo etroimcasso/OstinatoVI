@@ -10,7 +10,7 @@
 //     const std::uint32_t share = battle::experienceShare(spoils.experience, state.allyCount);
 //     game::CharacterRecord& record = state.party.characters[*battler.record];
 //     battle::addExperience(record, share);
-//     while (battle::earnedNextLevel(record)) {
+//     while (battle::earnedNextLevel(record, state.levelUpExpRun)) {
 //         battle::levelUp(record, state.version);
 //         battle::learnAbilitiesAtLevel(state.party, record.actor, record.level);
 //     }
@@ -28,6 +28,7 @@
 #include <optional>
 
 #include "battle/battle_state.h"
+#include "data/level_up.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
 #include "ostinato/character_prop_id.h"
@@ -54,9 +55,13 @@ struct BattleSpoils {
 // is not looked at, so a character at 99 still gains experience.
 void addExperience(game::CharacterRecord& record, std::uint32_t share);
 
-// Whether the record has the experience its next level needs: 8 times the sum of the steps up to it
-// (levelUpExp() in data/level_up.h). False at level 99. The level must be 1 or more.
-[[nodiscard]] bool earnedNextLevel(const game::CharacterRecord& record);
+// Whether the record has the experience its next level needs, worked out of `run` as the level check
+// does (experienceNeededToLevelUp() in data/level_up.h): its low 24 bits of experience at or above the
+// need. False at level 99 and above. At level 1 to 98 the need is 8 times the sum of the steps to the
+// next level. A level of 0, which only the record for no record can hold (battle/past_the_records.h),
+// needs 8 times the sum of every word of the run, kept to 24 bits: 16,373,136 on the FF3 1.1 (U)
+// cartridge, past any experience a battle adds to 0.
+[[nodiscard]] bool earnedNextLevel(const game::CharacterRecord& record, LevelUpExpRun run);
 
 // What a level teaches: a SwdTech Cyan did not know, a Blitz Sabin did not know.
 struct AbilitiesLearned {

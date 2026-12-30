@@ -2,16 +2,22 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 
 #include "battle/ai_targets.h"
 #include "battle/battle_start.h"
 #include "battle/commands.h"
 #include "battle/targeting.h"
+#include "ostinato/ai_target_selector.h"
 #include "ostinato/attack_flags.h"
+#include "ostinato/character_prop_id.h"
 #include "ostinato/element.h"
+#include "ostinato/formation_id.h"
+#include "ostinato/monster_entrance_type.h"
 #include "ostinato/status_id.h"
 
 namespace ostinato::battle {
@@ -32,6 +38,15 @@ constexpr std::uint8_t kSeizeLevel = 16;
 constexpr std::uint8_t kSeizePower = 16;
 
 constexpr int kElementBits = 8;
+
+// The timers that ran out are four flags in the party's byte of the targets being made, read off its low
+// end one at a time.
+constexpr int kTimerBitsRead = 4;
+
+// A script's change of a variable, in the party's byte of the targets being made: the top bit set for an
+// add or a take-away, the next bit set for a take-away (Cmd_2e :5053-5062).
+constexpr std::uint8_t kVariableChangeAddsOrTakesAwayBit = 0x80;
+constexpr std::uint8_t kVariableChangeTakesAwayBit = 0x40;
 
 // The plain hit a battle's own action makes: no command's rules, aimed at enemies by default.
 void startOwnAttack(AttackInFlight& attack) {
@@ -73,18 +88,11 @@ void endBattle(AiEffectRun& run) {
     run.state.endOfBattleEvent = EndOfBattleEvent::EndNow;
 }
 
-// Gau is recruited, and the battler's character record joins the party being played at its slot,
+// Gau is recruited, and the party byte his record index reaches joins the party being played at his slot,
 // enabled, with its row and its visibility kept.
 void recruitGau(AiEffectRun& run) {
     run.state.gauRecruited = true;
-    const Battler& battler = run.state.at(run.actor);
-    if (!battler.record) {
-        return;
-    }
-    game::PartyMembership& membership = run.state.party.membership[*battler.record];
-    membership.party = run.state.party.currentParty;
-    membership.slot = static_cast<std::uint8_t>(run.actor.position());
-    membership.enabled = true;
+    joinTheParty(run.state.party, run.state.at(run.actor).recordIndex, run.actor.position());
 }
 
 void resetBattleTimer(AiEffectRun& run) {
@@ -143,28 +151,87 @@ void hideSelf(AiEffectRun& run) {
     run.state.at(run.actor).status.set(StatusId::HIDE);
 }
 
+// What an effect reads from the byte after it: nothing, a target, or a status.
+enum class AiEffectOperand : std::uint8_t { None, Target, Status };
+
 struct AiEffectRule {
     AiEffect effect;
     void (*run)(AiEffectRun&);
+    AiEffectOperand operand;
 };
 
 // One row per effect, in the order the game numbers them.
 constexpr std::array<AiEffectRule, 14> kAiEffectRules{{
-    {AiEffect::ResetOwnTimer, resetOwnTimer},
-    {AiEffect::MakeInvincible, makeInvincible},
-    {AiEffect::EndBattle, endBattle},
-    {AiEffect::RecruitGau, recruitGau},
-    {AiEffect::ResetBattleTimer, resetBattleTimer},
-    {AiEffect::EndInvincible, endInvincible},
-    {AiEffect::MakeTargetable, makeTargetable},
-    {AiEffect::MakeUntargetable, makeUntargetable},
-    {AiEffect::FillGauge, fillGauge},
-    {AiEffect::EndBattleLearningRages, endBattleLearningRages},
-    {AiEffect::Nothing, nothing},
-    {AiEffect::SetStatus, setStatus},
-    {AiEffect::ClearStatus, clearStatus},
-    {AiEffect::HideSelf, hideSelf},
+    {AiEffect::ResetOwnTimer, resetOwnTimer, AiEffectOperand::None},
+    {AiEffect::MakeInvincible, makeInvincible, AiEffectOperand::Target},
+    {AiEffect::EndBattle, endBattle, AiEffectOperand::None},
+    {AiEffect::RecruitGau, recruitGau, AiEffectOperand::None},
+    {AiEffect::ResetBattleTimer, resetBattleTimer, AiEffectOperand::None},
+    {AiEffect::EndInvincible, endInvincible, AiEffectOperand::Target},
+    {AiEffect::MakeTargetable, makeTargetable, AiEffectOperand::Target},
+    {AiEffect::MakeUntargetable, makeUntargetable, AiEffectOperand::Target},
+    {AiEffect::FillGauge, fillGauge, AiEffectOperand::Target},
+    {AiEffect::EndBattleLearningRages, endBattleLearningRages, AiEffectOperand::None},
+    {AiEffect::Nothing, nothing, AiEffectOperand::None},
+    {AiEffect::SetStatus, setStatus, AiEffectOperand::Status},
+    {AiEffect::ClearStatus, clearStatus, AiEffectOperand::Status},
+    {AiEffect::HideSelf, hideSelf, AiEffectOperand::None},
 }};
+
+// --- the battle's own commands, read from a command action's bytes ----------------------------
+
+constexpr std::uint8_t kHighBit = 0x80;
+constexpr std::uint16_t kRestoreMonstersBit = 0x8000;
+constexpr int kBitsInAByte = 8;
+// Two bytes a battler in the battle's per-battler cells.
+constexpr int kBytesPerBattler = 2;
+
+// The targets word the cartridge stores for an action: the party's byte, then the monsters'.
+std::uint16_t targetsWord(BattlerSet targets) {
+    return static_cast<std::uint16_t>(targets.characters.bits | targets.monsters.bits << kBitsInAByte);
+}
+
+// A formation change's step (the AI's $F2) as the action holds it (Cmd_20 :13206-13244).
+FormationChange formationChangeOf(const CommandAction& command) {
+    const auto graphics = static_cast<std::uint8_t>(command.attack);
+    const std::uint16_t word = targetsWord(command.targets);
+    return FormationChange{
+        .formation = static_cast<FormationId>(word & static_cast<std::uint16_t>(~kRestoreMonstersBit)),
+        .restoreMonsters = (word & kRestoreMonstersBit) != 0,
+        .scrollBackground = (graphics & kHighBit) != 0,
+        .exit = static_cast<MonsterEntranceType>(graphics & static_cast<std::uint8_t>(~kHighBit)),
+    };
+}
+
+// A spell with no caster as the action holds it (Cmd_26 :13030-13034).
+SpellWithoutCaster spellWithoutCasterOf(const CommandAction& command) {
+    const auto offset = static_cast<std::uint8_t>(command.attack);
+    return SpellWithoutCaster{
+        .spell = static_cast<AttackId>(command.targets.characters.bits),
+        .target = BattlerSlot::fromIndex(offset / kBytesPerBattler),
+    };
+}
+
+// An AI's effect step (the AI's $FB) as the action holds it (Cmd_30 :5132-5137).
+AiEffectAction aiEffectOf(const CommandAction& command) {
+    const auto effect = static_cast<AiEffect>(command.attack);
+    assert(static_cast<std::size_t>(effect) < kAiEffectRules.size() && "an effect past the effects' table");
+    const std::uint8_t operand = command.targets.characters.bits;
+    AiEffectAction action{.effect = effect};
+    switch (kAiEffectRules[static_cast<std::size_t>(effect)].operand) {
+    case AiEffectOperand::Target:
+        action.target = operand < static_cast<std::uint8_t>(AiTargetSelector::MONSTER_SLOT_1)
+                            ? AiTarget{static_cast<CharacterPropId>(operand)}
+                            : AiTarget{static_cast<AiTargetSelector>(operand)};
+        break;
+    case AiEffectOperand::Status:
+        action.status = static_cast<StatusId>(operand);
+        break;
+    case AiEffectOperand::None:
+        break;
+    }
+    return action;
+}
 
 constexpr bool rulesInOrder() {
     for (std::size_t i = 0; i < kAiEffectRules.size(); ++i) {
@@ -230,6 +297,9 @@ void spellWithoutCaster(BattleState& state, AttackHooks& hooks, BattleScriptBuil
 
 void statusTimersExpire(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                         const StatusTimersExpired& expired) {
+    // Which ran out is read off the party's byte of the targets being made, one bit at a time, shifting
+    // all four out (Cmd_29 :13343-13355).
+    state.targetsBeingMade.characters = static_cast<std::uint8_t>(state.targetsBeingMade.characters >> kTimerBitsRead);
     startOwnAttack(attack);
     attack.command = kNothingShown;
     attack.castingSwirlSuppressed = false;
@@ -317,6 +387,8 @@ void formationChange(BattleState& state, ActionExecutor& executor, BattleScriptB
 }
 
 void setMonsterVisibility(BattleState& state, BattleScriptBuilder& script, const MonsterVisibilityAction& action) {
+    // The monsters' byte of the targets being made keeps only the slots a monster is loaded in (Cmd_24 :13068).
+    state.targetsBeingMade.monsters = static_cast<std::uint8_t>(state.targetsBeingMade.monsters & state.monsterSlotsLoaded);
     BattlerSet hidden;
     BattlerSet revived;
     for (int position = kMonsterSlots - 1; position >= 0; --position) {
@@ -388,6 +460,14 @@ void scan(BattleState& state, BattlerSlot target) {
 }
 
 void changeBattleVariable(BattleState& state, BattlerSlot actor, const BattleVariableAction& action) {
+    // The change is read off the party's byte of the targets being made, which loses its top bit, and the
+    // next bit too where the top bit was clear (a value set rather than added or taken away; Cmd_2e :5053-5058).
+    std::uint8_t& changeByte = state.targetsBeingMade.characters;
+    const bool addsOrTakesAway = (changeByte & kVariableChangeAddsOrTakesAwayBit) != 0;
+    changeByte = static_cast<std::uint8_t>(changeByte & ~kVariableChangeAddsOrTakesAwayBit);
+    if (!addsOrTakesAway) {
+        changeByte = static_cast<std::uint8_t>(changeByte & ~kVariableChangeTakesAwayBit);
+    }
     std::uint8_t& variable = variableOf(state, actor, action.variable);
     switch (action.change) {
     case AiVariableChange::Set:
@@ -438,6 +518,19 @@ void runAiEffect(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
                  BattlerSlot actor, const AiEffectAction& action) {
     AiEffectRun run{.state = state, .hooks = hooks, .script = script, .attack = attack, .actor = actor, .action = action};
     kAiEffectRules[static_cast<std::size_t>(action.effect)].run(run);
+}
+
+std::optional<Action> ownActionOf(const CommandAction& command) {
+    if (command.command == kFormationChangeCommand) {
+        return formationChangeOf(command);
+    }
+    if (command.command == kSpellWithoutCasterCommand) {
+        return spellWithoutCasterOf(command);
+    }
+    if (command.command == kAiEffectCommand) {
+        return aiEffectOf(command);
+    }
+    return std::nullopt;
 }
 
 }  // namespace ostinato::battle

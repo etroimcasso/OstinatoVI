@@ -2,6 +2,8 @@
 
 #include <cassert>
 
+#include "data/cartridge_color.h"
+
 namespace ostinato::text {
 
 namespace {
@@ -9,15 +11,7 @@ namespace {
 // The bytes of one tile's first two bit planes, two per row, and where the next two begin.
 constexpr std::size_t kPlanePairBytes = 16;
 
-// Five-bit color channels, and the mask and positions of each in a color word.
-constexpr unsigned kChannelMax = 31;
-constexpr unsigned kChannelMask = 0x1F;
-constexpr unsigned kGreenShift = 5;
-constexpr unsigned kBlueShift = 10;
-
-std::uint8_t expandChannel(unsigned fiveBit) {
-    return static_cast<std::uint8_t>((fiveBit * 255 + kChannelMax / 2) / kChannelMax);
-}
+constexpr unsigned kChannelMax = CartridgeColor::kChannelMax;
 
 // The five-bit channel an expanded channel came from.
 unsigned narrowChannel(std::uint8_t eightBit) {
@@ -26,7 +20,7 @@ unsigned narrowChannel(std::uint8_t eightBit) {
 
 std::uint8_t brightenChannel(std::uint8_t eightBit) {
     const unsigned raised = narrowChannel(eightBit) + static_cast<unsigned>(kBattleWindowBrightening);
-    return expandChannel(raised < kChannelMax ? raised : kChannelMax);
+    return CartridgeColor::expandChannel(raised < kChannelMax ? raised : kChannelMax);
 }
 
 std::span<const std::uint8_t> wallpaperTiles(const WindowArt& art, WallpaperId wallpaper) {
@@ -68,21 +62,35 @@ IndexedImage buildWindowSheet(const WindowArt& art, WallpaperId wallpaper) {
     return sheet;
 }
 
-WindowColors defaultWindowColors(const WindowArt& art, WallpaperId wallpaper) {
-    const auto at = static_cast<std::size_t>(wallpaper) * kWallpaperPaletteBytes;
-    assert(art.palettes.size() >= at + kWallpaperPaletteBytes && "no such wallpaper palette");
+WindowColors windowColors(const game::WindowPalette& palette) {
     WindowColors colors{};
     for (std::size_t i = 0; i < kWindowColorCount; ++i) {
-        const std::size_t color = at + (i + 1) * kColorBytes;
-        const unsigned word = static_cast<unsigned>(art.palettes[color]) |
-                              static_cast<unsigned>(art.palettes[color + 1]) << 8;
-        colors[i] = retropp::Rgba8{
-            .r = expandChannel(word & kChannelMask),
-            .g = expandChannel((word >> kGreenShift) & kChannelMask),
-            .b = expandChannel((word >> kBlueShift) & kChannelMask),
-        };
+        colors[i] = palette[i].toRgba8();
     }
     return colors;
+}
+
+game::WindowPalette defaultWindowPalette(const WindowArt& art, WallpaperId wallpaper) {
+    const auto at = static_cast<std::size_t>(wallpaper) * kWallpaperPaletteBytes;
+    assert(art.palettes.size() >= at + kWallpaperPaletteBytes && "no such wallpaper palette");
+    game::WindowPalette palette{};
+    for (std::size_t i = 0; i < kWindowColorCount; ++i) {
+        // Colors 1 to 7: color 0 of a wallpaper's palette is not the window's.
+        palette[i] = colorAt(art.palettes.data() + at, static_cast<unsigned>(i + 1));
+    }
+    return palette;
+}
+
+std::array<game::WindowPalette, kWallpaperCount> defaultWindowPalettes(const WindowArt& art) {
+    std::array<game::WindowPalette, kWallpaperCount> palettes{};
+    for (std::size_t wallpaper = 0; wallpaper < kWallpaperCount; ++wallpaper) {
+        palettes[wallpaper] = defaultWindowPalette(art, static_cast<WallpaperId>(wallpaper));
+    }
+    return palettes;
+}
+
+WindowColors defaultWindowColors(const WindowArt& art, WallpaperId wallpaper) {
+    return windowColors(defaultWindowPalette(art, wallpaper));
 }
 
 WindowColors battleWindowColors(const WindowColors& colors) {

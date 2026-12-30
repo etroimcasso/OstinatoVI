@@ -79,13 +79,16 @@ bool isSpear(ItemId item);
 void fightAttack(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                  BattlerSlot actor);
 
-// Take on the monster `slot` rages as (Battler::rage): its special attack and its animation, its
-// attack's look in both hands, and its elements, immunities and statuses (loadMonsterTraits()).
-// Its statuses are put on when the action's statuses take effect.
+// Take on the monster `slot` rages as — the one its number's low byte names (rageNumber(), so a
+// monster past 255 rages as its number less 256): its special attack and its animation, its attack's
+// look in both hands, and its elements, immunities and statuses (loadMonsterTraits()). Its statuses
+// are put on when the action's statuses take effect.
 void setRage(BattleState& state, BattlerSlot slot);
 
 // Carry out `attack.command` for `actor`: the command's body loads the attack it makes and runs it.
-// Mimic and the commands with no body of their own do nothing and show nothing.
+// Mimic and an AI's turn, whose body does nothing, show nothing. Any other command with no body here throws
+// std::logic_error: the battle's own actions run through their own bodies (battle/system_commands.h), and a
+// command past the battle's command bodies is never run (battle/past_a_table.h).
 void runCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                 BattlerSlot actor);
 

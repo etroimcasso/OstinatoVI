@@ -73,8 +73,6 @@ constexpr std::uint8_t kStatMax = 255;
 // The statuses a won final-battle stage takes off the fighters going on to the next.
 const StatusSet kClearedBetweenStages = StatusSet::of(StatusId::DANCE, StatusId::RAGE, StatusId::CHANT);
 
-const StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
-
 // The lasting statuses a party member's record keeps from the fourth status byte.
 const StatusSet kRecordedFromFourthByte = StatusSet::of(StatusId::INTERCEPTOR, StatusId::FLOAT);
 
@@ -245,6 +243,7 @@ void loadMonster(BattleState& state, ActionExecutor& executor, BattlerSlot slot,
     Battler& battler = state.at(slot);
     const MonsterProperties& record = getMonsterProperties(id);
     battler.monster = id;
+    battler.fightsAs = id;
     battler.aiScript = static_cast<std::uint16_t>(id);
     executor.initAi(state, slot);
     const MonsterItems& items = getMonsterItems(id);
@@ -290,8 +289,9 @@ void loadMonster(BattleState& state, ActionExecutor& executor, BattlerSlot slot,
 
 namespace {
 
-void loadMonsters(BattleState& state, ActionExecutor& executor, const TextCorpus& text,
-                  MonsterHp hp = MonsterHp::FromRecord) {
+// Loads the formation's monsters into their slots, from the last slot to the first, each with the HP and
+// MP `state.monsterHp` names, and marks each slot loaded in `state.monsterSlotsLoaded`.
+void loadMonsters(BattleState& state, ActionExecutor& executor, const TextCorpus& text) {
     const Formation& formation = getFormation(state.formation);
     for (int position = kMonsterSlots - 1; position >= 0; --position) {
         state.at(BattlerSlot::monster(position)).present = formation.isPresent(static_cast<std::size_t>(position));
@@ -308,7 +308,8 @@ void loadMonsters(BattleState& state, ActionExecutor& executor, const TextCorpus
             monster = formation.monsterId(at);
         }
         if (monster) {
-            loadMonster(state, executor, BattlerSlot::monster(position), *monster, text, hp);
+            loadMonster(state, executor, BattlerSlot::monster(position), *monster, text, state.monsterHp);
+            state.monsterSlotsLoaded = static_cast<std::uint8_t>(state.monsterSlotsLoaded | (1u << at));
         }
     }
 }
@@ -352,7 +353,7 @@ BattleType chooseBattleType(BattleState& state, std::uint8_t possible) {
 
 void applyBattleType(BattleState& state, const FormationAux& aux) {
     if (state.battleType != BattleType::Front) {
-        state.gauMayAppear = false;
+        state.fieldFlags.clearGauMayAppear();
     }
     switch (state.battleType) {
         case BattleType::Front:
@@ -382,6 +383,11 @@ void applyBattleType(BattleState& state, const FormationAux& aux) {
             }
             state.backAttack = true;
             break;
+    }
+    // The picture shows each party member in the row the battle type left it in.
+    for (int position = 0; position < kPartySlots; ++position) {
+        Battler& battler = state.at(BattlerSlot::character(position));
+        battler.backRowShown = battler.backRow;
     }
 }
 
@@ -431,8 +437,13 @@ void fillStartingGauges(BattleState& state) {
 void changeFormation(BattleState& state, ActionExecutor& executor, FormationId formation, MonsterHp hp,
                      const TextCorpus& text, const MonsterSprites& sprites) {
     state.formation = chooseFormation(state, FormationRef::of(formation));
-    // Every monster slot starts over: off the field, nothing pending but the start's
-    // recalculations, no monster in it yet.
+    // The new formation's own bytes are copied again (Cmd_20 :13217, LoadBattleProp :7973-7977): its setup, or none,
+    // replaces the one in force, Gau's coming back included.
+    const FormationAux& aux = getFormationAux(state.formation);
+    state.scriptedSetup = aux.characterAiEnabled() ? std::optional<CharAiId>(static_cast<CharAiId>(aux.characterAiIndex()))
+                                                   : std::nullopt;
+    // Every monster slot starts over: off the field and out of every stance (both bytes of flags
+    // cleared), nothing pending but the start's recalculations, no monster in it yet.
     for (int position = kMonsterSlots - 1; position >= 0; --position) {
         Battler& battler = state.at(BattlerSlot::monster(position));
         battler.present = false;
@@ -443,6 +454,13 @@ void changeFormation(BattleState& state, ActionExecutor& executor, FormationId f
         battler.actionQueued = false;
         battler.heldByControl = false;
         battler.menuMayOpen = false;
+        battler.requeuePending = false;
+        battler.emptyGaugeAfterAction = false;
+        battler.backRow = false;
+        battler.dotActionPending = false;
+        battler.instantDeathProtected = false;
+        battler.defending = false;
+        battler.skipAdvanceWait = false;
         battler.triggers = {};
         battler.monster.reset();
         battler.pendingUpdates = PendingUpdates{.enabledMagic = true,
@@ -454,7 +472,10 @@ void changeFormation(BattleState& state, ActionExecutor& executor, FormationId f
         battler.airAnchored = false;
         battler.mayActAfterJump = true;
     }
-    loadMonsters(state, executor, text, hp);
+    state.monsterHp = hp;
+    // The slots loaded so far move up six places; the new formation's are marked below them.
+    state.monsterSlotsLoaded = static_cast<std::uint8_t>(state.monsterSlotsLoaded << 6);
+    loadMonsters(state, executor, text);
     executor.applyStatusChanges(state);
     checkTheFallen(state, executor);
     settleAfterAction(state, executor);
@@ -488,8 +509,8 @@ std::optional<std::uint8_t> openingMessage(const BattleState& state, const Forma
 }
 
 // What a final-battle stage carries into the next: the statuses and timers that last the whole
-// final battle, Mimic's memory, who is in the air, who has summoned, and who is morphed with how much
-// of the meter is left.
+// final battle, Mimic's memory, who is in the air, who has summoned, who has used their desperation
+// attack, and who is morphed with how much of the meter is left.
 struct StageCarry {
     std::array<StatusSet, kBattlerSlots> status{};
     std::array<std::uint8_t, kBattlerSlots> reflectTimer{};
@@ -497,6 +518,7 @@ struct StageCarry {
     MimicMemory mimic;
     BattlerSet awayFromTheField;
     BattlerSet espersSummoned;
+    BattlerSet desperationUsed;
     std::optional<BattlerSlot> morphedBattler;
     std::uint16_t morphCounter = 0;
     std::uint16_t morphCounterSpeed = 0;
@@ -513,22 +535,58 @@ struct StageCarry {
     // Each monster slot keeps the size of the sprite last loaded into it: the next stage loads its own
     // monsters' sizes and clears none.
     std::array<MonsterSpriteSize, kMonsterSlots> monsterSpriteSizes{};
+    // The cells of the field's direct page the stages so far have written.
+    FieldDirectPageWrites fieldDirectPage;
+    // The battle's background as the stage before left it, which only a dance writes, and the background shown
+    // there, which the next stage steps to its own.
+    BattleBackgroundId background{};
+    BattleBackgroundId backgroundShown{};
+    // The monsters' byte of the targets being made as the stage before left it at its last wait: nothing on the
+    // way to the next stage's start writes it, and the pose resets the start's checks make store it.
+    std::uint8_t targetsMonstersByte = 0;
+    // The top action slot's targets as the stage before left them: the stage's start finds them in the slot, no
+    // fill of its own touching it, until its first action's store.
+    BattlerSet topSlotTargets;
+    // The monsters' names as the graphics program last drew them: its buffer is written by a redraw alone.
+    MonsterNameLines monsterNamesDrawn = kMonsterNamesDrawnAtPowerOn;
 };
+
+// The background a later final-battle stage shows before its scene's setup: the stage before's stepped by one, the
+// byte wrapping to 0 past 255 (_c19275 btlgfx_main.asm:22044). Each tier's background is the one after the tier
+// before's, FINAL_BATTLE_1 to FINAL_BATTLE_4.
+BattleBackgroundId backgroundAfter(BattleBackgroundId shown) {
+    return static_cast<BattleBackgroundId>(static_cast<std::uint8_t>(static_cast<std::uint8_t>(shown) + 1));
+}
+
+// The settings a battle runs by, read from the player's configuration at every start, a final battle's
+// later stages included (InitBattle :6108-6123, :14101; the graphics program's wallpaper :2193-2195).
+BattleConfig battleSettings(const game::Configuration& config) {
+    return BattleConfig{.waitMode = config.battleMode == game::BattleMode::Wait,
+                        .speedSetting = config.battleSpeed,
+                        .gaugeShown = config.gaugeShown,
+                        .magicOrder = config.spellOrder,
+                        .wallpaper = config.battleWallpaper()};
+}
 
 BattleState assembleBattle(const BattleStart& start, game::Party party, game::BattleSwitches switches,
                            const TextCorpus& text, const MonsterSprites& sprites, ActionExecutor& executor,
                            const StageCarry* carry) {
     BattleState state;
     state.version = start.version;
-    state.config = start.config;
+    state.partyZLevel = start.partyZLevel;
     state.party = std::move(party);
+    state.config = battleSettings(state.party.config);
     state.switches = switches;
     // The end check reads the field's own switch (its timer flags, $1DD1 bit 5), which the start leaves as
     // it is: a battle entered with a countdown already run out ends at its first check.
     state.eventTimerExpired = switches.isSet(game::kTimerExpiredSwitch);
-    state.background = start.background;
-    state.keepFieldMusic = start.keepFieldMusic;
-    state.onTheVeldt = start.onTheVeldt;
+    // A later final-battle stage keeps the battle's background the stage before left: the start leaves it, and only
+    // a dance writes it (Cmd_13 battle_main.asm:3711-3725).
+    state.background = carry != nullptr ? carry->background : start.background;
+    state.byteAfterTheBackground = start.byteAfterTheBackground;
+    state.fieldFlags = start.fieldFlags;
+    state.bytesAfterTheFieldFlags = start.bytesAfterTheFieldFlags;
+    state.fieldEquipmentEffects = start.fieldEquipmentEffects;
     state.gauRecruited = start.gauRecruited;
     state.shadowAvailable = start.shadowAvailable;
     state.monstersStanding = BattlerSet::allMonsters();
@@ -549,11 +607,13 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
         state.mimic = carry->mimic;
         state.awayFromTheField = carry->awayFromTheField;
         state.espersSummoned = carry->espersSummoned;
+        state.desperationUsed = carry->desperationUsed;
         state.morphedBattler = carry->morphedBattler;
         state.morphCounter = carry->morphCounter;
         state.morphCounterSpeed = carry->morphCounterSpeed;
         state.finalBattleReserve = carry->finalBattleReserve;
         state.itemsObtained = carry->itemsObtained;
+        state.fieldDirectPage = carry->fieldDirectPage;
         for (int position = 0; position < kMonsterSlots; ++position) {
             state.at(BattlerSlot::monster(position)).spriteSize =
                 carry->monsterSpriteSizes[static_cast<std::size_t>(position)];
@@ -572,15 +632,45 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     state.rng = BattleRng(static_cast<std::uint8_t>(start.playTimeFrames * 4));
     state.chainSawRollEntries = start.chainSawRollEntries;
     state.noDanceBackground = start.noDanceBackground;
+    state.pastTheRecords = start.pastTheRecords;
+    state.characterProperties = start.characterProperties;
+    state.esperProperties = start.esperProperties;
+    state.commandProperties = start.commandProperties;
+    state.magicOrderRun = start.magicOrderRun;
+    state.randomPickRun = start.randomPickRun;
+    state.levelUpExpRun = start.levelUpExpRun;
+    state.monsterItemsRun = start.monsterItemsRun;
+    state.danceKeptRun = start.danceKeptRun;
     state.playClockFrames = start.playTimeFrames;
     state.frameCount = start.frameCount;
     state.formation = chooseFormation(state, start.formation);
     state.startingFormation = carry != nullptr ? carry->startingFormation : state.formation;
     const FormationAux& aux = getFormationAux(state.formation);
 
-    state.gauMayAppear = start.gauMayAppear;
+    // The top action slot holds what the cell held before the battle until the first action's store writes over
+    // it: the bytes the field left at a battle's start, the stage before's targets at a later stage's.
+    state.topActionSlot.targets = carry != nullptr ? carry->topSlotTargets : start.topSlotTargetsAtEntry;
+    state.monsterNamesDrawn = carry != nullptr ? carry->monsterNamesDrawn : start.monsterNamesDrawn;
     const PartyLineup lineup = lineupFor(state, start, aux, carry != nullptr ? carry->standing : FinalBattleStage{});
     const BattlerSet fromSetup = placeParty(state, lineup);
+    // The targets being made as the party is seated: the slots the setup seats (InitParty :7720-7830) as the
+    // party's byte over the monsters' byte as the start found it — the byte the field left at the first stage, the
+    // stage before's leaving at a later one, since nothing from a stage's last wait to here writes it. The opening
+    // message stores both, and so does a pose reset the start's checks make (RemoveAllActions :1599-1600).
+    state.targetsBeingMade =
+        TargetsBeingMade{.characters = fromSetup.characters.bits,
+                         .monsters = carry != nullptr ? carry->targetsMonstersByte : start.targetsMonstersByteAtEntry};
+    // The setup in force as the party is seated: the formation's, or Gau's coming back, which InitParty writes
+    // over the formation's bytes (LoadBattleProp :7973-7977, InitParty :7786-7792) before the battle type can
+    // keep Gau away.
+    state.scriptedSetup = setupInForce(state, lineup);
+    // How the presentation shows the party is worked out at every stage's start, from the stage's setup and the
+    // members it seats: the graphics program's scene setup runs at the opening and again at every later
+    // final-battle stage (btlgfx_main.asm _c10fe0 :2201, from _c10076 :157). The background it shows under the
+    // setup's is the battle's at the opening (InitBattleGfx :2247-2248) and the stage before's stepped by one at a
+    // later stage.
+    state.backgroundShown = carry != nullptr ? backgroundAfter(carry->backgroundShown) : start.background;
+    showTheParty(state);
     // A party member a scripted battle gives a script has it readied as soon as it is seated, before
     // any monster is loaded.
     for (int position = 0; position < kPartySlots; ++position) {
@@ -615,7 +705,17 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
                                                 .speed = true,
                                                 .morph = state.morphedBattler == slot};
     });
-    loadParty(state, fromSetup, state.party.playTimeAtLastSave);
+    // A member whose record index is none is refreshed through the record below the first, which the field's
+    // call of the battle and the battle's own start leave there; the cartridge's call sites are read only then.
+    RecordBelowTheFirst belowTheFirst;
+    for (int position = 0; position < kPartySlots; ++position) {
+        const Battler& member = state.at(BattlerSlot::character(position));
+        if (member.actor && member.recordIndex == RecordIndex::none()) {
+            belowTheFirst = recordBelowTheFirstAtTheStart(start.actorBelowTheRecords, start.partyZLevel, start.version);
+            break;
+        }
+    }
+    loadParty(state, fromSetup, state.party.playTimeAtLastSave, belowTheFirst);
     loadBattleInventory(state);
     loadKnownSkills(state);
     loadMonsters(state, executor, text);
@@ -632,6 +732,8 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     if (const auto message = openingMessage(state, aux)) {
         addImmediateAction(state, BattleMessageAction{.message = *message});
     }
+    // Then the start clears the targets being made (InitBattle :6164-6165), which a stage start's Jump stores.
+    state.targetsBeingMade = TargetsBeingMade{};
     // LEGACY VERBATIM (docs/Bugs.md): the run check comes before the battle is laid out, so it
     // reads every monster as standing on both sides of a pincer.
     state.pincerSides = {BattlerSet::allMonsters().monsters, BattlerSet::allMonsters().monsters};
@@ -656,7 +758,7 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
     }
 
     layOutMonsters(state, sprites);
-    layOutParty(state, lineup.scriptedSetup);
+    layOutParty(state);
     if (carry != nullptr) {
         state.facingRight = state.facingRight.monstersOnly() | carry->partyFacingRight;
         state.animationTargets = carry->animationTargets;
@@ -675,9 +777,9 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
         }
     }
     state.monstersStanding = present;
-    if (const std::optional<CharAiId> setup = setupInForce(state, lineup)) {
-        state.aiUntargetable =
-            BattlerSet::allMonsters().without(BattlerSet{BattleSlotMask(), charAiSetup(*setup).validMonsterTargets});
+    if (state.scriptedSetup) {
+        state.aiUntargetable = BattlerSet::allMonsters().without(
+            BattlerSet{BattleSlotMask(), charAiSetup(*state.scriptedSetup).validMonsterTargets});
     }
 
     if (state.finalBattleScroll) {
@@ -689,7 +791,9 @@ BattleState assembleBattle(const BattleStart& start, game::Party party, game::Ba
         // The opening asks for no party member's equipment to be worked out again, whatever a status
         // put on at the start asked for.
         state.equipmentChangeFlags.fill(0);
-        state.rng.advance();
+        // The opening's sheet rounds step the frame counter once a party slot before any frame runs (InitCharGfx
+        // btlgfx_main.asm:8489-8499, from the opening at :2322), after the random numbers were seeded above.
+        state.frameCount = static_cast<std::uint8_t>(state.frameCount + kPartySlots);
     }
     return state;
 }
@@ -705,21 +809,31 @@ BattleResult writeBack(const BattleState& state) {
     BattleResult result{.outcome = state.outcome.value_or(BattleOutcome{BattleWon{}}),
                         .party = state.party,
                         .switches = state.switches,
-                        .itemsObtainedTail = itemsObtainedTail(state.itemsObtained)};
+                        .itemsObtainedTail = itemsObtainedTail(state.itemsObtained),
+                        .pastTheRecords = state.pastTheRecords,
+                        .byteAfterTheBackground = state.byteAfterTheBackground,
+                        .fieldFlags = state.fieldFlags,
+                        .bytesAfterTheFieldFlags = state.bytesAfterTheFieldFlags,
+                        .fieldDirectPage = state.fieldDirectPage,
+                        .fieldEquipmentEffects = state.fieldEquipmentEffects};
     game::Party& party = result.party;
 
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         const Battler& battler = state.at(slot);
-        if (!battler.actor || !battler.record) {
+        if (!battler.actor) {
             continue;
         }
         const bool ghost = *battler.actor == CharacterPropId::GHOST_1 || *battler.actor == CharacterPropId::GHOST_2;
-        // Taken out of the party, the record's whole party byte is cleared: its party, slot and row.
+        // Taken out of the party, the byte the member's record index reaches is cleared: a record's whole party
+        // byte, its party, slot and row (RemoveChar :11879-11885).
         if ((ghost && battler.status.hasAny(kFallen)) || state.takenFromTheParty.has(slot)) {
-            party.membership[*battler.record] = game::PartyMembership{};
+            removeFromTheParty(party, battler.recordIndex);
         }
-        game::CharacterRecord& record = party.characters[*battler.record];
+        // The status, HP and MP go back through the member's record offset (:12107-12119): the record past
+        // the records for a member no record holds.
+        game::CharacterRecord& record =
+            battler.record ? party.characters[*battler.record] : result.pastTheRecords.recordForNoRecord;
         record.status = unionOf(intersectionOf(battler.status, kFirstStatusByte),
                                 intersectionOf(battler.status, kRecordedFromFourthByte));
         record.hp = battler.hp;
@@ -808,6 +922,7 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
     carry.mimic = finished.mimic;
     carry.awayFromTheField = finished.awayFromTheField;
     carry.espersSummoned = finished.espersSummoned;
+    carry.desperationUsed = finished.desperationUsed;
     carry.morphedBattler = finished.morphedBattler;
     carry.morphCounter = finished.morphCounter;
     carry.morphCounterSpeed = finished.morphCounterSpeed;
@@ -816,6 +931,11 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
     carry.partyFacingRight = finished.facingRight.charactersOnly();
     carry.animationTargets = finished.animationTargets;
     carry.itemsObtained = finished.itemsObtained;
+    carry.background = finished.background;
+    carry.backgroundShown = finished.backgroundShown;
+    carry.targetsMonstersByte = finished.targetsBeingMade.monsters;
+    carry.topSlotTargets = finished.topActionSlot.targets;
+    carry.monsterNamesDrawn = finished.monsterNamesDrawn;
     for (int position = 0; position < kMonsterSlots; ++position) {
         carry.monsterSpriteSizes[static_cast<std::size_t>(position)] =
             finished.at(BattlerSlot::monster(position)).spriteSize;
@@ -837,9 +957,11 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
             carry.standing.standing[slot.position()] = battler.actor;
             continue;
         }
+        // A member who leaves is taken out of the three sets (BattleEnd_06 :12227-12231).
         if (slot.isCharacter()) {
             carry.awayFromTheField.remove(slot);
             carry.espersSummoned.remove(slot);
+            carry.desperationUsed.remove(slot);
         }
         carry.status[i] = StatusSet{};
     }
@@ -853,6 +975,13 @@ BattleState startNextFinalBattleStage(const BattleState& finished, const BattleR
     nextStage.playTimeFrames = finished.playClockFrames;
     nextStage.frameCount = finished.frameCount;
     nextStage.chainSawRollEntries = finished.chainSawRollEntries;
+    nextStage.pastTheRecords = handedBack.pastTheRecords;
+    // The field's cells are as the stage before left them: the next stage's spell lists are laid over them.
+    nextStage.byteAfterTheBackground = handedBack.byteAfterTheBackground;
+    nextStage.fieldFlags = handedBack.fieldFlags;
+    nextStage.bytesAfterTheFieldFlags = handedBack.bytesAfterTheFieldFlags;
+    nextStage.fieldEquipmentEffects = handedBack.fieldEquipmentEffects;
+    carry.fieldDirectPage = handedBack.fieldDirectPage;
     return assembleBattle(nextStage, handedBack.party, handedBack.switches, text, sprites, executor, &carry);
 }
 

@@ -11,21 +11,19 @@
 #include "battle/battle_state.h"
 #include "game/character_record.h"
 #include "ostinato/character_prop_id.h"
+#include "ostinato/max_boost.h"
 
 namespace ostinato::trace {
 
 // One character's record and spells as a won battle's end reads them: the record and which of the
-// sixteen it is, whose spells are being learned (one of the first twelve characters), the battle's
-// magic points, and the two-bit HP and MP boosts the cartridge keeps in the top of the record's
-// maximum HP and MP words (0-3 each), which the port keeps no field for.
+// sixteen it is, whose spells are being learned (one of the first twelve characters) and the battle's
+// magic points.
 struct RecordScenario {
     game::CharacterRecord record;
     std::size_t recordIndex = 0;
     CharacterPropId actor = CharacterPropId::TERRA;
     game::SpellProgress spells;
     std::uint8_t magicPoints = 0;
-    std::uint8_t hpBoostBits = 0;
-    std::uint8_t mpBoostBits = 0;
 };
 
 // What a level-up leaves of the record, as the same fields on both sides.
@@ -33,8 +31,8 @@ struct LevelUpResult {
     std::uint8_t level = 0;
     std::uint16_t maxHp = 0;
     std::uint16_t maxMp = 0;
-    std::uint8_t hpBoostBits = 0;
-    std::uint8_t mpBoostBits = 0;
+    MaxBoost hpBoost = MaxBoost::None;
+    MaxBoost mpBoost = MaxBoost::None;
     std::uint8_t vigor = 0;
     std::uint8_t speed = 0;
     std::uint8_t stamina = 0;
@@ -42,7 +40,7 @@ struct LevelUpResult {
 };
 
 // The port's level-up of the scenario's record (battle::levelUp), on the US cartridges' MP curve,
-// with the boosts carried through as the scenario has them.
+// with the record's boosts as the level-up leaves them.
 [[nodiscard]] LevelUpResult portLevelUp(const RecordScenario& scenario);
 
 [[nodiscard]] std::string differences(const LevelUpResult& port, const LevelUpResult& guest);
@@ -62,8 +60,8 @@ struct SpellLearningResult {
 // The scenarios the level-up sweep draws, from the same seed: one of the sixteen records at a level
 // from 1 to 98, its maximum HP up to 9,999 and maximum MP up to 999 (each often within a level's gain
 // of its cap), its vigor, speed, stamina and magic power up to 128 (often 126 to 128, and now and then
-// 252 to 255, where the bonus comes round in the stat's byte), the two boosts 0-3 each, and any of the
-// 27 espers or none.
+// 252 to 255, where the bonus comes round in the stat's byte), any of the four boosts for each maximum, and
+// any of the 27 espers or none.
 [[nodiscard]] RecordScenario drawLevelUpScenario(std::mt19937& rng);
 
 // The scenarios the esper-learning sweep draws, from the same seed: one of the first twelve

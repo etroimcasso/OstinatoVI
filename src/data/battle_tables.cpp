@@ -1,7 +1,11 @@
 #include "data/battle_tables.h"
 
+#include <array>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
+
+#include "data/battle_commands.h"
 
 namespace ostinato {
 
@@ -54,6 +58,16 @@ static_assert(itemTypeOrder(),
 static_assert(characterOrder(),
               "kDesperationAttacks must be in character order");
 
+constexpr std::size_t kBitsInAByte = 8;
+
+// Bit n % 8 of byte n / 8 of the sixteen bytes a pick test reads from its
+// table's start.
+bool pickTestAllows(std::span<const std::uint8_t, kRandomPickTestedBytes> table, BattleCommandId command) {
+    const auto n = static_cast<std::uint8_t>(command);
+    assert((n & kRemovedCommandBit) == 0 && "the pick skips a removed row before it tests");
+    return (table[n / kBitsInAByte] & (1u << (n % kBitsInAByte))) != 0;
+}
+
 }  // namespace
 
 BattleBackgroundId danceBackground(DanceId dance) {
@@ -92,6 +106,42 @@ AttackId desperationAttack(CharacterId character) {
     const auto i = static_cast<std::size_t>(character);
     assert(i < kDesperationAttacks.size() && "character out of range");
     return kDesperationAttacks[i].attack;
+}
+
+MagicOrderRun compiledMagicOrderRun() {
+    static const std::array<std::uint8_t, kMagicOrderRunBytes> run = [] {
+        std::array<std::uint8_t, kMagicOrderRunBytes> bytes{};
+        std::size_t at = 0;
+        for (const auto* band : {&kBlackMagicOrder, &kEffectMagicOrder, &kWhiteMagicOrder}) {
+            for (const MagicOrderOffsetEntry& entry : *band) {
+                bytes[at++] = static_cast<std::uint8_t>(entry.offset);
+            }
+        }
+        return bytes;
+    }();
+    return run;
+}
+
+RandomPickRun compiledRandomPickRun() {
+    static const std::array<std::uint8_t, kRandomPickRunBytes> run = [] {
+        std::array<std::uint8_t, kRandomPickRunBytes> bytes{};
+        std::size_t at = 0;
+        for (const BattleCommandSet* table : {&kConfusedAllowedCommands, &kBerserkAllowedCommands}) {
+            for (const std::uint8_t byte : table->bytes) {
+                bytes[at++] = byte;
+            }
+        }
+        return bytes;
+    }();
+    return run;
+}
+
+bool confusedPickAllows(RandomPickRun run, BattleCommandId command) {
+    return pickTestAllows(run.first<kRandomPickTestedBytes>(), command);
+}
+
+bool berserkPickAllows(RandomPickRun run, BattleCommandId command) {
+    return pickTestAllows(run.subspan<sizeof(BattleCommandSet)>(), command);
 }
 
 }  // namespace ostinato

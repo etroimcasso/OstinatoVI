@@ -13,30 +13,23 @@
 
 #include "battle/battler_set.h"
 #include "battle/rewards.h"
+#include "data/level_up.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
 #include "ostinato/character_prop_id.h"
 #include "ostinato/monster_id.h"
 
-#include "scenarios/common/graphics_commands.h"
+#include "cartridge/calls.h"
+#include "cartridge/graphics_commands.h"
+#include "cartridge/lay/laid.h"
 
 namespace ostinato::trace {
 
-// One call the battle program made to the graphics program (ExecBtlGfx, $C2:6411), as the call
-// found the cells the graphics program reads: the command, the party slot it is for ($7E:0010), the
-// first five bytes of the battle script ($7E:2D6E — a message is script command 2, the message, and
-// the script's end in the fifth), the item record an obtained item is handed over in ($7E:2E72) and
-// the four message variables, three bytes each ($7E:2F35).
-struct GraphicsCall {
-    std::uint8_t command = 0;
-    std::uint8_t slot = 0;
-    std::array<std::uint8_t, 5> script{};
-    std::array<std::uint8_t, 5> item{};
-    std::array<std::uint8_t, 12> messageVariables{};
-};
+using cartridge::GraphicsCall;
+using cartridge::PartyCells;
 
 // The graphics command that plays the battle script, and the script command that shows a message.
-using graphics::kPlayBattleScript;
+using cartridge::graphics::kPlayBattleScript;
 inline constexpr std::uint8_t kShowMessageScriptCommand = 0x02;
 
 // A battle message as the player reads it: the message, and the numbers its text shows — its first
@@ -53,14 +46,6 @@ struct MessageShown {
 // message. Throws std::logic_error for a message whose variables this table does not name.
 [[nodiscard]] std::optional<MessageShown> messageShown(const GraphicsCall& call);
 
-// The party as the cartridge keeps it in its cells: game::Party, and the bits of those cells the
-// port keeps no field for — each record's two-bit HP and MP boosts (the top of its maximum HP and MP
-// words).
-struct PartyCells {
-    game::Party party;
-    std::array<std::uint8_t, game::kCharacterRecords> hpBoostBits{};
-    std::array<std::uint8_t, game::kCharacterRecords> mpBoostBits{};
-};
 
 // The win's flags, as the cells the win keeps them in: the curse dispelled, magic points earned, a
 // Cat Hood counted, a technique and a blitz told of, and whether the party has magicite (battle
@@ -109,12 +94,13 @@ struct RewardResult {
 // The port's side of each step over the same scenario: the share added to the record's experience
 // (battle::addExperience); the spells the record's equipment teaches (battle::learnFromEquipment); the
 // levels the record reaches, each with the abilities it teaches and the messages the win shows for
-// them (battle::reachEarnedLevels); the abilities of the scenario's actor at the scenario's level, with
-// their messages (battle::learnLevelAbilities); and the rages of the six monster slots
-// (battle::learnRages).
+// them (battle::reachEarnedLevels), its need worked out of the experience run `run` (the cartridge's,
+// levelUpExpRunOf() in scenarios/battle/start.h, or compiledLevelUpExpRun()); the abilities of the
+// scenario's actor at the scenario's level, with their messages (battle::learnLevelAbilities); and the
+// rages of the six monster slots (battle::learnRages).
 [[nodiscard]] RewardResult portAddExperience(const RewardScenario& scenario);
 [[nodiscard]] RewardResult portLearnFromEquipment(const RewardScenario& scenario);
-[[nodiscard]] RewardResult portLevelUps(const RewardScenario& scenario);
+[[nodiscard]] RewardResult portLevelUps(const RewardScenario& scenario, LevelUpExpRun run);
 [[nodiscard]] RewardResult portLearnAbilities(const RewardScenario& scenario);
 [[nodiscard]] RewardResult portLearnRages(const RewardScenario& scenario);
 
@@ -134,11 +120,12 @@ struct RewardResult {
 //   item, the Cursed Shield often, the shield's count often at 254 or 255, any magic points.
 // - drawLevelScenario: any of the sixteen actors at a level from 1 to 99, its experience from just
 //   under its next level to several levels past it, an esper or none, "gained a level" still to be
-//   told or not.
+//   told or not; one draw in eight at a level of 0, its experience just under that level's need, at
+//   it or up to 1,000 past it, or any three bytes. Every need is worked out of `run`.
 // - drawRageScenario: each of the six monster slots empty, a monster numbered below 256 or one above.
 [[nodiscard]] RewardScenario drawExperienceScenario(std::mt19937& rng);
 [[nodiscard]] RewardScenario drawEquipmentScenario(std::mt19937& rng);
-[[nodiscard]] RewardScenario drawLevelScenario(std::mt19937& rng);
+[[nodiscard]] RewardScenario drawLevelScenario(std::mt19937& rng, LevelUpExpRun run);
 [[nodiscard]] RewardScenario drawRageScenario(std::mt19937& rng);
 
 // One case of the ability walk, which takes every actor 0-15 at every level 1-99 over three spell

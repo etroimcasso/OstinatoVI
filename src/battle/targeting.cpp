@@ -21,7 +21,6 @@ namespace {
 
 // A party member is off the field when dead; a monster also when petrified or a zombie.
 const StatusSet kCharacterFallen = StatusSet::of(StatusId::DEAD);
-const StatusSet kMonsterFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
 
 // The statuses that keep the target of a blow from being covered or a battler from covering it.
 const StatusSet kCannotCover =
@@ -68,7 +67,7 @@ const ItemProperties& aimItem(AttackInFlight& attack, ItemId item) {
     attack.scratch.lastItem = item;
     const ItemProperties& properties = getItemProperties(item);
     attack.targeting = properties.targeting;
-    if (!itemStatuses(properties).hasAny(StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE))) {
+    if (!itemStatuses(properties).hasAny(kFallen)) {
         attack.rules.mayTargetTheFallen = false;
     }
     return properties;
@@ -260,6 +259,8 @@ bool initTargeting(AttackInFlight& attack, BattleCommandId command, AttackId att
         attack.rules.excludeAttacker = init.excludesTheUser();
         attack.rules.mayTargetTheFallen = init.mayTargetTheFallen();
         attack.rules.keepTargetsThatAreGone = init.keepsTargetsThatAreGone();
+        // Only a command of the menu's thirty has an aiming byte, and the compiled command properties hold those
+        // thirty rows as the cartridge does, so they are read here rather than BattleState::commandProperties.
         attack.targeting = battleCommandProperties(command).targeting;
         load = init.attackLoad();
     }
@@ -319,7 +320,7 @@ BattlerSet removeAbsentTargets(const BattleState& state, BattlerSet targets) {
             continue;
         }
         const Battler& battler = state.at(slot);
-        const StatusSet& fallen = slot.isCharacter() ? kCharacterFallen : kMonsterFallen;
+        const StatusSet& fallen = slot.isCharacter() ? kCharacterFallen : kFallen;
         if (!battler.present || battler.status.hasAny(fallen) || battler.status.has(StatusId::HIDE)) {
             targets.remove(slot);
         }
@@ -367,7 +368,7 @@ void chooseTargets(BattleState& state, AttackInFlight& attack, BattlerSlot attac
     pickOne(state, attack);
 }
 
-void coverTarget(const BattleState& state, AttackInFlight& attack, BattlerSlot attacker) {
+void coverTarget(BattleState& state, AttackInFlight& attack, BattlerSlot attacker) {
     if (!attack.canBeCritical || attack.targets.empty()) {
         return;
     }
@@ -397,7 +398,7 @@ void coverTarget(const BattleState& state, AttackInFlight& attack, BattlerSlot a
         }
         coveredAlready = true;
         attack.params.coveredAlly = covered;
-        attack.targets = BattlerSet::of(*bodyguard);
+        setAttackTargets(state, attack, BattlerSet::of(*bodyguard));
     };
 
     const Battler& target = state.at(covered);

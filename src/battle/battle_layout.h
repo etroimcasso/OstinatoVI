@@ -9,7 +9,7 @@
 // toward the other side.
 //
 //     layOutMonsters(state, content.monsterSprites);   // every monster's place, center and facing
-//     layOutParty(state, scriptedSetup);               // every party member's place, center and facing
+//     layOutParty(state);                              // every party member's place, center and facing
 //     ...
 //     turnToFaceTargets(state, script);                // as each action's script is handed out
 //
@@ -172,7 +172,7 @@ inline constexpr int kPartyCenterXPx = 120;
 inline constexpr int kAngleStraightDown = 256;
 
 // A scripted battle's setup (data/char_ai.h) stands its cast at x and y it gives in half-pixels; the
-// line's angle is twice the x past kCastAngleBase.
+// line's angle is twice the x past kCastAngleBase (BattleState::castPlaces).
 inline constexpr int kCastAngleBase = 128;
 
 // The middle of a party member's sprite is kPartyCenterOffsetPx right of and below the x and depth
@@ -208,13 +208,27 @@ void layOutMonsters(BattleState& state, const MonsterSprites& sprites);
 
 // Place every party member, all four slots whether or not anyone stands in them: its line, center
 // and side, and the way it faces as the battle starts. A party member fighting against the party
-// faces the other way. A scripted battle's setup (`scriptedSetup`) stands each of its cast that it
-// gives a place on that place's line, whatever its row.
-void layOutParty(BattleState& state, std::optional<CharAiId> scriptedSetup = std::nullopt);
+// faces the other way. The places come from the scene showTheParty() keeps (battle/party_setup.h): a
+// slot the setup's cast gives a place (BattleState::castPlaces) stands on it, whatever its row; every
+// other slot stands on its own line in the row the picture shows it in (Battler::backRowShown), the
+// Magitek train's line when the background the scene shows is the train
+// (BattleState::backgroundShown). A seat no record holds is given no cast place.
+void layOutParty(BattleState& state);
 
-// Party member `member` changes row: its line leans by its slot's back-row angle toward the row it
-// moves to, and its center moves with it.
+// Battler `member` changes row in the battle (Battler::backRow), a party member or a monster alike:
+// the Row command and R. Polarity on each target it hits. Nothing moves; the picture changes when
+// the walk plays (walkToTheOtherRow()).
 void changeRow(BattleState& state, BattlerSlot member);
+
+// Party member `member` walks to the other row in the picture (Battler::backRowShown): its line leans
+// by its slot's back-row angle toward the row it moves to, and its center moves with it. The Row
+// command's walk and R. Polarity's walk. A monster slot is left as it is.
+void walkToTheOtherRow(BattleState& state, BattlerSlot member);
+
+// R. Polarity's walk: every party member the attack was aimed at walks to the other row, unless the
+// attack bounced off it or it was shown blocking with a shield, whether the attack hit it or not.
+// `params` are the attack's once its hit check has run.
+void walkTheTargetsToTheOtherRow(BattleState& state, const AttackAnimationParams& params);
 
 // --- turning to face a target ------------------------------------------------------------------
 

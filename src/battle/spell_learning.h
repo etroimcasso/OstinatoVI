@@ -7,20 +7,20 @@
 // is learned, and holds game::SpellProgress::kSpellJustLearned until the battle's "learned" message
 // for it is shown.
 //
-//     game::SpellProgress& spells = party.spells[actor];
-//     if (record.esper) {
-//         battle::learnFromEsper(spells, *record.esper, magicPoints);
+//     if (record.esper.isEquipped()) {
+//         battle::learnFromEsper(party, actor, state.esperProperties[record.esper.number()], magicPoints);
 //     }
 //
 // The behavior, and the line in the original each rule comes from, is specified in
 // docs/contracts/battle_espers.md.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
+#include "data/esper_properties.h"
 #include "game/character_record.h"
 #include "ostinato/attack_id.h"
-#include "ostinato/esper_id.h"
 
 namespace ostinato::battle {
 
@@ -35,9 +35,12 @@ namespace ostinato::battle {
 bool addSpellProgress(game::SpellProgress& progress, AttackId spell, std::uint8_t learnRate,
                       std::uint8_t magicPoints);
 
-// The five spells `esper` teaches (getEsperProperties() in data/esper_properties.h), each learned
-// further in the esper's order through addSpellProgress(); an empty slot is passed over. Returns
-// true when any of the five calls did.
-bool learnFromEsper(game::SpellProgress& progress, EsperId esper, std::uint8_t magicPoints);
+// The five spells `esper` teaches, each learned further by learner `learner` (0-11) in the esper's order:
+// a slot whose spell byte is 255 is passed over, and any other spell byte raises byte
+// 54 × learner + spell of the party's spell progress (game/spell_progress_place.h) by the same rule as
+// addSpellProgress(). A spell byte of 54 or more raises a byte of another learner's progress, or one of the
+// party's bytes after the twelve learners' (the Morph supply, the SwdTechs' names, the configuration, the
+// window palettes, ...). Returns true when any of the five raised its byte.
+bool learnFromEsper(game::Party& party, std::size_t learner, const EsperProperties& esper, std::uint8_t magicPoints);
 
 }  // namespace ostinato::battle

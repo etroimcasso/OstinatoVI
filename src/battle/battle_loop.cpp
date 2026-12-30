@@ -32,7 +32,6 @@ constexpr std::uint8_t kBlackBeltBelow = 192;
 
 constexpr int kAlliesForShadowOrGau = 2;
 
-const StatusSet kFallen = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
 const StatusSet kKeepsTheMenuShut =
     StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE, StatusId::SLEEP, StatusId::CONFUSE,
                   StatusId::BERSERK, StatusId::DANCE, StatusId::HIDE, StatusId::RAGE);
@@ -98,11 +97,12 @@ void replaceMimic(BattleState& state, BattlerSlot slot, CommandAction& entry) {
     }
 }
 
-// The command as it will run. A command whose user's statuses changed since it was chosen loses
-// its targets, to be aimed again. An Imp using a command an Imp cannot use fights instead, for no
-// MP, at one target chosen at random from those it had, never one on its own side unless that one
-// fights for the other side.
+// The command as it will run, its targets loaded as the ones being made. A command whose user's
+// statuses changed since it was chosen loses its targets, to be aimed again. An Imp using a command an
+// Imp cannot use fights instead, for no MP, at one target chosen at random from those it had, never one
+// on its own side unless that one fights for the other side.
 Action prepareAction(BattleState& state, std::optional<BattlerSlot> actor, Action action, bool reaimIfChanged) {
+    loadTargetsBeingMade(state, action);
     auto* command = std::get_if<CommandAction>(&action);
     if (command == nullptr || !actor) {
         return action;
@@ -110,11 +110,13 @@ Action prepareAction(BattleState& state, std::optional<BattlerSlot> actor, Actio
     if (reaimIfChanged && command->command != BattleCommandId::MAGITEK && state.statusChanged.has(*actor)) {
         state.statusChanged.remove(*actor);
         command->targets = {};
+        loadTargetsBeingMade(state, command->targets);
     }
-    if (!state.at(*actor).status.has(StatusId::IMP)) {
+    // An Imp's command past the menu's, or one an Imp can use, keeps its MP cost and its aim (:410-420).
+    if (!state.at(*actor).status.has(StatusId::IMP) || !isMenuCommand(command->command)) {
         return action;
     }
-    if (battleCommandProperties(command->command).flags.has(BattleCommandFlags::IMP)) {
+    if (state.commandProperties[static_cast<std::size_t>(command->command)].flags.has(BattleCommandFlags::IMP)) {
         return action;
     }
     command->mpCost = 0;
@@ -131,6 +133,7 @@ Action prepareAction(BattleState& state, std::optional<BattlerSlot> actor, Actio
     command->attack = AttackId{};
     const auto target = state.rng.pickFrom(targets);
     command->targets = target ? BattlerSet::of(*target) : BattlerSet{};
+    loadTargetsBeingMade(state, command->targets);
     return action;
 }
 
@@ -151,6 +154,14 @@ void survivesInTheAir(Battler& battler) {
 }
 
 }  // namespace
+
+// UpdateCharGfxBuf's status words (:15269-15272): the four party slots', whoever sits in them.
+void copyStatusesForThePresentation(BattleState& state) {
+    for (int position = 0; position < kPartySlots; ++position) {
+        state.statusesForThePresentation[static_cast<std::size_t>(position)] =
+            state.at(BattlerSlot::character(position)).status;
+    }
+}
 
 void checkTheFallen(BattleState& state, ActionExecutor& executor) {
     forEachSlotLastFirst([&](BattlerSlot slot) {
@@ -188,6 +199,8 @@ void checkTheFallen(BattleState& state, ActionExecutor& executor) {
         }
     });
     forEachSlotLastFirst([&](BattlerSlot slot) { executor.clearControl(state, slot); });
+    // The checks end by telling the presentation the party's statuses (:1116).
+    copyStatusesForThePresentation(state);
 }
 
 namespace {
@@ -205,6 +218,8 @@ void checkCounterattacks(BattleState& state) {
             answerTo = BattlerSet::of(*battler.lastAttacker);
             state.attackedThisStep.add(slot);
         }
+        // The battler it would answer, or none, is left as the targets being made (CheckRetal :12532-12543).
+        loadTargetsBeingMade(state, answerTo);
         if (!state.diedAwaitingCounter.has(slot) && (state.counterattackRunning || answerTo.empty())) {
             return;
         }
@@ -311,7 +326,7 @@ void cancelMenu(BattleState& state, BattlerSlot slot) {
     battler.takesMenuInput = false;
     battler.inBattleMenu = false;
     if (slot.isCharacter()) {
-        state.requests.push_back(CloseBattleMenu{.character = slot});
+        closeBattleMenu(state, slot);
     }
 }
 
@@ -448,6 +463,10 @@ void runCommand(BattleState& state, ActionExecutor& executor, std::optional<Batt
         state.scratch.finalTargets = asCommand->targets;
     }
     std::vector<BattleScriptCommand> script = executor.execute(state, actor, action);
+    // A jump past a table ends the step where it is: the cartridge runs the battle on from the step's start.
+    if (state.handedToTheCartridge) {
+        return;
+    }
     checkTheFallen(state, executor);
     checkCounterattacks(state);
     markFallenMonsters(state);
@@ -456,10 +475,10 @@ void runCommand(BattleState& state, ActionExecutor& executor, std::optional<Batt
 
 // Mimic remembers a character's command, if it is one Mimic can copy.
 void rememberForMimic(BattleState& state, BattlerSlot actor, const std::optional<CommandAction>& command) {
-    if (actor.isMonster() || !command) {
+    if (actor.isMonster() || !command || !isMenuCommand(command->command)) {
         return;
     }
-    if (!battleCommandProperties(command->command).flags.has(BattleCommandFlags::MIMIC)) {
+    if (!state.commandProperties[static_cast<std::size_t>(command->command)].flags.has(BattleCommandFlags::MIMIC)) {
         return;
     }
     CommandAction remembered{.command = command->command, .attack = command->attack,
@@ -591,6 +610,7 @@ void counterattack(BattleState& state, ActionExecutor& executor, BattlerSlot slo
 // The first action of the line that runs before anything else.
 void runImmediate(BattleState& state, ActionExecutor& executor) {
     Action action = takeImmediateAction(state);
+    loadTargetsBeingMade(state, action);
     state.counterattackRunning = true;
     runCommand(state, executor, std::nullopt, action, ScriptResume::FinishImmediate);
 }
@@ -599,6 +619,8 @@ void runImmediate(BattleState& state, ActionExecutor& executor) {
 // what it already chose, or its AI's turn.
 void prepareTurn(BattleState& state, ActionExecutor& executor, BattlerSlot slot) {
     Battler& battler = state.at(slot);
+    // The pass starts with no targets being made (QueueAction :489-490).
+    state.targetsBeingMade = TargetsBeingMade{};
     if (!battler.advanceWait) {
         battler.advanceWait = 0;
     }
@@ -645,7 +667,7 @@ void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot 
     }
     // A command past the menu's thirty — the Roulette target's, and the battle's own — plays no stance and
     // is no Jump (:5747-5749).
-    if (static_cast<std::size_t>(command->command) >= kCommandAdvanceWait.size()) {
+    if (!isMenuCommand(command->command)) {
         return;
     }
     if (command->command == BattleCommandId::JUMP) {
@@ -658,12 +680,16 @@ void startAdvanceWait(BattleState& state, ActionExecutor& executor, BattlerSlot 
         }
         state.awayFromTheField.add(slot);
         battler.status.set(StatusId::HIDE);
+        // The leap tells the presentation the party's statuses at once (:5770-5773).
+        copyStatusesForThePresentation(state);
     } else if (slot.isMonster()) {
         return;
     }
     // LEGACY VERBATIM (docs/Bugs.md): a Jump's stance faces whatever the top place of the waiting
     // actions holds (_gaugefull :5773-5779), which is the Jump's own targets only when the Jump holds it.
     const BattlerSet faced = command->command == BattleCommandId::JUMP ? state.topActionSlot.targets : command->targets;
+    // The stance loads what it faces as the targets being made (:5779-5780).
+    state.targetsBeingMade = TargetsBeingMade{.characters = faced.characters.bits, .monsters = faced.monsters.bits};
     waitForScript(state, {ReadyStance{.actor = slot, .command = command->command, .targets = faced}},
                   ScriptWait{.resume = ScriptResume::NextStep});
 }
@@ -749,7 +775,12 @@ EndCheck checkBattleEnd(BattleState& state) {
             return end(state, BattleEnded{.reason = BattleEndReason::FinalBattleNextStage, .nextFormation = next});
         }
     }
-    if (const auto gau = partyMember(state, CharacterPropId::GAU); gau && std::exchange(state.gauMayAppear, false)) {
+    const auto gau = partyMember(state, CharacterPropId::GAU);
+    const bool gauMayAppear = gau && state.fieldFlags.gauMayAppear();
+    if (gau) {
+        state.fieldFlags.clearGauMayAppear();
+    }
+    if (gauMayAppear) {
         if (state.rng.next() < kGauAppearsBelow && (state.gauObtained || state.allyCount >= kAlliesForShadowOrGau)) {
             state.joiningAfterAction.add(*gau);
             state.at(*gau).actsAsEnemy = true;
@@ -764,12 +795,10 @@ EndCheck checkBattleEnd(BattleState& state) {
             !state.shadowStays && state.shadowAvailable) {
             state.shadowAvailable = false;
             state.shadowLeftParty = true;
-            // His record leaves the party and gives up its esper there and then (RemoveChar :11879-11885
-            // clears the whole party byte; :11993-11996), before the battle event plays.
-            if (const std::optional<std::size_t> record = state.at(*shadow).record) {
-                state.party.membership[*record] = game::PartyMembership{};
-                state.party.characters[*record].esper.reset();
-            }
+            // He leaves the party through his record index and his record gives up its esper there and then
+            // (RemoveChar :11879-11885; :11993-11996, through his record offset), before the battle event plays.
+            removeFromTheParty(state.party, state.at(*shadow).recordIndex);
+            state.recordOf(*shadow).esper = EquippedEsper::none();
             state.at(*shadow).present = false;
             state.noVictoryFanfare = true;
             addImmediateAction(state, BattleEventAction{.event = kShadowLeavesEvent});
@@ -780,6 +809,8 @@ EndCheck checkBattleEnd(BattleState& state) {
 }
 
 // --- the loop -----------------------------------------------------------------------------------
+
+void continueLoopStep(BattleState& state, ActionExecutor& executor);
 
 // What runs as one loop step after the frame boundary. Each branch that starts something ends
 // the step.
@@ -814,8 +845,22 @@ void runLoopStep(BattleState& state, ActionExecutor& executor) {
     }
     if (std::exchange(state.monsterListChanged, false)) {
         refreshRunDifficulty(state);
-        state.requests.push_back(RefreshMonsterNames{});
+        // The graphics program draws the list again and spends a frame on it when the data just built differs from
+        // the names it last drew and no menu window is open (UpdateMonsterNames btlgfx_main.asm:321-337); the clock
+        // runs on that frame before the rest of the pass, so the pass waits it out.
+        const bool draws = state.monsterNameData != state.monsterNamesDrawn && !state.menuWindowOpen;
+        state.requests.push_back(RefreshMonsterNames{.takesAFrame = draws});
+        if (draws) {
+            state.monsterNamesDrawn = state.monsterNameData;
+            state.waitingForScript = ScriptWait{.resume = ScriptResume::AfterTheNamesRefresh};
+            return;
+        }
     }
+    continueLoopStep(state, executor);
+}
+
+// The rest of a loop step past the monsters' name update (:125 on).
+void continueLoopStep(BattleState& state, ActionExecutor& executor) {
     state.runActionQueued = false;
     if (checkBattleEnd(state) != EndCheck::Continue) {
         return;
@@ -856,6 +901,7 @@ void finishCommand(BattleState& state, ActionExecutor& executor, const ScriptWai
             break;
         case ScriptResume::FinishImmediate:
         case ScriptResume::NextStep:
+        case ScriptResume::AfterTheNamesRefresh:  // stepBattle() continues the pass instead
             break;
     }
 }
@@ -871,12 +917,42 @@ void beginNextStep(BattleState& state) {
 
 }  // namespace
 
+void enterTheLoop(BattleState& state) {
+    state.rng.advance();
+}
+
+MonsterNameLines monsterNameLines(const BattleState& state) {
+    MonsterNameLines lines{};
+    for (int position = 0; position < kMonsterSlots; ++position) {
+        const BattlerSlot slot = BattlerSlot::monster(position);
+        const Battler& battler = state.at(slot);
+        if (!battler.present || state.monstersFallen.has(slot) || !state.countedInBattle.has(slot) ||
+            battler.status.hasAny(kFallen) || battler.nameHidden || !battler.nameGroup) {
+            continue;
+        }
+        // An empty line takes the name with one alive (:15229-15237); a line holding it counts one more (:15238-15241).
+        for (MonsterNameLine& line : lines) {
+            if (!line.name) {
+                line = MonsterNameLine{.name = battler.nameGroup, .alive = 1};
+                break;
+            }
+            if (*line.name == *battler.nameGroup) {
+                ++line.alive;
+                break;
+            }
+        }
+    }
+    return lines;
+}
+
 std::optional<BattleOutcome> stepBattle(BattleState& state, ActionExecutor& executor) {
     if (state.outcome) {
         return state.outcome;
     }
     if (const auto wait = std::exchange(state.waitingForScript, std::nullopt)) {
-        if (wait->resume != ScriptResume::NextStep) {
+        if (wait->resume == ScriptResume::AfterTheNamesRefresh) {
+            continueLoopStep(state, executor);
+        } else if (wait->resume != ScriptResume::NextStep) {
             finishCommand(state, executor, *wait);
         }
     } else {
@@ -935,9 +1011,6 @@ void refreshRunDifficulty(BattleState& state) {
         }
     }
     int difficulty = 0;
-    // The names listed, a line per name, in the order the monsters are counted.
-    std::array<std::optional<MonsterId>, kMonsterNameLines> names{};
-    state.monsterNamesListed = 0;
     for (int position = 0; position < kMonsterSlots; ++position) {
         const BattlerSlot slot = BattlerSlot::monster(position);
         const Battler& battler = state.at(slot);
@@ -950,18 +1023,12 @@ void refreshRunDifficulty(BattleState& state) {
             state.escapeBlockedByMonster = true;
         }
         difficulty += battler.monsterFlags.has(MonsterBattleFlag::HARDER_TO_RUN) ? 6 : 2;
-        if (battler.nameHidden || !battler.nameGroup) {
-            continue;
-        }
-        for (std::optional<MonsterId>& line : names) {
-            if (!line) {
-                line = battler.nameGroup;
-                ++state.monsterNamesListed;
-                break;
-            }
-            if (*line == *battler.nameGroup) {
-                break;
-            }
+    }
+    state.monsterNameData = monsterNameLines(state);
+    state.monsterNamesListed = 0;
+    for (const MonsterNameLine& line : state.monsterNameData) {
+        if (line.name) {
+            ++state.monsterNamesListed;
         }
     }
     if (state.battleType == BattleType::Side || state.preemptive) {

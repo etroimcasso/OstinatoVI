@@ -413,6 +413,8 @@ bool mindBlast(BattleState& state, AttackInFlight& attack, BattlerSlot, BattlerS
     return false;
 }
 
+// R. Polarity: each target hit changes row in the battle. The attack's animation walks the party
+// members it was aimed at in the picture (walkTheTargetsToTheOtherRow(), as the attack resolves).
 bool rPolarity(BattleState& state, AttackInFlight&, BattlerSlot, BattlerSlot target, BattleScriptBuilder&) {
     changeRow(state, target);
     return false;
@@ -488,7 +490,7 @@ bool doomsTheUndead(BattleState& state, AttackInFlight& attack, BattlerSlot, Bat
         return false;
     }
     battler.statusesToSet.set(StatusId::HIDE);
-    attack.targets = BattlerSet::of(target);
+    setAttackTargets(state, attack, BattlerSet::of(target));
     addImmediateAction(state, MonsterVisibilityAction{.mode = MonsterVisibilityMode::ReviveAtFullHp,
                                                       .monsters = BattlerSet::of(target),
                                                       .type = MonsterEntranceType::FADE_IN_CHECKERED});

@@ -182,6 +182,7 @@ TEST(AiEffectTest, RecruitingGauPutsTheBattlersRecordInThePartyAtItsSlot) {
     EffectRun r;
     const BattlerSlot gau = BattlerSlot::character(2);
     r.state.at(gau).record = 11;
+    r.state.at(gau).recordIndex = battle::RecordIndex::ofRecord(11);
     r.state.party.currentParty = 2;
     r.state.party.membership[11] = {.party = 0, .slot = 0, .backRow = true, .enabled = false, .visible = true};
     r.run(AiEffect::RecruitGau, {}, {}, gau);
@@ -197,6 +198,7 @@ TEST(AiEffectTest, RecruitingGauLeavesAnInvisibleRecordInvisible) {
     EffectRun r;
     const BattlerSlot gau = BattlerSlot::character(0);
     r.state.at(gau).record = 11;
+    r.state.at(gau).recordIndex = battle::RecordIndex::ofRecord(11);
     r.state.party.membership[11] = {.party = 0, .slot = 3, .backRow = false, .enabled = false, .visible = false};
     r.run(AiEffect::RecruitGau, {}, {}, gau);
     EXPECT_TRUE(r.state.party.membership[11].enabled);

@@ -11,6 +11,7 @@
 
 #include "battle/attack.h"
 #include "battle/battle_hooks.h"
+#include "battle/battle_layout.h"
 #include "battle/command_executor.h"
 #include "battle/commands.h"
 #include "battle/targeting.h"
@@ -222,6 +223,20 @@ TEST(AttackFrame, AMutedCastersSpellFizzles) {
     EXPECT_EQ(state.at(kTerra).mp, 50);
 }
 
+TEST(AttackFrame, AMutedMonstersQueuedSpellFizzlesWithTheTargetsBeingMadeCleared) {
+    // ExecAttack :8070-8076 clears $B8-$B9 for the AI's queued command, and the fizzle (:8077-8093)
+    // leaves before the final store (:8106-8107) writes them again.
+    BattleState state = armedBattle();
+    state.at(kGuard).mp = 50;
+    state.at(kGuard).status.set(StatusId::SILENCE);
+    state.targetsBeingMade = battle::TargetsBeingMade{.characters = 0x05, .monsters = 0x21};
+    battle::AttackHooks hooks;
+    const auto script = cast(state, hooks, kGuard, AttackId::FIRE, BattlerSet::of(kTerra), 4,
+                             [](AttackInFlight& attack) { attack.queuedCommand = battle::kRouletteCommand; });
+    ASSERT_EQ(countOf<battle::PoseReset>(script), 1);
+    EXPECT_EQ(state.targetsBeingMade, (battle::TargetsBeingMade{}));
+}
+
 TEST(AttackFrame, AnImpFizzlesUnlessItCastsImp) {
     BattleState state = armedBattle();
     state.at(kTerra).mp = 50;
@@ -346,6 +361,7 @@ TEST(AttackFrame, AMonstersSpecialAttackShowsItsNameAndItsBand) {
     BattleState state = armedBattle();
     battle::Battler& guard = state.at(kGuard);
     guard.monster = MonsterId{7};
+    guard.fightsAs = MonsterId{7};
     guard.specialAttack = MonsterSpecialAttack::damageBoost(2);
     guard.specialAttackAnimation = MonsterAttackAnimation::WING;
     RecordingHooks hooks;
@@ -414,7 +430,7 @@ TEST(AttackFrame, ASpecialWithNoMonsterIsNamedForNone) {
 TEST(AttackFrame, ARagingMembersSpecialIsTheRageMonstersAfterTheRageEnds) {
     BattleState state = specialAttackBattle();
     battle::Battler& terra = state.at(kTerra);
-    terra.rage = MonsterId::LOBO;
+    terra.fightsAs = MonsterId::LOBO;
     battle::setRage(state, kTerra);
     terra.status.clear(StatusId::RAGE);
     const auto script = fightWith(state, AttackId::SPECIAL);
@@ -496,6 +512,38 @@ TEST(AttackFrame, DamageIsHalvedAcrossTwoTargetsAndFromTheBackRow) {
     rngWhere(state, {any, atLeast(8)});
     fight(state, hooks, kTerra, BattlerSet::of(kGuard));
     EXPECT_EQ(hooks.damageAtScale.back(), 100);
+}
+
+// R. Polarity's animation walks every party member it was aimed at to the other row in the picture
+// (InitAnim btlgfx_main.asm:25747-25767, script 411's $80/$54 :30661-30673), and its effect turns the
+// battle's row of each target it hit (TargetEffect_2b battle_main.asm:9280-9285).
+TEST(AttackFrame, RPolarityWalksThePartyMembersItWasAimedAtToTheOtherRow) {
+    BattleState state = armedBattle();
+    battle::layOutParty(state);
+    state.at(kGuard).mp = 50;
+    const battle::PartyPlace terraFront = state.at(kTerra).partyPlace;
+    battle::BattleHooks hooks;
+    const auto script = cast(state, hooks, kGuard, AttackId::R_POLARITY,
+                             BattlerSet::of(kTerra) | BattlerSet::of(kLocke), 20);
+    ASSERT_EQ(animations(script).size(), 1u);
+    for (const BattlerSlot member : {kTerra, kLocke}) {
+        EXPECT_TRUE(state.at(member).backRow) << member.position();
+        EXPECT_TRUE(state.at(member).backRowShown) << member.position();
+    }
+    EXPECT_NE(state.at(kTerra).partyPlace, terraFront);
+    EXPECT_EQ(state.at(kTerra).center, battle::partyMemberCenter(state.at(kTerra).partyPlace));
+}
+
+TEST(AttackFrame, RPolarityWithoutTheMpWalksNoOne) {
+    BattleState state = armedBattle();
+    battle::layOutParty(state);
+    state.at(kGuard).mp = 2;
+    battle::BattleHooks hooks;
+    cast(state, hooks, kGuard, AttackId::R_POLARITY, BattlerSet::of(kTerra) | BattlerSet::of(kLocke), 20);
+    for (const BattlerSlot member : {kTerra, kLocke}) {
+        EXPECT_FALSE(state.at(member).backRow) << member.position();
+        EXPECT_FALSE(state.at(member).backRowShown) << member.position();
+    }
 }
 
 TEST(AttackFrame, MorphAndBerserkRaiseTheMultiplier) {
@@ -593,27 +641,64 @@ TEST(AttackFrame, ATargetTheEffectMissesTakesNoDamage) {
 }
 
 TEST(AttackFrame, TheCommandsEarlierTargetsGatherEveryAttacksTargets) {
+    BattleState state = makeAimableBattle();
     AttackInFlight attack;
     attack.targets = BattlerSet::of(kGuard);
-    battle::rememberTargets(attack);
+    battle::rememberTargets(state, attack);
     attack.targets = BattlerSet::of(kSoldier);
-    battle::rememberTargets(attack);
+    battle::rememberTargets(state, attack);
     EXPECT_EQ(attack.scratch.earlierTargets, BattlerSet::of(kGuard) | BattlerSet::of(kSoldier));
     EXPECT_EQ(attack.scratch.currentTargets, BattlerSet::of(kSoldier));
     attack.scratch.randomizeTargets = true;
     attack.targets = BattlerSet::of(kTerra);
-    battle::rememberTargets(attack);
+    battle::rememberTargets(state, attack);
     EXPECT_EQ(attack.targets, BattlerSet::of(kSoldier));
+    // The targets taken back are the targets being made (_setupoldtarget :9074-9075).
+    EXPECT_EQ(state.targetsBeingMade, (battle::TargetsBeingMade{.characters = 0, .monsters = BattlerSet::of(kSoldier).monsters.bits}));
 }
 
 TEST(AttackFrame, DamageModificationOffStillRemembersTheTargets) {
     // Item and GP Rain turn damage modification off and keep their own targets.
+    BattleState state = makeAimableBattle();
     AttackInFlight attack;
     attack.scratch.damageModification = false;
     attack.targets = BattlerSet::of(kGuard);
-    battle::rememberTargets(attack);
+    battle::rememberTargets(state, attack);
     EXPECT_EQ(attack.targets, BattlerSet::of(kGuard));
     EXPECT_EQ(attack.scratch.currentTargets, BattlerSet::of(kGuard));
+}
+
+// Inside an attack the targets being made are the attack's live targets: the aim writes them (ChooseTarget from
+// CalcAttackEffect :8152), so an action a target effect makes stores the targets as aimed. A single-target Scan cast
+// at two monsters reports on the one the aim picked.
+TEST(AttackFrame, AScanMadeInsideTheAttackStoresTheTargetsAsAimed) {
+    BattleState state = armedBattle();
+    state.targetsBeingMade = battle::TargetsBeingMade{.characters = 0x05, .monsters = 0x21};
+    battle::BattleHooks hooks;
+    cast(state, hooks, kTerra, AttackId::SCAN, BattlerSet::of(kGuard) | BattlerSet::of(kSoldier));
+    ASSERT_EQ(state.immediateActions.size(), 1u);
+    const auto& scan = std::get<battle::ScanAction>(state.immediateActions.front());
+    const BattlerSet picked = BattlerSet::of(scan.target);
+    EXPECT_TRUE(scan.target == kGuard || scan.target == kSoldier);
+    EXPECT_EQ(scan.targetsStored, (battle::TargetsBeingMade{.characters = 0, .monsters = picked.monsters.bits}));
+    EXPECT_EQ(state.targetsBeingMade, (battle::TargetsBeingMade{.characters = 0, .monsters = picked.monsters.bits}));
+}
+
+TEST(AttackFrame, TheAimLeavesTheAttacksTargetsAsTheTargetsBeingMade) {
+    BattleState state = armedBattle(0);
+    state.targetsBeingMade = battle::TargetsBeingMade{.characters = 0x05, .monsters = 0x21};
+    RecordingHooks hooks;
+    AttackInFlight attack = battle::startAttack(CommandAction{
+        .command = BattleCommandId::FIGHT, .targets = BattlerSet::of(kGuard) | BattlerSet::of(kSoldier)});
+    BattleScriptBuilder script;
+    battle::initTargeting(attack, BattleCommandId::FIGHT, AttackId{});
+    attack.targeting = Targeting::of(TargetFlags::INIT_ALL);
+    attack.record.traits.set(AttackTrait::PHYSICAL);
+    attack.record.flags2.set(AttackFlag2::UNDODGEABLE);
+    battle::resolveAttack(state, hooks, script, attack, kTerra);
+    EXPECT_EQ(attack.targets, BattlerSet::of(kGuard) | BattlerSet::of(kSoldier));
+    EXPECT_EQ(state.targetsBeingMade,
+              (battle::TargetsBeingMade{.characters = 0, .monsters = attack.targets.monsters.bits}));
 }
 
 TEST(AttackFrame, AnAttackShownPastTheCommandsIsASpecialAnimation) {

@@ -19,6 +19,7 @@
 #include "battle/battle_core.h"
 #include "battle/battle_layout.h"
 #include "battle/battle_start.h"
+#include "battle/party_setup.h"
 #include "battle_test_support.h"
 #include "data/battle_gfx_tables.h"
 #include "data/battle_tables.h"
@@ -320,19 +321,79 @@ TEST(TurnToFace, AControlledMonsterTurnsByTheWayItIsDrawn) {
     EXPECT_FALSE(state.facingRight.has(kGuard));
 }
 
-TEST(ChangeRow, APartyMembersCenterMovesWithItsRow) {
-    // CmdAnim_14 :27184-27229 moves the line 6 frames of 2 toward the new row, the back-row angle
-    // (CharRowOffsetTbl), and UpdateCharXPos :8124-8161 places the member on it.
+TEST(ChangeRow, TheBattlesRowFlipsAndNothingMoves) {
+    // Cmd_14 battle_main.asm:4064-4070 and TargetEffect_2b :9280-9285 toggle $3AA1 bit 5 alone; the
+    // picture's row and the member's place are the graphics program's.
+    BattleState state = makeBattle();
+    state.battleType = BattleType::Front;
+    battle::layOutParty(state);
+    const battle::Battler before = state.at(kTerra);
+    battle::changeRow(state, kTerra);
+    EXPECT_TRUE(state.at(kTerra).backRow);
+    EXPECT_FALSE(state.at(kTerra).backRowShown);
+    EXPECT_EQ(state.at(kTerra).partyPlace, before.partyPlace);
+    EXPECT_EQ(state.at(kTerra).center, before.center);
+    battle::changeRow(state, kGuard);
+    EXPECT_TRUE(state.at(kGuard).backRow);
+}
+
+TEST(WalkToTheOtherRow, APartyMembersCenterMovesWithTheRowShown) {
+    // CmdAnim_14 :27184-27229 and AnimCmd_80_53 :30679-30712 move the line 6 frames of 2 toward the new
+    // row, the back-row angle (CharRowOffsetTbl), $80/$54 and CmdAnim_14 toggle the row byte
+    // (:30661-30673, :27197), and UpdateCharXPos :8124-8161 places the member on it.
     BattleState state = makeBattle();
     state.battleType = BattleType::Front;
     battle::layOutParty(state);
     EXPECT_EQ(state.at(kTerra).center, (battle::BattlerCenter{.x = 203, .y = 76}));
-    battle::changeRow(state, kTerra);
-    EXPECT_TRUE(state.at(kTerra).backRow);
-    EXPECT_EQ(state.at(kTerra).center.x, battle::partyMemberX(380, 68) + 8);
-    battle::changeRow(state, kTerra);
+    battle::walkToTheOtherRow(state, kTerra);
+    EXPECT_TRUE(state.at(kTerra).backRowShown);
     EXPECT_FALSE(state.at(kTerra).backRow);
+    EXPECT_EQ(state.at(kTerra).center.x, battle::partyMemberX(380, 68) + 8);
+    battle::walkToTheOtherRow(state, kTerra);
+    EXPECT_FALSE(state.at(kTerra).backRowShown);
     EXPECT_EQ(state.at(kTerra).center.x, 203);
+    // A monster walks nowhere (:30665, :27187).
+    const battle::Battler guard = state.at(kGuard);
+    battle::walkToTheOtherRow(state, kGuard);
+    EXPECT_EQ(state.at(kGuard).backRowShown, guard.backRowShown);
+    EXPECT_EQ(state.at(kGuard).center, guard.center);
+}
+
+TEST(LayOutParty, AMemberStandsInTheRowThePictureShows) {
+    // InitCharGfxMain :8279-8334 offsets the member's angle by the party block's row byte, the
+    // graphics program's row.
+    BattleState state = makeBattle();
+    state.battleType = BattleType::Front;
+    state.at(kTerra).backRow = true;
+    state.at(kTerra).backRowShown = false;
+    battle::layOutParty(state);
+    EXPECT_EQ(state.at(kTerra).center, (battle::BattlerCenter{.x = 203, .y = 76}));
+    state.at(kTerra).backRow = false;
+    state.at(kTerra).backRowShown = true;
+    battle::layOutParty(state);
+    EXPECT_EQ(state.at(kTerra).center.x, battle::partyMemberX(380, 68) + 8);
+}
+
+TEST(WalkTheTargetsToTheOtherRow, EveryPartyMemberAimedAtButOneBouncedOffOrBlockedWithAShield) {
+    // InitAnim :25747-25767 gives the animation a thread for each target aimed at, the reflect script
+    // for a target it bounced off and the shield script for a block of type 3 in its place.
+    BattleState state = makeBattle();
+    state.battleType = BattleType::Front;
+    battle::layOutParty(state);
+    const BattlerSlot kBounced = BattlerSlot::character(1);
+    const BattlerSlot kShielded = BattlerSlot::character(2);
+    const BattlerSlot kWalks = BattlerSlot::character(3);
+    battle::AttackAnimationParams params;
+    params.targets = BattlerSet::of(kBounced) | BattlerSet::of(kShielded) | BattlerSet::of(kWalks) |
+                     BattlerSet::of(kGuard);
+    params.reflectedOff = BattlerSet::of(kBounced);
+    params.blocks[2] = battle::BlockShown::Shield;
+    battle::walkTheTargetsToTheOtherRow(state, params);
+    EXPECT_FALSE(state.at(kTerra).backRowShown);
+    EXPECT_FALSE(state.at(kBounced).backRowShown);
+    EXPECT_FALSE(state.at(kShielded).backRowShown);
+    EXPECT_TRUE(state.at(kWalks).backRowShown);
+    EXPECT_FALSE(state.at(kWalks).backRow);
 }
 
 TEST(TurnToFaceTargets, EachAnimationTurnsItsAttackerAndIsRemembered) {
@@ -384,17 +445,29 @@ TEST(TurnToFaceTargets, AfterThePartyRunsNoPartyMemberTurnsForTheRestOfTheScript
     EXPECT_TRUE(state.facingRight.has(kLocke));
 }
 
-TEST(TurnToFaceTargets, AJumpLandsFacingTheLastAnimationsTargetsNotItsOwn) {
-    // CmdAnim_16 :27536-27540 turns without setting the animation's targets first.
+// CmdAnim_16 :27536-27540 turns before anything sets the animation's targets, so the first turn is by the word the
+// last animation left; set_caster_animation :27306-27318 then takes the Jump's own targets, and the landing's
+// animation turns the jumper by them (measured on the side attack with the top slot's targets written FFFF:
+// tests/fixtures/battles/side-attack-jump-ffff.log, frame 437).
+TEST(TurnToFaceTargets, AJumpLandsTurningByTheLastAnimationsTargetsAndThenByItsOwn) {
+    // The last word names the soldier, on the right; the Jump's own targets none: the first turn stands.
     BattleState state = pincer();
     const std::vector<BattleScriptCommand> before = {
         animation(BattleCommandId::FIGHT, kGuard, BattlerSet::of(kSoldier) | BattlerSet::of(kTerra))};
     battle::turnToFaceTargets(state, before);
-    const std::vector<BattleScriptCommand> landing = {
-        animation(BattleCommandId::JUMP, kLocke, BattlerSet::of(kGuard))};
-    battle::turnToFaceTargets(state, landing);
-    EXPECT_TRUE(state.facingRight.has(kLocke));  // toward the soldier, on the right
-    EXPECT_EQ(state.animationTargets, BattlerSet::of(kSoldier) | BattlerSet::of(kTerra));
+    EXPECT_FALSE(state.facingRight.has(kLocke));
+    const std::vector<BattleScriptCommand> landingOnNoOne = {animation(BattleCommandId::JUMP, kLocke, BattlerSet{})};
+    battle::turnToFaceTargets(state, landingOnNoOne);
+    EXPECT_TRUE(state.facingRight.has(kLocke)) << "turned toward the soldier by the last word";
+    EXPECT_EQ(state.animationTargets, BattlerSet{});
+
+    // The last word names the soldier, on the right; the Jump lands on the guard, on the left: the second turn wins.
+    BattleState again = pincer();
+    battle::turnToFaceTargets(again, before);
+    const std::vector<BattleScriptCommand> landing = {animation(BattleCommandId::JUMP, kLocke, BattlerSet::of(kGuard))};
+    battle::turnToFaceTargets(again, landing);
+    EXPECT_FALSE(again.facingRight.has(kLocke)) << "turned back toward the guard by the Jump's own targets";
+    EXPECT_EQ(again.animationTargets, BattlerSet::of(kGuard));
 }
 
 TEST(TurnToFaceTargets, TheReadyStanceTurnsTheActorToItsTargets) {
@@ -869,10 +942,11 @@ TEST_F(BattleLayoutCartridgeTest, TheLayoutStandsEveryBattlerAtTheCentersTheTabl
                 }
                 for (bool train : {false, true}) {
                     for (bool backRow : {false, true}) {
-                        state.background = train ? BattleBackgroundId::MAGITEK_TRAIN : BattleBackgroundId{};
+                        state.backgroundShown = train ? BattleBackgroundId::MAGITEK_TRAIN : BattleBackgroundId{};
                         for (int slot = 0; slot < battle::kPartySlots; ++slot) {
-                            state.at(BattlerSlot::character(slot)).backRow = backRow;
+                            state.at(BattlerSlot::character(slot)).backRowShown = backRow;
                         }
+                        battle::showTheParty(state);
                         battle::layOutParty(state);
                         for (std::size_t slot = 0; slot < 4; ++slot) {
                             const int angle = kExpectedPartyAngle[row][slot] +
@@ -899,12 +973,19 @@ TEST_F(BattleLayoutCartridgeTest, TheLayoutStandsEveryBattlerAtTheCentersTheTabl
             BattleState state;
             state.formation = entry.id;
             state.battleType = type;
+            state.scriptedSetup = setupId;
+            // Each cast member a record holds, in its entry's slot: the walk matches a setup's entries to the slots
+            // whose block a record match wrote (btlgfx_main.asm:41384-41386).
             for (std::size_t slot = 0; slot < 4; ++slot) {
                 const CharAiSlot& cast = setup.slots[slot];
-                state.at(BattlerSlot::character(static_cast<int>(slot))).actor =
-                    cast.isEmpty() ? std::nullopt : std::optional(cast.character.characterProperties());
+                battle::Battler& member = state.at(BattlerSlot::character(static_cast<int>(slot)));
+                member.actor = cast.isEmpty() ? std::nullopt : std::optional(cast.character.characterProperties());
+                if (member.actor) {
+                    member.record = slot;
+                }
             }
-            battle::layOutParty(state, setupId);
+            battle::showTheParty(state);
+            battle::layOutParty(state);
             for (std::size_t slot = 0; slot < 4; ++slot) {
                 const CharAiSlot& cast = setup.slots[slot];
                 if (cast.isEmpty() || cast.x == 0xFF) {

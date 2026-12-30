@@ -3,6 +3,9 @@
 #include <array>
 #include <cassert>
 #include <cstddef>
+#include <cstring>
+#include <stdexcept>
+#include <type_traits>
 
 namespace ostinato {
 
@@ -39,6 +42,29 @@ const CharacterBaseStats& getCharacterBaseStats(CharacterPropId id) {
 
 std::span<const CharacterBaseStatsEntry> characterBaseStats() {
     return kCharacterBaseStats;
+}
+
+std::span<const CharacterBaseStats, kActorBytes> compiledCharacterProperties() {
+    static const CharacterPropertiesByActor properties = [] {
+        CharacterPropertiesByActor all{};
+        for (const CharacterBaseStatsEntry& entry : kCharacterBaseStats) {
+            all[static_cast<std::size_t>(entry.id)] = entry.record;
+        }
+        return all;
+    }();
+    return properties;
+}
+
+CharacterPropertiesByActor characterPropertiesFrom(std::span<const std::uint8_t> fromTheTable) {
+    static_assert(std::is_trivially_copyable_v<CharacterBaseStats>);
+    if (fromTheTable.size() < kActorBytes * sizeof(CharacterBaseStats)) {
+        throw std::invalid_argument("the character properties of every actor byte need 256 records' bytes");
+    }
+    CharacterPropertiesByActor all{};
+    for (std::size_t actor = 0; actor < kActorBytes; ++actor) {
+        std::memcpy(&all[actor], fromTheTable.data() + actor * sizeof(CharacterBaseStats), sizeof(CharacterBaseStats));
+    }
+    return all;
 }
 
 }  // namespace ostinato

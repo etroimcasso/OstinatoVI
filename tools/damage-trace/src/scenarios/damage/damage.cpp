@@ -31,16 +31,17 @@
 #include "ostinato/status_id.h"
 #include "ostinato/status_set.h"
 
-#include "cells/damage/per_target.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/lay/bytes.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 #include "scenarios/damage/damage_shared.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
+using namespace cartridge::cells;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 

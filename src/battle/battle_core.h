@@ -11,6 +11,10 @@
 //
 // A host drives both from its frame tick:
 //
+//     if (presentation.idle() && !loopEntered) {   // the opening has played
+//         enterTheLoop(state);
+//         loopEntered = true;
+//     }
 //     tickBattleTime(state, presentation.timeRuns(), executor);
 //     if (presentation.idle()) {
 //         if (auto outcome = stepBattle(state, executor)) {               // the battle is over
@@ -41,6 +45,13 @@ namespace ostinato::battle {
 // BattleState::lastTimeUpdateFrame.
 void tickBattleTime(BattleState& state, bool timeRunning, ActionExecutor& executor);
 
+// The battle loop is entered: the random numbers' position moves on one entry, the loop's first pass's
+// advance. Call it once, on the first frame the loop takes its step, before that frame's battle time — the
+// battle's start leaves the position where its rolls left it, and the opening's frames, whose battle time
+// takes in what the player chose, read the numbers from there. stepBattle() moves the position on at the end
+// of every step after that.
+void enterTheLoop(BattleState& state);
+
 // Run the battle loop for one frame: from where it is waiting until it next waits — for the next
 // frame or for a battle script to finish. Call it only when no battle script is playing. Returns
 // the outcome once the battle is over, and keeps returning it.
@@ -61,11 +72,21 @@ void refreshAliveSets(BattleState& state);
 // Work out how hard it is to run from the monsters standing, and whether the party can run.
 void refreshRunDifficulty(BattleState& state);
 
+// The monsters' name list as the battle builds it (UpdateMonsterGfxBuf battle_main.asm:15169-15262): one line per
+// name among the monsters present, counted in the battle, not fallen and not name-hidden, in slot order, with how
+// many share it; the lines after the last name empty.
+[[nodiscard]] MonsterNameLines monsterNameLines(const BattleState& state);
+
 // The checks after every command, which a battle's start also runs once. checkTheFallen() deals
 // with the battlers the command felled — HP to 0, links released, Reraise, a Banon who fell;
 // settleAfterAction() then empties the gauges of the fallen, works out what the command left
 // pending for each battler (PendingUpdates), and opens or holds back their next turn.
 void checkTheFallen(BattleState& state, ActionExecutor& executor);
 void settleAfterAction(BattleState& state, ActionExecutor& executor);
+
+// Tell the presentation the party's statuses as they stand: copy each party member's statuses into
+// BattleState::statusesForThePresentation. checkTheFallen() ends with it, and a Jump's leap runs it once the
+// jumper is hidden.
+void copyStatusesForThePresentation(BattleState& state);
 
 }  // namespace ostinato::battle

@@ -27,9 +27,7 @@ namespace {
 using test::kExpectedAiScriptBytes;
 using test::kExpectedAiScripts;
 
-// Where the cartridge holds the 384 script pointers and the scripts they point into
-// (battle/ai_script.asm:12-19).
-constexpr std::uint32_t kPointersAt = 0xCF8400;
+// Where the cartridge holds the scripts the pointer table points into (battle/ai_script.asm:18-19).
 constexpr std::uint32_t kScriptsAt = 0xCF8700;
 
 // The index a scripted battle's party member's script byte is added to.
@@ -175,9 +173,8 @@ TEST_F(AiScriptsCartridgeTest, EveryScriptsBytesAreTheCartridges) {
 
 TEST_F(AiScriptsCartridgeTest, ThePointerTableNamesEveryTurnPart) {
     OSTINATO_REQUIRE_CARTRIDGE(*cartridge_);
-    const assets::HiRomImage image{cartridge_->image};
-    const std::span<const std::uint8_t> pointers = image.read(
-        retropp::MemoryRegion{.at = kPointersAt, .size = static_cast<std::uint32_t>(kAiScriptCount * 2)});
+    const std::span<const std::uint8_t> pointers = cartridge_->content->aiScriptPointers;
+    ASSERT_EQ(pointers.size(), kAiScriptPointerBytes);
     for (const test::ExpectedAiScript& expected : kExpectedAiScripts) {
         const std::size_t at = static_cast<std::size_t>(expected.id) * 2;
         EXPECT_EQ(pointers[at] | pointers[at + 1] << 8, expected.turnOffset) << "script " << expected.id;

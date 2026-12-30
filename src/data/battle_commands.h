@@ -1,6 +1,6 @@
 // Battle commands: the properties of each of the 30 player battle commands
-// (FIGHT, MAGIC, STEAL, ...) plus the satellite tables the battle engine keys
-// by command — which commands a status allows, which retarget, which carry an
+// (FIGHT, MAGIC, STEAL, ...) and the two rows after them in the cartridge's
+// table, plus the satellite tables the battle engine keys by command — which commands a status allows, which retarget, which carry an
 // attack number, the per-command ATB delay and targeting-init byte, and the
 // relic command swaps. The row data is generated (src/data/generated/*.inc);
 // this header owns the record types, the entry structs, and the accessors.
@@ -11,6 +11,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 
@@ -73,11 +74,41 @@ struct CommandAttackBase {
 // engine and verified in full by the tests.
 #include "data/generated/battle_cmd_tables_data.inc"
 
+// The commands a character's menu holds, FIGHT to MAGITEK. A command past them
+// is one of the battle's own: it adds no advance wait and plays no stance.
+inline constexpr std::size_t kMenuCommandCount = 30;
+
+constexpr bool isMenuCommand(BattleCommandId cmd) {
+    return static_cast<std::size_t>(cmd) < kMenuCommandCount;
+}
+
+// A record's command byte with this bit set is a removed row: no command, grayed in the menu, and kept as it
+// is. NONE is one.
+inline constexpr std::uint8_t kRemovedCommandBit = 0x80;
+
 // --- accessors ---------------------------------------------------------------
 
-// The properties of a command. cmd must be a real command (FIGHT..MAGITEK).
+// The properties of a command, for the table's 32 rows (FIGHT to MAGITEK and
+// the two rows after them).
 const BattleCommandProperties& battleCommandProperties(BattleCommandId cmd);
 std::span<const BattleCommandPropertiesEntry> battleCommandProperties();
+
+// The command bytes a battle reads a row for: every byte under 128. A battle
+// reads a command's properties that many rows past the table's start, so a
+// command past the table's 32 rows reads the bytes that follow it in the
+// cartridge.
+inline constexpr std::size_t kCommandBytes = 128;
+using BattleCommandPropertiesByCommand = std::array<BattleCommandProperties, kCommandBytes>;
+
+// The properties of every command byte with no cartridge to read: the table's
+// 32 rows and zeros past them. A battle started from the cartridge reads the
+// cartridge's own (battleCommandPropertiesFrom()).
+std::span<const BattleCommandProperties, kCommandBytes> compiledBattleCommandProperties();
+
+// The properties of every command byte, read from the bytes at the table's
+// start: byte c's two bytes are c rows past it. `fromTheTable` holds at least
+// kCommandBytes rows.
+BattleCommandPropertiesByCommand battleCommandPropertiesFrom(std::span<const std::uint8_t> fromTheTable);
 
 // The ATB advance-wait a command adds, in ticks.
 std::uint8_t commandAdvanceWait(BattleCommandId cmd);

@@ -17,11 +17,16 @@
 #include "assets/rom_reader.h"
 #include "battle/battle_start.h"
 #include "battle/battle_state.h"
+#include "data/ai_scripts.h"
 #include "data/battle_tables.h"
+#include "data/cartridge_color.h"
 #include "data/char_ai.h"
 #include "data/formations.h"
+#include "data/text_corpus.h"
 #include "game/battle_switches.h"
 #include "game/character_record.h"
+#include "game/configuration.h"
+#include "ostinato/attack_id.h"
 #include "ostinato/battle_background_id.h"
 #include "ostinato/battle_command_id.h"
 #include "ostinato/char_ai_id.h"
@@ -33,15 +38,17 @@
 #include "ostinato/monster_id.h"
 #include "ostinato/status_id.h"
 
-#include "cells/battle/state.h"
-#include "cells/damage/per_target.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/ending/party.h"
 #include "scenarios/common/draws.h"
+#include "scenarios/ending/records_shared.h"
 #include "scenarios/ending/rewards_shared.h"
 
 namespace ostinato::trace {
 
 using namespace detail;
-using namespace cells;
+using namespace cartridge::cells;
 
 namespace {
 
@@ -56,14 +63,12 @@ constexpr int kConditionalBattles = 8;
 constexpr std::uint8_t kRecordCommands = 0x1E;
 // The battle backgrounds, Tentacles the last.
 constexpr int kBackgrounds = static_cast<int>(BattleBackgroundId::TENTACLES) + 1;
-// The settings the config menu offers: six battle speeds and six spell orders.
+// The battle speeds the config menu offers, and the eight spell orders the setting's three bits hold: the menu
+// offers six, and a won battle's spell learning that lands on the byte, or an edited save, leaves 6 or 7.
 constexpr int kSpeedSettings = 6;
-constexpr int kSpellOrders = 6;
+constexpr int kSpellOrders = 8;
 // The play clock's frames, 1 to 60.
 constexpr int kPlayClockFramesMost = 60;
-// The final battle's line: up to twelve records, at least four.
-constexpr std::size_t kFinalLineMost = 12;
-constexpr std::size_t kFinalLineLeast = 4;
 constexpr int kMaxItemQuantity = 99;
 constexpr int kSaveHoursMost = 99;
 constexpr int kSaveMinutesMost = 59;
@@ -71,6 +76,28 @@ constexpr std::uint32_t kStepsMost = 9999999;
 // The byte above the random numbers' position: not zero one start in this many, drawn from its own place.
 constexpr unsigned kAboveRngPositionSetOneIn = 4;
 constexpr std::uint32_t kAboveRngPositionPlace = 1;
+// The generator of its own the field's leavings are drawn from, and the saved play time's seconds.
+constexpr std::uint32_t kFieldLeavingsPlace = 3;
+constexpr int kSaveSecondsMost = 59;
+// The generator of its own the bytes past the party's records are drawn from: the record past the records and the
+// three bytes of the record below the first in work RAM's second bank, each any byte, as the field's first map
+// layer's tiles hold any byte there.
+constexpr std::uint32_t kPastTheRecordsPlace = 4;
+// The generator of its own the field's cells after the background are drawn from: the byte after the background,
+// the five bits of the field's battle flags no program reads, and the seven bytes after the flags, each any byte, as
+// the last battle may have left them.
+constexpr std::uint32_t kFieldCellsPlace = 5;
+constexpr std::uint8_t kFlagsNoProgramReads = 0xF4;
+// The generator of its own the rest of the configuration is drawn from: every settings byte but the font color any
+// byte, then the message speed and the wallpaper as the config menu offers them.
+constexpr std::uint32_t kConfigurationPlace = 6;
+constexpr int kMessageSpeeds = 6;
+constexpr int kWallpapersOffered = 8;
+// The generator of its own the font color and the window palettes are drawn from: a new game's one start in two —
+// white and the cartridge's palettes — and otherwise every color any word, as a won battle's spell learning or an
+// edited save leaves them.
+constexpr std::uint32_t kColorsPlace = 7;
+constexpr unsigned kNewGameColorsOneIn = 2;
 constexpr int kByteMost = 255;
 
 // The formation's possible battle types, as ChooseBattleType tests them (battle_main.asm:7556-7578).
@@ -93,7 +120,7 @@ constexpr std::uint8_t kBattleTypeBack = 1;
 constexpr std::uint8_t kBattleTypePincer = 2;
 constexpr std::uint8_t kBattleTypeSide = 3;
 
-constexpr std::array<std::string_view, 22> kReachRows{{
+constexpr std::array<std::string_view, 24> kReachRows{{
     "front attack",
     "back attack",
     "pincer attack",
@@ -116,7 +143,40 @@ constexpr std::array<std::string_view, 22> kReachRows{{
     "Gale Hairpin: front attack",
     "Gale Hairpin: side attack",
     "menus shut: no preemptive strike",
+    "a spell placed past the list",
+    "a spell placed over the field's flags",
 }};
+
+// The spell list's places, and the place past them that is the field's battle flags ($11A0 + 68 = $11E4).
+constexpr int kListPlaces = 54;
+constexpr int kFieldFlagsPlace = 68;
+
+// The places past the list the start's spell lists write (InitSpellList :14101-14121): every spell a seated member
+// among the first twelve characters knows, placed by the party's spell order over the battle's order run.
+std::set<int> placesPastTheList(const battle::BattleState& port) {
+    std::set<int> places;
+    for (int position = 0; position < battle::kPartySlots; ++position) {
+        const std::optional<CharacterPropId> actor = port.at(battle::BattlerSlot::character(position)).actor;
+        if (!actor || static_cast<std::size_t>(*actor) >= game::kSpellLearners) {
+            continue;
+        }
+        const game::SpellProgress& known = port.party.spells[static_cast<std::size_t>(*actor)];
+        for (int spell = 0; spell < kListPlaces; ++spell) {
+            if (!known.knows(static_cast<AttackId>(spell))) {
+                continue;
+            }
+            const std::size_t band = spell < static_cast<int>(AttackId::SCAN)   ? 0
+                                     : spell < static_cast<int>(AttackId::CURE) ? 1
+                                                                                : 2;
+            const int place =
+                (spell + port.magicOrderRun[band * kBlackMagicOrder.size() + port.config.magicOrder]) & kByteMost;
+            if (place >= kListPlaces) {
+                places.insert(place);
+            }
+        }
+    }
+    return places;
+}
 
 std::uint8_t at(const BattleCells& cells, std::uint32_t cell) { return cells[cell - kWorkRam]; }
 
@@ -200,6 +260,32 @@ const std::vector<int>& formationsGauMayFollow() {
     return ids;
 }
 
+// The steps of a monster's script a walk of a formation's changes reads.
+enum class ScriptSteps : std::uint8_t { TurnAndCounterattack, Counterattack };
+
+// Whether a monster in one of `id`'s slots has, among the steps `read` names, a step that changes the formation
+// (ai::ChangeBattle) for which `keep` holds, given the slot the monster stands in and the change.
+bool aMonsterChangesTheFormation(FormationId id, ScriptSteps read,
+                                 bool (*keep)(std::size_t slot, const ai::ChangeBattle& change)) {
+    const Formation& formation = getFormation(id);
+    for (std::size_t slot = 0; slot < static_cast<std::size_t>(battle::kMonsterSlots); ++slot) {
+        if (formation.slotEmpty(slot) || static_cast<std::size_t>(formation.monsterId(slot)) >= aiScripts().size()) {
+            continue;
+        }
+        const AiScript& script = aiScript(formation.monsterId(slot));
+        const auto changes = [&](std::span<const AiStep> steps) {
+            return std::any_of(steps.begin(), steps.end(), [&](const AiStep& step) {
+                const ai::ChangeBattle* change = step.as<ai::ChangeBattle>();
+                return change != nullptr && keep(slot, *change);
+            });
+        };
+        if ((read == ScriptSteps::TurnAndCounterattack && changes(script.turn)) || changes(script.counter)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 int pick(std::mt19937& rng, const std::vector<int>& from) { return from[rng() % from.size()]; }
 
 // The battle type and strike a drawn start aims its play clock at.
@@ -272,9 +358,7 @@ void seatStanding(std::mt19937& rng, game::Party& party, int count) {
                                                     .enabled = true,
                                                     .visible = true};
         game::CharacterRecord& record = party.characters[r];
-        for (const StatusId fallen : {StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE}) {
-            record.status.clear(fallen);
-        }
+        record.status = record.status.without(battle::kFallen);
         record.maxHp = std::max<std::uint16_t>(record.maxHp, 1);
         record.hp = std::max<std::uint16_t>(record.hp, 1);
     }
@@ -302,6 +386,52 @@ PartyCells drawParty(std::mt19937& rng) {
 
 }  // namespace
 
+const std::vector<int>& fieldFormationsWithAScriptedSetup() { return setupFormations(); }
+
+namespace {
+
+// The sixteen records in an order drawn from `rng`.
+std::vector<std::size_t> everyRecordInADrawnOrder(std::mt19937& rng) {
+    std::vector<std::size_t> records(game::kCharacterRecords);
+    for (std::size_t r = 0; r < records.size(); ++r) {
+        records[r] = r;
+    }
+    std::shuffle(records.begin(), records.end(), rng);
+    return records;
+}
+
+}  // namespace
+
+void drawTheFinalBattlesLine(std::mt19937& rng, battle::BattleStart& start) {
+    std::vector<std::size_t> records = everyRecordInADrawnOrder(rng);
+    records.resize(kFinalLineLeast + rng() % (kFinalLineMost - kFinalLineLeast + 1));
+    start.finalBattleOrder = records;
+}
+
+void drawTheFinalBattlesLine(std::mt19937& rng, battle::BattleStart& start, std::size_t records) {
+    std::vector<std::size_t> line = everyRecordInADrawnOrder(rng);
+    line.resize(records);
+    start.finalBattleOrder = line;
+}
+
+const std::vector<int>& fieldFormationsWhoseScriptsChangeTheFormation() {
+    static const std::vector<int> ids = formationsWhere([](FormationId id) {
+        return aMonsterChangesTheFormation(id, ScriptSteps::TurnAndCounterattack,
+                                           [](std::size_t, const ai::ChangeBattle&) { return true; });
+    });
+    return ids;
+}
+
+const std::vector<int>& fieldFormationsWhoseCounterattackScriptsEmptyTheirSlot() {
+    static const std::vector<int> ids = formationsWhere([](FormationId id) {
+        return aMonsterChangesTheFormation(id, ScriptSteps::Counterattack,
+                                           [](std::size_t slot, const ai::ChangeBattle& change) {
+                                               return getFormation(change.formation).slotEmpty(slot);
+                                           });
+    });
+    return ids;
+}
+
 void giveTheCastRecords(StartScenario& scenario) {
     game::Party& party = scenario.cells.party;
     std::set<CharAiId> setups;
@@ -311,7 +441,7 @@ void giveTheCastRecords(StartScenario& scenario) {
             setups.insert(static_cast<CharAiId>(aux.characterAiIndex()));
         }
     }
-    if (scenario.start.gauMayAppear) {
+    if (scenario.start.fieldFlags.gauMayAppear()) {
         setups.insert(CharAiId::GAU_VELDT);
     }
     // The records a start reads besides the party played's: the final battle's line and the
@@ -358,16 +488,91 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
     s.cells = drawParty(rng);
     game::Party& party = s.cells.party;
     battle::BattleStart& start = s.start;
+    // What the field leaves the battle besides the party, from a generator of its own so every other draw is
+    // what it would be without it: the party's z-level and the byte below the first record, any byte, the
+    // saved play time's seconds, and the monsters' byte of the targets being made, any byte.
+    takeTheCartridgesTables(start, cartridge);
+    std::mt19937 field = generatorOfItsOwn(rng, kFieldLeavingsPlace);
+    start.partyZLevel = byte(field);
+    start.actorBelowTheRecords = byte(field);
+    party.playTimeAtLastSave.seconds = static_cast<std::uint8_t>(upTo(field, kSaveSecondsMost));
+    start.targetsMonstersByteAtEntry = byte(field);
+    start.topSlotTargetsAtEntry = battle::BattlerSet{BattleSlotMask(byte(field)), BattleSlotMask(byte(field))};
+    std::mt19937 past = generatorOfItsOwn(rng, kPastTheRecordsPlace);
+    std::array<std::uint8_t, kRecordSize> recordPastTheRecords{};
+    for (std::uint8_t& recordByte : recordPastTheRecords) {
+        recordByte = byte(past);
+    }
+    start.pastTheRecords.recordForNoRecord = recordFromBytes(recordPastTheRecords);
+    start.pastTheRecords.weaponBelowTheFirst = static_cast<ItemId>(byte(past));
+    start.pastTheRecords.maxHpHighByteBelowTheFirst = byte(past);
+    start.pastTheRecords.maxMpHighByteBelowTheFirst = byte(past);
+    for (std::uint8_t& upperPlaneByte : start.pastTheRecords.upperPlanesOfTheEquipmentRows) {
+        upperPlaneByte = byte(past);
+    }
 
     start.background = static_cast<BattleBackgroundId>(rng() % kBackgrounds);
-    start.onTheVeldt = oneIn(rng, 4);
-    start.keepFieldMusic = oneIn(rng, 4);
+    const bool onTheVeldt = oneIn(rng, 4);
+    const bool keepFieldMusic = oneIn(rng, 4);
+    start.fieldFlags = battle::FieldBattleFlags::of(/*gauMayAppear=*/false, onTheVeldt, keepFieldMusic);
+    std::mt19937 fieldCells = generatorOfItsOwn(rng, kFieldCellsPlace);
+    start.byteAfterTheBackground = byte(fieldCells);
+    start.fieldFlags.bits = static_cast<std::uint8_t>(start.fieldFlags.bits | (byte(fieldCells) & kFlagsNoProgramReads));
+    for (std::uint8_t& afterTheFlags : start.bytesAfterTheFieldFlags) {
+        afterTheFlags = byte(fieldCells);
+    }
+    // The field's equipment effects: any byte, the field's sum of whatever the party wears, which the start ORs
+    // every member's into.
+    start.fieldEquipmentEffects = FieldEffectSet{.bits = byte(fieldCells)};
     start.gauRecruited = oneIn(rng, 2);
     start.shadowAvailable = oneIn(rng, 2);
-    start.config = battle::BattleConfig{.waitMode = oneIn(rng, 2),
-                                        .speedSetting = static_cast<std::uint8_t>(rng() % kSpeedSettings),
-                                        .gaugeShown = oneIn(rng, 2),
-                                        .magicOrder = static_cast<std::uint8_t>(rng() % kSpellOrders)};
+    party.config.battleMode = oneIn(rng, 2) ? game::BattleMode::Wait : game::BattleMode::Active;
+    party.config.battleSpeed = static_cast<std::uint8_t>(rng() % kSpeedSettings);
+    party.config.gaugeShown = oneIn(rng, 2);
+    party.config.spellOrder = static_cast<std::uint8_t>(rng() % kSpellOrders);
+    {
+        const game::Configuration drawn = party.config;
+        std::mt19937 settings = generatorOfItsOwn(rng, kConfigurationPlace);
+        for (const game::ConfigurationByte which :
+             {game::ConfigurationByte::BattleAndMessage, game::ConfigurationByte::MenuAndWallpaper,
+              game::ConfigurationByte::SecondControllerSlots, game::ConfigurationByte::ButtonsAB,
+              game::ConfigurationByte::ButtonsXY, game::ConfigurationByte::ButtonsLR,
+              game::ConfigurationByte::ButtonsStartSelect, game::ConfigurationByte::ControllersColorAndOrder}) {
+            game::setByte(party.config, which, byte(settings));
+        }
+        party.config.battleMode = drawn.battleMode;
+        party.config.battleSpeed = drawn.battleSpeed;
+        party.config.gaugeShown = drawn.gaugeShown;
+        party.config.spellOrder = drawn.spellOrder;
+        party.config.messageSpeed = static_cast<std::uint8_t>(settings() % kMessageSpeeds);
+        party.config.wallpaper = static_cast<std::uint8_t>(settings() % kWallpapersOffered);
+    }
+    {
+        std::mt19937 colors = generatorOfItsOwn(rng, kColorsPlace);
+        if (oneIn(colors, kNewGameColorsOneIn)) {
+            party.config.fontColor = game::kNewGameFontColor;
+            party.config.windowPalettes = newGameWindowPalettesOf(cartridge);
+        } else {
+            party.config.fontColor.word = static_cast<std::uint16_t>(colors());
+            for (game::WindowPalette& palette : party.config.windowPalettes) {
+                for (CartridgeColor& color : palette) {
+                    color.word = static_cast<std::uint16_t>(colors());
+                }
+            }
+        }
+    }
+    // The SwdTechs' names as a new game writes them: the first 48 bytes of the SwdTech names' table
+    // (field/init.asm:129-135).
+    {
+        std::vector<std::uint8_t> names;
+        for (std::size_t index = 0; names.size() < kSwdTechNameBytes; ++index) {
+            const std::span<const std::uint8_t> name = text.bushidoName(index);
+            names.insert(names.end(), name.begin(), name.end());
+        }
+        for (std::size_t at = 0; at < kSwdTechNameBytes; ++at) {
+            party.swdTechNames[at / game::kNameBytes][at % game::kNameBytes] = names[at];
+        }
+    }
     start.playTimeFrames =
         oneIn(rng, 8) ? byte(rng) : static_cast<std::uint8_t>(1 + upTo(rng, kPlayClockFramesMost - 1));
 
@@ -390,23 +595,17 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
                                                      .fighter = party.characters[fighter].actor};
             break;
         }
-        case StartKind::FinalBattle: {
+        case StartKind::FinalBattle:
             start.formation = FormationRef::of(kFinalBattleFormations[0]);
-            std::vector<std::size_t> records(game::kCharacterRecords);
-            for (std::size_t r = 0; r < records.size(); ++r) {
-                records[r] = r;
-            }
-            std::shuffle(records.begin(), records.end(), rng);
-            records.resize(kFinalLineLeast + rng() % (kFinalLineMost - kFinalLineLeast + 1));
-            start.finalBattleOrder = records;
+            drawTheFinalBattlesLine(rng, start);
             break;
-        }
         case StartKind::ScriptedSetup:
             anyFormation(pick(rng, setupFormations()));
             break;
         case StartKind::GausReturn:
             start.formation = FormationRef::of(static_cast<FormationId>(pick(rng, formationsGauMayFollow())));
-            start.gauMayAppear = true;
+            start.fieldFlags.bits =
+                static_cast<std::uint8_t>(start.fieldFlags.bits | battle::FieldBattleFlags::kGauMayAppearBit);
             start.gauRecruited = false;
             seatStanding(rng, party, 1 + static_cast<int>(rng() % 3));
             break;
@@ -455,7 +654,10 @@ StartScenario drawStartScenario(std::mt19937& rng, const TextCorpus& text, const
             break;
         case StartKind::AnyFormation:
             anyFormation(static_cast<int>(rng() % kFirstColosseumFormation));
-            start.gauMayAppear = oneIn(rng, 8);
+            if (oneIn(rng, 8)) {
+                start.fieldFlags.bits =
+                    static_cast<std::uint8_t>(start.fieldFlags.bits | battle::FieldBattleFlags::kGauMayAppearBit);
+            }
             break;
     }
 
@@ -512,7 +714,7 @@ std::string describe(const StartScenario& scenario) {
     if (!start.finalBattleOrder.empty()) {
         line += ", final battle line of " + std::to_string(start.finalBattleOrder.size());
     }
-    if (start.gauMayAppear) {
+    if (start.fieldFlags.gauMayAppear()) {
         line += ", Gau may appear";
     }
     return line;
@@ -585,6 +787,9 @@ std::vector<std::string_view> startReached(const StartScenario& scenario, const 
             reach(type == kBattleTypeFront ? 19 : 20);
         }
     }
+    const std::set<int> pastTheList = placesPastTheList(port);
+    if (!pastTheList.empty()) reach(22);
+    if (pastTheList.contains(kFieldFlagsPlace)) reach(23);
     return reached;
 }
 

@@ -170,8 +170,9 @@ CommandAction chooseOwnCommand(BattleState& state, BattlerSlot slot) {
     std::array<std::optional<CommandAction>, 4> rows{};
     for (int row = static_cast<int>(rows.size()) - 1; row >= 0; --row) {
         const BattleCommandId command = battler.commands[static_cast<std::size_t>(row)].command;
-        if (command == BattleCommandId::NONE || !kConfusedAllowedCommands.has(command) ||
-            (berserkRules && !kBerserkAllowedCommands.has(command))) {
+        if ((static_cast<std::uint8_t>(command) & kRemovedCommandBit) != 0 ||
+            !confusedPickAllows(state.randomPickRun, command) ||
+            (berserkRules && !berserkPickAllows(state.randomPickRun, command))) {
             continue;
         }
         if (const std::optional<AttackId> attack = attackFor(state, slot, command)) {
@@ -266,16 +267,16 @@ AttackId chooseDanceStep(BattleState& state, BattlerSlot slot) {
 AttackId chooseRageAttack(BattleState& state, BattlerSlot slot) {
     Battler& battler = state.at(slot);
     MonsterId attacksOf{};
-    if (battler.rage) {
-        attacksOf = *battler.rage;
+    if (const std::uint8_t rage = rageNumber(battler.fightsAs); rage != kNoRage) {
+        attacksOf = MonsterId{rage};
     } else {
         const std::size_t pick = state.rng.below(static_cast<std::uint8_t>(state.ragesKnown.size()));
         if (pick < state.ragesKnown.size()) {
-            battler.rage = state.ragesKnown[pick];
-            attacksOf = *battler.rage;
+            battler.fightsAs = state.ragesKnown[pick];
+            attacksOf = *battler.fightsAs;
         } else {
             // With no rage known, the party member rages as the first monster.
-            battler.rage = MonsterId{};
+            battler.fightsAs = MonsterId{};
             attacksOf = kNoRageKnownAttacks;
         }
     }

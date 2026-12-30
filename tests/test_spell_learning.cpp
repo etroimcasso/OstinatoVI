@@ -29,6 +29,16 @@ std::uint8_t& percent(SpellProgress& progress, AttackId spell) {
     return progress.progress[static_cast<std::size_t>(spell)];
 }
 
+// The spells `esper` teaches, learned further by the first learner over a party whose first learner's
+// progress is `progress`.
+bool learnAsTheFirstLearner(SpellProgress& progress, EsperId esper, std::uint8_t magicPoints) {
+    game::Party party;
+    party.spells[0] = progress;
+    const bool progressed = learnFromEsper(party, 0, getEsperProperties(esper), magicPoints);
+    progress = party.spells[0];
+    return progressed;
+}
+
 // --- a spell learned a little further ------------------------------------------------------------
 
 TEST(SpellLearning, TheJustLearnedMarkIsNotYetKnown) {
@@ -97,7 +107,7 @@ TEST(SpellLearning, AJustLearnedSpellStaysJustLearned) {
 // Ramuh teaches Bolt at 10, Bolt 2 at 2 and Poison at 5, and has two empty slots.
 TEST(SpellLearning, RamuhTeachesHisThreeSpellsAndNothingElse) {
     SpellProgress progress;
-    EXPECT_TRUE(learnFromEsper(progress, EsperId::RAMUH, 5));
+    EXPECT_TRUE(learnAsTheFirstLearner(progress, EsperId::RAMUH, 5));
     EXPECT_EQ(percent(progress, AttackId::BOLT), 50);
     EXPECT_EQ(percent(progress, AttackId::BOLT_2), 10);
     EXPECT_EQ(percent(progress, AttackId::POISON), 25);
@@ -111,21 +121,21 @@ TEST(SpellLearning, AnEsperWhoseSpellsAreAllLearnedTeachesNothing) {
     for (const AttackId spell : {AttackId::BOLT, AttackId::BOLT_2, AttackId::POISON}) {
         percent(progress, spell) = SpellProgress::kSpellLearned;
     }
-    EXPECT_FALSE(learnFromEsper(progress, EsperId::RAMUH, 10));
+    EXPECT_FALSE(learnAsTheFirstLearner(progress, EsperId::RAMUH, 10));
 }
 
 TEST(SpellLearning, OneSpellStillToLearnIsProgress) {
     SpellProgress progress;
     percent(progress, AttackId::BOLT) = SpellProgress::kSpellLearned;
     percent(progress, AttackId::BOLT_2) = SpellProgress::kSpellLearned;
-    EXPECT_TRUE(learnFromEsper(progress, EsperId::RAMUH, 1));
+    EXPECT_TRUE(learnAsTheFirstLearner(progress, EsperId::RAMUH, 1));
     EXPECT_EQ(percent(progress, AttackId::POISON), 5);
 }
 
 // Starlet teaches Cure at 25 and Cure 2 at 16: with 10 magic points both pass 100 from nothing.
 TEST(SpellLearning, StarletTeachesCureAndCure2InOneBattleOfTenMagicPoints) {
     SpellProgress progress;
-    EXPECT_TRUE(learnFromEsper(progress, EsperId::STARLET, 10));
+    EXPECT_TRUE(learnAsTheFirstLearner(progress, EsperId::STARLET, 10));
     EXPECT_EQ(percent(progress, AttackId::CURE), SpellProgress::kSpellJustLearned);
     EXPECT_EQ(percent(progress, AttackId::CURE_2), SpellProgress::kSpellJustLearned);
     EXPECT_EQ(percent(progress, AttackId::CURE_3), 10);
@@ -138,7 +148,7 @@ TEST(SpellLearning, StarletTeachesCureAndCure2InOneBattleOfTenMagicPoints) {
 TEST(SpellLearning, EveryEsperTeachesItsOwnSpellsAtItsOwnRates) {
     for (const EsperPropertiesEntry& entry : kEsperProperties) {
         SpellProgress progress;
-        EXPECT_TRUE(learnFromEsper(progress, entry.id, 10)) << static_cast<int>(entry.id);
+        EXPECT_TRUE(learnAsTheFirstLearner(progress, entry.id, 10)) << static_cast<int>(entry.id);
         SpellProgress expected;
         for (const EsperSpell& slot : entry.record.spells) {
             if (slot.spell == AttackId::NONE) {
@@ -183,6 +193,54 @@ TEST(SpellLearning, NoEsperRateTimesABattlesMagicPointsPassesAByte) {
     EXPECT_EQ(largestRate, 25);
     EXPECT_EQ(largestAward, 10);
     EXPECT_LE(largestRate * largestAward, 255);
+}
+
+// --- a spell byte past the fifty-four ------------------------------------------------------------
+
+// LearnGenjuMagic (battle_main.asm:15661-15678) raises byte 54 × learner + spell from the first learner's
+// first progress byte, whatever the spell byte: 54 or more lands on a later learner's progress.
+TEST(SpellLearning, ASpellBytePastTheFiftyFourRaisesALaterLearnersProgress) {
+    EsperProperties esper{};
+    esper.spells.fill(EsperSpell{.learnRate = 0, .spell = AttackId::NONE});
+    esper.spells[0] = EsperSpell{.learnRate = 3, .spell = static_cast<AttackId>(game::kLearnableSpells + 7)};
+    esper.bonus = EsperBonus::NONE;
+    game::Party party;
+    party.spells[3].progress[7] = 20;
+    EXPECT_TRUE(learnFromEsper(party, 2, esper, 4));
+    EXPECT_EQ(party.spells[3].progress[7], 32);
+    for (std::size_t spell = 0; spell < game::kLearnableSpells; ++spell) {
+        EXPECT_EQ(party.spells[2].progress[spell], 0) << spell;
+    }
+}
+
+// Past the twelve learners' progress the byte is one of the party's others: for the last learner, spell
+// byte 141 is the configuration's battle and message byte (byte 11 × 54 + 141 = 735 of the run).
+TEST(SpellLearning, ASpellBytePastTheTwelveTablesRaisesThePartysOtherBytes) {
+    EsperProperties esper{};
+    esper.spells.fill(EsperSpell{.learnRate = 0, .spell = AttackId::NONE});
+    esper.spells[0] = EsperSpell{.learnRate = 1, .spell = static_cast<AttackId>(141)};
+    esper.spells[1] = EsperSpell{.learnRate = 1, .spell = static_cast<AttackId>(0)};
+    esper.bonus = EsperBonus::NONE;
+    game::Party party;
+    ASSERT_EQ(game::byteOf(party.config, game::ConfigurationByte::BattleAndMessage), 0x2A);
+    EXPECT_TRUE(learnFromEsper(party, 11, esper, 5));
+    // 42 + 5 is 47: the battle speed 7, Wait, the message speed 2.
+    EXPECT_EQ(game::byteOf(party.config, game::ConfigurationByte::BattleAndMessage), 47);
+    EXPECT_EQ(party.config.battleSpeed, 7);
+    EXPECT_EQ(party.spells[11].progress[0], 5);
+}
+
+// A byte that reaches 100 becomes the just-learned mark, there as anywhere: the Morph supply (byte 648, the
+// last learner's spell byte 54) of 98 raised by 2 is 128.
+TEST(SpellLearning, ASumOfOneHundredPastTheTablesIsTheJustLearnedMark) {
+    EsperProperties esper{};
+    esper.spells.fill(EsperSpell{.learnRate = 0, .spell = AttackId::NONE});
+    esper.spells[0] = EsperSpell{.learnRate = 2, .spell = static_cast<AttackId>(game::kLearnableSpells)};
+    esper.bonus = EsperBonus::NONE;
+    game::Party party;
+    party.morphSupply = 98;
+    EXPECT_TRUE(learnFromEsper(party, 11, esper, 1));
+    EXPECT_EQ(party.morphSupply, SpellProgress::kSpellJustLearned);
 }
 
 }  // namespace

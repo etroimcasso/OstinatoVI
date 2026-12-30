@@ -1,5 +1,5 @@
-// The cartridge's battle program run whole, a loop step at a time, with the graphics program's frames
-// run as the scenario's model spends them.
+// The cartridge's battle program run whole, a loop step at a time, its graphics calls answered by
+// cartridge::Battle with the frames the scenario's model spends, and each step read at the loop's frame wait.
 
 #include "oracle/damage_oracle.h"
 
@@ -16,36 +16,36 @@
 
 #include "retropp/memory_region.h"
 
-#include "battle/battler_set.h"
-#include "ostinato/battle_command_id.h"
-#include "ostinato/status_id.h"
-#include "ostinato/status_set.h"
-
-#include "cells/battle/state.h"
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "oracle/battle/script_read.h"
-#include "oracle/routines.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/ending/ending.h"
+#include "cartridge/cells/ending/records.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/past_a_table.h"
+#include "cartridge/routines.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 
 namespace {
 
-// The play clock's frames run 1 to 60: a frame that finds 60 sets 0, then steps (IncGameTime
-// menu/menu_common.asm:3488-3519).
-constexpr std::uint8_t kPlayClockFramesPerSecond = 60;
+// The escapes a whole battle arms for its jumps past a table: where an index into one of the battle program's two
+// tables is about to be taken, where the level-up dispatch returns to, and where a BRK or a COP lands.
+constexpr std::array<const char*, 5> kJumpKeys{kLevelUpBonusIndexKey, kCommandIndexKey, kAttacksCommandIndexKey,
+                                                kLevelUpBonusDispatchReturnKey, kBreakLandingKey};
 
 }  // namespace
 
-WholeBattleResult DamageOracle::wholeBattle(const BattleScenario& scenario, std::span<const std::uint16_t> facings) {
+WholeBattleResult DamageOracle::wholeBattle(const BattleScenario& scenario, std::span<const std::uint16_t> facings,
+                                            const PlayedAnswers& played) {
+    restoreTheParkedMachine();
     writeStartScenario(scenario.start);
     return runWholeBattle(scenario.model, scenario.firstStep, scenario.frameCap, false, facings,
-                          scenario.cartridgeWrites);
+                          scenario.cartridgeWrites, played);
 }
 
 WholeBattleResult DamageOracle::wholeBattleAsItStands(const PresentationModel& model, std::uint64_t frameCap) {
@@ -53,6 +53,7 @@ WholeBattleResult DamageOracle::wholeBattleAsItStands(const PresentationModel& m
 }
 
 WholeBattleResult DamageOracle::wholeBattleInOneCall(const BattleScenario& scenario) {
+    restoreTheParkedMachine();
     writeStartScenario(scenario.start);
     return runWholeBattle(scenario.model, scenario.firstStep, scenario.frameCap, true);
 }
@@ -60,72 +61,117 @@ WholeBattleResult DamageOracle::wholeBattleInOneCall(const BattleScenario& scena
 WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, const FirstStepLaid& firstStep,
                                                std::uint64_t frameCap, bool inOneCall,
                                                std::span<const std::uint16_t> facings,
-                                               std::span<const StepCellWrite> cartridgeWrites) {
+                                               std::span<const StepCellWrite> cartridgeWrites,
+                                               const PlayedAnswers& played) {
     if (monsterSprites_ == nullptr) {
         throw std::logic_error("a whole battle needs the monsters' sprites (DamageOracle::useMonsterSprites)");
     }
     whole_.emplace();
-    whole_->model = model;
-    whole_->facings.assign(facings.begin(), facings.end());
+    menusKeptForTheJump_.clear();
+    whole_->frames = ModelFrames{model, std::vector<std::uint16_t>(facings.begin(), facings.end()), played};
+    whole_->frames.readPressesWith([this](std::uint8_t slot) { return pressedAAtTheMenuOf(slot); });
+    battle_.begin(whole_->frames);
     whole_->cartridgeWrites.assign(cartridgeWrites.begin(), cartridgeWrites.end());
     whole_->firstStep = firstStep;
     whole_->frameCap = frameCap;
     whole_->inOneCall = inOneCall;
-    whole_->result.veldtBattlesBefore = readWriteBack().veldtBattles;
+    const WriteBackResult before = readWriteBack();
+    whole_->result.veldtBattlesBefore = before.veldtBattles;
+    whole_->result.fieldDirectPageBefore = *before.fieldDirectPage;
     writtenSincePoint_.clear();
     writtenBeyond_.clear();
     graphicsCalls_.clear();
+    soundCalls_.clear();
     unansweredGraphics_.reset();
     keepTheStackPages();
     machine_.escapes()[kGraphicsKey].armed(true);
+    machine_.escapes()[kSoundKey].armed(true);
     machine_.escapes()[kLoopFrameWaitKey].armed(true);
-    machine_.escapes()[kBattleClosedKey].armed(!inOneCall);
-    machine_.escapes()[kTargetsCopyKey].armed(true);
-    targetsCopy_ = TargetsCopy{};
+    dispatchReturn_.reset();
+    dispatchPushNext_ = false;
+    dispatchPushedAt_.reset();
     machine_.escapes()[kMagicEventUndodgeableKey].armed(true);
     magicEventUndodgeablePending_ = false;
+    machine_.escapes()[kJmpResetKey].armed(true);
+    for (const char* key : kJumpKeys) {
+        machine_.escapes()[key].armed(true);
+    }
     if (!beyondArmed_) {
         machine_.watches()[kBeyondKey].armed(true);
         beyondArmed_ = true;
     }
     // A step that does not come back round to the loop's head or close the battle was abandoned at the
-    // engine's guard on a bound call: the battle goes no further.
+    // engine's guard on a bound call: the battle goes no further. After a jump past a table that is a landing that
+    // stalled; before one it is an error in the run.
     bool abandoned = false;
+    // The field's call of the battle, on the field's stack: in one call to BattleMain's last instruction, or a
+    // loop step a call, each from the loop's head the last one ended at — until a jump past a table, from which the
+    // battle runs on from one graphics call that spends frames to the next, each a call, parked at the one and
+    // resumed from it (graphicsCalled()).
     call([&] {
-        if (inOneCall) {
-            battleMain_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-            whole_->result.ended = !graphicsCalls_.empty() && graphicsCalls_.back().command == kCloseBattle;
-            abandoned = !whole_->result.ended;
-            return;
-        }
-        // As BattleMain calls them (:56-64): both register widths narrow, data bank $7E.
-        initRam_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-        initBattle_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-        while (!whole_->closed) {
-            machine_.escapes()[kLoopHeadKey].armed(false);
-            whole_->stepEnded = false;
-            battleLoop_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-            if (!whole_->stepEnded) {
-                abandoned = true;
-                break;
+        runOnTheFieldsStack([&] {
+            if (inOneCall) {
+                stepOnTheFieldsStack();
+                whole_->result.ended = !graphicsCalls_.empty() && graphicsCalls_.back().command == kCloseBattle;
+                abandoned = !whole_->result.ended;
+                return;
             }
-        }
+            while (!whole_->closed) {
+                whole_->stepEnded = false;
+                if (frames_.parked()) {
+                    frames_.resumeTheCall();
+                } else {
+                    machine_.escapes()[kLoopHeadKey].armed(false);
+                    stepOnTheFieldsStack();
+                }
+                if (frames_.parked()) {
+                    continue;
+                }
+                if (!whole_->stepEnded) {
+                    if (!whole_->result.jumpsPastATable.empty()) {
+                        if (battle_.course() == cartridge::HandedCourse::Running) {
+                            battle_.stall();
+                            whole_->result.stalledAtTheGuard = true;
+                        }
+                    } else {
+                        abandoned = true;
+                    }
+                    break;
+                }
+            }
+        });
     });
     machine_.escapes()[kGraphicsKey].armed(false);
+    machine_.escapes()[kSoundKey].armed(false);
     machine_.escapes()[kLoopFrameWaitKey].armed(false);
     machine_.escapes()[kLoopHeadKey].armed(false);
-    machine_.escapes()[kBattleClosedKey].armed(false);
-    machine_.escapes()[kTargetsCopyKey].armed(false);
     machine_.escapes()[kMagicEventUndodgeableKey].armed(false);
+    machine_.escapes()[kJmpResetKey].armed(false);
+    for (const char* key : kJumpKeys) {
+        machine_.escapes()[key].armed(false);
+    }
+    if (abandoned) {
+        battle_.stall();
+    }
+    whole_->result.frames = battle_.framesRun();
+    whole_->result.course = battle_.course();
+    whole_->result.stalledAtTheWait = battle_.stalledAtTheWait();
+    dispatchReturn_.reset();
+    dispatchPushNext_ = false;
+    battle_.end();
     WholeBattleResult result = std::move(whole_->result);
     whole_.reset();
     result.calls = graphicsCalls_;
+    result.soundCalls = soundCalls_;
     result.kept = readWriteBack();
     result.itemsObtainedTail = readItemsObtainedTail();
-    if (inOneCall) {
+    if (inOneCall || !result.ended) {
+        // The cells as they stand: at a battle run in one call, and where a stepped battle stalled or reset.
         const std::vector<std::uint8_t> cells =
             machine_.read(retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(result.endCells.size())});
         std::copy(cells.begin(), cells.end(), result.endCells.begin());
+    }
+    if (inOneCall) {
         return result;
     }
     if (abandoned) {
@@ -140,174 +186,63 @@ WholeBattleResult DamageOracle::runWholeBattle(const PresentationModel& model, c
     return result;
 }
 
-void DamageOracle::answerInWholeBattle(const GraphicsCall& call) {
+void DamageOracle::atTheLoopsFrameWait(const GraphicsCall&) {
     WholeBattleRun& run = *whole_;
-    if (call.command == kOpenBattleScene) {
-        layTheOpening();
-        for (const Frame frame : run.model.openingFrames()) {
-            runFrame(frame);
-        }
-        return;
+    // The cells are read before its frame runs, and in a stepped battle the loop's head answers from here on.
+    if (run.result.steps.empty()) {
+        // The start's own read-set: everything it read before writing, up to its first frame wait.
+        run.result.unwrittenReads = unwrittenReads();
+        battle_.layTheFirstStep(run.firstStep);
     }
-    // The loop's frame wait (:72-73): every path back to the loop's head passes it first. The cells are
-    // read before its frame runs, and in a stepped battle the loop's head answers from here on.
-    if (run.atFrameWait && call.command == kOneFrame) {
-        run.atFrameWait = false;
-        // The final battle's next stage: the scroll has played, and the party may run again (:22102).
-        run.runningStopped = false;
-        if (run.result.steps.empty()) {
-            // The start's own read-set: everything it read before writing, up to its first frame wait.
-            run.result.unwrittenReads = unwrittenReads();
-            writeFirstStep(run.firstStep);
-        }
-        CartridgeStep step = std::move(run.pending);
-        run.pending = CartridgeStep{};
-        const std::vector<std::uint8_t> cells =
-            machine_.read(retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(step.cells.size())});
-        std::copy(cells.begin(), cells.end(), step.cells.begin());
-        step.frame = run.result.frames;
-        step.firstCall = graphicsCalls_.size() - 1;
-        run.result.steps.push_back(std::move(step));
-        writtenSincePoint_.clear();
-        for (const StepCellWrite& write : run.cartridgeWrites) {
-            if (write.step + 1 == run.result.steps.size()) {
-                writeBytes(retropp::MemoryRegion{.at = write.at, .size = static_cast<std::uint32_t>(write.bytes.size())},
-                           write.bytes);
-            }
-        }
-        if (!run.inOneCall) {
-            machine_.escapes()[kLoopHeadKey].armed(true);
-        }
-        if (run.result.frames >= run.frameCap && !run.result.timedOut) {
-            // Past the frame cap: the cartridge's own event 4 ends the battle at the loop's end check.
-            run.result.timedOut = true;
-            writeByte(kEndOfBattleEventsOn, kEventsOnByte);
-            writeByte(kEndOfBattleEvent, kEndTheBattleNow);
-        }
-        runFrame(Frame{.clockCalled = true});
-        return;
+    // A step that ended with no jump drops the menus it kept for one.
+    if (run.result.jumpsPastATable.empty()) {
+        menusKeptForTheJump_.clear();
     }
-    // The wrap-up's frame waits (:12076-12080): the same routine as the loop's, a frame with the clock
-    // whoever asks (BtlGfx_01 btlgfx_main.asm:392-409).
-    if (call.command == kOneFrame) {
-        runFrame(Frame{.clockCalled = true});
-        return;
+    CartridgeStep step = std::move(run.pending);
+    run.pending = CartridgeStep{};
+    const std::vector<std::uint8_t> cells =
+        machine_.read(retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(step.cells.size())});
+    std::copy(cells.begin(), cells.end(), step.cells.begin());
+    step.pastTheRecords = pastTheRecordsAsTheyStand();
+    step.looks = looksAsTheyStand();
+    step.shownParty = shownPartyAsItStands();
+    step.frame = battle_.framesRun();
+    step.firstCall = graphicsCalls_.size() - 1;
+    run.result.steps.push_back(std::move(step));
+    writtenSincePoint_.clear();
+    for (const StepCellWrite& write : run.cartridgeWrites) {
+        if (write.step + 1 == run.result.steps.size()) {
+            writeBytes(retropp::MemoryRegion{.at = write.at, .size = static_cast<std::uint32_t>(write.bytes.size())},
+                       write.bytes);
+        }
     }
-    if (call.command == kPlayBattleScript) {
-        run.result.scripts[graphicsCalls_.size() - 1] = scriptAsItStands(call);
-        const std::vector<std::uint8_t> queue = machine_.read(retropp::MemoryRegion{.at = kQueue, .size = kScriptQueueSpan});
-        for (const Frame frame : run.model.scriptFrames(run.scripts++, scriptStopsTime(queue))) {
-            runFrame(frame);
-        }
-        // The final battle's next stage: the scroll lays out its monsters (GfxCmd_12 :22142-22157) and the
-        // stage's graphics are readied as the opening readies them (_c10076 from :22093).
-        if (queue.front() == kFinalBattleScrollCommand) {
-            layTheMonsters();
-        }
-        return;
+    // In a stepped battle the loop's head answers from here on, until a jump past a table: from the jump the battle
+    // runs on inside the call it is in, its waits still read here.
+    if (!run.inOneCall && run.result.jumpsPastATable.empty()) {
+        machine_.escapes()[kLoopHeadKey].armed(true);
     }
-    // The celebration (BtlGfx_08 :243-274): the party's running stops for the rest of the battle (:245),
-    // the menus close with the clock called (:246), and, unless the fanfare is off (:248-250), two frames
-    // pass with the clock called (:257-258), then battle event 1 plays — a script's frames, time stopped
-    // (:273, G:38208).
-    if (call.command == kVictory) {
-        run.runningStopped = true;
-        for (const Frame frame : run.model.celebrationMenuFrames()) {
-            runFrame(frame);
-        }
-        if ((readByte(kFormationFlags) & kFanfareOffBit) == 0) {
-            for (const Frame frame : run.model.celebrationFanfareFrames()) {
-                runFrame(frame);
-            }
-            for (const Frame frame : run.model.scriptFrames(run.scripts++, true)) {
-                runFrame(frame);
-            }
-        }
-        return;
-    }
-    // The final battle's scroll (BtlGfx_0c :120-149) stops the party's running until the next stage's
-    // scroll has played (:137, :22102).
-    if (call.command == kScrollFinalBattle) {
-        run.runningStopped = true;
+    if (battle_.framesRun() >= run.frameCap && !run.result.timedOut) {
+        // Past the frame cap: the cartridge's own event 4 ends the battle at the loop's end check.
+        run.result.timedOut = true;
+        writeByte(kEndOfBattleEventsOn, kEventsOnByte);
+        writeByte(kEndOfBattleEvent, kEndTheBattleNow);
     }
 }
 
-void DamageOracle::runFrame(Frame frame) {
-    WholeBattleRun& run = *whole_;
-    if (run.model.timerRunsOutAt == run.result.frames) {
-        writeByte(kFieldTimerFlags, static_cast<std::uint8_t>(readByte(kFieldTimerFlags) | kCountdownRanOutBit));
-    }
-    // The interrupt's body (BattleNMI btlgfx_main.asm:1603-1617, :1751): the party running or not, the
-    // frame counter steps, and the play clock's frames.
-    const bool runningDisabled = (readByte(kFormationAudioFlags) & kRunningDisabledBit) != 0;
-    writeByte(kPartyRunning,
-              run.model.partyRuns(run.result.frames, runningDisabled, run.runningStopped, frame) ? kPartyRunsByte : 0);
-    writeByte(kFrameCounter, static_cast<std::uint8_t>(readByte(kFrameCounter) + 1));
-    std::uint8_t played = readByte(kPlayClockFrames);
-    if (played == kPlayClockFramesPerSecond) {
-        played = 0;
-    }
-    writeByte(kPlayClockFrames, static_cast<std::uint8_t>(played + 1));
-    // The facings the graphics program hands over on every frame wait, just before it calls the clock.
-    if (!run.facings.empty()) {
-        writeWord(kFacingRight, run.facings[std::min<std::size_t>(run.result.frames, run.facings.size() - 1)]);
-    }
-    ++run.result.frames;
-    if (frame.clockCalled) {
-        // The clock is the battle program's: its reads and writes are the battle's, not the answer's.
-        const bool wasAnswering = std::exchange(answering_, false);
-        updateBattleTime_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
-        answering_ = wasAnswering;
-    }
+void DamageOracle::afterTheLoopsFrame() {
+    // What stands at $15DB once the frame's work is done, which the step's refresh reads.
+    whole_->result.steps.back().actorLeftBelowTheRecords = readByte(kBelowTheRecordsActor);
 }
 
-void DamageOracle::writeFirstStep(const FirstStepLaid& laid) {
-    for (int index = 0; index < battle::kBattlerSlots; ++index) {
-        const std::uint32_t at = detail::slotIndex(battle::BattlerSlot::fromIndex(index));
-        const StatusSet& added = laid.statusesAdded[static_cast<std::size_t>(index)];
-        const std::array<std::uint32_t, 4> statusCells{kStatus12 + at, kStatus12 + at + 1, kStatus34 + at,
-                                                       kStatus34 + at + 1};
-        for (std::size_t byte = 0; byte < statusCells.size(); ++byte) {
-            if (added.bytes[byte] != 0) {
-                writeByte(statusCells[byte], static_cast<std::uint8_t>(readByte(statusCells[byte]) | added.bytes[byte]));
-            }
-        }
-        // Muddled with what its set handler leaves (SetStatus_0d :11366-11383), as layFirstStep() lays it.
-        const battle::BattlerSlot slot = battle::BattlerSlot::fromIndex(index);
-        if (added.has(StatusId::CONFUSE)) {
-            const std::uint16_t mask = detail::maskOf(battle::BattlerSet::of(slot));
-            writeWord(kFlippedSet, static_cast<std::uint16_t>(readWord(kFlippedSet) | mask));
-            if (slot.isCharacter()) {
-                writeWord(kStatusChangedSet, static_cast<std::uint16_t>(readWord(kStatusChangedSet) | mask));
-            }
-        }
-        if (const std::optional<std::uint16_t> hp = laid.hp[static_cast<std::size_t>(index)]) {
-            writeWord(kHp + at, *hp);
-        }
-    }
-    // A morph under way, as UpdateMorph leaves a member it has just morphed (:1679-1756), as layFirstStep()
-    // lays it: the status, Morph traded for Revert in the member's commands, the member, the meter and its
-    // speed.
-    if (laid.morph) {
-        const std::uint32_t at = detail::slotIndex(laid.morph->member);
-        const StatusSet morph = StatusSet::of(StatusId::MORPH);
-        writeByte(kStatus34 + at, static_cast<std::uint8_t>(readByte(kStatus34 + at) | morph.bytes[2]));
-        writeByte(kStatus34 + at + 1, static_cast<std::uint8_t>(readByte(kStatus34 + at + 1) | morph.bytes[3]));
-        const std::uint32_t rows = kCommandMenus + at / 2 * kCommandMenuSize;
-        for (std::uint32_t row = rows; row < rows + kCommandMenuSize; row += kCommandRowSize) {
-            if (readByte(row) == static_cast<std::uint8_t>(BattleCommandId::MORPH)) {
-                writeByte(row, static_cast<std::uint8_t>(BattleCommandId::REVERT));
-            }
-        }
-        writeByte(kMorphedPartyMember, static_cast<std::uint8_t>(at));
-        writeWord(kMorphMeter, laid.morph->counter);
-        writeWord(kMorphCounterSpeed, laid.morph->speed);
-    }
+void DamageOracle::scriptRead(const std::vector<ScriptCommandRead>& script) {
+    whole_->result.scripts[graphicsCalls_.size() - 1] = script;
 }
 
-void DamageOracle::targetsCopyNext() {
-    if (whole_ && !answering_) {
-        targetsCopy_ = TargetsCopy{.stage = TargetsCopy::Stage::Reading};
+void DamageOracle::clockRuns(bool running) {
+    if (running) {
+        answeringBeforeTheClock_ = std::exchange(answering_, false);
+    } else {
+        answering_ = answeringBeforeTheClock_;
     }
 }
 
@@ -319,19 +254,8 @@ void DamageOracle::magicEventUndodgeableNext() {
 
 void DamageOracle::reachedTheFrameWait() {
     if (whole_) {
-        whole_->atFrameWait = true;
+        battle_.reachedTheLoopsFrameWait();
     }
-}
-
-std::vector<ScriptCommandRead> DamageOracle::scriptAsItStands(const GraphicsCall& call) {
-    const std::vector<std::uint8_t> queue = machine_.read(retropp::MemoryRegion{.at = kQueue, .size = kScriptQueueSpan});
-    const std::vector<std::uint8_t> blocks =
-        machine_.read(retropp::MemoryRegion{.at = kParamsBlocks, .size = kParamsBlocksSpan});
-    const std::vector<std::uint8_t> numerals =
-        machine_.read(retropp::MemoryRegion{.at = kNumeralBuffer, .size = kNumeralBuffersSpan});
-    ScriptBytes bytes{.queue = queue, .paramsBlocks = blocks, .numeralBuffers = numerals};
-    std::copy_n(call.messageVariables.begin(), bytes.messageVariables.size(), bytes.messageVariables.begin());
-    return readScript(bytes);
 }
 
 void DamageOracle::stepEnded(std::uint16_t stackPointer, bool closed) {
@@ -339,7 +263,10 @@ void DamageOracle::stepEnded(std::uint16_t stackPointer, bool closed) {
         return;
     }
     WholeBattleRun& run = *whole_;
-    run.result.stackPointers.insert(stackPointer);
+    // The stack pointer at every step's end before a jump: a landing moves the stack as it will.
+    if (run.result.jumpsPastATable.empty()) {
+        run.result.stackPointers.insert(stackPointer);
+    }
     run.stepEnded = true;
     if (closed) {
         run.closed = true;
@@ -347,6 +274,51 @@ void DamageOracle::stepEnded(std::uint16_t stackPointer, bool closed) {
         const std::vector<std::uint8_t> cells = machine_.read(
             retropp::MemoryRegion{.at = kWorkRam, .size = static_cast<std::uint32_t>(run.result.endCells.size())});
         std::copy(cells.begin(), cells.end(), run.result.endCells.begin());
+    }
+}
+
+void DamageOracle::indexAboutToBeTaken(PastATable where, bool pushesAReturn) {
+    if (!whole_ || answering_) {
+        return;
+    }
+    const std::optional<std::uint8_t> past = cartridge::indexPastTheTable(cartridgeMachine_, where);
+    if (!past) {
+        return;
+    }
+    WholeBattleRun& run = *whole_;
+    // The first jump's dispatch: the `jsr` right after this instruction pushes the return its landing may pop.
+    if (run.result.jumpsPastATable.empty() && pushesAReturn) {
+        dispatchReturn_ = where == PastATable::LevelUpBonus ? kLevelUpBonusDispatchReturn : kCommandDispatchReturn;
+        dispatchPushNext_ = true;
+    }
+    const std::size_t step = run.result.steps.empty() ? 0 : run.result.steps.size() - 1;
+    run.result.jumpsPastATable.push_back(
+        JumpTaken{.jump = battle::JumpPastATable{.where = where, .index = *past}, .step = step});
+    // The menus this step opened before its jump are pressed now, with the cells as the jump finds them.
+    if (run.result.jumpsPastATable.size() == 1) {
+        pressAAtTheMenusKeptForTheJump();
+    }
+    // From the jump the battle runs on inside this step's call: no step ends at the loop's head.
+    machine_.escapes()[kLoopHeadKey].armed(false);
+}
+
+
+void DamageOracle::dispatchReturnReached(std::uint32_t site) {
+    if (!whole_ || answering_ || !dispatchReturn_ || site != *dispatchReturn_ || !dispatchPushedAt_ ||
+        whole_->result.dispatchReturnedAfterSteps) {
+        return;
+    }
+    // A return's pop is its two reads, the low byte first, the last two accesses before its landing.
+    const RecentAccess& low = recentAccesses_[(recentNext_ + kRecentAccesses - 2) % kRecentAccesses];
+    const RecentAccess& high = recentAccesses_[(recentNext_ + kRecentAccesses - 1) % kRecentAccesses];
+    if (!low.write && !high.write && high.cell == *dispatchPushedAt_ && low.cell == *dispatchPushedAt_ - 1) {
+        whole_->result.dispatchReturnedAfterSteps = whole_->result.steps.size();
+    }
+}
+
+void DamageOracle::breakTaken() {
+    if (whole_ && !whole_->result.jumpsPastATable.empty()) {
+        whole_->result.breakTaken = true;
     }
 }
 

@@ -24,19 +24,21 @@
 #include "ostinato/battle_command_id.h"
 #include "ostinato/status_set.h"
 
-#include "cells/ai/ai.h"
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/ai/ai.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/routines.h"
+#include "oracle/traced_routines.h"
 #include "scenarios/ai/ai_run_shared.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -70,17 +72,6 @@ void DamageOracle::writeCommandStart() {
     writeBytes(retropp::MemoryRegion{.at = kLastSpell, .size = kPerCommandCells}, perCommand);
 }
 
-void DamageOracle::writePartyMembership(const game::Party& party) {
-    writeByte(kPartyPlayed, party.currentParty);
-    for (std::size_t record = 0; record < game::kCharacterRecords; ++record) {
-        const game::PartyMembership& m = party.membership[record];
-        writeByte(kPartyBytes + static_cast<std::uint32_t>(record),
-                  static_cast<std::uint8_t>((m.party & kPartyNumberBits) | (m.slot & kPartySlotBits) << kPartySlotShift |
-                                            (m.backRow ? kPartyRowBit : 0) | (m.enabled ? kRecordEnabledBit : 0) |
-                                            (m.visible ? kRecordShownBit : 0)));
-    }
-}
-
 AiCommandResult DamageOracle::aiCommand(const AiScenario& scenario, const battle::Action& action) {
     const battle::BattleState& state = scenario.state;
     // Every cell the attack frame reads, from the attack a command starts with (CommandExecutor):
@@ -103,7 +94,7 @@ AiCommandResult DamageOracle::aiCommand(const AiScenario& scenario, const battle
         const auto at = static_cast<std::uint32_t>(index * 2);
         writeWord(kAtbRate + at, battler.atbRate);
         if (index < battle::kPartySlots) {
-            writeByte(kRecordIndex + at, battler.record ? static_cast<std::uint8_t>(*battler.record) : kNoOne);
+            writeByte(kRecordIndex + at, battler.recordIndex.byte());
         }
         writeByte(kToSet12 + at, battler.statusesToSet.bytes[0]);
         writeByte(kToSet12 + at + 1, battler.statusesToSet.bytes[1]);
@@ -139,7 +130,7 @@ AiCommandResult DamageOracle::aiCommand(const AiScenario& scenario, const battle
     writeByte(kQueuedCommand, static_cast<std::uint8_t>(kCommands[command]));
     writeByte(kQueuedAttack, at(1));
     call([&] {
-        aiCommands_[command](slotIndex(scenario.actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        routines_.aiCommands[command](slotIndex(scenario.actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage);
     });
     trace_->returnToFrame(kTracedAiCommands[command]);
     AiCommandResult result = readAiCommandResult();
@@ -177,13 +168,8 @@ AiCommandResult DamageOracle::readAiCommandResult() {
     }
     result.gauRecruited = (readByte(kStoryFlags) & kGauRecruitedBit) != 0;
     for (std::size_t record = 0; record < game::kCharacterRecords; ++record) {
-        const std::uint8_t value = readByte(kPartyBytes + static_cast<std::uint32_t>(record));
         result.membership[record] =
-            game::PartyMembership{.party = static_cast<std::uint8_t>(value & kPartyNumberBits),
-                                  .slot = static_cast<std::uint8_t>(value >> kPartySlotShift & kPartySlotBits),
-                                  .backRow = (value & kPartyRowBit) != 0,
-                                  .enabled = (value & kRecordEnabledBit) != 0,
-                                  .visible = (value & kRecordShownBit) != 0};
+            game::PartyMembership::fromByte(readByte(kPartyBytes + static_cast<std::uint32_t>(record)));
     }
     result.rngPosition = readByte(kRngPosition);
     return result;

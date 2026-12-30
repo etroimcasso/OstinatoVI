@@ -174,7 +174,7 @@ std::vector<const retropp::Sprite*> part(const Sprites& sprites, const std::stri
 }
 
 TEST_F(BattleHudTest, EachPartyMembersNameSitsOnItsSlotsLine) {
-    const Sprites sprites = PartyStatus(state(), fontPalettes(), smallFontSheet());
+    const Sprites sprites = PartyStatus(battle::shownBattleOf(state()), fontPalettes(), smallFontSheet());
     const auto locke = part(sprites, "hud:name:1:");
     ASSERT_FALSE(locke.empty());
     EXPECT_EQ(locke[0]->x, 112);
@@ -184,12 +184,27 @@ TEST_F(BattleHudTest, EachPartyMembersNameSitsOnItsSlotsLine) {
     EXPECT_TRUE(part(sprites, "hud:name:3:").empty());  // no fourth member
 }
 
+// The lines follow the HUD's order (battle::hudLineOrder()): with the second slot shown out of the party, the third
+// slot's member takes line 1 and line 2 is empty (InitCharMenuOrder :2075-2127).
+TEST_F(BattleHudTest, EachLineShowsTheSlotTheHudsOrderGivesIt) {
+    state().slotsShownInTheParty.remove(BattlerSlot::character(1));
+    const Sprites sprites = PartyStatus(battle::shownBattleOf(state()), fontPalettes(), smallFontSheet());
+    EXPECT_TRUE(part(sprites, "hud:name:1:").empty());
+    const auto edgar = part(sprites, "hud:name:2:");
+    ASSERT_FALSE(edgar.empty());
+    EXPECT_EQ(edgar[0]->y, hudLineY(1));
+    EXPECT_EQ(edgar[0]->tile, smallFontSheet()[state().party.characters[2].name[0]].tile);
+    for (const retropp::Sprite& sprite : sprites) {
+        EXPECT_NE(sprite.y, hudLineY(2)) << sprite.key.value;
+    }
+}
+
 // HP 7 shows as three blanks and a 7 ($b4 + 7) in the last of the four places.
 TEST_F(BattleHudTest, HpShowsFourPlacesWithLeadingZerosBlank) {
     state().at(BattlerSlot::character(0)).hp = 7;
     state().at(BattlerSlot::character(1)).hp = 0;
     state().at(BattlerSlot::character(2)).hp = 1020;
-    const Sprites sprites = PartyStatus(state(), fontPalettes(), smallFontSheet());
+    const Sprites sprites = PartyStatus(battle::shownBattleOf(state()), fontPalettes(), smallFontSheet());
     const auto terra = part(sprites, "hud:hp:0:");
     ASSERT_EQ(terra.size(), 1u);
     EXPECT_EQ(terra[0]->x, 168 + 24);
@@ -208,7 +223,7 @@ TEST_F(BattleHudTest, TheGaugeIsCapsAndFourCellsColoredByWhetherItIsFull) {
     terra.gauge.setMeter(0x51);  // fill level 0x50: step 10, the second cell filled two columns
     battle::Battler& locke = state().at(BattlerSlot::character(1));
     locke.gauge.setMeter(0);     // full
-    const Sprites sprites = PartyStatus(state(), fontPalettes(), smallFontSheet());
+    const Sprites sprites = PartyStatus(battle::shownBattleOf(state()), fontPalettes(), smallFontSheet());
     const auto filling = part(sprites, "hud:gauge:0:");
     ASSERT_EQ(filling.size(), 6u);
     EXPECT_EQ(filling[0]->x, 200);
@@ -229,7 +244,7 @@ TEST_F(BattleHudTest, TheGaugeIsCapsAndFourCellsColoredByWhetherItIsFull) {
 TEST_F(BattleHudTest, WithTheGaugeOffTheGaugesPlaceShowsATildeAndTheMaxHp) {
     state().config.gaugeShown = false;
     state().at(BattlerSlot::character(0)).maxHp = 63;
-    const Sprites sprites = PartyStatus(state(), fontPalettes(), smallFontSheet());
+    const Sprites sprites = PartyStatus(battle::shownBattleOf(state()), fontPalettes(), smallFontSheet());
     const auto terra = part(sprites, "hud:gauge:0:");
     ASSERT_EQ(terra.size(), 3u);  // "~", then "  63"
     EXPECT_EQ(terra[0]->tile, smallFontSheet()[0xce].tile);
@@ -240,7 +255,7 @@ TEST_F(BattleHudTest, WithTheGaugeOffTheGaugesPlaceShowsATildeAndTheMaxHp) {
 
 TEST_F(BattleHudTest, AMemberInMorphShowsItsMorphGaugeInPaletteSix) {
     state().at(BattlerSlot::character(0)).morphGauge = 0xff;
-    const Sprites sprites = PartyStatus(state(), fontPalettes(), smallFontSheet());
+    const Sprites sprites = PartyStatus(battle::shownBattleOf(state()), fontPalettes(), smallFontSheet());
     const auto terra = part(sprites, "hud:gauge:0:");
     ASSERT_EQ(terra.size(), 6u);
     EXPECT_EQ(terra[1]->tile, smallFontSheet()[0xf8].tile);

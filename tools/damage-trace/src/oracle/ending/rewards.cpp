@@ -29,65 +29,27 @@
 #include "ostinato/item_id.h"
 #include "ostinato/monster_id.h"
 
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
-#include "cells/ending/party.h"
-#include "cells/ending/records.h"
-#include "cells/status/effects.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/ending/party.h"
+#include "cartridge/cells/ending/records.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/status/effects.h"
 #include "oracle/ending/records_shared.h"
-#include "oracle/routines.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/routines.h"
+#include "cartridge/lay/bytes.h"
+#include "cartridge/read/write_back.h"
 #include "scenarios/ending/records_shared.h"
 #include "scenarios/ending/rewards_shared.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
 using namespace detail;
+using namespace cartridge::detail;
 
 namespace {
-
-// The record its 37 bytes hold, with the two boosts out of the top of its maximum HP and MP words.
-struct RecordRead {
-    game::CharacterRecord record;
-    std::uint8_t hpBoostBits = 0;
-    std::uint8_t mpBoostBits = 0;
-};
-
-RecordRead recordOf(std::span<const std::uint8_t> bytes) {
-    const auto word = [&](std::size_t at) { return static_cast<std::uint16_t>(bytes[at] | bytes[at + 1] << 8); };
-    RecordRead read;
-    game::CharacterRecord& record = read.record;
-    record.actor = static_cast<CharacterPropId>(bytes[0]);
-    record.graphics = static_cast<CharacterGfxId>(bytes[kRecordGraphics]);
-    std::copy(bytes.begin() + kRecordName, bytes.begin() + kRecordName + record.name.size(), record.name.begin());
-    record.level = bytes[kRecordLevel];
-    record.hp = word(kRecordHp);
-    record.maxHp = static_cast<std::uint16_t>(word(kRecordMaxHp) & kMaximumBits);
-    read.hpBoostBits = static_cast<std::uint8_t>(word(kRecordMaxHp) >> kBoostShift);
-    record.mp = word(kRecordMp);
-    record.maxMp = static_cast<std::uint16_t>(word(kRecordMaxMp) & kMaximumBits);
-    read.mpBoostBits = static_cast<std::uint8_t>(word(kRecordMaxMp) >> kBoostShift);
-    record.experience = static_cast<std::uint32_t>(bytes[kRecordExperience] | bytes[kRecordExperience + 1] << 8 |
-                                                   bytes[kRecordExperience + 2] << 16);
-    record.status.bytes[0] = bytes[kRecordFirstStatus];
-    record.status.bytes[3] = bytes[kRecordFourthStatus];
-    for (std::size_t i = 0; i < record.commands.size(); ++i) {
-        record.commands[i] = static_cast<BattleCommandId>(bytes[kRecordCommands + i]);
-    }
-    record.vigor = bytes[kRecordVigor];
-    record.speed = bytes[kRecordSpeed];
-    record.stamina = bytes[kRecordStamina];
-    record.magicPower = bytes[kRecordMagicPower];
-    record.esper = esperOfByte(bytes[kRecordEsper]);
-    ItemId* const equipment[] = {&record.weapon, &record.shield, &record.helmet,
-                                 &record.armor,  &record.relic1, &record.relic2};
-    for (std::size_t i = 0; i < std::size(equipment); ++i) {
-        *equipment[i] = static_cast<ItemId>(bytes[kRecordEquipment + i]);
-    }
-    return read;
-}
 
 // The win's other direct-page cells: the message "gained a level" is told with, 0 once it has been.
 constexpr std::uint32_t kLevelMessage = kWorkRam + 0x00F2;
@@ -97,53 +59,7 @@ constexpr std::uint32_t kMessageVariables = kWorkRam + 0x2F35;
 constexpr std::uint8_t kLevelMessageArmed = battle::kMessageGainedALevel;
 }  // namespace
 
-void DamageOracle::writeParty(const PartyCells& cells) {
-    for (const PartyCell& cell : partyImage(cells)) {
-        writeByte(cell.at, cell.value);
-    }
-}
-
-PartyCells DamageOracle::readParty() {
-    PartyCells cells;
-    game::Party& party = cells.party;
-    const std::vector<std::uint8_t> records = machine_.read(
-        retropp::MemoryRegion{.at = kCharacterRecords, .size = kRecordSize * static_cast<std::uint32_t>(game::kCharacterRecords)});
-    for (std::size_t record = 0; record < game::kCharacterRecords; ++record) {
-        const RecordRead read = recordOf(std::span<const std::uint8_t>(records).subspan(record * kRecordSize, kRecordSize));
-        party.characters[record] = read.record;
-        cells.hpBoostBits[record] = read.hpBoostBits;
-        cells.mpBoostBits[record] = read.mpBoostBits;
-        const std::uint8_t value = readByte(kRecordPartyBytes + static_cast<std::uint32_t>(record));
-        party.membership[record] =
-            game::PartyMembership{.party = static_cast<std::uint8_t>(value & kPartyNumberMask),
-                                  .slot = static_cast<std::uint8_t>(value >> kPartySlotPlace & kPartySlotMask),
-                                  .backRow = (value & kPartyBackRowBit) != 0,
-                                  .enabled = (value & kPartyEnabledBit) != 0,
-                                  .visible = (value & kPartyVisibleBit) != 0};
-    }
-    party.gil = 0;
-    for (std::uint32_t i = 0; i < kGilSize; ++i) {
-        party.gil |= static_cast<std::uint32_t>(readByte(kGil + i)) << (8 * i);
-    }
-    const std::vector<std::uint8_t> spells =
-        machine_.read(retropp::MemoryRegion{.at = kSpellsKnown, .size = kSpellsKnownSize});
-    for (std::size_t actor = 0; actor < game::kSpellLearners; ++actor) {
-        std::copy_n(spells.begin() + static_cast<std::ptrdiff_t>(actor * game::kLearnableSpells), game::kLearnableSpells,
-                    party.spells[actor].progress.begin());
-    }
-    party.morphSupply = readByte(kMorphSupply);
-    party.swdtechsKnown = AbilityLearnedSet{readByte(kSwdtechsKnown)};
-    party.blitzesKnown = AbilityLearnedSet{readByte(kBlitzesKnown)};
-    const auto readBits = [&](auto& bits, std::uint32_t at) {
-        for (std::size_t n = 0; n < bits.size(); ++n) {
-            bits.set(n, (readByte(at + static_cast<std::uint32_t>(n / 8)) >> (n % 8) & 1) != 0);
-        }
-    };
-    readBits(party.loresKnown, kLoresKnown);
-    readBits(party.ragesKnown, kRagesKnown);
-    party.dancesKnown = std::bitset<8>(readByte(kDancesKnown));
-    return cells;
-}
+PartyCells DamageOracle::readParty() { return cartridge::partyOn(machine_); }
 
 void DamageOracle::writeRewardScenario(const RewardScenario& scenario) {
     if (scenario.recordIndex >= game::kCharacterRecords) {
@@ -167,8 +83,7 @@ void DamageOracle::writeRewardScenario(const RewardScenario& scenario) {
                variables);
     for (int position = 0; position < battle::kMonsterSlots; ++position) {
         const std::optional<MonsterId>& monster = scenario.monsters[static_cast<std::size_t>(position)];
-        writeWord(kMonsterIndex + slotIndex(battle::BattlerSlot::monster(position)),
-                  monster ? static_cast<std::uint16_t>(*monster) : kEmptyMonsterSlot);
+        writeWord(kMonsterIndex + slotIndex(battle::BattlerSlot::monster(position)), battle::monsterIndexWord(monster));
     }
 }
 
@@ -213,7 +128,7 @@ const std::vector<GraphicsCall>& DamageOracle::graphicsCommand(std::uint8_t comm
     graphicsCalls_.clear();
     unansweredGraphics_.reset();
     machine_.escapes()[kGraphicsKey].armed(true);
-    call([&] { execBtlGfx_(command, kWideIndexStatus, kBattleDataBank, kBattleDirectPage); });
+    call([&] { routines_.execBtlGfx(command, kWideIndexStatus, kBattleDataBank, kBattleDirectPage); });
     machine_.escapes()[kGraphicsKey].armed(false);
     return graphicsCalls_;
 }
@@ -232,7 +147,7 @@ RewardResult DamageOracle::addExperience(const RewardScenario& scenario) {
     writeRewardScenario(scenario);
     const auto record = static_cast<std::uint16_t>(recordAt(scenario.recordIndex) - kCharacterRecords);
     return callReward([&] {
-        addExp_(record, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+        routines_.addExp(record, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
         trace_->returnToFrame(kTracedAddExp);
     });
 }
@@ -246,21 +161,18 @@ RewardResult DamageOracle::learnFromEquipment(const RewardScenario& scenario) {
     writeWord(kSpellListPlace, static_cast<std::uint16_t>(spellListAt(actor) & 0xFFFF));
     const auto record = static_cast<std::uint16_t>(recordAt(scenario.recordIndex) - kCharacterRecords);
     return callReward([&] {
-        learnItemMagic_(record, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+        routines_.learnItemMagic(record, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
         trace_->returnToFrame(kTracedLearnItemMagic);
     });
 }
 
 RewardResult DamageOracle::levelUps(const RewardScenario& scenario) {
     const game::CharacterRecord& member = scenario.cells.party.characters[scenario.recordIndex];
-    if (member.level == 0) {
-        throw std::logic_error("a character's level is 1 or more");
-    }
     writeRewardScenario(scenario);
     // The place the spells of the record's actor would be, as the win works it out for every actor.
     writeWord(kSpellListPlace, static_cast<std::uint16_t>(spellListAt(member.actor) & 0xFFFF));
     const auto record = static_cast<std::uint16_t>(recordAt(scenario.recordIndex) - kCharacterRecords);
-    return callReward( [&] { checkLevelUp_(record, kWideIndexStatus, kBattleDataBank, kBattleDirectPage); });
+    return callReward( [&] { routines_.checkLevelUp(record, kWideIndexStatus, kBattleDataBank, kBattleDirectPage); });
 }
 
 RewardResult DamageOracle::learnAbilities(const RewardScenario& scenario) {
@@ -270,7 +182,7 @@ RewardResult DamageOracle::learnAbilities(const RewardScenario& scenario) {
         static_cast<std::uint16_t>(static_cast<std::uint8_t>(scenario.actor) | scenario.level << 8);
     return callReward([&] {
         trace_->readForAbilities(static_cast<std::uint8_t>(scenario.actor), scenario.level);
-        learnAbilities_(actorAndLevel, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
+        routines_.learnAbilities(actorAndLevel, kWideIndexStatus, kBattleDataBank, kBattleDirectPage);
         trace_->returnToFrame(kTracedLearnAbilities);
     });
 }
@@ -278,7 +190,7 @@ RewardResult DamageOracle::learnAbilities(const RewardScenario& scenario) {
 RewardResult DamageOracle::learnRages(const RewardScenario& scenario) {
     writeRewardScenario(scenario);
     return callReward([&] {
-        learnRage_(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
+        routines_.learnRage(0, kByteWideStatus, kBattleDataBank, kBattleDirectPage);
         trace_->returnToFrame(kTracedLearnRage);
     });
 }
@@ -306,7 +218,7 @@ RewardScenario DamageOracle::readRewardScenario() {
     for (int position = 0; position < battle::kMonsterSlots; ++position) {
         const std::uint16_t monster = readWord(kMonsterIndex + slotIndex(battle::BattlerSlot::monster(position)));
         s.monsters[static_cast<std::size_t>(position)] =
-            monster == kEmptyMonsterSlot ? std::nullopt : std::optional<MonsterId>(static_cast<MonsterId>(monster));
+            monster == battle::kNoMonsterIndex ? std::nullopt : std::optional<MonsterId>(static_cast<MonsterId>(monster));
     }
     return s;
 }

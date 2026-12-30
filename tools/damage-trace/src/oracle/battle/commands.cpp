@@ -1,4 +1,5 @@
-// A battle command's body run on the cartridge over a laid loop step and checked against the port.
+// A battle command's body run on the cartridge over a laid loop step, on the frame ExecCmd gives it (:3113), and
+// checked against the port.
 
 #include "oracle/damage_oracle.h"
 
@@ -13,19 +14,19 @@
 
 #include "battle/battle_state.h"
 
-#include "cells/ai/ai.h"
-#include "cells/damage/frame.h"
-#include "cells/damage/per_target.h"
-#include "oracle/battle/script_read.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/ai/ai.h"
+#include "cartridge/cells/damage/frame.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/read/script.h"
+#include "cartridge/routines.h"
 #include "scenarios/battle/script_shown.h"
-#include "scenarios/common/bytes.h"
+#include "cartridge/lay/bytes.h"
 
 namespace ostinato::trace {
 
-using namespace cells;
-using namespace routines;
-using namespace detail;
+using namespace cartridge::cells;
+using namespace cartridge::routines;
+using namespace cartridge::detail;
 
 namespace {
 
@@ -44,16 +45,25 @@ std::string named(const std::string& what, const std::string& lines) {
 }  // namespace
 
 DamageOracle::CommandRun DamageOracle::command(const CommandCase& c) {
-    byteAboveRngPosition_ = c.step.byteAboveRngPosition;
-    writeBattleState(c.step.state, c.step.boosts);
-    CommandRun run = commandAsItStands(c.actor, c.command);
-    byteAboveRngPosition_.reset();
+    layer_.byteAboveRngPosition = c.step.byteAboveRngPosition;
+    writeBattleState(c.step.state);
+    CommandRun run = commandAsItStands(c.actor, c.command, c.step.state.partyZLevel);
+    layer_.byteAboveRngPosition.reset();
     return run;
 }
 
-DamageOracle::CommandRun DamageOracle::commandAsItStands(battle::BattlerSlot actor, const battle::CommandAction& made) {
+DamageOracle::CommandRun DamageOracle::commandAsItStands(battle::BattlerSlot actor, const battle::CommandAction& made,
+                                                       std::uint8_t partyZLevel) {
     const auto command = static_cast<std::uint8_t>(made.command);
     const auto attack = static_cast<std::uint8_t>(made.attack);
+    // The body runs where ExecCmd calls it (:3113), the actor in X and in Y (`txy`, :3102), its return landing
+    // past ExecCmd's `lda #$ff`.
+    const auto offset = static_cast<std::uint8_t>(slotIndex(actor));
+    const RoutineOnTheLoopsFrame body{.to = kBattleProgramBank | kCommandBodies[command],
+                                      .belowTheLoop = frameOf({execCmdsFrame(offset), returnBytes(kCommandCall)}),
+                                      .in = {.x = offset, .y = offset},
+                                      .partyZLevel = partyZLevel,
+                                      .exitKey = kAfterTheCommandBodyKey};
     CommandRun run;
     run.cells = runAsItStands(
         [&] {
@@ -65,7 +75,7 @@ DamageOracle::CommandRun DamageOracle::commandAsItStands(battle::BattlerSlot act
             writeWord(kCommandTargets, maskOf(made.targets));
             writeByte(kActionCost, made.mpCost);
         },
-        [&] { commandBodies_[command](slotIndex(actor), kByteWideStatus, kBattleDataBank, kBattleDirectPage); });
+        [&] { callOnItsFrame(body); });
     const auto cell = [&](std::uint32_t at) { return run.cells.after[at - kWorkRam]; };
     std::vector<std::uint8_t> queue(run.cells.after.begin() + (kQueue - kWorkRam),
                                     run.cells.after.begin() + (kQueue - kWorkRam) + cell(kQueueEnd));

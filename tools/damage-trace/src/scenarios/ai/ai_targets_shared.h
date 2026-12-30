@@ -6,12 +6,12 @@
 
 #include "data/ai_scripts.h"
 
-#include "cells/ai/ai.h"
+#include "cartridge/cells/ai/ai.h"
 #include "scenarios/common/draws.h"
 
 namespace ostinato::trace::detail {
 
-using namespace cells;
+using namespace cartridge::cells;
 
 AiTarget anyAiTarget(std::mt19937& rng);
 

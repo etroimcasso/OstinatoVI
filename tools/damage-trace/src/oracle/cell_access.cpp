@@ -11,14 +11,14 @@
 
 #include "retropp/memory_region.h"
 
-#include "cells/battle/state.h"
-#include "cells/damage/per_target.h"
-#include "cells/status/effects.h"
-#include "oracle/routines.h"
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "cartridge/cells/status/effects.h"
+#include "cartridge/routines.h"
 
 namespace ostinato::trace {
 
-using namespace routines;
+using namespace cartridge::routines;
 
 namespace {
 
@@ -91,20 +91,78 @@ void DamageOracle::writeCells(const retropp::MemoryRegion& place, std::span<cons
     }
 }
 
+void DamageOracle::write(std::uint32_t at, std::span<const std::uint8_t> bytes, CellWrite kind) {
+    writeCells(retropp::MemoryRegion{.at = at, .size = static_cast<std::uint32_t>(bytes.size())}, bytes, kind);
+}
+
+std::uint8_t DamageOracle::read(std::uint32_t at) {
+    return readByte(at);
+}
+
+void DamageOracle::layPastTheBattlesCells(std::uint32_t at, std::span<const std::uint8_t> bytes) {
+    machine_.write(retropp::MemoryRegion{.at = at, .size = static_cast<std::uint32_t>(bytes.size())}, bytes);
+    holdPastTheBattlesCells(at, static_cast<std::uint32_t>(bytes.size()));
+}
+
+void DamageOracle::holdPastTheBattlesCells(std::uint32_t at, std::uint32_t count) {
+    for (std::uint32_t cell = at; cell < at + count; ++cell) {
+        laidBeyond_.insert(cell);
+    }
+}
+
+void DamageOracle::forgetWhatWasLaidPastTheBattlesCells() {
+    laidBeyond_.clear();
+}
+
+bool DamageOracle::laysNothing() const {
+    return capture_ != nullptr;
+}
+
+const cartridge::BattleCells* DamageOracle::positionsFrom() const {
+    return capture_ != nullptr ? positionsFrom_ : nullptr;
+}
+
 void DamageOracle::noteAccessBeyond(std::uint32_t cell, std::uint8_t value, bool write) {
-    if ((!start_ && !whole_) || !gateCalling_ || answering_) {
+    if ((!start_ && !whole_) || !gateCalling_) {
         return;
     }
+    // The graphics program's writes inside an answer are written cells to the battle program's reads after them, as
+    // they are below $7E:4000; its reads are its own.
     if (write) {
         writtenBeyond_.insert(cell);
-    } else if (!writtenBeyond_.contains(cell) && notComparedBits(cell) == 0) {
+    } else if (answering_) {
+        return;
+    } else if (!writtenBeyond_.contains(cell) && !laidBeyond_.contains(cell) && notComparedBits(cell) == 0) {
+        // A whole battle's reads after a jump past a table are the landing's.
         std::vector<UnwrittenRead>& reads =
-            start_ ? start_->readsBeyondTheBattlesCells : whole_->result.readsBeyondTheBattlesCells;
+            start_                                    ? start_->readsBeyondTheBattlesCells
+            : whole_->result.jumpsPastATable.empty() ? whole_->result.readsBeyondTheBattlesCells
+                                                      : whole_->result.readsBeyondTheBattlesCellsAfterTheJump;
         reads.push_back(UnwrittenRead{.at = cell, .value = value});
     }
 }
 
 void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool write) {
+    if (fieldStack_) {
+        FieldStackRun& run = *fieldStack_;
+        // The return standing in at Battle_ext pops the way into the field's code or the loop's head, and the one
+        // at a step's end pops the call's own return: bytes the oracle laid, read by no instruction of the battle's.
+        if (run.oracleReadsLeft > 0 && !write && onTheStack(cell)) {
+            --run.oracleReadsLeft;
+            return;
+        }
+        // ExecBattle's instructions before BattleMain: the field's reads are its own, and its writes lay the
+        // frame the battle runs below.
+        if (run.inTheField) {
+            if (write) {
+                gateWritten_.insert(cell);
+                if (cell >= kFieldStackPage && cell < kFieldStackPage + kStackPageSize) {
+                    stackPages_[kStackPageSize + cell - kFieldStackPage] = value;
+                }
+            }
+            return;
+        }
+    }
     if (cell >= kGateEnd) {
         noteAccessBeyond(cell, value, write);
     }
@@ -138,16 +196,20 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
             recentAccesses_[recentNext_] = RecentAccess{.cell = cell, .value = value, .write = write};
             recentNext_ = (recentNext_ + 1) % kRecentAccesses;
         }
+        // The first jump's `jsr` pushing its return, the high byte first.
+        if (write && dispatchPushNext_ && !answering_ && onTheStack(cell)) {
+            dispatchPushedAt_ = cell;
+            dispatchPushNext_ = false;
+        }
         CartridgeStep& pending = whole_->pending;
-        const bool copiedCarried = !answering_ && noteTargetsCopy(cell, value, write);
         // Magic's tsb into $11A4 after its battle event: its read, carried or not, reaches nothing.
         const bool magicEventUndodgeable =
-            !answering_ && !write && magicEventUndodgeablePending_ && cell == cells::kAttackRecordFlags3;
+            !answering_ && !write && magicEventUndodgeablePending_ && cell == cartridge::cells::kAttackRecordFlags3;
         if (magicEventUndodgeable) {
             magicEventUndodgeablePending_ = false;
         }
-        if (copiedCarried || magicEventUndodgeable) {
-            // The copy's read of a carried byte, held by the copy rule; or Magic's tsb's, passed by its rule.
+        if (magicEventUndodgeable) {
+            // Magic's tsb's read, passed by its rule.
         } else if (write) {
             writtenSincePoint_.insert(cell);
             if (!answering_) {
@@ -181,57 +243,21 @@ void DamageOracle::noteGuestAccess(std::uint32_t cell, std::uint8_t value, bool 
     }
     // The command after a refresh (equipmentChange()): Magic's read of $11A4 after its battle event reaches
     // nothing, as the whole battle's branch above holds it.
-    if (commandAfterARefresh_ && !write && magicEventUndodgeablePending_ && cell == cells::kAttackRecordFlags3) {
+    if (commandAfterARefresh_ && !write && magicEventUndodgeablePending_ && cell == cartridge::cells::kAttackRecordFlags3) {
         magicEventUndodgeablePending_ = false;
         return;
     }
+    // The graphics program's reads inside an answer are its own; its writes there are written cells to the
+    // battle program's reads after them.
     if (write) {
         gateWritten_.insert(cell);
-    } else if (!gateWritten_.contains(cell)) {
-        unwrittenReads_.emplace(cell, value);
+    } else if (!answering_ && !gateWritten_.contains(cell)) {
+        const bool first = unwrittenReads_.emplace(cell, value).second;
+        // After a whole battle's jump past a table and before any BRK or COP: the landing's read-set.
+        if (first && whole_ && cell < kGateEnd && !whole_->result.jumpsPastATable.empty() && !whole_->result.breakTaken) {
+            whole_->result.readsAfterTheJump.push_back(UnwrittenRead{.at = cell, .value = value});
+        }
     }
-}
-
-bool DamageOracle::noteTargetsCopy(std::uint32_t cell, std::uint8_t value, bool write) {
-    CartridgeStep& pending = whole_->pending;
-    const bool inTargets = cell >= cells::kActionTargets && cell < cells::kActionTargets + cells::kActionSlots * 2;
-    // Each byte of the copy goes on its own: $B8 into a slot's low byte, $B9 into its high.
-    const auto byteOfTargets = static_cast<std::size_t>((cell - cells::kActionTargets) % 2);
-    switch (targetsCopy_.stage) {
-    case TargetsCopy::Stage::Reading:
-        if (!write && (cell == cells::kTargets || cell == cells::kTargets + 1)) {
-            const bool carried = !whole_->result.steps.empty() && !writtenSincePoint_.contains(cell);
-            if (++targetsCopy_.accesses == 2) {
-                targetsCopy_.stage = TargetsCopy::Stage::Storing;
-                targetsCopy_.accesses = 0;
-            }
-            if (carried) {
-                targetsCopy_.carried[cell - cells::kTargets] = true;
-                pending.carriedTargetCopies.push_back(UnwrittenRead{.at = cell, .value = value});
-                return true;
-            }
-        }
-        return false;
-    case TargetsCopy::Stage::Storing:
-        if (write && inTargets) {
-            if (targetsCopy_.carried[byteOfTargets]) {
-                pending.cellsHoldingCarriedTargets.insert(cell);
-            } else {
-                pending.cellsHoldingCarriedTargets.erase(cell);
-            }
-            if (++targetsCopy_.accesses == 2) {
-                targetsCopy_ = TargetsCopy{};
-            }
-        }
-        return false;
-    case TargetsCopy::Stage::None:
-        // Anything else that writes a slot's targets replaces what a copy left there.
-        if (write && inTargets) {
-            pending.cellsHoldingCarriedTargets.erase(cell);
-        }
-        return false;
-    }
-    return false;
 }
 
 std::vector<UnwrittenRead> DamageOracle::unwrittenReads() const {

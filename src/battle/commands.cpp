@@ -4,6 +4,8 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <stdexcept>
+#include <string>
 #include <utility>
 
 #include "battle/actions.h"
@@ -13,6 +15,7 @@
 #include "battle/party_setup.h"
 #include "battle/targeting.h"
 #include "data/attack_properties.h"
+#include "data/battle_gfx_tables.h"
 #include "data/battle_tables.h"
 #include "data/monster_properties.h"
 #include "data/monster_special_anim.h"
@@ -385,13 +388,15 @@ void morphCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& s
     runSelfAttack(state, hooks, script, attack, actor);
 }
 
-// Row, Runic and Def change something about the user and show it with an attack on the user.
+// Row, Runic and Def change something about the user and show it with an attack on the user. Row changes
+// the user's row in the battle and, as its animation's walk does, in the picture.
 void selfCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                  BattlerSlot actor) {
     Battler& battler = state.at(actor);
     switch (attack.command) {
     case BattleCommandId::ROW:
         changeRow(state, actor);
+        walkToTheOtherRow(state, actor);
         break;
     case BattleCommandId::RUNIC:
         battler.triggers.runic = true;
@@ -410,6 +415,10 @@ void selfCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
 // battlefield is danced; otherwise, on a coin, the battlefield changes to the dance's and it is
 // danced, or the dancer stumbles — no more dancing, the "stumbled" message, and only its own
 // stumble shown.
+//
+// The change moves the background shown with the battle's unless the run a dance reads keeps the
+// background shown (danceKeepsBackground(), state.danceKeptRun), which it reads past the named
+// backgrounds too; the attack carries the new background either way.
 //
 // A dancer with no dance and none chosen last dances none, which matches no battlefield: on heads
 // the battlefield changes to state.noDanceBackground and the step is cast. Only a member who has
@@ -431,6 +440,9 @@ void danceCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& s
         const BattleBackgroundId background = dance ? danceBackground(*dance) : state.noDanceBackground;
         attack.newBackground = background;
         state.background = background;
+        if (!danceKeepsBackground(state.danceKeptRun, state.backgroundShown)) {
+            state.backgroundShown = background;
+        }
         magicCommand(state, hooks, script, attack, actor);
         return;
     }
@@ -492,20 +504,19 @@ void sketchCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& 
     runNestedCommand(state, hooks, script, attack, sketch->monster, caught);
 }
 
-// Rage: the party member rages as the monster it chose — or, choosing none, as the last party
-// member to rage did — and makes the attack chosen for it.
+// Rage: the rager — a party member, or a monster raging as itself — rages as the monster its byte names
+// (rageNumber()). With kNoRage it copies the last rager's byte, slot 0's while no one has raged, with
+// the high byte zero; a copy of kNoRage rages as monster 255. It becomes the last rager and makes the
+// attack its action holds.
 void rageCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& script, AttackInFlight& attack,
                  BattlerSlot actor) {
     Battler& battler = state.at(actor);
-    if (!battler.rage) {
-        battler.rage = state.at(state.lastRager.value_or(BattlerSlot::character(0))).rage;
+    if (rageNumber(battler.fightsAs) == kNoRage) {
+        const Battler& last = state.at(state.lastRager.value_or(BattlerSlot::character(0)));
+        battler.fightsAs = MonsterId{rageNumber(last.fightsAs)};
     }
     state.lastRager = actor;
     battler.status.set(StatusId::RAGE);
-    // A Rage always follows one that chose a monster: the player's choice, or a Rage this one mimics.
-    if (!battler.rage) {
-        return;
-    }
     setRage(state, actor);
     applyDeathAndPoisonImmunity(battler);
     runNestedCommand(state, hooks, script, attack, actor, attack.attack);
@@ -677,7 +688,7 @@ void fightAttack(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
     const bool offering = state.at(actor).relicEffects4.has(RelicEffect4::FIGHT_TO_X_FIGHT);
     attack.scratch.attacksLeft = offering ? kOfferingAttacksAfterTheFirst : kFightAttacksAfterTheFirst;
     attack.targets = removeAbsentTargets(state, attack.targets);
-    rememberTargets(attack);
+    rememberTargets(state, attack);
     attack.canBeCritical = true;
     attack.scratch.fightCommand = attack.command;
     runAttack(state, hooks, script, attack, actor);
@@ -685,7 +696,7 @@ void fightAttack(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& sc
 
 void setRage(BattleState& state, BattlerSlot slot) {
     Battler& battler = state.at(slot);
-    const MonsterId rage = *battler.rage;
+    const MonsterId rage{rageNumber(battler.fightsAs)};
     battler.specialAttackAnimation = monsterSpecialAnim(rage);
     const ItemId look = getMonsterProperties(rage).attackGraphic;
     battler.weaponHand.item = look;
@@ -791,8 +802,14 @@ void runCommand(BattleState& state, AttackHooks& hooks, BattleScriptBuilder& scr
     case kRouletteCommand:
         rouletteCommand(state, hooks, script, attack, actor);
         break;
-    default:
+    // The two commands whose body in the battle program's table does nothing (CmdNoEffect, battle_main.asm:4176,
+    // :4189).
+    case BattleCommandId::MIMIC:
+    case kAiTurnCommand:
         break;
+    default:
+        throw std::logic_error("command " + std::to_string(static_cast<int>(attack.command)) +
+                               " has no body here: no route queues it as a command");
     }
 }
 

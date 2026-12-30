@@ -37,6 +37,22 @@
 
 namespace ostinato::battle {
 
+// The targets of the action being made, as the battle holds them while it makes one: the party's
+// byte and the monsters' byte, which every action made stores as its targets. Some makers fill them
+// with other bytes — a spell number, the timers that ran out, a script step's third and fourth
+// bytes — so they are kept as the two bytes, not as a set of battlers.
+struct TargetsBeingMade {
+    std::uint8_t characters = 0;
+    std::uint8_t monsters = 0;
+
+    // The two bytes as one word, the party's byte low.
+    [[nodiscard]] constexpr std::uint16_t word() const {
+        return static_cast<std::uint16_t>(characters | monsters << 8);
+    }
+
+    friend constexpr bool operator==(const TargetsBeingMade&, const TargetsBeingMade&) = default;
+};
+
 // A battle command: FIGHT, MAGIC, STEAL and the rest, with the attack it uses (a spell, a blitz,
 // an item, depending on the command), who it is aimed at, and the MP it costs.
 struct CommandAction {
@@ -67,6 +83,7 @@ enum class DamageOverTimeKind : std::uint8_t {
 // The battler's poison, regen or sap takes effect.
 struct DamageOverTime {
     DamageOverTimeKind kind = DamageOverTimeKind::Poison;
+    TargetsBeingMade targetsStored;  // the targets being made as it was made, which it stores as its own
 };
 
 // A spell that happens to a battler with no one casting it: Doom when a condemned count runs out,
@@ -74,6 +91,8 @@ struct DamageOverTime {
 struct SpellWithoutCaster {
     AttackId spell{};
     BattlerSlot target = BattlerSlot::character(0);
+    // The monsters' byte of the targets being made as it was made, which it stores over its spell.
+    std::uint8_t monstersByteStored = 0;
 };
 
 // One or more of a battler's status timers ran out this update.
@@ -83,6 +102,20 @@ struct StatusTimersExpired {
     bool reflect = false;
     bool freeze = false;
     bool sleep = false;
+    // The monsters' byte of the targets being made as it was made, which it stores over which ran out.
+    std::uint8_t monstersByteStored = 0;
+
+    // Which ran out as one byte, a bit for each (_c25b06 :14939-14959): the byte the timers write as
+    // the party's byte of the targets being made on every tick that reaches them, and the party's
+    // byte the action stores.
+    static constexpr std::uint8_t kStopRanOutBit = 0x01;
+    static constexpr std::uint8_t kReflectRanOutBit = 0x02;
+    static constexpr std::uint8_t kFreezeRanOutBit = 0x04;
+    static constexpr std::uint8_t kSleepRanOutBit = 0x08;
+    [[nodiscard]] constexpr std::uint8_t ranOut() const {
+        return static_cast<std::uint8_t>((stop ? kStopRanOutBit : 0) | (reflect ? kReflectRanOutBit : 0) |
+                                         (freeze ? kFreezeRanOutBit : 0) | (sleep ? kSleepRanOutBit : 0));
+    }
 };
 
 // The characters who have got away leave the battle. `member` is the party member whose gauge
@@ -90,6 +123,7 @@ struct StatusTimersExpired {
 // job made it.
 struct PartyEscape {
     std::optional<BattlerSlot> member;
+    TargetsBeingMade targetsStored;  // the targets being made as it was made, which it stores as its own
 };
 
 // The attack byte an escape the job makes stores: the escape job's place in the battle program's
@@ -101,6 +135,7 @@ inline constexpr std::uint8_t kEscapeJobOffset = 0x0A;
 // A character goes back to standing normally.
 struct ResetBattlePose {
     BattlerSlot character = BattlerSlot::character(0);
+    TargetsBeingMade targetsStored;  // the targets being made as it was made, which it stores as its own
 };
 
 // A battler holding another in Seize drains it.
@@ -111,11 +146,13 @@ struct SeizeDrain {
 // A scripted battle event plays.
 struct BattleEventAction {
     std::uint8_t event = 0;
+    TargetsBeingMade targetsStored;  // the targets being made as it was made, which it stores as its own
 };
 
 // A battle message is shown, such as the one naming a back attack as the battle opens.
 struct BattleMessageAction {
     std::uint8_t message = 0;
+    TargetsBeingMade targetsStored;  // the targets being made as it was made, which it stores as its own
 };
 
 // A battler reached the front of the line with nothing to do: its turn passes with no effect.
@@ -153,6 +190,7 @@ struct MonsterVisibilityAction {
 // Scan shows what it learned about its target.
 struct ScanAction {
     BattlerSlot target = BattlerSlot::monster(0);
+    TargetsBeingMade targetsStored;  // the targets being made as it was made, which it stores as its own
 };
 
 // A monster animation plays outside any attack (MonsterAnimationPlays).

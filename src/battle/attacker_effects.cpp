@@ -310,10 +310,10 @@ void exploder(BattleState& state, AttackInFlight& attack, BattlerSlot attacker, 
     attack.castingSwirlSuppressed = true;
     attack.scratch.damageModification = false;
     const BattlerSet hit = attack.params.targetsHit;
-    attack.targets = BattlerSet::of(attacker);
+    setAttackTargets(state, attack, BattlerSet::of(attacker));
     initParams(attack, attacker);
     script.addParams(attack.params);
-    attack.targets = hit;
+    setAttackTargets(state, attack, hit);
     initParams(attack, attacker);
     attack.params.targetsHit = hit | BattlerSet::of(attacker);
     attack.damage = state.at(attacker).hp;
@@ -431,7 +431,7 @@ void suplex(BattleState& state, AttackInFlight& attack, BattlerSlot attacker, Ba
         throwable = attack.params.targets;
     }
     const std::optional<BattlerSlot> drawn = state.rng.pickFrom(throwable);
-    attack.targets = drawn ? BattlerSet::of(*drawn) : BattlerSet{};
+    setAttackTargets(state, attack, drawn ? BattlerSet::of(*drawn) : BattlerSet{});
     initParams(attack, attacker);
 }
 
@@ -463,7 +463,6 @@ void quadra(BattleState&, AttackInFlight& attack, BattlerSlot, BattleScriptBuild
 // Bababreath blows away a fallen party member: the lowest one dead, petrified or a zombie, still on
 // the field and not away from it. With none, it goes on as aimed while two or more party members
 // fight, and hits no one otherwise.
-const StatusSet kBlownAway = StatusSet::of(StatusId::DEAD, StatusId::PETRIFY, StatusId::ZOMBIE);
 constexpr int kBababreathAllies = 2;
 
 void bababreath(BattleState& state, AttackInFlight& attack, BattlerSlot attacker, BattleScriptBuilder&) {
@@ -471,12 +470,12 @@ void bababreath(BattleState& state, AttackInFlight& attack, BattlerSlot attacker
     for (int position = kPartySlots - 1; position >= 0; --position) {
         const BattlerSlot slot = BattlerSlot::character(position);
         const Battler& battler = state.at(slot);
-        if (battler.present && battler.status.hasAny(kBlownAway) && !state.awayFromTheField.has(slot)) {
+        if (battler.present && battler.status.hasAny(kFallen) && !state.awayFromTheField.has(slot)) {
             fallen = slot;
         }
     }
     if (fallen) {
-        attack.targets = BattlerSet::of(*fallen);
+        setAttackTargets(state, attack, BattlerSet::of(*fallen));
         initParams(attack, attacker);
         return;
     }
@@ -536,7 +535,7 @@ void discard(BattleState& state, AttackInFlight& attack, BattlerSlot attacker, B
     if (!held) {
         return;
     }
-    attack.targets = BattlerSet::of(*held);
+    setAttackTargets(state, attack, BattlerSet::of(*held));
     initParams(attack, attacker);
 }
 

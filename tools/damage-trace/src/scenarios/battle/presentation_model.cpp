@@ -5,8 +5,15 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <random>
+#include <span>
 #include <vector>
+
+#include "cartridge/cells/battle/state.h"
+#include "cartridge/cells/damage/per_target.h"
+#include "ostinato/attack_id.h"
+#include "ostinato/battle_command_id.h"
 
 namespace ostinato::trace {
 
@@ -45,10 +52,21 @@ std::vector<Frame> PresentationModel::openingFrames() const {
     return frames;
 }
 
-std::vector<Frame> PresentationModel::scriptFrames(std::size_t index, bool stopsTime) const {
+std::vector<Frame> PresentationModel::scriptFrames(std::size_t index, ScriptTime time) const {
     std::mt19937_64 random = generator(seed, index);
-    const int length = 1 + drawnUpTo(random, kLongestScript - 1);
-    return std::vector<Frame>(static_cast<std::size_t>(length), Frame{.clockCalled = !stopsTime});
+    std::vector<Frame> frames;
+    // The script's own frames, the clock called while battle time runs: for the script after the final
+    // battle's scroll, the scroll's with time stopped and then the monsters' exit and entry with it running.
+    const int own = drawnUpTo(random, kScriptOwnFramesAtMost);
+    frames.insert(frames.end(), static_cast<std::size_t>(own), Frame{.clockCalled = time == ScriptTime::Running});
+    if (time == ScriptTime::StoppedThenRunning) {
+        const int running = drawnUpTo(random, kScriptOwnFramesAtMost);
+        frames.insert(frames.end(), static_cast<std::size_t>(running), Frame{.clockCalled = true});
+    }
+    // The tail: whole frames of the graphics program, each with a look refresh and the clock.
+    frames.insert(frames.end(), static_cast<std::size_t>(battle::kScriptTailFrames),
+                  Frame{.clockCalled = true, .refreshesALook = true});
+    return frames;
 }
 
 std::vector<Frame> PresentationModel::celebrationMenuFrames() const {
@@ -84,6 +102,40 @@ PresentationModel drawPresentationModel(std::uint64_t seed, std::uint64_t frames
         model.timerRunsOutAt = random() % framesAtMost;
     }
     return model;
+}
+
+std::optional<std::uint16_t> ModelFrames::facingsOn(std::uint64_t frame) const {
+    if (facings_.empty()) {
+        return std::nullopt;
+    }
+    return facings_[std::min<std::size_t>(frame, facings_.size() - 1)];
+}
+
+std::optional<battle::PlayerAction> pressedA(battle::BattlerSlot member, std::span<const std::uint8_t> battleCells,
+                                             battle::BattlerSet monstersStanding) {
+    using namespace cartridge::cells;
+    // A row's first byte is its command; the start's fill and a removed row hold $FF.
+    constexpr std::uint8_t kNoCommandBit = 0x80;
+    constexpr std::uint32_t kRows = kCommandMenuSize / kCommandRowSize;
+    const std::uint32_t menu = kCommandMenus - kWorkRam + static_cast<std::uint32_t>(member.position()) * kCommandMenuSize;
+    for (std::uint32_t row = 0; row < kRows; ++row) {
+        const std::uint8_t command = battleCells[menu + row * kCommandRowSize];
+        if ((command & kNoCommandBit) != 0) {
+            continue;
+        }
+        battle::BattlerSet targets;
+        for (int monster = 0; monster < battle::kMonsterSlots; ++monster) {
+            if (monstersStanding.has(battle::BattlerSlot::monster(monster))) {
+                targets = battle::BattlerSet::of(battle::BattlerSlot::monster(monster));
+                break;
+            }
+        }
+        return battle::PlayerAction{.character = member,
+                                    .command = static_cast<BattleCommandId>(command),
+                                    .attack = AttackId{0},
+                                    .targets = targets};
+    }
+    return std::nullopt;
 }
 
 }  // namespace ostinato::trace

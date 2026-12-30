@@ -5,7 +5,7 @@
 //     ostinato-damage-trace <rom> <directory> [--from <state>] [--quit-after-frames <n>]
 //     ostinato-damage-trace <rom> <directory> --headless --frames <n> [--from <state>] [--inputs <script>]
 //                                             [--picture-at <frame>]... [--write-at <frame> <address> <bytes>]...
-//                                             [--watch <address> <count>]... [--seam]
+//                                             [--watch <address> <count>]... [--seam] [--whole]
 //     ostinato-damage-trace <rom> <directory> --to-battle <inputs> [--twice]
 //     ostinato-damage-trace <rom> <directory> --check-state <ticks>
 //     ostinato-damage-trace <rom> <directory> --check <draws> [--only <routine>[,<routine>]...] [--seed <n>]
@@ -60,7 +60,11 @@
 // --watch logs the cartridge's every write to <count> cells of work RAM from <address> on, and
 // their bytes after every frame, to `cells.log` (CellLog, tool/cell_log.h, has the lines). With
 // --seam the run logs, in place of the trace, what the graphics program hands the battle program to
-// `seam.log` (SeamLog, tool/seam_log.cpp, has the lines).
+// `seam.log` (SeamLog, tool/seam_log.h, has the lines). With --whole the run logs the seam and, beside
+// it to `whole.log`, the whole battle as a replay of it needs — the cells as the battle program is
+// entered and as it returns, each loop step with the battle program's own writes since the step
+// before, each record as it lands, each script call's queue — (WholeLog, tool/whole_log.h, has the
+// lines).
 //
 // With --check-state nothing opens. A machine is run --check-state ticks from power-on, and its
 // state is written, read back and restored on a second machine; both run on, and their memory and
@@ -110,6 +114,7 @@
 #include "tool/pictures.h"
 #include "tool/seam_log.h"
 #include "tool/starting_state.h"
+#include "tool/whole_log.h"
 
 namespace damage_trace {
 
@@ -156,6 +161,7 @@ struct Options {
     std::vector<trace::CellWrite> writes;                // --headless
     std::vector<WatchedCells> watched;                   // --headless
     bool seam = false;                                   // --headless
+    bool whole = false;                                  // --headless
     std::optional<std::filesystem::path> recording;      // --replay
     bool twice = false;                                  // --to-battle
     std::uint32_t seed = trace::kSweepSeed;              // --check
@@ -169,7 +175,7 @@ constexpr const char* kUsage =
     "usage: ostinato-damage-trace <rom> <directory> [--from <state>] [--quit-after-frames <n>]\n"
     "       ostinato-damage-trace <rom> <directory> --headless --frames <n> [--from <state>] [--inputs <script>]\n"
     "                                               [--picture-at <frame>]... [--write-at <frame> <address> <bytes>]...\n"
-    "                                               [--watch <address> <count>]... [--seam]\n"
+    "                                               [--watch <address> <count>]... [--seam] [--whole]\n"
     "       ostinato-damage-trace <rom> <directory> --to-battle <inputs> [--twice]\n"
     "       ostinato-damage-trace <rom> <directory> --check-state <ticks>\n"
     "       ostinato-damage-trace <rom> <directory> --check <draws> [--only <routine>[,<routine>]...] [--seed <n>]\n"
@@ -192,11 +198,12 @@ std::optional<std::string> refusal(const Options& o) {
     if (o.headless != o.frames.has_value()) {
         return "--headless and --frames go together";
     }
-    if (!o.headless && (o.inputs || !o.pictureFrames.empty() || !o.writes.empty() || !o.watched.empty() || o.seam)) {
-        return "--inputs, --picture-at, --write-at, --watch and --seam go with --headless";
+    if (!o.headless &&
+        (o.inputs || !o.pictureFrames.empty() || !o.writes.empty() || !o.watched.empty() || o.seam || o.whole)) {
+        return "--inputs, --picture-at, --write-at, --watch, --seam and --whole go with --headless";
     }
-    if (o.seam && !o.watched.empty()) {
-        return "--seam watches every cell --watch would, so they go apart";
+    if ((o.seam || o.whole) && !o.watched.empty()) {
+        return "--seam and --whole watch every cell --watch would, so they go apart";
     }
     if (o.recording && !o.replay) {
         return "--log goes with --replay";
@@ -290,7 +297,7 @@ int runMode(const Options& options, std::span<const std::uint8_t> image, const s
         script = std::move(*read);
     }
     return runHeadless(image, directory, *options.frames, from, script, options.pictureFrames, options.writes,
-                       options.watched, options.seam);
+                       options.watched, options.seam, options.whole);
 }
 
 }  // namespace
@@ -322,6 +329,8 @@ int main(int argc, char** argv) {
             options.twice = true;
         } else if (flag == "--seam") {
             options.seam = true;
+        } else if (flag == "--whole") {
+            options.whole = true;
         } else if (flag == "--replay-traced") {
             options.replayTraced = true;
         } else if (flag == "--brief") {

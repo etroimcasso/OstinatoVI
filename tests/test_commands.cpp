@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -13,12 +14,16 @@
 
 #include "battle/actions.h"
 #include "battle/attack.h"
+#include "battle/battle_layout.h"
+#include "battle/battle_start.h"
 #include "battle/command_executor.h"
 #include "battle/commands.h"
 #include "battle/party_setup.h"
 #include "battle_test_support.h"
 #include "data/attack_properties.h"
+#include "data/battle_gfx_tables.h"
 #include "data/battle_tables.h"
+#include "data/monster_attacks.h"
 #include "data/monster_properties.h"
 #include "data/monster_special_anim.h"
 #include "game/battle_switches.h"
@@ -318,7 +323,7 @@ MonsterId aFlier();
 // Umaro raging as a flier and making his rage's `attack` (Battle or Special), which sends him to his
 // own attacks as a Fight does.
 const AttackInFlight& umaroUnderARage(BattleState& state, AttackLog& log, AttackId attack) {
-    state.at(kTerra).rage = aFlier();
+    state.at(kTerra).fightsAs = aFlier();
     run(state, log, kTerra,
         CommandAction{.command = BattleCommandId::RAGE, .attack = attack, .targets = BattlerSet::of(kGuard)});
     EXPECT_EQ(log.made.size(), 1u);
@@ -716,6 +721,61 @@ TEST(Commands, AnotherDanceChangesTheBattlefieldOnHeads) {
     EXPECT_EQ(shown[0].newBackground, BattleBackgroundId::FIELD_WOB);
 }
 
+// CmdAnim_13 :27728-27738 and land_nor_chg :27699: the dance's change of the battlefield moves the
+// background shown with the battle's when the table leaves the shown one free.
+TEST(Commands, ADanceChangesTheBackgroundShownWithTheBattles) {
+    BattleState state = commandBattle();
+    state.background = BattleBackgroundId::CAVES;
+    state.backgroundShown = BattleBackgroundId::CAVES;
+    state.at(kTerra).dance = DanceId::WIND_SONG;
+    rngWhere(state, {heads});
+    battle::AttackHooks hooks;
+    run(state, hooks, kTerra, danceStep());
+    EXPECT_EQ(state.background, BattleBackgroundId::FIELD_WOB);
+    EXPECT_EQ(state.backgroundShown, BattleBackgroundId::FIELD_WOB);
+}
+
+// CmdAnim_13 :27730-27733: a background shown that DanceNoChangeBGTbl keeps stays shown, though the
+// battle's own background changes to the dance's.
+TEST(Commands, ADanceOnABackgroundTheTableKeepsLeavesTheBackgroundShown) {
+    BattleState state = commandBattle();
+    state.background = BattleBackgroundId::CAVES;
+    state.backgroundShown = BattleBackgroundId::RIVER;
+    state.at(kTerra).dance = DanceId::WIND_SONG;
+    rngWhere(state, {heads});
+    battle::AttackHooks hooks;
+    const auto shown = animations(run(state, hooks, kTerra, danceStep()));
+    EXPECT_EQ(state.background, BattleBackgroundId::FIELD_WOB);
+    EXPECT_EQ(state.backgroundShown, BattleBackgroundId::RIVER);
+    EXPECT_EQ(shown[0].newBackground, BattleBackgroundId::FIELD_WOB);
+}
+
+// CmdAnim_13 :27730-27733 reads the table by the background shown, one byte, so a background shown past the table
+// reads the bytes after it: over a run with 0 at 85 and 1 at 56, a dance with $55 shown moves it to the dance's and
+// a dance with $38 shown leaves it.
+TEST(Commands, ADanceWithTheBackgroundShownPastTheTableReadsTheRun) {
+    static const std::array<std::uint8_t, kDanceKeptRunBytes> pastTheTable = [] {
+        std::array<std::uint8_t, kDanceKeptRunBytes> bytes{};
+        bytes[0x38] = 1;
+        bytes[0x55] = 0;
+        return bytes;
+    }();
+    const auto danceOver = [](std::uint8_t shown) {
+        BattleState state = commandBattle();
+        state.danceKeptRun = DanceKeptRun{pastTheTable};
+        state.background = BattleBackgroundId::CAVES;
+        state.backgroundShown = static_cast<BattleBackgroundId>(shown);
+        state.at(kTerra).dance = DanceId::WIND_SONG;
+        rngWhere(state, {heads});
+        battle::AttackHooks hooks;
+        run(state, hooks, kTerra, danceStep());
+        EXPECT_EQ(state.background, BattleBackgroundId::FIELD_WOB);
+        return state.backgroundShown;
+    };
+    EXPECT_EQ(danceOver(0x55), BattleBackgroundId::FIELD_WOB);
+    EXPECT_EQ(static_cast<std::uint8_t>(danceOver(0x38)), 0x38);
+}
+
 TEST(Commands, OnTailsTheDancerStumbles) {
     BattleState state = commandBattle();
     state.background = BattleBackgroundId::CAVES;
@@ -823,13 +883,25 @@ TEST(Commands, RevertWithoutMorphOnlyStandsTheUserUp) {
 }
 
 TEST(Commands, RowRunicAndDefActOnTheUser) {
+    // Row toggles the battle's row (Cmd_14 battle_main.asm:4064-4070) and its animation walks the user to
+    // the other row in the picture (CmdAnim_14 btlgfx_main.asm:27184-27229).
     BattleState state = commandBattle();
     battle::AttackHooks hooks;
+    battle::layOutParty(state);
+    const battle::PartyPlace front = state.at(kTerra).partyPlace;
+    const int backRowAngle = battle::partyPlace(state.battleType, 0, true, false, false).angle -
+                             battle::partyPlace(state.battleType, 0, false, false, false).angle;
     auto shown = animations(run(state, hooks, kTerra, plain(BattleCommandId::ROW)));
     EXPECT_TRUE(state.at(kTerra).backRow);
+    EXPECT_TRUE(state.at(kTerra).backRowShown);
+    EXPECT_EQ(state.at(kTerra).partyPlace.angle, front.angle + backRowAngle);
+    EXPECT_EQ(state.at(kTerra).center, battle::partyMemberCenter(state.at(kTerra).partyPlace));
     EXPECT_EQ(shown[0].params.targets, BattlerSet::of(kTerra));
     run(state, hooks, kTerra, plain(BattleCommandId::ROW));
     EXPECT_FALSE(state.at(kTerra).backRow);
+    EXPECT_FALSE(state.at(kTerra).backRowShown);
+    EXPECT_EQ(state.at(kTerra).partyPlace, front);
+    EXPECT_EQ(state.at(kTerra).center, battle::partyMemberCenter(front));
 
     run(state, hooks, kTerra, plain(BattleCommandId::RUNIC));
     EXPECT_TRUE(state.at(kTerra).triggers.runic);
@@ -963,7 +1035,7 @@ TEST(Commands, RageTakesOnTheMonsterAndMakesItsAttack) {
     Battler& gau = state.at(kTerra);
     gau.actor = CharacterPropId::GAU;
     const MonsterId flier = aFlier();
-    gau.rage = flier;
+    gau.fightsAs = flier;
     battle::AttackHooks hooks;
     const auto shown = animations(run(state, hooks, kTerra,
                                       CommandAction{.command = BattleCommandId::RAGE, .attack = AttackId::BATTLE,
@@ -980,20 +1052,25 @@ TEST(Commands, RageTakesOnTheMonsterAndMakesItsAttack) {
     EXPECT_EQ(shown[0].secondary, static_cast<std::uint8_t>(getMonsterProperties(flier).attackGraphic) + 1);
 }
 
-// The first monster whose nature has `flag` set, and the first with it clear.
-MonsterId monsterWith(MonsterTraitFlag flag, bool set) {
+// The first monster a party member can rage as (the Rage menu lists 0-254) whose nature has `flag` set, or
+// the first with it clear; none when no such monster has it.
+std::optional<MonsterId> monsterWith(MonsterTraitFlag flag, bool set) {
     for (const MonsterPropertiesEntry& entry : monsterProperties()) {
+        if (static_cast<int>(entry.id) >= battle::kNoRage) {
+            continue;
+        }
         if (entry.record.traitFlags.has(flag) == set) {
             return entry.id;
         }
     }
-    ADD_FAILURE() << "no monster's nature fits";
-    return MonsterId{};
+    return std::nullopt;
 }
 
 // A Rage lays the monster's whole nature over the party member's — the metamorph byte's neighbor, stored
 // with it sixteen bits wide (LoadRageProp :7518, :7546-7548): dying at zero MP, its name hidden, human,
-// the Imp critical and undead, each as the monster has it.
+// the Imp critical and undead, each as the monster has it. Only monsters past 307 hide their name, and a
+// Rage reads the monster's number's low byte, so no Rage takes a hidden name; a monster's own load does
+// (StartMonsters.EveryMonsterLoadsItsRecord).
 TEST(Commands, ARageTakesTheMonstersWholeNature) {
     struct Nature {
         MonsterTraitFlag flag;
@@ -1010,8 +1087,14 @@ TEST(Commands, ARageTakesTheMonstersWholeNature) {
             Battler& gau = state.at(kTerra);
             gau.actor = CharacterPropId::GAU;
             gau.human = true;
-            const MonsterId monster = monsterWith(nature.flag, set);
-            gau.rage = monster;
+            const std::optional<MonsterId> raged = monsterWith(nature.flag, set);
+            const bool aHiddenName = nature.flag == MonsterTraitFlag::DONT_DISPLAY_NAME && set;
+            ASSERT_EQ(raged.has_value(), !aHiddenName);
+            if (!raged) {
+                continue;
+            }
+            const MonsterId monster = *raged;
+            gau.fightsAs = monster;
             battle::AttackHooks hooks;
             run(state, hooks, kTerra,
                 CommandAction{.command = BattleCommandId::RAGE, .attack = AttackId::BATTLE,
@@ -1036,8 +1119,8 @@ TEST(Commands, ARelicRingsUndeadIsLostToALivingMonstersRageUntilTheNextRefresh) 
     gau.actor = CharacterPropId::GAU;
     gau.human = true;
     gau.undead = true;
-    const MonsterId living = monsterWith(MonsterTraitFlag::UNDEAD, false);
-    gau.rage = living;
+    const MonsterId living = monsterWith(MonsterTraitFlag::UNDEAD, false).value();
+    gau.fightsAs = living;
     battle::AttackHooks hooks;
     run(state, hooks, kTerra,
         CommandAction{.command = BattleCommandId::RAGE, .attack = AttackId::BATTLE, .targets = BattlerSet::of(kGuard)});
@@ -1059,13 +1142,80 @@ TEST(Commands, ARelicRingsUndeadIsLostToALivingMonstersRageUntilTheNextRefresh) 
 TEST(Commands, ARageWithNoMonsterChosenTakesTheLastRagers) {
     BattleState state = commandBattle();
     const MonsterId flier = aFlier();
-    state.at(kLocke).rage = flier;
+    state.at(kLocke).fightsAs = flier;
     state.lastRager = kLocke;
     battle::AttackHooks hooks;
     run(state, hooks, kTerra,
         CommandAction{.command = BattleCommandId::RAGE, .attack = AttackId::BATTLE, .targets = BattlerSet::of(kGuard)});
-    EXPECT_EQ(state.at(kTerra).rage, flier);
+    EXPECT_EQ(state.at(kTerra).fightsAs, flier);
     EXPECT_EQ(state.lastRager, kTerra);
+}
+
+// A Rage no one has chosen: the rager's byte is $FF, there is no last rager, so the copy is slot 0's, $FF too
+// (Cmd_10 :3335-3345). It rages as monster 255 with the high byte zero (SetRage :1001-1013), and the attack
+// the action holds, 0, runs as Magic: Fire (_c21554, GetCmdForAI :5006-5020).
+TEST(Commands, ARageNoOneHasChosenRagesAsPugsAndMakesItsAttack) {
+    BattleState state = commandBattle();
+    Battler& locke = state.at(kLocke);
+    locke.mp = 200;
+    locke.magicPower = 40;
+    locke.weaponHand.item = ItemId::MITHRIL_PIKE;  // Pugs' attack graphic is the Dirk
+    AttackLog log;
+    const auto script = run(state, log, kLocke,
+                            CommandAction{.command = BattleCommandId::RAGE, .attack = AttackId{},
+                                          .targets = BattlerSet::of(kGuard)});
+    const MonsterProperties& pugs = getMonsterProperties(MonsterId::PUGS);
+    EXPECT_EQ(locke.fightsAs, MonsterId::PUGS);
+    EXPECT_EQ(locke.specialAttackAnimation, monsterSpecialAnim(MonsterId::PUGS));
+    EXPECT_EQ(locke.weaponHand.item, pugs.attackGraphic);
+    EXPECT_EQ(locke.shieldHand.item, pugs.attackGraphic);
+    EXPECT_EQ(state.lastRager, kLocke);
+    EXPECT_TRUE(locke.status.has(StatusId::RAGE));
+    ASSERT_EQ(log.made.size(), 1u);
+    EXPECT_EQ(log.made[0].command, BattleCommandId::MAGIC);
+    ASSERT_FALSE(allOf<battle::AttackNameShown>(script).empty());
+    EXPECT_EQ(allOf<battle::AttackNameShown>(script)[0].attack, AttackId::FIRE);
+}
+
+// A monster's Rage (AICmd_f4 :4413-4416 queues the command with attack 0): its own byte is not $FF, so it
+// rages as itself (Cmd_10 :3335-3337, SetRage :1001-1013) and becomes the last rager (:3346).
+TEST(Commands, AMonsterThatRagesRagesAsItselfAndBecomesTheLastRager) {
+    BattleState state = commandBattle();
+    battle::NullExecutor executor;
+    battle::loadMonster(state, executor, kSoldier, MonsterId::LOBO, blankMonsterNames());
+    state.at(kLocke).fightsAs = aFlier();
+    state.lastRager = kLocke;
+    battle::AttackHooks hooks;
+    run(state, hooks, kSoldier,
+        CommandAction{.command = BattleCommandId::RAGE, .attack = AttackId{}, .targets = BattlerSet::of(kTerra)});
+    const Battler& lobo = state.at(kSoldier);
+    const MonsterProperties& record = getMonsterProperties(MonsterId::LOBO);
+    EXPECT_EQ(lobo.fightsAs, MonsterId::LOBO);
+    EXPECT_EQ(state.lastRager, kSoldier);
+    EXPECT_TRUE(lobo.status.has(StatusId::RAGE));
+    EXPECT_EQ(lobo.specialAttackAnimation, monsterSpecialAnim(MonsterId::LOBO));
+    EXPECT_EQ(lobo.weaponHand.item, record.attackGraphic);
+    EXPECT_EQ(lobo.shieldHand.item, record.attackGraphic);
+}
+
+// The copy is the last rager's low byte with the high byte zeroed (Cmd_10 :3343-3345): a monster numbered past
+// 255 is copied as its number less 256.
+TEST(Commands, ACopiedRageIsTheLastRagersNumberBelow256) {
+    const MonsterId past255 = static_cast<MonsterId>(300);
+    const MonsterId copied = static_cast<MonsterId>(300 - 256);
+    BattleState state = commandBattle();
+    battle::NullExecutor executor;
+    battle::loadMonster(state, executor, kSoldier, past255, blankMonsterNames());
+    state.lastRager = kSoldier;
+    battle::AttackHooks hooks;
+    run(state, hooks, kLocke,
+        CommandAction{.command = BattleCommandId::RAGE, .attack = getMonsterRage(copied).attacks[0],
+                      .targets = BattlerSet::of(kGuard)});
+    const Battler& locke = state.at(kLocke);
+    EXPECT_EQ(locke.fightsAs, copied);
+    EXPECT_EQ(locke.specialAttackAnimation, monsterSpecialAnim(copied));
+    EXPECT_EQ(locke.weaponHand.item, getMonsterProperties(copied).attackGraphic);
+    EXPECT_EQ(state.lastRager, kLocke);
 }
 
 TEST(Commands, BushidoReadiesRetortThenAnswersWithIt) {

@@ -49,6 +49,12 @@ else()
     set(_ostinato_warn -Wall -Wextra -Wpedantic)
 endif()
 
+# The port's library and the cartridge's link each other, so CMake names both twice on a link line, which GNU ld
+# needs. Apple's linker resolves archives in any order and notes the second naming; the note is left out.
+if(APPLE)
+    add_link_options(LINKER:-no_warn_duplicate_libraries)
+endif()
+
 # ---------------------------------------------------------------------------
 # Port library: all port code lives here so the binary and the tests build
 # against it without duplicating a main(). Links the engine PUBLIC so both
@@ -84,15 +90,23 @@ add_library(ostinato-vi-lib STATIC
     src/battle/command_menu.cpp
     src/battle/commands.cpp
     src/battle/damage.cpp
+    src/battle/first_slot_sheet_tiles.cpp
     src/battle/item_attack.cpp
+    src/battle/item_menu_writes.cpp
     src/battle/items_obtained.cpp
     src/battle/leveling.cpp
     src/battle/links.cpp
+    src/battle/max_boost.cpp
     src/battle/morph.cpp
+    src/battle/party_looks.cpp
     src/battle/party_setup.cpp
+    src/battle/past_a_table.cpp
+    src/battle/past_the_records.cpp
     src/battle/player_intake.cpp
     src/battle/presentation.cpp
+    src/battle/record_index.cpp
     src/battle/rewards.cpp
+    src/battle/shown_battle.cpp
     src/battle/spell_learning.cpp
     src/battle/spell_lists.cpp
     src/battle/status.cpp
@@ -148,6 +162,8 @@ add_library(ostinato-vi-lib STATIC
     src/data/world_map.cpp
     src/data/world_tiles.cpp
     src/game/character_record.cpp
+    src/game/configuration.cpp
+    src/game/spell_progress_place.cpp
     src/render/battle/battle_background.cpp
     src/render/battle/battle_message.cpp
     src/render/battle/battle_placement.cpp
@@ -183,7 +199,66 @@ add_library(ostinato-vi-lib STATIC
 target_include_directories(ostinato-vi-lib PUBLIC include src)
 target_compile_features(ostinato-vi-lib PUBLIC cxx_std_20)
 target_compile_options(ostinato-vi-lib PRIVATE ${_ostinato_warn})
-target_link_libraries(ostinato-vi-lib PUBLIC retropp::engine)
+target_link_libraries(ostinato-vi-lib PUBLIC retropp::engine ostinato-cartridge)
+
+# The cartridge's battle program as the game knows it: the cells it reads and writes, the addresses of its
+# routines, the machine hosting the cartridge with its routines bound and its escapes, a battle run on the
+# field's stack, the frame its interrupt pushes, the graphics program's answers and frames for a battle run on
+# it, where its monster scripts' steps lie, a battle's state laid into its cells, and what a battle leaves there
+# read back, its scripts among it. It reads the port's
+# battle state, and the port's library links it, so each links the other; both are static.
+add_library(ostinato-cartridge STATIC
+    src/cartridge/battle.cpp
+    src/cartridge/battle_run.cpp
+    src/cartridge/battle_first_step.cpp
+    src/cartridge/battle_opening.cpp
+    src/cartridge/battle_scripts.cpp
+    src/cartridge/frame/field_stack.cpp
+    src/cartridge/frame/interrupt_frame.cpp
+    src/cartridge/machine.cpp
+    src/cartridge/machine_cells.cpp
+    src/cartridge/past_a_table.cpp
+    src/cartridge/cells/cell_writers.cpp
+    src/cartridge/cells/landing_reads.cpp
+    src/cartridge/read/looks.cpp
+    src/cartridge/read/params.cpp
+    src/cartridge/read/past_the_records.cpp
+    src/cartridge/read/monster_names.cpp
+    src/cartridge/read/records.cpp
+    src/cartridge/read/requests.cpp
+    src/cartridge/read/script.cpp
+    src/cartridge/read/script_attack.cpp
+    src/cartridge/read/script_monsters.cpp
+    src/cartridge/read/script_party.cpp
+    src/cartridge/read/script_text.cpp
+    src/cartridge/read/shown_battle.cpp
+    src/cartridge/read/shown_party.cpp
+    src/cartridge/read/write_back.cpp
+    src/cartridge/lay/attack.cpp
+    src/cartridge/lay/ai_commands.cpp
+    src/cartridge/lay/ai_run.cpp
+    src/cartridge/lay/ai_targets.cpp
+    src/cartridge/lay/attacker_effects.cpp
+    src/cartridge/lay/battle_state.cpp
+    src/cartridge/lay/bytes.cpp
+    src/cartridge/lay/damage.cpp
+    src/cartridge/lay/ending.cpp
+    src/cartridge/lay/party.cpp
+    src/cartridge/lay/past_the_records.cpp
+    src/cartridge/lay/rewards.cpp
+    src/cartridge/lay/script_places.cpp
+    src/cartridge/lay/start.cpp
+    src/cartridge/lay/state_actions.cpp
+    src/cartridge/lay/state_battle.cpp
+    src/cartridge/lay/state_battlers.cpp
+    src/cartridge/lay/state_layer.cpp
+    src/cartridge/lay/state_menus.cpp
+    src/cartridge/lay/status.cpp
+    src/cartridge/lay/target_effects.cpp)
+target_include_directories(ostinato-cartridge PUBLIC include src)
+target_compile_features(ostinato-cartridge PUBLIC cxx_std_20)
+target_compile_options(ostinato-cartridge PRIVATE ${_ostinato_warn})
+target_link_libraries(ostinato-cartridge PUBLIC retropp::engine ostinato-vi-lib)
 
 # ---------------------------------------------------------------------------
 # The game binary: publishes its identity, installs a cartridge (--install-rom, or the first-start
@@ -268,13 +343,14 @@ add_library(ostinato-battle-scenarios STATIC
     tools/damage-trace/src/scenarios/battle/stance.cpp
     tools/damage-trace/src/scenarios/battle/equipment_change.cpp
     tools/damage-trace/src/scenarios/battle/intake.cpp
+    tools/damage-trace/src/scenarios/battle/played.cpp
     tools/damage-trace/src/scenarios/battle/presentation_model.cpp
+    tools/damage-trace/src/scenarios/battle/recording.cpp
     tools/damage-trace/src/scenarios/battle/records.cpp
     tools/damage-trace/src/scenarios/battle/script_shown.cpp
     tools/damage-trace/src/scenarios/battle/start.cpp
     tools/damage-trace/src/scenarios/battle/start_draw.cpp
     tools/damage-trace/src/scenarios/battle/whole_battle.cpp
-    tools/damage-trace/src/scenarios/common/bytes.cpp
     tools/damage-trace/src/scenarios/common/draws.cpp
     tools/damage-trace/src/scenarios/common/report_text.cpp
     tools/damage-trace/src/scenarios/damage/attack.cpp
@@ -286,7 +362,8 @@ add_library(ostinato-battle-scenarios STATIC
     tools/damage-trace/src/scenarios/status/attacker_effects.cpp
     tools/damage-trace/src/scenarios/status/status.cpp
     tools/damage-trace/src/scenarios/status/target_effects.cpp
-    tools/damage-trace/src/trace/trace_parse.cpp)
+    tools/damage-trace/src/trace/trace_parse.cpp
+    tools/damage-trace/src/trace/whole_parse.cpp)
 target_compile_features(ostinato-battle-scenarios PUBLIC cxx_std_20)
 target_compile_options(ostinato-battle-scenarios PRIVATE ${_ostinato_warn})
 # The AI's scenarios turn a script's steps into the bytes the cartridge reads with the tests' encoder.
@@ -310,18 +387,15 @@ add_library(ostinato-damage-oracle STATIC
     tools/damage-trace/src/oracle/battle/commands.cpp
     tools/damage-trace/src/oracle/battle/stance.cpp
     tools/damage-trace/src/oracle/battle/equipment_change.cpp
+    tools/damage-trace/src/oracle/battle/field_stack.cpp
+    tools/damage-trace/src/oracle/battle/looks.cpp
+    tools/damage-trace/src/oracle/battle/measured_start.cpp
+    tools/damage-trace/src/oracle/battle/shown_party.cpp
+    tools/damage-trace/src/oracle/battle/past_the_records.cpp
+    tools/damage-trace/src/oracle/battle/recording.cpp
     tools/damage-trace/src/oracle/battle/intake.cpp
-    tools/damage-trace/src/oracle/battle/script_read.cpp
-    tools/damage-trace/src/oracle/battle/script_read_attack.cpp
-    tools/damage-trace/src/oracle/battle/script_read_monsters.cpp
-    tools/damage-trace/src/oracle/battle/script_read_party.cpp
-    tools/damage-trace/src/oracle/battle/script_read_text.cpp
     tools/damage-trace/src/oracle/battle/start.cpp
     tools/damage-trace/src/oracle/battle/start_check.cpp
-    tools/damage-trace/src/oracle/battle/state_actions.cpp
-    tools/damage-trace/src/oracle/battle/state_battle.cpp
-    tools/damage-trace/src/oracle/battle/state_battlers.cpp
-    tools/damage-trace/src/oracle/battle/state_menus.cpp
     tools/damage-trace/src/oracle/battle/whole_battle.cpp
     tools/damage-trace/src/oracle/cell_access.cpp
     tools/damage-trace/src/oracle/damage/attack.cpp
@@ -330,6 +404,7 @@ add_library(ostinato-damage-oracle STATIC
     tools/damage-trace/src/oracle/ending/ending.cpp
     tools/damage-trace/src/oracle/ending/records.cpp
     tools/damage-trace/src/oracle/ending/rewards.cpp
+    tools/damage-trace/src/oracle/lay_forwards.cpp
     tools/damage-trace/src/oracle/machine.cpp
     tools/damage-trace/src/oracle/replay.cpp
     tools/damage-trace/src/oracle/status/attacker_effects.cpp
@@ -340,6 +415,9 @@ add_library(ostinato-damage-oracle STATIC
 target_compile_features(ostinato-damage-oracle PUBLIC cxx_std_20)
 target_compile_options(ostinato-damage-oracle PRIVATE ${_ostinato_warn})
 target_include_directories(ostinato-damage-oracle PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+# The input scripts the measured battles' starts are played by (oracle/battle/measured_start.h).
+target_compile_definitions(ostinato-damage-oracle
+    PRIVATE OSTINATO_DAMAGE_TRACE_INPUTS="${CMAKE_CURRENT_SOURCE_DIR}/tools/damage-trace/inputs")
 target_link_libraries(ostinato-damage-oracle PUBLIC ostinato-battle-scenarios)
 
 # ostinato-damage-trace: the cartridge run on the engine's SNES machine with escapes and watches on its
@@ -353,7 +431,8 @@ add_executable(ostinato-damage-trace
     tools/damage-trace/src/tool/main.cpp
     tools/damage-trace/src/tool/pictures.cpp
     tools/damage-trace/src/tool/seam_log.cpp
-    tools/damage-trace/src/tool/starting_state.cpp)
+    tools/damage-trace/src/tool/starting_state.cpp
+    tools/damage-trace/src/tool/whole_log.cpp)
 target_compile_features(ostinato-damage-trace PRIVATE cxx_std_20)
 target_compile_options(ostinato-damage-trace PRIVATE ${_ostinato_warn})
 target_link_libraries(ostinato-damage-trace PRIVATE ostinato-damage-oracle)
@@ -630,9 +709,11 @@ gtest_discover_tests(ostinato-vi-misc-tests)
 
 # The monster AI scripts as data: every script's steps turned back into bytes and compared with the
 # cartridge over the whole script block, the table against its fixture, scripts traced by hand from
-# the script source, and what no script holds. Own binary so the other baselines stay frozen.
+# the script source, and what no script holds; and where the cartridge keeps each step, worked out of
+# its pointer table. Own binary so the other baselines stay frozen.
 add_executable(ostinato-vi-ai-scripts-tests
-    tests/test_ai_scripts.cpp)
+    tests/test_ai_scripts.cpp
+    tests/test_script_places.cpp)
 target_compile_features(ostinato-vi-ai-scripts-tests PRIVATE cxx_std_20)
 target_compile_options(ostinato-vi-ai-scripts-tests PRIVATE ${_ostinato_warn})
 target_include_directories(ostinato-vi-ai-scripts-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
@@ -692,6 +773,7 @@ add_executable(ostinato-vi-battle-preview-tests
     tests/test_cartridge_routines.cpp
     tests/test_character_battle_sheet.cpp
     tests/test_color_gradient.cpp
+    tests/test_first_slot_sheet_tiles.cpp
     tests/test_monster_image.cpp
     tests/test_small_font.cpp
     tests/test_tile_planes.cpp
@@ -709,8 +791,9 @@ gtest_discover_tests(ostinato-vi-battle-preview-tests)
 # sixteen timer jobs; the lines battlers wait in and the actions they hold; and the battle loop
 # step by step — the order it serves the lines in, a battler's turn, counterattacks, what follows
 # each action, and the battle's end; a battle's start from a formation and the party, the player's
-# commands as they come in, what the game keeps, and a whole battle run from a frame tick. Own
-# binary so the other baselines stay frozen.
+# commands as they come in, what the game keeps, a character record as the bytes the game keeps it
+# in, a whole battle run from a frame tick, and what a graphics call of the cartridge's battle program asks of
+# the presentation. Own binary so the other baselines stay frozen.
 add_executable(ostinato-vi-battle-core-tests
     tests/test_action_queue.cpp
     tests/test_battle_clock.cpp
@@ -718,8 +801,19 @@ add_executable(ostinato-vi-battle-core-tests
     tests/test_battle_sim.cpp
     tests/test_battle_start.cpp
     tests/test_battle_state.cpp
+    tests/test_cartridge_requests.cpp
+    tests/test_cell_writers.cpp
+    tests/test_character_record_bytes.cpp
+    tests/test_configuration.cpp
+    tests/test_field_equipment_effects.cpp
+    tests/test_item_menu_writes.cpp
+    tests/test_item_record_bits.cpp
     tests/test_party_setup.cpp
+    tests/test_past_a_table.cpp
     tests/test_player_intake.cpp
+    tests/test_record_index.cpp
+    tests/test_refresh_places.cpp
+    tests/test_shown_party.cpp
     tests/test_spell_lists.cpp)
 target_compile_features(ostinato-vi-battle-core-tests PRIVATE cxx_std_20)
 target_compile_options(ostinato-vi-battle-core-tests PRIVATE ${_ostinato_warn})
@@ -890,18 +984,29 @@ gtest_discover_tests(ostinato-vi-battle-rewards-tests)
 # the port's at the loop's first frame wait (tools/damage-trace/src/oracle/damage_oracle.h). Own binary
 # so the other baselines stay frozen.
 add_executable(ostinato-vi-battle-whole-tests
+    tests/test_cartridge_battle.cpp
+    tests/test_cartridge_result.cpp
+    tests/test_cartridge_shown_battle.cpp
+    tests/oracle/test_battle_played_oracle.cpp
+    tests/oracle/test_battle_recordings.cpp
     tests/oracle/test_battle_scripts_oracle.cpp
     tests/oracle/test_battle_start_oracle.cpp
     tests/oracle/test_commands_oracle.cpp
     tests/oracle/test_battle_whole_oracle.cpp
     tests/oracle/test_equipment_change_oracle.cpp
     tests/oracle/test_intake_oracle.cpp
+    tests/oracle/test_interrupt_frame.cpp
+    tests/oracle/test_handed_to_the_cartridge_oracle.cpp
+    tests/oracle/test_pincer_sides.cpp
+    tests/oracle/test_random_pick_oracle.cpp
     tests/oracle/test_stance_oracle.cpp)
 target_compile_features(ostinato-vi-battle-whole-tests PRIVATE cxx_std_20)
 target_compile_options(ostinato-vi-battle-whole-tests PRIVATE ${_ostinato_warn})
 target_include_directories(ostinato-vi-battle-whole-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+# The routine traces and the whole fights the tests replay (tools/damage-trace/README.md § Replaying).
 target_compile_definitions(ostinato-vi-battle-whole-tests PRIVATE
-    OSTINATO_DAMAGE_TRACE_RECORDINGS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/damage-trace")
+    OSTINATO_DAMAGE_TRACE_RECORDINGS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/damage-trace"
+    OSTINATO_BATTLE_RECORDINGS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/battles")
 target_link_libraries(ostinato-vi-battle-whole-tests PRIVATE ostinato-damage-oracle GTest::gtest_main)
 gtest_discover_tests(ostinato-vi-battle-whole-tests)
 

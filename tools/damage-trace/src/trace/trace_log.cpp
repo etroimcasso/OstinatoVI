@@ -20,7 +20,7 @@
 #include "retropp/memory_region.h"
 #include "retropp/vm.h"
 
-#include "cells/damage/per_target.h"
+#include "cartridge/cells/damage/per_target.h"
 #include "scenarios/common/draws.h"
 #include "scenarios/common/report_text.h"
 #include "trace/cells.h"
@@ -28,6 +28,7 @@
 namespace ostinato::trace {
 
 using namespace cells;
+using namespace cartridge::cells;
 using namespace detail;
 
 namespace {
@@ -168,7 +169,7 @@ void DamageTrace::logSnapshot(retropp::Vm& vm, const std::string& routine, const
 }
 
 DamageTrace::DamageTrace(retropp::Vm& machine, Line line, Frame frame, Access access)
-    : vm_(&machine), line_(std::move(line)), frame_(std::move(frame)) {
+    : line_(std::move(line)), frame_(std::move(frame)) {
     places_ = std::make_unique<Places>(Places{
         .id = machine.registerRegions(retropp::regions(
             retropp::region(&ContextCells::params, retropp::MemoryRegion{.at = kParamsCells, .size = kParamsSize},
@@ -246,7 +247,10 @@ DamageTrace::DamageTrace(retropp::Vm& machine, Line line, Frame frame, Access ac
         escapes.declarations.push_back(retropp::GuestEscape{
             .key = key,
             .at = site,
-            .handler = [this, served](retropp::Vm&, std::uint32_t at) {
+            .handler = [this, served, site](retropp::Vm&, std::uint32_t at) {
+                if (returnSitePassed_) {
+                    returnSitePassed_(site);
+                }
                 for (const auto& [routine, caller] : served) {
                     const auto open = openCalls_.find(routine.name);
                     if (open == openCalls_.end() || open->second == 0) {
@@ -372,16 +376,6 @@ void DamageTrace::handOverLossMessage(std::optional<std::uint8_t> message) {
 void DamageTrace::readForAbilities(std::uint8_t actor, std::uint8_t level) {
     places_->actorRead = actor;
     places_->levelRead = level;
-}
-
-void DamageTrace::returnFromSnapshot(const SnapshotRoutine& routine) {
-    const auto open = openSnapshotCalls_.find(routine.name);
-    if (open == openSnapshotCalls_.end() || open->second == 0) {
-        return;
-    }
-    --open->second;
-    --openSnapshots_;
-    logSnapshot(*vm_, routine.name, "return", routine.returns[0]);
 }
 
 void DamageTrace::returnToFrame(const TracedRoutine& routine) {
