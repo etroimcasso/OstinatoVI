@@ -10,6 +10,7 @@ cmake --build build --target ostinato-damage-trace
 ./build/ostinato-damage-trace <rom> <directory> --check-state <ticks>
 ./build/ostinato-damage-trace <rom> <directory> --check <draws> [--only <routine>[,<routine>]...] [--seed <n>] [--replay-traced]
 ./build/ostinato-damage-trace <rom> <directory> --replay [--log <file>]
+./build/ostinato-damage-trace <rom> <directory> --animations <list> --from <state>
 ```
 
 `<rom>` is a US cartridge image (Final Fantasy III 1.0 or 1.1), with or without a copier header. `<directory>` is created if needed. A mode goes alone, with the options the lines above show it.
@@ -29,6 +30,7 @@ cmake --build build --target ostinato-damage-trace
 | What writes some cells, and when | `--headless --inputs <script> --frames <n> --watch <address> <count>` |
 | What the graphics program hands the battle program in a fight | `--headless --from <state> --inputs <script> --frames <n> --seam` |
 | A whole fight, recorded to be replayed through the port | `--headless --from <state> --inputs <script> --frames <n> --whole` |
+| Battle animations as the graphics program plays them, frame by frame | `--animations <list> --from build/first-fight/battle.state` |
 
 ## Tracing
 
@@ -335,6 +337,34 @@ The nine recordings under `tests/fixtures/battles/` are fights made this way fro
     --write-at 0 '$7E:11E0' 2D00 --write-at 0 '$7E:021E' 04 --write-at 0 '$7E:1614' 00 --write-at 0 '$7E:1617' 16 \
     --write-at 0 '$7E:161B' 80 --write-at 0 '$7E:1850' D1 --write-at 0 '$7E:185F' 41 --write-at 162 '$7E:361E' 0000
 ```
+
+## Recording animations
+
+`--animations <list> --from <state>` plays battle animations on the cartridge's own graphics program and logs each one frame by frame to `animations/<name>.log` under `<directory>`. Each line of the list names one animation: the four-byte script command the battle program would queue for it and the sixteen-byte params block it plays with, both in hex.
+
+```text
+# name    command  params
+row-000   06020000 10000001000100000000000000000000
+cmd-05    06050000 00000001000100000000000000000000
+event-02  0F020000 00000000000000000000000000000000
+```
+
+`06020000` is command `$06` (show an animation) as Magic, attack 0. The params block above names Terra as the attacker and monster 0 as aimed at and hit; its first byte's `$10` skips the swirl before a spell, and `$80` there makes the attacker a monster (byte 1 is then its slot, 4-9). `0F` plays a battle event.
+
+For each animation the state is restored on a fresh machine and the cartridge runs until the battle program makes its first script call. That call reads the requested command and params block in place of the battle's own, and the graphics program plays it on the running machine. Nothing is pressed, except during a battle event, which has A pressed for one frame in every sixteen to answer its dialogs. A call still open after 36,000 frames ends its log with a `capped` line. The lines (`src/tool/animation_log.h` has them all):
+
+| Line | When |
+|---|---|
+| `call <tick>` | the script call entered |
+| `start <tick> <thread> $BB:AAAA` | a thread made: its slot, 0-84, and where its script starts |
+| `dispatch <tick> <thread> $BB:AAAA <byte>` | a thread running an animation command: where the command byte stands, and the byte |
+| `frame <tick> <thread> $BB:AAAA <byte>` | a thread showing a frame byte |
+| `stop <tick> <thread>` | a thread stopped |
+| `thread <tick> <thread> <field>=<hex>...` | a thread's fields that changed over the frame, by name (`script`, `x`, `y`, `spriteFrame`, `palette` and the rest, `animation_log.cpp`'s `kFields`) |
+| `sprites <tick> $AAAA <hex run>` | the sprite records at `$7E:0300-$051F` that changed over the frame |
+| `return <tick> <frames>` | the call's return, and the frames it took |
+
+Every byte logged is kept from writes the watches see. At the end the kept bytes are checked against the machine's, and the run fails if a write the watches did not see changed one. Each animation prints its outcome, its frames and its log's size, with a log over 1 MB marked.
 
 ## Replaying
 
@@ -663,6 +693,7 @@ A file's `_shared.h` declares the helpers it defines that files of other concern
 | `seam_log.{h,cpp}` | the run with no window, `SeamLog` (what the graphics program hands the battle program, to `seam.log`, with an `Observer` for what else a run watches), and the state check |
 | `whole_log.{h,cpp}` | `WholeLog`, a whole battle logged to `whole.log` for a replay: the state at each loop step by its last writer, the records, the calls' cells and the seam's lines among them, every kept byte checked against the machine after each frame |
 | `check.{h,cpp}` | the `--check` sweeps and the `--replay` of a recorded trace |
+| `animation_log.{h,cpp}` | the `--animations` list read, and each animation played in place of the battle's first script call and logged frame by frame |
 
 **`src/machine/`**
 

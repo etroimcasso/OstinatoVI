@@ -426,6 +426,7 @@ target_link_libraries(ostinato-damage-oracle PUBLIC ostinato-battle-scenarios)
 # isolated and run over seeded scenarios and recordings against the port. Its README lists every
 # mode.
 add_executable(ostinato-damage-trace
+    tools/damage-trace/src/tool/animation_log.cpp
     tools/damage-trace/src/tool/cell_log.cpp
     tools/damage-trace/src/tool/check.cpp
     tools/damage-trace/src/tool/main.cpp

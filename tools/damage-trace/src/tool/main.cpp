@@ -11,6 +11,7 @@
 //     ostinato-damage-trace <rom> <directory> --check <draws> [--only <routine>[,<routine>]...] [--seed <n>]
 //                                             [--replay-traced] [--brief]
 //     ostinato-damage-trace <rom> <directory> --replay [--log <file>]
+//     ostinato-damage-trace <rom> <directory> --animations <list> --from <state>
 //
 // Without another mode the cartridge is run on the engine's SNES machine in a window, played from
 // the keyboard or a gamepad, and nineteen of its battle routines are traced (trace::DamageTrace):
@@ -66,6 +67,10 @@
 // before, each record as it lands, each script call's queue — (WholeLog, tool/whole_log.h, has the
 // lines).
 //
+// With --animations nothing opens. Each animation <list> names is played from --from's state on a fresh machine,
+// in place of the battle program's first script call, by the cartridge's own graphics program, and logged by frame
+// to `animations/<name>.log` (tool/animation_log.h has the list's lines and the log's).
+//
 // With --check-state nothing opens. A machine is run --check-state ticks from power-on, and its
 // state is written, read back and restored on a second machine; both run on, and their memory and
 // pictures are compared.
@@ -85,7 +90,7 @@
 //
 // This file reads the command line and runs the mode it names: the trace in a window is in
 // starting_state.cpp, --to-battle in pictures.cpp, --headless and --check-state in seam_log.cpp,
-// and --check and --replay in check.cpp.
+// --check and --replay in check.cpp, and --animations in animation_log.cpp.
 //
 // Keys: arrows = d-pad, X = A, Z = B, S = X, A = Y, Q/W = L/R, Enter = Start, Right Shift = Select.
 
@@ -109,6 +114,7 @@
 #include "machine/machine_state.h"
 #include "oracle/damage_oracle.h"
 #include "ostinato/game_version.h"
+#include "tool/animation_log.h"
 #include "tool/cell_log.h"
 #include "tool/check.h"
 #include "tool/pictures.h"
@@ -152,6 +158,7 @@ struct Options {
     std::optional<std::uint64_t> stateCheckTicks;
     bool replay = false;
     bool headless = false;
+    std::optional<std::filesystem::path> animations;
 
     std::optional<std::filesystem::path> from;           // a window or --headless
     std::optional<std::uint64_t> quitAfterFrames;        // a window
@@ -180,17 +187,21 @@ constexpr const char* kUsage =
     "       ostinato-damage-trace <rom> <directory> --check-state <ticks>\n"
     "       ostinato-damage-trace <rom> <directory> --check <draws> [--only <routine>[,<routine>]...] [--seed <n>]\n"
     "                                               [--replay-traced] [--brief]\n"
-    "       ostinato-damage-trace <rom> <directory> --replay [--log <file>]\n";
+    "       ostinato-damage-trace <rom> <directory> --replay [--log <file>]\n"
+    "       ostinato-damage-trace <rom> <directory> --animations <list> --from <state>\n";
 
 // Why these options cannot go together, or nothing.
 std::optional<std::string> refusal(const Options& o) {
     const int modes = (o.draws ? 1 : 0) + (o.inputsToBattle ? 1 : 0) + (o.stateCheckTicks ? 1 : 0) + (o.replay ? 1 : 0) +
-                      (o.headless ? 1 : 0);
+                      (o.headless ? 1 : 0) + (o.animations ? 1 : 0);
     if (modes > 1) {
-        return "--check, --check-state, --headless, --replay and --to-battle go alone";
+        return "--animations, --check, --check-state, --headless, --replay and --to-battle go alone";
     }
-    if (o.from && modes > 0 && !o.headless) {
-        return "--from goes with the window or --headless";
+    if (o.from && modes > 0 && !o.headless && !o.animations) {
+        return "--from goes with the window, --headless or --animations";
+    }
+    if (o.animations && !o.from) {
+        return "--animations takes --from";
     }
     if (o.quitAfterFrames && modes > 0) {
         return "--quit-after-frames goes with the window; --headless takes --frames";
@@ -256,7 +267,7 @@ int runMode(const Options& options, std::span<const std::uint8_t> image, const s
                                      .replayTraced = options.replayTraced,
                                      .brief = options.brief});
     }
-    if (!options.from && !options.inputsToBattle && !options.stateCheckTicks && !options.headless) {
+    if (!options.from && !options.inputsToBattle && !options.stateCheckTicks && !options.headless && !options.animations) {
         return runTrace(image, directory, options.quitAfterFrames, std::nullopt);
     }
 
@@ -284,6 +295,10 @@ int runMode(const Options& options, std::span<const std::uint8_t> image, const s
                          std::string{trace::cartridgeName(*cartridge)}.c_str());
             return 1;
         }
+    }
+    if (options.animations) {
+        const std::vector<AnimationRequest> requests = readAnimationList(*options.animations);
+        return runAnimations(image, directory, *from, requests);
     }
     if (!options.headless) {
         return runTrace(image, directory, options.quitAfterFrames, from);
@@ -388,6 +403,8 @@ int main(int argc, char** argv) {
             options.inputsToBattle = argv[++i];
         } else if (flag == "--inputs" && i + 1 < argc) {
             options.inputs = argv[++i];
+        } else if (flag == "--animations" && i + 1 < argc) {
+            options.animations = argv[++i];
         } else if (flag == "--log" && i + 1 < argc) {
             options.recording = argv[++i];
         } else if (flag == "--only" && i + 1 < argc) {
