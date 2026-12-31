@@ -24,9 +24,7 @@ area does.
 - **`retropp::testkit` is not linked.** The port checks itself against the cartridge through its own
   oracle on the engine's SNES machine (`tools/damage-trace/src/oracle/damage_oracle.h`), which needs
   only `retropp::engine`.
-- **Engine pin `bb0e3dec`.** Nested engine submodules: SameBoy `v1.0.3`, SDL `release-3.4.10`,
-  `third_party/snaggletooth` (the SNES core the hosted cartridge runs on). A pin moves only
-  deliberately, on its own `ci/` branch.
+- **Engine pin `7e0ddf64`.** Nested engine submodules: SameBoy `v1.0.3`, SDL `release-3.4.16`, `third_party/snaggletooth` (the SNES core the hosted cartridge runs on). A pin moves only deliberately, in a commit of its own.
 - **Engine license:** PolyForm Noncommercial 1.0.0. The port's own license is AGPL-3.0 and governs only
   the port's code; nothing derived from the cartridge ships or is committed.
 
@@ -178,9 +176,7 @@ game: the game binary carries none of their code, and nothing under `tools/` shi
 - `src/main.cpp` — the game binary's entry: identity, asset root, cartridge install, version line.
 - `tests/test_smoke.cpp` — the one smoke case.
 
-**Measured Release binary size (dev Mac, arm64, AppleClang 21, 2026-11-12):** **2,584,408 bytes
-(~2.5 MB)**, stripped — no local symbols, 2,183 global ones. The binary carries the cartridge install
-and the first-start flow, so it now reaches real engine surface.
+**Measured Release binary size (dev Mac, arm64, AppleClang 21, 2026-12-30):** **2,603,208 bytes (~2.5 MB)**, stripped — no local symbols, 2,826 global ones. The binary carries the cartridge install and the first-start flow, so it reaches real engine surface.
 
 ## Open questions / future work
 
