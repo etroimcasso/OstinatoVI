@@ -340,24 +340,29 @@ The nine recordings under `tests/fixtures/battles/` are fights made this way fro
 
 ## Recording animations
 
-`--animations <list> --from <state>` plays battle animations on the cartridge's own graphics program and logs each one frame by frame to `animations/<name>.log` under `<directory>`. Each line of the list names one animation: the four-byte script command the battle program would queue for it and the sixteen-byte params block it plays with, both in hex.
+`--animations <list> --from <state>` plays battle animations on the cartridge's own graphics program and logs each one frame by frame to `animations/<name>.log` under `<directory>`. Each line of the list names one animation: one to sixteen script commands the battle program would queue for it, each four bytes and followed by its sixteen-byte params block, both in hex; then any number of `write $7E:AAAA=<hex>` runs, work-RAM cells that hold those bytes as the call begins, and `instead $BB:AAAA=<hex>` runs, cartridge bytes the call reads in place of the cartridge's own.
 
 ```text
-# name    command  params
-row-000   06020000 10000001000100000000000000000000
-cmd-05    06050000 00000001000100000000000000000000
-event-02  0F020000 00000000000000000000000000000000
+# name           command  params [command params]... [write $7E:AAAA=hex]... [instead $BB:AAAA=hex]...
+row-000          06020000 10000001000100000000000000000000
+cmd-05           06050000 00000001000100000000000000000000
+event-02         0F020000 00000000000000000000000000000000
+swdtech-3        06070300 00000001000100000000000000000000 06070300 00000001000100000000000000000000 06070300 00000001000100000000000000000000 06070300 00000001000100000000000000000000
+event-02-actors  0F020000 00000000000000000000000000000000 write $7E:2EC6=08 write $7E:2EE6=07 write $7E:2F06=01 write $7E:2F26=00
+script-071       06020000 10000001000100000000000000000000 instead $D0:7FB2=4700
 ```
 
-`06020000` is command `$06` (show an animation) as Magic, attack 0. The params block above names Terra as the attacker and monster 0 as aimed at and hit; its first byte's `$10` skips the swirl before a spell, and `$80` there makes the attacker a monster (byte 1 is then its slot, 4-9). `0F` plays a battle event.
+`06020000` is command `$06` (show an animation) as Magic, attack 0. The params block above names Terra as the attacker and monster 0 as aimed at and hit; its first byte's `$10` skips the swirl before a spell, and `$80` there makes the attacker a monster (byte 1 is then its slot, 4-9). `0F` plays a battle event. `swdtech-3` queues the same technique four times in one call, as the battle program queues a technique's hits. `event-02-actors` seats actors 8, 7, 1 and 0 in the party's four slots (`$2EC6` and every `$20` after it), whose animations the event's commands play only for an actor in the party. `script-071` answers the first two bytes of `AttackAnimProp`'s row 0 (`$D0:7FB2` on the English cartridges) with script 71, so Magic attack 0 plays that script.
 
-For each animation the state is restored on a fresh machine and the cartridge runs until the battle program makes its first script call. That call reads the requested command and params block in place of the battle's own, and the graphics program plays it on the running machine. Nothing is pressed, except during a battle event, which has A pressed for one frame in every sixteen to answer its dialogs. A call still open after 36,000 frames ends its log with a `capped` line. The lines (`src/tool/animation_log.h` has them all):
+For each animation the state is restored on a fresh machine and the cartridge runs until the battle program makes its first script call. That call reads the requested commands in place of the queue's, each command's params block in the params place of the same order, and the graphics program plays them on the running machine. It hands the next params place to each command that reads one (`$06` does, `$0F` does not), so a list of commands that all read one pairs each with its own block. From the call's entry to its return a `write` cell answers the cartridge's reads with its byte until the cartridge writes it, and an `instead` byte answers every read of it. No `write` lies outside `$7E-$7F` or over the cells the recorder keeps, no `instead` outside banks `$C0-$FF`, and no two runs share a byte; a list breaking one is refused, naming its line. Nothing is pressed, except during a request holding a battle event, which has A pressed for one frame in every sixteen to answer its dialogs. A call still open after 36,000 frames ends its log with a `capped` line. The lines (`src/tool/animation_log.h` has them all):
 
 | Line | When |
 |---|---|
+| `animation <name> <command> <params>...` | the request: its name and its commands, each with its params block |
+| `write $BB:AAAA <hex>`, `instead $BB:AAAA <hex>` | each run the request lays, after the `animation` line |
 | `call <tick>` | the script call entered |
 | `start <tick> <thread> $BB:AAAA` | a thread made: its slot, 0-84, and where its script starts |
-| `dispatch <tick> <thread> $BB:AAAA <byte>` | a thread running an animation command: where the command byte stands, and the byte |
+| `dispatch <tick> <thread> $BB:AAAA <byte>` | a thread running an animation command: where the command byte stands, and the byte (the laid one where the request lays it) |
 | `frame <tick> <thread> $BB:AAAA <byte>` | a thread showing a frame byte |
 | `stop <tick> <thread>` | a thread stopped |
 | `thread <tick> <thread> <field>=<hex>...` | a thread's fields that changed over the frame, by name (`script`, `x`, `y`, `spriteFrame`, `palette` and the rest, `animation_log.cpp`'s `kFields`) |

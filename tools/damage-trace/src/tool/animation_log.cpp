@@ -58,9 +58,15 @@ constexpr std::uint32_t kScriptPointer = 0x7E005B;   // $5b-$5d: the thread's pl
 constexpr std::uint32_t kScriptPointerSize = 3;
 constexpr std::uint32_t kSprites = 0x7E0300;         // the sprite records the interrupt uploads, low and high tables
 constexpr std::uint32_t kSpritesSize = 0x220;
-constexpr std::uint32_t kScriptCells = 0x7E2C6E;     // the params blocks ($2C6E) and the queue's first command ($2D6E)
-constexpr std::uint32_t kScriptCellsSize = 0x2D73 - 0x2C6E;
+constexpr std::uint32_t kScriptCells = 0x7E2C6E;     // the params blocks ($2C6E), then the queue ($2D6E)
 constexpr std::uint32_t kQueue = 0x7E2D6E;
+constexpr std::uint32_t kParamsBytes = 16;
+constexpr std::uint32_t kQueueCommandBytes = 4;
+// The params blocks and the queue's cells a request of `commands` commands fills, its end byte included.
+constexpr std::uint32_t scriptCellsSize(std::size_t commands) {
+    return kQueue - kScriptCells + kQueueCommandBytes * static_cast<std::uint32_t>(commands) + 1;
+}
+static_assert(kQueue - kScriptCells == kMostAnimationCommands * kParamsBytes);
 constexpr std::uint8_t kScriptEnd = 0xFF;
 constexpr std::uint32_t kThreads = 0x7E64DE;         // wAnimThread: four blocks of 85 threads × 16 bytes
 constexpr std::uint32_t kThreadCount = 85;
@@ -185,7 +191,8 @@ struct Kept {
 class Recorder {
 public:
     Recorder(Vm& machine, std::span<const std::uint8_t> image, const AnimationRequest& request, std::ostream& log)
-        : image_(image), request_(request), log_(log) {
+        : image_(image), request_(request), log_(log), scriptCellsSize_(scriptCellsSize(request.commands.size())),
+          writes_(request.writes), instead_(request.instead) {
         const auto mark = [](const char* key, std::uint32_t at, auto handler) {
             return GuestEscape{.key = key, .at = at, .handler = [handler](Vm&, std::uint32_t) { handler(); }};
         };
@@ -208,18 +215,44 @@ public:
             }
             return watch;
         };
-        machine.registerWatches(watches(kept("animations: the script pointer", kScriptPointer, kScriptPointerSize, false),
-                                        kept("animations: the sprite records", kSprites, kSpritesSize, false),
-                                        kept("animations: the script's cells", kScriptCells, kScriptCellsSize, true),
-                                        kept("animations: the threads", kThreads, kThreadsSize, false),
-                                        kept("animations: the current thread", kCurrentThread, kCurrentThreadSize, false)));
+        WatchMap watched = watches(kept("animations: the script pointer", kScriptPointer, kScriptPointerSize, false),
+                                   kept("animations: the sprite records", kSprites, kSpritesSize, false),
+                                   kept("animations: the script's cells", kScriptCells, scriptCellsSize_, true),
+                                   kept("animations: the threads", kThreads, kThreadsSize, false),
+                                   kept("animations: the current thread", kCurrentThread, kCurrentThreadSize, false));
+        // A laid cell answers the guest's reads with the request's byte while the call is open; a work-RAM cell
+        // takes the guest's writes in its place, a cartridge byte is only read.
+        const auto laid = [this](std::string key, LaidBytes& run, bool takesWrites) {
+            GuestWatch watch{.key = std::move(key),
+                             .at = MemoryRegion{.at = run.at, .size = static_cast<std::uint32_t>(run.bytes.size())},
+                             .onRead = [this, &run](Vm&, std::uint32_t cell, std::uint8_t) {
+                                 return open_ && !closed_ ? AccessVerdict::instead(run.bytes[cell - run.at])
+                                                          : AccessVerdict::proceed();
+                             }};
+            if (takesWrites) {
+                watch.onWrite = [this, &run](Vm&, std::uint32_t cell, std::uint8_t value) {
+                    if (open_ && !closed_) {
+                        run.bytes[cell - run.at] = value;
+                    }
+                    return AccessVerdict::proceed();
+                };
+            }
+            return watch;
+        };
+        for (LaidBytes& run : writes_) {
+            watched.declarations.push_back(laid("animations: write " + place(run.at), run, true));
+        }
+        for (LaidBytes& run : instead_) {
+            watched.declarations.push_back(laid("animations: instead " + place(run.at), run, false));
+        }
+        machine.registerWatches(std::move(watched));
     }
 
     void declare(Vm& machine) {
         regions_ = machine.registerRegions(regions(
             region(&Kept::scriptPointer, MemoryRegion{.at = kScriptPointer, .size = kScriptPointerSize}, "script pointer"),
             region(&Kept::sprites, MemoryRegion{.at = kSprites, .size = kSpritesSize}, "sprite records"),
-            region(&Kept::scriptCells, MemoryRegion{.at = kScriptCells, .size = kScriptCellsSize}, "script cells"),
+            region(&Kept::scriptCells, MemoryRegion{.at = kScriptCells, .size = scriptCellsSize_}, "script cells"),
             region(&Kept::threads, MemoryRegion{.at = kThreads, .size = kThreadsSize}, "threads"),
             region(&Kept::currentThread, MemoryRegion{.at = kCurrentThread, .size = kCurrentThreadSize}, "current thread")));
     }
@@ -231,8 +264,17 @@ public:
         script_ = machine.read(*regions_, &Kept::scriptCells);
         threads_ = machine.read(*regions_, &Kept::threads);
         currentThread_ = machine.read(*regions_, &Kept::currentThread);
-        log_ << "animation " << request_.name << ' ' << hexBytes(request_.command) << ' ' << hexBytes(request_.params)
-             << '\n';
+        log_ << "animation " << request_.name;
+        for (const AnimationCommand& command : request_.commands) {
+            log_ << ' ' << hexBytes(command.command) << ' ' << hexBytes(command.params);
+        }
+        log_ << '\n';
+        for (const LaidBytes& run : writes_) {
+            log_ << "write " << place(run.at) << ' ' << hexBytes(run.bytes) << '\n';
+        }
+        for (const LaidBytes& run : instead_) {
+            log_ << "instead " << place(run.at) << ' ' << hexBytes(run.bytes) << '\n';
+        }
     }
 
     // After each tick.
@@ -278,6 +320,8 @@ private:
     std::optional<Kept::Map> regions_;
     std::vector<std::uint8_t> scriptPointer_, sprites_, script_, threads_, currentThread_;
     std::vector<std::uint8_t> threadsAtLastTick_, spritesAtLastTick_;
+    std::uint32_t scriptCellsSize_;
+    std::vector<LaidBytes> writes_, instead_;
     bool open_ = false;
     bool closed_ = false;
     bool dispatchPending_ = false;
@@ -286,17 +330,22 @@ private:
     std::uint64_t openTick_ = 0;
 
     // The battle program's first script call: from here to its return the graphics program reads the request in
-    // place of the queue and the first params block, and its own writes there stand.
+    // place of the queue and the params blocks, and its own writes there stand.
     void open() {
         if (open_) {
             return;
         }
         open_ = true;
         openTick_ = tick_ + 1;
-        std::copy(request_.params.begin(), request_.params.end(), script_.begin());
-        const std::size_t queue = kQueue - kScriptCells;
-        std::copy(request_.command.begin(), request_.command.end(), script_.begin() + static_cast<std::ptrdiff_t>(queue));
-        script_[queue + request_.command.size()] = kScriptEnd;
+        std::size_t queue = kQueue - kScriptCells;
+        for (std::size_t k = 0; k < request_.commands.size(); ++k) {
+            const AnimationCommand& command = request_.commands[k];
+            std::copy(command.params.begin(), command.params.end(),
+                      script_.begin() + static_cast<std::ptrdiff_t>(k * kParamsBytes));
+            std::copy(command.command.begin(), command.command.end(), script_.begin() + static_cast<std::ptrdiff_t>(queue));
+            queue += kQueueCommandBytes;
+        }
+        script_[queue] = kScriptEnd;
         threadsAtLastTick_ = threads_;
         spritesAtLastTick_ = sprites_;
         log_ << "call " << openTick_ << '\n';
@@ -309,6 +358,11 @@ private:
     }
 
     std::uint8_t scriptByte(std::uint32_t at) const {
+        for (const LaidBytes& run : instead_) {
+            if (at >= run.at && at - run.at < run.bytes.size()) {
+                return run.bytes[at - run.at];
+            }
+        }
         const std::size_t offset = imageOffset(at);
         return (at >> 16) >= 0xC0 && offset < image_.size() ? image_[offset] : 0;
     }
@@ -327,7 +381,7 @@ private:
             }
         } else if (cell >= kSprites && cell < kSprites + kSpritesSize) {
             sprites_[cell - kSprites] = value;
-        } else if (cell >= kScriptCells && cell < kScriptCells + kScriptCellsSize) {
+        } else if (cell >= kScriptCells && cell < kScriptCells + scriptCellsSize_) {
             script_[cell - kScriptCells] = value;
         } else if (cell >= kThreads && cell < kThreads + kThreadsSize) {
             const std::uint8_t before = threads_[cell - kThreads];
@@ -419,6 +473,80 @@ private:
 
 }  // namespace
 
+namespace {
+
+// A laid run's `$BB:AAAA=<hex>`: its place and its bytes, or nothing when the text is not that shape.
+std::optional<LaidBytes> laidRun(std::string_view text) {
+    if (text.size() < 11 || text[0] != '$' || text[3] != ':' || text[8] != '=' || (text.size() - 9) % 2 != 0) {
+        return std::nullopt;
+    }
+    std::array<std::uint8_t, 1> bank{};
+    std::array<std::uint8_t, 2> address{};
+    if (!readHex(text.substr(1, 2), bank) || !readHex(text.substr(4, 4), address)) {
+        return std::nullopt;
+    }
+    LaidBytes run{.at = static_cast<std::uint32_t>(bank[0]) << 16 |
+                        static_cast<std::uint32_t>(address[0]) << 8 | address[1],
+                  .bytes = std::vector<std::uint8_t>((text.size() - 9) / 2)};
+    for (std::size_t i = 0; i < run.bytes.size(); ++i) {
+        const std::optional<std::uint8_t> byte = hexByte(text.substr(9 + 2 * i, 2));
+        if (!byte) {
+            return std::nullopt;
+        }
+        run.bytes[i] = *byte;
+    }
+    return run;
+}
+
+bool overlaps(std::uint32_t at, std::size_t size, std::uint32_t otherAt, std::size_t otherSize) {
+    return at < otherAt + otherSize && otherAt < at + size;
+}
+
+// Why a request's laid runs cannot stand, or nothing when they can: a `write` lies in work RAM and clear of the
+// cells the recorder keeps, an `instead` in the cartridge's banks, and no two runs share a byte.
+std::optional<std::string> laidRunsRefused(const AnimationRequest& request) {
+    struct Kept {
+        std::uint32_t at, size;
+    };
+    const std::array<Kept, 5> kept{{{kScriptPointer, kScriptPointerSize},
+                                    {kSprites, kSpritesSize},
+                                    {kScriptCells, scriptCellsSize(request.commands.size())},
+                                    {kThreads, kThreadsSize},
+                                    {kCurrentThread, kCurrentThreadSize}}};
+    for (const LaidBytes& run : request.writes) {
+        if (run.at < 0x7E0000 || run.at + run.bytes.size() > 0x800000) {
+            return "a write lies in work RAM ($7E:0000-$7F:FFFF)";
+        }
+        for (const Kept& cells : kept) {
+            if (overlaps(run.at, run.bytes.size(), cells.at, cells.size)) {
+                return "a write touches cells the recorder keeps (" + place(cells.at) + ")";
+            }
+        }
+    }
+    for (const LaidBytes& run : request.instead) {
+        if (run.at < 0xC00000 || run.at + run.bytes.size() > 0x1000000) {
+            return "an instead lies in the cartridge's banks ($C0-$FF)";
+        }
+    }
+    std::vector<const LaidBytes*> runs;
+    for (const LaidBytes& run : request.writes) {
+        runs.push_back(&run);
+    }
+    for (const LaidBytes& run : request.instead) {
+        runs.push_back(&run);
+    }
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        for (std::size_t j = i + 1; j < runs.size(); ++j) {
+            if (overlaps(runs[i]->at, runs[i]->bytes.size(), runs[j]->at, runs[j]->bytes.size())) {
+                return "two laid runs share a byte (" + place(runs[j]->at) + ")";
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
 std::vector<AnimationRequest> readAnimationList(const std::filesystem::path& file) {
     std::ifstream in{file};
     if (!in) {
@@ -430,13 +558,41 @@ std::vector<AnimationRequest> readAnimationList(const std::filesystem::path& fil
         if (text.empty() || text[0] == '#') {
             continue;
         }
+        const auto refused = [&](const std::string& why) {
+            return std::runtime_error(file.string() + ":" + std::to_string(number) + ": " + why);
+        };
         std::istringstream line{text};
         AnimationRequest request;
-        std::string command, params;
-        if (!(line >> request.name >> command >> params) || !readHex(command, request.command) ||
-            !readHex(params, request.params)) {
-            throw std::runtime_error(file.string() + ":" + std::to_string(number) +
-                                     ": want <name> <command, 8 hex digits> <params, 32 hex digits>");
+        if (!(line >> request.name)) {
+            throw refused("want <name> <command> <params> [<command> <params>]... [write $7E:AAAA=<hex>]... "
+                          "[instead $BB:AAAA=<hex>]...");
+        }
+        std::string word;
+        while (line >> word) {
+            if (word == "write" || word == "instead") {
+                std::string run;
+                std::optional<LaidBytes> laid = line >> run ? laidRun(run) : std::nullopt;
+                if (!laid) {
+                    throw refused("want " + word + " $BB:AAAA=<hex, an even number of digits>");
+                }
+                (word == "write" ? request.writes : request.instead).push_back(std::move(*laid));
+                continue;
+            }
+            if (!request.writes.empty() || !request.instead.empty()) {
+                throw refused("the commands come before the laid runs");
+            }
+            AnimationCommand command;
+            std::string params;
+            if (!readHex(word, command.command) || !(line >> params) || !readHex(params, command.params)) {
+                throw refused("want <command, 8 hex digits> <params, 32 hex digits>");
+            }
+            request.commands.push_back(command);
+        }
+        if (request.commands.empty() || request.commands.size() > kMostAnimationCommands) {
+            throw refused("want 1 to " + std::to_string(kMostAnimationCommands) + " commands");
+        }
+        if (const std::optional<std::string> why = laidRunsRefused(request)) {
+            throw refused(*why);
         }
         requests.push_back(std::move(request));
     }
@@ -472,7 +628,8 @@ int runAnimations(std::span<const std::uint8_t> image, const std::filesystem::pa
             recorder.declare(machine);
             machine.run(Vm::Advance::OnTick);
             recorder.begin(machine);
-            const bool pressesA = request.command[0] == kBattleEventCommand;
+            const bool pressesA = std::any_of(request.commands.begin(), request.commands.end(),
+                                              [](const AnimationCommand& c) { return c.command[0] == kBattleEventCommand; });
             std::uint64_t tick = 0;
             for (; (recorder.opened() || tick < kReachTicks) && !recorder.closed(); ++tick) {
                 const bool press = pressesA && recorder.opened() && recorder.frames() % kEventPressEvery == 0;
