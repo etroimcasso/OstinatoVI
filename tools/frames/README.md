@@ -7,13 +7,11 @@ it. It is a developer tool and is not part of the game.
 
 ```sh
 cmake --build build --target ostinato-frames
-./build/ostinato-frames <rom> <directory> [--record frames|durations|both] \
+./build/ostinato-frames <rom> <directory> [--record frames|durations|both] [--pitch <n>] \
     [--battles] [--gameloaded] [--fieldmenu]
 ```
 
-`<rom>` is a US cartridge image (Final Fantasy III 1.0 or 1.1). `<directory>` is created if needed.
-Name at least one trigger; any combination works. `--record` chooses what is recorded, the same for
-every trigger. Without it, frames are recorded.
+`<rom>` is a US cartridge image (Final Fantasy III 1.0 or 1.1). `<directory>` is created if needed. Name at least one trigger; any combination works. `--record` chooses what is recorded, the same for every trigger. Without it, frames are recorded. `--pitch <n>` sets how many frames apart they are written, 15 unless given; `--pitch 1` writes every frame.
 
 ## Playing
 
@@ -52,11 +50,7 @@ either. The addresses are the US cartridges'.
 
 ## What it writes
 
-- **Frames** (`--record frames` or `both`): while a trigger's span is open, every fifteenth frame is
-  written as a binary PPM (`P6`), 256 × 224, one byte per channel. `frames.log` in `<directory>` gets
-  a line per frame written. A battle's lines also carry the scroll values the battle keeps in work
-  RAM: each background layer's first scroll entry, the background positions, and the scroll table
-  selectors.
+- **Frames** (`--record frames` or `both`): while a trigger's span is open, the frame it opened on and every `<n>`th frame after it (`--pitch`, 15 unless given) are written as a binary PPM (`P6`), 256 × 224, one byte per channel. `frames.log` in `<directory>` gets a line per frame written. A battle's lines also carry the scroll values the battle keeps in work RAM: each background layer's first scroll entry, the background positions, and the scroll table selectors.
 - **Durations** (`--record durations` or `both`): `durations.log` in `<directory>` gets a line per
   span, also printed. Each line gives the span's length in the console's frames and in milliseconds
   of its 60.0988 Hz clock, with the frames it began and ended on:
@@ -80,8 +74,7 @@ Every log is appended to, so several runs into one directory keep all their line
 
 ## Changing it
 
-The triggers and the frame pitch are constants at the top of `main.cpp` (`kBattleEntry`,
-`kSavedGameLoaded`, `kFieldMenuOpened`, `kFramePitch`, …). A new trigger is:
+The triggers and the default frame pitch are constants at the top of `main.cpp` (`kBattleEntry`, `kSavedGameLoaded`, `kFieldMenuOpened`, `kDefaultFramePitch`, …). A new trigger is:
 
 - an address constant;
 - a `Mark` registered with `machine.registerEscapes`, armed by its own flag;

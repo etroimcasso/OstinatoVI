@@ -3,12 +3,13 @@
 // written out 1:1, how long each span lasts, or both. A developer tool for measuring what the console
 // draws and when; it is not part of the game.
 //
-//     ostinato-frames <rom> <directory> [--record frames|durations|both]
+//     ostinato-frames <rom> <directory> [--record frames|durations|both] [--pitch <n>]
 //                     [--battles] [--gameloaded] [--fieldmenu]
 //
 // --record chooses what is recorded, for every trigger alike; it is `frames` unless named:
 //
-//   frames      every fifteenth frame of a span, written as below.
+//   frames      every <n>th frame of a span, written as below; --pitch sets <n>, 15 unless named,
+//               and a pitch of 1 writes every frame.
 //   durations   each span's length, in the console's frames and in milliseconds of its 60.0988 Hz
 //               clock, with the frames it began and ended on — a line per span in `durations.log`,
 //               printed as well. A span the window closes on is measured to the last frame run; a
@@ -41,6 +42,7 @@
 // Close the window to quit.
 
 #include <atomic>
+#include <charconv>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -48,6 +50,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #include <SDL3/SDL_scancode.h>
@@ -90,8 +93,8 @@ constexpr std::uint32_t kSavedGameLoaded = 0xC0BD20;
 constexpr std::uint32_t kFieldMenuOpened = 0xC0C636;
 constexpr std::uint32_t kFieldMenuClosed = 0xC0C651;
 
-// How many frames apart the frames are written.
-constexpr std::uint64_t kFramePitch = 15;
+// How many frames apart the frames are written when --pitch is not given.
+constexpr std::uint64_t kDefaultFramePitch = 15;
 
 // The work-RAM words logged beside every frame written, declared as places before the machine runs
 // (a running machine answers reads of declared places only): the three per-line scroll tables'
@@ -206,12 +209,13 @@ void logFrame(std::ofstream& log, Vm& machine, const RegionMapId<Places>& places
 
 int main(int argc, char** argv) {
     constexpr const char* kUsage = "usage: ostinato-frames <rom> <directory> [--record frames|durations|both] "
-                                   "[--battles] [--gameloaded] [--fieldmenu]\n";
+                                   "[--pitch <n>] [--battles] [--gameloaded] [--fieldmenu]\n";
     bool battles         = false;
     bool gameLoaded      = false;
     bool fieldMenu       = false;
     bool recordFrames    = true;
     bool recordDurations = false;
+    std::uint64_t pitch  = kDefaultFramePitch;
     for (int i = 3; i < argc; ++i) {
         const std::string_view flag{argv[i]};
         if (flag == "--battles") {
@@ -228,6 +232,13 @@ int main(int argc, char** argv) {
             }
             recordFrames    = what != "durations";
             recordDurations = what != "frames";
+        } else if (flag == "--pitch" && i + 1 < argc) {
+            const std::string_view value{argv[++i]};
+            const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), pitch);
+            if (error != std::errc{} || end != value.data() + value.size() || pitch == 0) {
+                std::fprintf(stderr, "--pitch takes a whole number of frames, 1 or more\n%s", kUsage);
+                return 2;
+            }
         } else {
             std::fprintf(stderr, "unknown option %s\n%s", argv[i], kUsage);
             return 2;
@@ -362,9 +373,9 @@ int main(int argc, char** argv) {
         note(std::string{"escape \""} + mark.key + "\" (" + at + ") fired at frame " + std::to_string(frame));
         return true;
     };
-    // Within an open span, every kFramePitch-th frame after the one it opened on.
+    // Within an open span, every pitch-th frame after the one it opened on.
     const auto onPitch = [&](const Span& span) {
-        return span.open && frame != span.from && (frame - span.from) % kFramePitch == 0;
+        return span.open && frame != span.from && (frame - span.from) % pitch == 0;
     };
 
     loop.simTick([&](const InputState& input) {
@@ -416,6 +427,10 @@ int main(int argc, char** argv) {
                 recordFrames && recordDurations ? "frames and durations" : recordFrames ? "frames" : "durations",
                 directory.string().c_str(), battles ? " --battles" : "", gameLoaded ? " --gameloaded" : "",
                 fieldMenu ? " --fieldmenu" : "");
+    if (recordFrames) {
+        std::printf("Frames are written at a pitch of %llu: one every %llu frames of a span.\n",
+                    static_cast<unsigned long long>(pitch), static_cast<unsigned long long>(pitch));
+    }
     std::fflush(stdout);
 
     // Closing the window: a span still open is measured to the last frame the machine ran, before
