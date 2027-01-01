@@ -1,0 +1,146 @@
+animation event-12-actors-0 0F0C0000 00000000000000000000000000000000
+write $7E:2EC6 02
+write $7E:2EE6 01
+call 86
+tick 86
+tick 87
+tick 88
+start 89 0 $D0:A73B
+dispatch 89 0 $D0:A73B C7
+dispatch 89 0 $D0:A73D 81
+stop 89 0
+tick 89
+thread 89 0 frameWidth=01 frameHeight=01 script=3BA7D0 speed=01 frameCounter=01 graphicIndex=40 x=C300 y=3800 attackerX=C300 attackerY=3800 targetX=C300 targetY=3800 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+tick 90
+tick 91
+tick 92
+tick 93
+tick 94
+tick 95
+tick 96
+tick 97
+tick 98
+tick 99
+tick 100
+tick 101
+tick 102
+tick 103
+tick 104
+tick 105
+tick 106
+tick 107
+tick 108
+tick 109
+tick 110
+tick 111
+tick 112
+tick 113
+tick 114
+tick 115
+tick 116
+tick 117
+tick 118
+tick 119
+tick 120
+tick 121
+tick 122
+tick 123
+tick 124
+tick 125
+tick 126
+tick 127
+tick 128
+tick 129
+tick 130
+tick 131
+tick 132
+tick 133
+tick 134
+tick 135
+tick 136
+tick 137
+tick 138
+tick 139
+thread 139 0 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+start 140 8 $D0:A743
+dispatch 140 8 $D0:A743 C7
+dispatch 140 8 $D0:A745 81
+stop 140 8
+tick 140
+thread 140 8 frameWidth=01 frameHeight=01 script=43A7D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=CB00 y=4A00 attackerX=CB00 attackerY=4A00 targetX=CB00 targetY=4A00 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+tick 141
+tick 142
+tick 143
+tick 144
+tick 145
+tick 146
+tick 147
+tick 148
+tick 149
+tick 150
+tick 151
+tick 152
+tick 153
+tick 154
+tick 155
+tick 156
+tick 157
+tick 158
+tick 159
+tick 160
+tick 161
+tick 162
+tick 163
+tick 164
+tick 165
+tick 166
+tick 167
+tick 168
+tick 169
+tick 170
+tick 171
+tick 172
+tick 173
+tick 174
+tick 175
+tick 176
+tick 177
+tick 178
+tick 179
+tick 180
+tick 181
+tick 182
+tick 183
+tick 184
+thread 184 8 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+start 185 0 $D0:A74B
+start 185 8 $D0:A74B
+dispatch 185 0 $D0:A74B C8
+dispatch 185 0 $D0:A74D 81
+stop 185 0
+dispatch 185 8 $D0:A74B C8
+dispatch 185 8 $D0:A74D 81
+stop 185 8
+tick 185
+thread 185 0 frameWidth=01 frameHeight=01 script=4BA7D0 speed=01 frameCounter=01 graphicIndex=40 x=C300 y=3800 attackerX=C300 attackerY=3800 targetX=C300 targetY=3800 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+thread 185 8 frameWidth=01 frameHeight=01 script=4BA7D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=CB00 y=4A00 attackerX=CB00 attackerY=4A00 targetX=CB00 targetY=4A00 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+tick 186
+tick 187
+tick 188
+tick 189
+tick 190
+tick 191
+tick 192
+tick 193
+tick 194
+tick 195
+tick 196
+tick 197
+tick 198
+tick 199
+tick 200
+tick 201
+tick 202
+tick 203
+tick 204
+return 204 119

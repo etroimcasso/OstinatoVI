@@ -1,0 +1,212 @@
+animation event-27-actors-0 0F1B0000 00000000000000000000000000000000
+write $7E:2EC6 0B
+call 86
+tick 86
+tick 87
+tick 88
+start 89 0 $D0:AA00
+dispatch 89 0 $D0:AA00 C7
+dispatch 89 0 $D0:AA03 C7
+dispatch 89 0 $D0:AA05 C7
+dispatch 89 0 $D0:AA07 E1
+dispatch 89 0 $D0:AA09 84
+dispatch 89 0 $D0:AA0B 81
+frame 89 0 $D0:AA0E 1F
+tick 89
+thread 89 0 shown=01 spriteX=C300 spriteY=3800 spriteFrame=1F spriteTile=40 spriteFlip=01 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=0FAAD0 speed=0C frameCounter=01 graphicIndex=40 x=C300 y=3800 attackerX=C300 attackerY=3800 targetX=C300 targetY=3800 layerPriority=30 flip=01 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+dispatch 90 0 $D0:AA0F 81
+frame 90 0 $D0:AA12 1F
+tick 90
+thread 90 0 script=13AAD0 frameCounter=0C
+sprites 90 0322 0078
+sprites 90 0326 0278
+sprites 90 032A 0C7F
+tick 91
+thread 91 0 frameCounter=0B
+tick 92
+thread 92 0 frameCounter=0A
+tick 93
+thread 93 0 frameCounter=09
+tick 94
+thread 94 0 frameCounter=08
+tick 95
+thread 95 0 frameCounter=07
+tick 96
+thread 96 0 frameCounter=06
+tick 97
+thread 97 0 frameCounter=05
+tick 98
+thread 98 0 frameCounter=04
+tick 99
+thread 99 0 frameCounter=03
+tick 100
+thread 100 0 frameCounter=02
+tick 101
+thread 101 0 frameCounter=01
+dispatch 102 0 $D0:AA13 81
+frame 102 0 $D0:AA16 1F
+tick 102
+thread 102 0 script=17AAD0 frameCounter=0C
+tick 103
+thread 103 0 frameCounter=0B
+sprites 103 0323 38
+sprites 103 0327 38
+sprites 103 032B 3F
+tick 104
+thread 104 0 frameCounter=0A
+tick 105
+thread 105 0 frameCounter=09
+tick 106
+thread 106 0 frameCounter=08
+tick 107
+thread 107 0 frameCounter=07
+tick 108
+thread 108 0 frameCounter=06
+tick 109
+thread 109 0 frameCounter=05
+tick 110
+thread 110 0 frameCounter=04
+tick 111
+thread 111 0 frameCounter=03
+tick 112
+thread 112 0 frameCounter=02
+tick 113
+thread 113 0 frameCounter=01
+dispatch 114 0 $D0:AA17 81
+frame 114 0 $D0:AA1A 1F
+tick 114
+thread 114 0 script=1BAAD0 frameCounter=0C
+tick 115
+thread 115 0 frameCounter=0B
+sprites 115 0323 78
+sprites 115 0327 78
+sprites 115 032B 7F
+tick 116
+thread 116 0 frameCounter=0A
+tick 117
+thread 117 0 frameCounter=09
+tick 118
+thread 118 0 frameCounter=08
+tick 119
+thread 119 0 frameCounter=07
+tick 120
+thread 120 0 frameCounter=06
+tick 121
+thread 121 0 frameCounter=05
+tick 122
+thread 122 0 frameCounter=04
+tick 123
+thread 123 0 frameCounter=03
+tick 124
+thread 124 0 frameCounter=02
+tick 125
+thread 125 0 frameCounter=01
+dispatch 126 0 $D0:AA1B 84
+dispatch 126 0 $D0:AA1D 81
+stop 126 0
+tick 126
+thread 126 0 shown=00 active=00 speed=01 frameCounter=0C
+tick 127
+tick 128
+tick 129
+tick 130
+tick 131
+tick 132
+tick 133
+sprites 133 0320 C331
+sprites 133 0324 C341
+sprites 133 0328 BA40
+sprites 133 0502 20
+tick 134
+sprites 134 0320 E0E0
+sprites 134 0324 E0E0
+sprites 134 0328 E0E0
+sprites 134 0502 00
+tick 135
+tick 136
+tick 137
+tick 138
+tick 139
+tick 140
+tick 141
+tick 142
+tick 143
+tick 144
+tick 145
+tick 146
+tick 147
+tick 148
+tick 149
+tick 150
+tick 151
+tick 152
+sprites 152 0328 BA40
+tick 153
+sprites 153 0328 E0E0
+tick 154
+tick 155
+tick 156
+tick 157
+tick 158
+tick 159
+tick 160
+sprites 160 0328 BA40
+tick 161
+sprites 161 0328 E0E0
+tick 162
+tick 163
+tick 164
+tick 165
+tick 166
+tick 167
+tick 168
+sprites 168 0328 BA40
+tick 169
+sprites 169 0328 E0E0
+tick 170
+tick 171
+tick 172
+sprites 172 0328 BA40
+tick 173
+sprites 173 0328 E0E0
+tick 174
+tick 175
+tick 176
+sprites 176 0328 BA40
+tick 177
+sprites 177 0328 E0E0
+tick 178
+tick 179
+tick 180
+sprites 180 0328 BA40
+tick 181
+sprites 181 0328 E0E0
+tick 182
+tick 183
+tick 184
+sprites 184 0328 BA40
+tick 185
+sprites 185 0328 E0E0
+tick 186
+tick 187
+tick 188
+tick 189
+tick 190
+tick 191
+tick 192
+tick 193
+tick 194
+tick 195
+tick 196
+tick 197
+tick 198
+tick 199
+tick 200
+sprites 200 0328 BA40
+tick 201
+sprites 201 0328 E0E0
+tick 202
+tick 203
+tick 204
+tick 205
+return 205 120

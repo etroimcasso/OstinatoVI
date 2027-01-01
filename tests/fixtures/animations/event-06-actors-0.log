@@ -1,0 +1,6693 @@
+animation event-06-actors-0 0F060000 00000000000000000000000000000000
+write $7E:2EC6 04
+write $7E:2EE6 01
+write $7E:2F06 00
+call 86
+tick 86
+tick 87
+tick 88
+start 89 0 $D0:9F94
+start 89 8 $D0:9FBC
+dispatch 89 0 $D0:9F94 C7
+dispatch 89 0 $D0:9F96 81
+dispatch 89 0 $D0:9F99 89
+dispatch 89 0 $D0:9F9B 81
+frame 89 0 $D0:9F9E 1F
+dispatch 89 8 $D0:9FBC C7
+dispatch 89 8 $D0:9FBE 81
+dispatch 89 8 $D0:9FC1 BF
+dispatch 89 8 $D0:C0DE 86
+frame 89 8 $D0:C0E0 1F
+tick 89
+thread 89 0 shown=01 spriteX=C300 spriteY=3800 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=9F9FD0 speed=01 frameCounter=01 graphicIndex=40 x=C300 y=3800 attackerX=C300 attackerY=3800 targetX=C300 targetY=3800 layerPriority=30 loopStart=9A9F loopCount=1F frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+thread 89 8 shown=01 spriteX=CB00 spriteY=4A00 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 work3=C29F active=01 frameWidth=01 frameHeight=01 script=E1C0D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=CB00 y=4A00 attackerX=CB00 attackerY=4600 targetX=CB00 targetY=4A00 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+dispatch 90 0 $D0:9F9F 8A
+dispatch 90 0 $D0:9F9B 81
+frame 90 0 $D0:9F9E 1F
+dispatch 90 8 $D0:C0E1 86
+frame 90 8 $D0:C0E3 1F
+tick 90
+thread 90 0 loopCount=1E
+thread 90 8 script=E4C0D0 attackerY=4300
+dispatch 91 0 $D0:9F9F 8A
+dispatch 91 0 $D0:9F9B 81
+frame 91 0 $D0:9F9E 1F
+dispatch 91 8 $D0:C0E4 86
+frame 91 8 $D0:C0E6 1F
+tick 91
+thread 91 0 loopCount=1D
+thread 91 8 script=E7C0D0 attackerY=4000
+dispatch 92 0 $D0:9F9F 8A
+dispatch 92 0 $D0:9F9B 81
+frame 92 0 $D0:9F9E 1F
+dispatch 92 8 $D0:C0E7 86
+frame 92 8 $D0:C0E9 1F
+tick 92
+thread 92 0 loopCount=1C
+thread 92 8 script=EAC0D0 attackerY=3D00
+dispatch 93 0 $D0:9F9F 8A
+dispatch 93 0 $D0:9F9B 81
+frame 93 0 $D0:9F9E 1F
+dispatch 93 8 $D0:C0EA 86
+frame 93 8 $D0:C0EC 1F
+tick 93
+thread 93 0 loopCount=1B
+thread 93 8 script=EDC0D0 attackerY=3B00
+dispatch 94 0 $D0:9F9F 8A
+dispatch 94 0 $D0:9F9B 81
+frame 94 0 $D0:9F9E 1F
+dispatch 94 8 $D0:C0ED 86
+frame 94 8 $D0:C0EF 1F
+tick 94
+thread 94 0 loopCount=1A
+thread 94 8 script=F0C0D0 attackerY=3900
+dispatch 95 0 $D0:9F9F 8A
+dispatch 95 0 $D0:9F9B 81
+frame 95 0 $D0:9F9E 1F
+dispatch 95 8 $D0:C0F0 86
+frame 95 8 $D0:C0F2 1F
+tick 95
+thread 95 0 loopCount=19
+thread 95 8 script=F3C0D0 attackerY=3800
+dispatch 96 0 $D0:9F9F 8A
+dispatch 96 0 $D0:9F9B 81
+frame 96 0 $D0:9F9E 1F
+dispatch 96 8 $D0:C0F3 86
+frame 96 8 $D0:C0F5 1F
+tick 96
+thread 96 0 loopCount=18
+thread 96 8 script=F6C0D0 attackerY=3700
+dispatch 97 0 $D0:9F9F 8A
+dispatch 97 0 $D0:9F9B 81
+frame 97 0 $D0:9F9E 1F
+dispatch 97 8 $D0:C0F6 86
+frame 97 8 $D0:C0F8 1F
+tick 97
+thread 97 0 loopCount=17
+thread 97 8 script=F9C0D0 attackerY=3600
+dispatch 98 0 $D0:9F9F 8A
+dispatch 98 0 $D0:9F9B 81
+frame 98 0 $D0:9F9E 1F
+dispatch 98 8 $D0:C0F9 86
+frame 98 8 $D0:C0FB 1F
+tick 98
+thread 98 0 loopCount=16
+thread 98 8 script=FCC0D0 attackerY=3700
+dispatch 99 0 $D0:9F9F 8A
+dispatch 99 0 $D0:9F9B 81
+frame 99 0 $D0:9F9E 1F
+dispatch 99 8 $D0:C0FC 86
+frame 99 8 $D0:C0FE 1F
+tick 99
+thread 99 0 loopCount=15
+thread 99 8 script=FFC0D0 attackerY=3800
+dispatch 100 0 $D0:9F9F 8A
+dispatch 100 0 $D0:9F9B 81
+frame 100 0 $D0:9F9E 1F
+dispatch 100 8 $D0:C0FF 86
+frame 100 8 $D0:C101 1F
+tick 100
+thread 100 0 loopCount=14
+thread 100 8 script=02C1D0 attackerY=3900
+dispatch 101 0 $D0:9F9F 8A
+dispatch 101 0 $D0:9F9B 81
+frame 101 0 $D0:9F9E 1F
+dispatch 101 8 $D0:C102 86
+frame 101 8 $D0:C104 1F
+tick 101
+thread 101 0 loopCount=13
+thread 101 8 script=05C1D0 attackerY=3B00
+dispatch 102 0 $D0:9F9F 8A
+dispatch 102 0 $D0:9F9B 81
+frame 102 0 $D0:9F9E 1F
+dispatch 102 8 $D0:C105 86
+frame 102 8 $D0:C107 1F
+tick 102
+thread 102 0 loopCount=12
+thread 102 8 script=08C1D0 attackerY=3D00
+dispatch 103 0 $D0:9F9F 8A
+dispatch 103 0 $D0:9F9B 81
+frame 103 0 $D0:9F9E 1F
+dispatch 103 8 $D0:C108 86
+frame 103 8 $D0:C10A 1F
+tick 103
+thread 103 0 loopCount=11
+thread 103 8 script=0BC1D0 attackerY=4000
+dispatch 104 0 $D0:9F9F 8A
+dispatch 104 0 $D0:9F9B 81
+frame 104 0 $D0:9F9E 1F
+dispatch 104 8 $D0:C10B 86
+frame 104 8 $D0:C10D 1F
+tick 104
+thread 104 0 loopCount=10
+thread 104 8 script=0EC1D0 attackerY=4300
+dispatch 105 0 $D0:9F9F 8A
+dispatch 105 0 $D0:9F9B 81
+frame 105 0 $D0:9F9E 1F
+dispatch 105 8 $D0:C10E 86
+frame 105 8 $D0:C110 1F
+tick 105
+thread 105 0 loopCount=0F
+thread 105 8 script=11C1D0 attackerY=4600
+dispatch 106 0 $D0:9F9F 8A
+dispatch 106 0 $D0:9F9B 81
+frame 106 0 $D0:9F9E 1F
+dispatch 106 8 $D0:C111 86
+frame 106 8 $D0:C113 1F
+tick 106
+thread 106 0 loopCount=0E
+thread 106 8 script=14C1D0 attackerY=4A00
+dispatch 107 0 $D0:9F9F 8A
+dispatch 107 0 $D0:9F9B 81
+frame 107 0 $D0:9F9E 1F
+dispatch 107 8 $D0:C114 C0
+dispatch 107 8 $D0:9FC4 81
+stop 107 8
+tick 107
+thread 107 0 loopCount=0D
+thread 107 8 shown=00 active=00
+dispatch 108 0 $D0:9F9F 8A
+dispatch 108 0 $D0:9F9B 81
+frame 108 0 $D0:9F9E 1F
+tick 108
+thread 108 0 loopCount=0C
+dispatch 109 0 $D0:9F9F 8A
+dispatch 109 0 $D0:9F9B 81
+frame 109 0 $D0:9F9E 1F
+tick 109
+thread 109 0 loopCount=0B
+dispatch 110 0 $D0:9F9F 8A
+dispatch 110 0 $D0:9F9B 81
+frame 110 0 $D0:9F9E 1F
+tick 110
+thread 110 0 loopCount=0A
+dispatch 111 0 $D0:9F9F 8A
+dispatch 111 0 $D0:9F9B 81
+frame 111 0 $D0:9F9E 1F
+tick 111
+thread 111 0 loopCount=09
+dispatch 112 0 $D0:9F9F 8A
+dispatch 112 0 $D0:9F9B 81
+frame 112 0 $D0:9F9E 1F
+tick 112
+thread 112 0 loopCount=08
+dispatch 113 0 $D0:9F9F 8A
+dispatch 113 0 $D0:9F9B 81
+frame 113 0 $D0:9F9E 1F
+tick 113
+thread 113 0 loopCount=07
+dispatch 114 0 $D0:9F9F 8A
+dispatch 114 0 $D0:9F9B 81
+frame 114 0 $D0:9F9E 1F
+tick 114
+thread 114 0 loopCount=06
+dispatch 115 0 $D0:9F9F 8A
+dispatch 115 0 $D0:9F9B 81
+frame 115 0 $D0:9F9E 1F
+tick 115
+thread 115 0 loopCount=05
+dispatch 116 0 $D0:9F9F 8A
+dispatch 116 0 $D0:9F9B 81
+frame 116 0 $D0:9F9E 1F
+tick 116
+thread 116 0 loopCount=04
+dispatch 117 0 $D0:9F9F 8A
+dispatch 117 0 $D0:9F9B 81
+frame 117 0 $D0:9F9E 1F
+tick 117
+thread 117 0 loopCount=03
+dispatch 118 0 $D0:9F9F 8A
+dispatch 118 0 $D0:9F9B 81
+frame 118 0 $D0:9F9E 1F
+tick 118
+thread 118 0 loopCount=02
+dispatch 119 0 $D0:9F9F 8A
+dispatch 119 0 $D0:9F9B 81
+frame 119 0 $D0:9F9E 1F
+tick 119
+thread 119 0 loopCount=01
+dispatch 120 0 $D0:9F9F 8A
+dispatch 120 0 $D0:9F9B 81
+frame 120 0 $D0:9F9E 1F
+tick 120
+thread 120 0 loopCount=00
+dispatch 121 0 $D0:9F9F 8A
+dispatch 121 0 $D0:9FA0 81
+dispatch 121 0 $D0:9FA3 D2
+dispatch 121 0 $D0:9FA6 E7
+dispatch 121 0 $D0:9FA7 C7
+frame 121 0 $D0:9FA9 1F
+tick 121
+thread 121 0 script=AA9FD0 targetX=8800 targetY=6800 vectorX=3B vectorPosition=3BFF vectorAngle=01 vectorMagnitude=3B18
+dispatch 122 0 $D0:9FAA E5
+frame 122 0 $D0:9FA9 1F
+tick 122
+thread 122 0 spriteX=C000 xOffset=FDFF work4=0D vectorX=38
+dispatch 123 0 $D0:9FAA E5
+frame 123 0 $D0:9FA9 1F
+tick 123
+thread 123 0 spriteX=BD00 spriteY=3100 xOffset=FAFF yOffset=F9FF work4=1A vectorX=35
+dispatch 124 0 $D0:9FAA E5
+frame 124 0 $D0:9FA9 1F
+tick 124
+thread 124 0 spriteX=BA00 spriteY=2900 xOffset=F7FF yOffset=F1FF work4=27 vectorX=32
+dispatch 125 0 $D0:9FAA E5
+frame 125 0 $D0:9FA9 1F
+tick 125
+thread 125 0 spriteX=B700 spriteY=2200 xOffset=F4FF yOffset=EAFF work4=34 vectorX=2F
+dispatch 126 0 $D0:9FAA E5
+frame 126 0 $D0:9FA9 1F
+tick 126
+thread 126 0 spriteX=B400 spriteY=1C00 xOffset=F1FF yOffset=E4FF work4=06 vectorX=2C
+dispatch 127 0 $D0:9FAA E5
+frame 127 0 $D0:9FA9 1F
+tick 127
+thread 127 0 spriteX=B100 spriteY=1700 xOffset=EEFF yOffset=DFFF work4=13 vectorX=29
+dispatch 128 0 $D0:9FAA E5
+frame 128 0 $D0:9FA9 1F
+tick 128
+thread 128 0 spriteX=AE00 spriteY=1200 xOffset=EBFF yOffset=DAFF work4=20 vectorX=26
+dispatch 129 0 $D0:9FAA E5
+frame 129 0 $D0:9FA9 1F
+tick 129
+thread 129 0 spriteX=AB00 spriteY=0F00 xOffset=E8FF yOffset=D7FF work4=2D vectorX=23
+dispatch 130 0 $D0:9FAA E5
+frame 130 0 $D0:9FA9 1F
+tick 130
+thread 130 0 spriteX=A800 spriteY=0D00 xOffset=E5FF yOffset=D5FF work4=3A vectorX=20
+dispatch 131 0 $D0:9FAA E5
+frame 131 0 $D0:9FA9 1F
+tick 131
+thread 131 0 spriteX=A500 xOffset=E2FF work4=0C vectorX=1D
+dispatch 132 0 $D0:9FAA E5
+frame 132 0 $D0:9FA9 1F
+tick 132
+thread 132 0 spriteX=A200 spriteY=0E00 xOffset=DFFF yOffset=D6FF work4=19 vectorX=1A
+dispatch 133 0 $D0:9FAA E5
+frame 133 0 $D0:9FA9 1F
+tick 133
+thread 133 0 spriteX=9F00 spriteY=1000 xOffset=DCFF yOffset=D8FF work4=26 vectorX=17
+dispatch 134 0 $D0:9FAA E5
+frame 134 0 $D0:9FA9 1F
+tick 134
+thread 134 0 spriteX=9C00 spriteY=1300 xOffset=D9FF yOffset=DBFF work4=33 vectorX=14
+dispatch 135 0 $D0:9FAA E5
+frame 135 0 $D0:9FA9 1F
+tick 135
+thread 135 0 spriteX=9900 spriteY=1900 xOffset=D6FF yOffset=E1FF work4=05 vectorX=11
+dispatch 136 0 $D0:9FAA E5
+frame 136 0 $D0:9FA9 1F
+tick 136
+thread 136 0 spriteX=9600 spriteY=1F00 xOffset=D3FF yOffset=E7FF work4=12 vectorX=0E
+dispatch 137 0 $D0:9FAA E5
+frame 137 0 $D0:9FA9 1F
+tick 137
+thread 137 0 spriteX=9300 spriteY=2600 xOffset=D0FF yOffset=EEFF work4=1F vectorX=0B
+dispatch 138 0 $D0:9FAA E5
+frame 138 0 $D0:9FA9 1F
+tick 138
+thread 138 0 spriteX=9000 spriteY=2F00 xOffset=CDFF yOffset=F7FF work4=2C vectorX=08
+dispatch 139 0 $D0:9FAA E5
+frame 139 0 $D0:9FA9 1F
+tick 139
+thread 139 0 spriteX=8D00 spriteY=3700 xOffset=CAFF yOffset=FFFF work4=39 vectorX=05
+dispatch 140 0 $D0:9FAA E5
+frame 140 0 $D0:9FA9 1F
+tick 140
+thread 140 0 spriteX=8A00 spriteY=4200 xOffset=C7FF yOffset=0A00 work4=0B vectorX=02
+dispatch 141 0 $D0:9FAA E5
+dispatch 141 0 $D0:9FAE C7
+dispatch 141 0 $D0:9FB0 BF
+dispatch 141 0 $D0:C0DE 86
+frame 141 0 $D0:C0E0 1F
+tick 141
+thread 141 0 spriteX=8700 spriteY=5000 work3=B19F script=E1C0D0 attackerX=8700 attackerY=5800 xOffset=C4FF yOffset=1800 work4=18 vectorX=3B
+dispatch 142 0 $D0:C0E1 86
+frame 142 0 $D0:C0E3 1F
+tick 142
+thread 142 0 script=E4C0D0 attackerY=5500
+dispatch 143 0 $D0:C0E4 86
+frame 143 0 $D0:C0E6 1F
+tick 143
+thread 143 0 script=E7C0D0 attackerY=5200
+dispatch 144 0 $D0:C0E7 86
+frame 144 0 $D0:C0E9 1F
+tick 144
+thread 144 0 script=EAC0D0 attackerY=4F00
+dispatch 145 0 $D0:C0EA 86
+frame 145 0 $D0:C0EC 1F
+tick 145
+thread 145 0 script=EDC0D0 attackerY=4D00
+dispatch 146 0 $D0:C0ED 86
+frame 146 0 $D0:C0EF 1F
+tick 146
+thread 146 0 script=F0C0D0 attackerY=4B00
+dispatch 147 0 $D0:C0F0 86
+frame 147 0 $D0:C0F2 1F
+tick 147
+thread 147 0 script=F3C0D0 attackerY=4A00
+dispatch 148 0 $D0:C0F3 86
+frame 148 0 $D0:C0F5 1F
+tick 148
+thread 148 0 script=F6C0D0 attackerY=4900
+dispatch 149 0 $D0:C0F6 86
+frame 149 0 $D0:C0F8 1F
+tick 149
+thread 149 0 script=F9C0D0 attackerY=4800
+dispatch 150 0 $D0:C0F9 86
+frame 150 0 $D0:C0FB 1F
+tick 150
+thread 150 0 script=FCC0D0 attackerY=4900
+dispatch 151 0 $D0:C0FC 86
+frame 151 0 $D0:C0FE 1F
+tick 151
+thread 151 0 script=FFC0D0 attackerY=4A00
+dispatch 152 0 $D0:C0FF 86
+frame 152 0 $D0:C101 1F
+tick 152
+thread 152 0 script=02C1D0 attackerY=4B00
+dispatch 153 0 $D0:C102 86
+frame 153 0 $D0:C104 1F
+tick 153
+thread 153 0 script=05C1D0 attackerY=4D00
+dispatch 154 0 $D0:C105 86
+frame 154 0 $D0:C107 1F
+tick 154
+thread 154 0 script=08C1D0 attackerY=4F00
+dispatch 155 0 $D0:C108 86
+frame 155 0 $D0:C10A 1F
+tick 155
+thread 155 0 script=0BC1D0 attackerY=5200
+dispatch 156 0 $D0:C10B 86
+frame 156 0 $D0:C10D 1F
+tick 156
+thread 156 0 script=0EC1D0 attackerY=5500
+dispatch 157 0 $D0:C10E 86
+frame 157 0 $D0:C110 1F
+tick 157
+thread 157 0 script=11C1D0 attackerY=5800
+dispatch 158 0 $D0:C111 86
+frame 158 0 $D0:C113 1F
+tick 158
+thread 158 0 script=14C1D0 attackerY=5C00
+dispatch 159 0 $D0:C114 C0
+dispatch 159 0 $D0:9FB3 BF
+dispatch 159 0 $D0:C0DE 86
+frame 159 0 $D0:C0E0 1F
+tick 159
+thread 159 0 work3=B49F script=E1C0D0 attackerY=5800
+dispatch 160 0 $D0:C0E1 86
+frame 160 0 $D0:C0E3 1F
+tick 160
+thread 160 0 script=E4C0D0 attackerY=5500
+dispatch 161 0 $D0:C0E4 86
+frame 161 0 $D0:C0E6 1F
+tick 161
+thread 161 0 script=E7C0D0 attackerY=5200
+dispatch 162 0 $D0:C0E7 86
+frame 162 0 $D0:C0E9 1F
+tick 162
+thread 162 0 script=EAC0D0 attackerY=4F00
+dispatch 163 0 $D0:C0EA 86
+frame 163 0 $D0:C0EC 1F
+tick 163
+thread 163 0 script=EDC0D0 attackerY=4D00
+dispatch 164 0 $D0:C0ED 86
+frame 164 0 $D0:C0EF 1F
+tick 164
+thread 164 0 script=F0C0D0 attackerY=4B00
+dispatch 165 0 $D0:C0F0 86
+frame 165 0 $D0:C0F2 1F
+tick 165
+thread 165 0 script=F3C0D0 attackerY=4A00
+dispatch 166 0 $D0:C0F3 86
+frame 166 0 $D0:C0F5 1F
+tick 166
+thread 166 0 script=F6C0D0 attackerY=4900
+dispatch 167 0 $D0:C0F6 86
+frame 167 0 $D0:C0F8 1F
+tick 167
+thread 167 0 script=F9C0D0 attackerY=4800
+dispatch 168 0 $D0:C0F9 86
+frame 168 0 $D0:C0FB 1F
+tick 168
+thread 168 0 script=FCC0D0 attackerY=4900
+dispatch 169 0 $D0:C0FC 86
+frame 169 0 $D0:C0FE 1F
+tick 169
+thread 169 0 script=FFC0D0 attackerY=4A00
+dispatch 170 0 $D0:C0FF 86
+frame 170 0 $D0:C101 1F
+tick 170
+thread 170 0 script=02C1D0 attackerY=4B00
+dispatch 171 0 $D0:C102 86
+frame 171 0 $D0:C104 1F
+tick 171
+thread 171 0 script=05C1D0 attackerY=4D00
+dispatch 172 0 $D0:C105 86
+frame 172 0 $D0:C107 1F
+tick 172
+thread 172 0 script=08C1D0 attackerY=4F00
+dispatch 173 0 $D0:C108 86
+frame 173 0 $D0:C10A 1F
+tick 173
+thread 173 0 script=0BC1D0 attackerY=5200
+dispatch 174 0 $D0:C10B 86
+frame 174 0 $D0:C10D 1F
+tick 174
+thread 174 0 script=0EC1D0 attackerY=5500
+dispatch 175 0 $D0:C10E 86
+frame 175 0 $D0:C110 1F
+tick 175
+thread 175 0 script=11C1D0 attackerY=5800
+dispatch 176 0 $D0:C111 86
+frame 176 0 $D0:C113 1F
+tick 176
+thread 176 0 script=14C1D0 attackerY=5C00
+dispatch 177 0 $D0:C114 C0
+dispatch 177 0 $D0:9FB6 81
+stop 177 0
+tick 177
+thread 177 0 shown=00 active=00
+tick 178
+tick 179
+tick 180
+tick 181
+tick 182
+tick 183
+tick 184
+tick 185
+thread 185 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 work3=0000 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 loopStart=0000 frameOffsetCounter=00 xOffset=0000 yOffset=0000 targetWidth=00 targetHeight=00 flag=00 palette=00 work4=00 vectorX=00 vectorPosition=0000 vectorAngle=00 vectorMagnitude=0000
+thread 185 8 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 work3=0000 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+start 186 0 $D0:A19A
+start 186 8 $D0:9FCA
+dispatch 186 0 $D0:A19A 81
+stop 186 0
+dispatch 186 8 $D0:9FCA 81
+dispatch 186 8 $D0:9FCD D2
+dispatch 186 8 $D0:9FD0 E7
+dispatch 186 8 $D0:9FD1 C7
+frame 186 8 $D0:9FD3 1F
+tick 186
+thread 186 0 frameWidth=01 frameHeight=01 script=9AA1D0 speed=01 frameCounter=01 graphicIndex=40 attacker=02 target=02 x=D300 y=5C00 attackerX=D300 attackerY=5C00 targetX=D300 targetY=5C00 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+thread 186 8 shown=01 spriteX=CB00 spriteY=4A00 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=D49FD0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=CB00 y=4A00 attackerX=CB00 attackerY=4A00 targetX=A000 targetY=6800 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06 vectorX=2B vectorPosition=2BFF vectorAngle=01 vectorMagnitude=2B06
+tick 187
+dispatch 188 8 $D0:9FD4 E5
+frame 188 8 $D0:9FD3 1F
+tick 188
+thread 188 8 spriteX=C700 xOffset=FCFF work4=18 vectorX=27
+dispatch 189 8 $D0:9FD4 E5
+frame 189 8 $D0:9FD3 1F
+tick 189
+thread 189 8 spriteX=C300 spriteY=4200 xOffset=F8FF yOffset=F8FF work4=05 vectorX=23
+dispatch 190 8 $D0:9FD4 E5
+frame 190 8 $D0:9FD3 1F
+tick 190
+thread 190 8 spriteX=BF00 spriteY=3A00 xOffset=F4FF yOffset=F0FF work4=1D vectorX=1F
+dispatch 191 8 $D0:9FD4 E5
+frame 191 8 $D0:9FD3 1F
+tick 191
+thread 191 8 spriteX=BB00 spriteY=3400 xOffset=F0FF yOffset=EAFF work4=0A vectorX=1B
+dispatch 192 8 $D0:9FD4 E5
+frame 192 8 $D0:9FD3 1F
+tick 192
+thread 192 8 spriteX=B700 spriteY=2F00 xOffset=ECFF yOffset=E5FF work4=22 vectorX=17
+dispatch 193 8 $D0:9FD4 E5
+frame 193 8 $D0:9FD3 1F
+tick 193
+thread 193 8 spriteX=B300 spriteY=2E00 xOffset=E8FF yOffset=E4FF work4=0F vectorX=13
+dispatch 194 8 $D0:9FD4 E5
+frame 194 8 $D0:9FD3 1F
+tick 194
+thread 194 8 spriteX=AF00 xOffset=E4FF work4=27 vectorX=0F
+dispatch 195 8 $D0:9FD4 E5
+frame 195 8 $D0:9FD3 1F
+tick 195
+thread 195 8 spriteX=AB00 spriteY=3200 xOffset=E0FF yOffset=E8FF work4=14 vectorX=0B
+dispatch 196 8 $D0:9FD4 E5
+frame 196 8 $D0:9FD3 1F
+tick 196
+thread 196 8 spriteX=A700 spriteY=3900 xOffset=DCFF yOffset=EFFF work4=01 vectorX=07
+dispatch 197 8 $D0:9FD4 E5
+frame 197 8 $D0:9FD3 1F
+tick 197
+thread 197 8 spriteX=A300 spriteY=4000 xOffset=D8FF yOffset=F6FF work4=19 vectorX=03
+dispatch 198 8 $D0:9FD4 E5
+dispatch 198 8 $D0:9FD8 C7
+dispatch 198 8 $D0:9FDA BF
+dispatch 198 8 $D0:C0DE 86
+frame 198 8 $D0:C0E0 1F
+tick 198
+thread 198 8 spriteX=9F00 spriteY=5000 work3=DB9F script=E1C0D0 attackerX=9F00 attackerY=5800 xOffset=D4FF yOffset=0600 work4=06 vectorX=2B
+dispatch 199 8 $D0:C0E1 86
+frame 199 8 $D0:C0E3 1F
+tick 199
+thread 199 8 script=E4C0D0 attackerY=5500
+dispatch 200 8 $D0:C0E4 86
+frame 200 8 $D0:C0E6 1F
+tick 200
+thread 200 8 script=E7C0D0 attackerY=5200
+dispatch 201 8 $D0:C0E7 86
+frame 201 8 $D0:C0E9 1F
+tick 201
+thread 201 8 script=EAC0D0 attackerY=4F00
+dispatch 202 8 $D0:C0EA 86
+frame 202 8 $D0:C0EC 1F
+tick 202
+thread 202 8 script=EDC0D0 attackerY=4D00
+dispatch 203 8 $D0:C0ED 86
+frame 203 8 $D0:C0EF 1F
+tick 203
+thread 203 8 script=F0C0D0 attackerY=4B00
+dispatch 204 8 $D0:C0F0 86
+frame 204 8 $D0:C0F2 1F
+tick 204
+thread 204 8 script=F3C0D0 attackerY=4A00
+dispatch 205 8 $D0:C0F3 86
+frame 205 8 $D0:C0F5 1F
+tick 205
+thread 205 8 script=F6C0D0 attackerY=4900
+dispatch 206 8 $D0:C0F6 86
+frame 206 8 $D0:C0F8 1F
+tick 206
+thread 206 8 script=F9C0D0 attackerY=4800
+dispatch 207 8 $D0:C0F9 86
+frame 207 8 $D0:C0FB 1F
+tick 207
+thread 207 8 script=FCC0D0 attackerY=4900
+dispatch 208 8 $D0:C0FC 86
+frame 208 8 $D0:C0FE 1F
+tick 208
+thread 208 8 script=FFC0D0 attackerY=4A00
+dispatch 209 8 $D0:C0FF 86
+frame 209 8 $D0:C101 1F
+tick 209
+thread 209 8 script=02C1D0 attackerY=4B00
+dispatch 210 8 $D0:C102 86
+frame 210 8 $D0:C104 1F
+tick 210
+thread 210 8 script=05C1D0 attackerY=4D00
+dispatch 211 8 $D0:C105 86
+frame 211 8 $D0:C107 1F
+tick 211
+thread 211 8 script=08C1D0 attackerY=4F00
+dispatch 212 8 $D0:C108 86
+frame 212 8 $D0:C10A 1F
+tick 212
+thread 212 8 script=0BC1D0 attackerY=5200
+dispatch 213 8 $D0:C10B 86
+frame 213 8 $D0:C10D 1F
+tick 213
+thread 213 8 script=0EC1D0 attackerY=5500
+dispatch 214 8 $D0:C10E 86
+frame 214 8 $D0:C110 1F
+tick 214
+thread 214 8 script=11C1D0 attackerY=5800
+dispatch 215 8 $D0:C111 86
+frame 215 8 $D0:C113 1F
+tick 215
+thread 215 8 script=14C1D0 attackerY=5C00
+dispatch 216 8 $D0:C114 C0
+dispatch 216 8 $D0:9FDD 81
+stop 216 8
+tick 216
+thread 216 8 shown=00 active=00
+tick 217
+tick 218
+tick 219
+tick 220
+tick 221
+tick 222
+tick 223
+tick 224
+tick 225
+tick 226
+tick 227
+tick 228
+tick 229
+tick 230
+tick 231
+tick 232
+tick 233
+tick 234
+tick 235
+tick 236
+tick 237
+tick 238
+tick 239
+tick 240
+tick 241
+tick 242
+tick 243
+tick 244
+tick 245
+tick 246
+tick 247
+tick 248
+tick 249
+tick 250
+tick 251
+tick 252
+tick 253
+tick 254
+tick 255
+tick 256
+tick 257
+tick 258
+tick 259
+tick 260
+tick 261
+tick 262
+tick 263
+tick 264
+tick 265
+tick 266
+tick 267
+tick 268
+tick 269
+tick 270
+tick 271
+tick 272
+tick 273
+tick 274
+tick 275
+tick 276
+tick 277
+tick 278
+tick 279
+tick 280
+tick 281
+tick 282
+tick 283
+tick 284
+tick 285
+tick 286
+tick 287
+tick 288
+tick 289
+tick 290
+tick 291
+tick 292
+tick 293
+tick 294
+tick 295
+tick 296
+tick 297
+tick 298
+tick 299
+tick 300
+tick 301
+tick 302
+tick 303
+tick 304
+tick 305
+tick 306
+tick 307
+tick 308
+tick 309
+tick 310
+tick 311
+tick 312
+tick 313
+tick 314
+tick 315
+tick 316
+tick 317
+tick 318
+tick 319
+tick 320
+tick 321
+tick 322
+tick 323
+tick 324
+tick 325
+tick 326
+tick 327
+tick 328
+tick 329
+tick 330
+tick 331
+tick 332
+tick 333
+tick 334
+tick 335
+tick 336
+tick 337
+tick 338
+thread 338 0 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+thread 338 8 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 work3=0000 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 xOffset=0000 yOffset=0000 targetWidth=00 targetHeight=00 flag=00 palette=00 work4=00 vectorX=00 vectorPosition=0000 vectorAngle=00 vectorMagnitude=0000
+start 339 0 $D0:9FE3
+dispatch 339 0 $D0:9FE3 84
+dispatch 339 0 $D0:9FE5 81
+frame 339 0 $D0:9FE8 1F
+tick 339
+thread 339 0 shown=01 spriteX=8700 spriteY=5000 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=E99FD0 speed=04 frameCounter=01 graphicIndex=40 x=8700 y=5000 attackerX=8700 attackerY=5000 targetX=8700 targetY=5000 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+dispatch 340 0 $D0:9FE9 81
+frame 340 0 $D0:9FEC 1F
+tick 340
+thread 340 0 script=ED9FD0 frameCounter=04
+tick 341
+thread 341 0 frameCounter=03
+tick 342
+thread 342 0 frameCounter=02
+tick 343
+thread 343 0 frameCounter=01
+dispatch 344 0 $D0:9FED 81
+frame 344 0 $D0:9FF0 1F
+tick 344
+thread 344 0 script=F19FD0 frameCounter=04
+tick 345
+thread 345 0 frameCounter=03
+tick 346
+thread 346 0 frameCounter=02
+tick 347
+thread 347 0 frameCounter=01
+dispatch 348 0 $D0:9FF1 81
+frame 348 0 $D0:9FF4 1F
+tick 348
+thread 348 0 script=F59FD0 frameCounter=04
+tick 349
+thread 349 0 frameCounter=03
+tick 350
+thread 350 0 frameCounter=02
+tick 351
+thread 351 0 frameCounter=01
+dispatch 352 0 $D0:9FF5 81
+frame 352 0 $D0:9FF8 1F
+tick 352
+thread 352 0 script=F99FD0 frameCounter=04
+tick 353
+thread 353 0 frameCounter=03
+tick 354
+thread 354 0 frameCounter=02
+tick 355
+thread 355 0 frameCounter=01
+dispatch 356 0 $D0:9FF9 84
+dispatch 356 0 $D0:9FFB 81
+stop 356 0
+tick 356
+thread 356 0 shown=00 active=00 speed=01 frameCounter=04
+tick 357
+tick 358
+tick 359
+tick 360
+tick 361
+tick 362
+tick 363
+tick 364
+tick 365
+tick 366
+tick 367
+tick 368
+tick 369
+tick 370
+tick 371
+tick 372
+tick 373
+tick 374
+tick 375
+tick 376
+tick 377
+tick 378
+tick 379
+tick 380
+tick 381
+tick 382
+tick 383
+tick 384
+tick 385
+tick 386
+tick 387
+tick 388
+tick 389
+tick 390
+tick 391
+tick 392
+tick 393
+tick 394
+tick 395
+tick 396
+tick 397
+tick 398
+tick 399
+tick 400
+tick 401
+tick 402
+tick 403
+tick 404
+tick 405
+tick 406
+tick 407
+tick 408
+tick 409
+tick 410
+tick 411
+tick 412
+tick 413
+tick 414
+tick 415
+tick 416
+tick 417
+tick 418
+tick 419
+tick 420
+tick 421
+tick 422
+tick 423
+tick 424
+tick 425
+tick 426
+tick 427
+tick 428
+tick 429
+tick 430
+tick 431
+tick 432
+tick 433
+tick 434
+thread 434 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+start 435 0 $D0:A001
+dispatch 435 0 $D0:A001 81
+dispatch 435 0 $D0:A004 89
+dispatch 435 0 $D0:A006 81
+frame 435 0 $D0:A009 1F
+tick 435
+thread 435 0 shown=01 spriteX=9F00 spriteY=5000 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=0AA0D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=9F00 y=5000 attackerX=9F00 attackerY=5000 targetX=9F00 targetY=5000 layerPriority=30 loopStart=05A0 loopCount=1F frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+frame 436 0 $D0:A00A 1F
+tick 436
+thread 436 0 script=0BA0D0
+dispatch 437 0 $D0:A00B 8A
+dispatch 437 0 $D0:A006 81
+frame 437 0 $D0:A009 1F
+tick 437
+thread 437 0 script=0AA0D0 loopCount=1E
+frame 438 0 $D0:A00A 1F
+tick 438
+thread 438 0 script=0BA0D0
+dispatch 439 0 $D0:A00B 8A
+dispatch 439 0 $D0:A006 81
+frame 439 0 $D0:A009 1F
+tick 439
+thread 439 0 script=0AA0D0 loopCount=1D
+frame 440 0 $D0:A00A 1F
+tick 440
+thread 440 0 script=0BA0D0
+dispatch 441 0 $D0:A00B 8A
+dispatch 441 0 $D0:A006 81
+frame 441 0 $D0:A009 1F
+tick 441
+thread 441 0 script=0AA0D0 loopCount=1C
+frame 442 0 $D0:A00A 1F
+tick 442
+thread 442 0 script=0BA0D0
+dispatch 443 0 $D0:A00B 8A
+dispatch 443 0 $D0:A006 81
+frame 443 0 $D0:A009 1F
+tick 443
+thread 443 0 script=0AA0D0 loopCount=1B
+frame 444 0 $D0:A00A 1F
+tick 444
+thread 444 0 script=0BA0D0
+dispatch 445 0 $D0:A00B 8A
+dispatch 445 0 $D0:A006 81
+frame 445 0 $D0:A009 1F
+tick 445
+thread 445 0 script=0AA0D0 loopCount=1A
+frame 446 0 $D0:A00A 1F
+tick 446
+thread 446 0 script=0BA0D0
+dispatch 447 0 $D0:A00B 8A
+dispatch 447 0 $D0:A006 81
+frame 447 0 $D0:A009 1F
+tick 447
+thread 447 0 script=0AA0D0 loopCount=19
+frame 448 0 $D0:A00A 1F
+tick 448
+thread 448 0 script=0BA0D0
+dispatch 449 0 $D0:A00B 8A
+dispatch 449 0 $D0:A006 81
+frame 449 0 $D0:A009 1F
+tick 449
+thread 449 0 script=0AA0D0 loopCount=18
+frame 450 0 $D0:A00A 1F
+tick 450
+thread 450 0 script=0BA0D0
+dispatch 451 0 $D0:A00B 8A
+dispatch 451 0 $D0:A006 81
+frame 451 0 $D0:A009 1F
+tick 451
+thread 451 0 script=0AA0D0 loopCount=17
+frame 452 0 $D0:A00A 1F
+tick 452
+thread 452 0 script=0BA0D0
+dispatch 453 0 $D0:A00B 8A
+dispatch 453 0 $D0:A006 81
+frame 453 0 $D0:A009 1F
+tick 453
+thread 453 0 script=0AA0D0 loopCount=16
+frame 454 0 $D0:A00A 1F
+tick 454
+thread 454 0 script=0BA0D0
+dispatch 455 0 $D0:A00B 8A
+dispatch 455 0 $D0:A006 81
+frame 455 0 $D0:A009 1F
+tick 455
+thread 455 0 script=0AA0D0 loopCount=15
+frame 456 0 $D0:A00A 1F
+tick 456
+thread 456 0 script=0BA0D0
+dispatch 457 0 $D0:A00B 8A
+dispatch 457 0 $D0:A006 81
+frame 457 0 $D0:A009 1F
+tick 457
+thread 457 0 script=0AA0D0 loopCount=14
+frame 458 0 $D0:A00A 1F
+tick 458
+thread 458 0 script=0BA0D0
+dispatch 459 0 $D0:A00B 8A
+dispatch 459 0 $D0:A006 81
+frame 459 0 $D0:A009 1F
+tick 459
+thread 459 0 script=0AA0D0 loopCount=13
+frame 460 0 $D0:A00A 1F
+tick 460
+thread 460 0 script=0BA0D0
+dispatch 461 0 $D0:A00B 8A
+dispatch 461 0 $D0:A006 81
+frame 461 0 $D0:A009 1F
+tick 461
+thread 461 0 script=0AA0D0 loopCount=12
+frame 462 0 $D0:A00A 1F
+tick 462
+thread 462 0 script=0BA0D0
+dispatch 463 0 $D0:A00B 8A
+dispatch 463 0 $D0:A006 81
+frame 463 0 $D0:A009 1F
+tick 463
+thread 463 0 script=0AA0D0 loopCount=11
+frame 464 0 $D0:A00A 1F
+tick 464
+thread 464 0 script=0BA0D0
+dispatch 465 0 $D0:A00B 8A
+dispatch 465 0 $D0:A006 81
+frame 465 0 $D0:A009 1F
+tick 465
+thread 465 0 script=0AA0D0 loopCount=10
+frame 466 0 $D0:A00A 1F
+tick 466
+thread 466 0 script=0BA0D0
+dispatch 467 0 $D0:A00B 8A
+dispatch 467 0 $D0:A006 81
+frame 467 0 $D0:A009 1F
+tick 467
+thread 467 0 script=0AA0D0 loopCount=0F
+frame 468 0 $D0:A00A 1F
+tick 468
+thread 468 0 script=0BA0D0
+dispatch 469 0 $D0:A00B 8A
+dispatch 469 0 $D0:A006 81
+frame 469 0 $D0:A009 1F
+tick 469
+thread 469 0 script=0AA0D0 loopCount=0E
+frame 470 0 $D0:A00A 1F
+tick 470
+thread 470 0 script=0BA0D0
+dispatch 471 0 $D0:A00B 8A
+dispatch 471 0 $D0:A006 81
+frame 471 0 $D0:A009 1F
+tick 471
+thread 471 0 script=0AA0D0 loopCount=0D
+frame 472 0 $D0:A00A 1F
+tick 472
+thread 472 0 script=0BA0D0
+dispatch 473 0 $D0:A00B 8A
+dispatch 473 0 $D0:A006 81
+frame 473 0 $D0:A009 1F
+tick 473
+thread 473 0 script=0AA0D0 loopCount=0C
+frame 474 0 $D0:A00A 1F
+tick 474
+thread 474 0 script=0BA0D0
+dispatch 475 0 $D0:A00B 8A
+dispatch 475 0 $D0:A006 81
+frame 475 0 $D0:A009 1F
+tick 475
+thread 475 0 script=0AA0D0 loopCount=0B
+frame 476 0 $D0:A00A 1F
+tick 476
+thread 476 0 script=0BA0D0
+dispatch 477 0 $D0:A00B 8A
+dispatch 477 0 $D0:A006 81
+frame 477 0 $D0:A009 1F
+tick 477
+thread 477 0 script=0AA0D0 loopCount=0A
+frame 478 0 $D0:A00A 1F
+tick 478
+thread 478 0 script=0BA0D0
+dispatch 479 0 $D0:A00B 8A
+dispatch 479 0 $D0:A006 81
+frame 479 0 $D0:A009 1F
+tick 479
+thread 479 0 script=0AA0D0 loopCount=09
+frame 480 0 $D0:A00A 1F
+tick 480
+thread 480 0 script=0BA0D0
+dispatch 481 0 $D0:A00B 8A
+dispatch 481 0 $D0:A006 81
+frame 481 0 $D0:A009 1F
+tick 481
+thread 481 0 script=0AA0D0 loopCount=08
+frame 482 0 $D0:A00A 1F
+tick 482
+thread 482 0 script=0BA0D0
+dispatch 483 0 $D0:A00B 8A
+dispatch 483 0 $D0:A006 81
+frame 483 0 $D0:A009 1F
+tick 483
+thread 483 0 script=0AA0D0 loopCount=07
+frame 484 0 $D0:A00A 1F
+tick 484
+thread 484 0 script=0BA0D0
+dispatch 485 0 $D0:A00B 8A
+dispatch 485 0 $D0:A006 81
+frame 485 0 $D0:A009 1F
+tick 485
+thread 485 0 script=0AA0D0 loopCount=06
+frame 486 0 $D0:A00A 1F
+tick 486
+thread 486 0 script=0BA0D0
+dispatch 487 0 $D0:A00B 8A
+dispatch 487 0 $D0:A006 81
+frame 487 0 $D0:A009 1F
+tick 487
+thread 487 0 script=0AA0D0 loopCount=05
+frame 488 0 $D0:A00A 1F
+tick 488
+thread 488 0 script=0BA0D0
+dispatch 489 0 $D0:A00B 8A
+dispatch 489 0 $D0:A006 81
+frame 489 0 $D0:A009 1F
+tick 489
+thread 489 0 script=0AA0D0 loopCount=04
+frame 490 0 $D0:A00A 1F
+tick 490
+thread 490 0 script=0BA0D0
+dispatch 491 0 $D0:A00B 8A
+dispatch 491 0 $D0:A006 81
+frame 491 0 $D0:A009 1F
+tick 491
+thread 491 0 script=0AA0D0 loopCount=03
+frame 492 0 $D0:A00A 1F
+tick 492
+thread 492 0 script=0BA0D0
+dispatch 493 0 $D0:A00B 8A
+dispatch 493 0 $D0:A006 81
+frame 493 0 $D0:A009 1F
+tick 493
+thread 493 0 script=0AA0D0 loopCount=02
+frame 494 0 $D0:A00A 1F
+tick 494
+thread 494 0 script=0BA0D0
+dispatch 495 0 $D0:A00B 8A
+dispatch 495 0 $D0:A006 81
+frame 495 0 $D0:A009 1F
+tick 495
+thread 495 0 script=0AA0D0 loopCount=01
+frame 496 0 $D0:A00A 1F
+tick 496
+thread 496 0 script=0BA0D0
+dispatch 497 0 $D0:A00B 8A
+dispatch 497 0 $D0:A006 81
+frame 497 0 $D0:A009 1F
+tick 497
+thread 497 0 script=0AA0D0 loopCount=00
+frame 498 0 $D0:A00A 1F
+tick 498
+thread 498 0 script=0BA0D0
+dispatch 499 0 $D0:A00B 8A
+dispatch 499 0 $D0:A00C 89
+dispatch 499 0 $D0:A00E 81
+frame 499 0 $D0:A011 1F
+tick 499
+thread 499 0 script=12A0D0 loopStart=0DA0 loopCount=1F
+dispatch 500 0 $D0:A012 8A
+dispatch 500 0 $D0:A00E 81
+frame 500 0 $D0:A011 1F
+tick 500
+thread 500 0 loopCount=1E
+dispatch 501 0 $D0:A012 8A
+dispatch 501 0 $D0:A00E 81
+frame 501 0 $D0:A011 1F
+tick 501
+thread 501 0 loopCount=1D
+dispatch 502 0 $D0:A012 8A
+dispatch 502 0 $D0:A00E 81
+frame 502 0 $D0:A011 1F
+tick 502
+thread 502 0 loopCount=1C
+dispatch 503 0 $D0:A012 8A
+dispatch 503 0 $D0:A00E 81
+frame 503 0 $D0:A011 1F
+tick 503
+thread 503 0 loopCount=1B
+dispatch 504 0 $D0:A012 8A
+dispatch 504 0 $D0:A00E 81
+frame 504 0 $D0:A011 1F
+tick 504
+thread 504 0 loopCount=1A
+dispatch 505 0 $D0:A012 8A
+dispatch 505 0 $D0:A00E 81
+frame 505 0 $D0:A011 1F
+tick 505
+thread 505 0 loopCount=19
+dispatch 506 0 $D0:A012 8A
+dispatch 506 0 $D0:A00E 81
+frame 506 0 $D0:A011 1F
+tick 506
+thread 506 0 loopCount=18
+dispatch 507 0 $D0:A012 8A
+dispatch 507 0 $D0:A00E 81
+frame 507 0 $D0:A011 1F
+tick 507
+thread 507 0 loopCount=17
+dispatch 508 0 $D0:A012 8A
+dispatch 508 0 $D0:A00E 81
+frame 508 0 $D0:A011 1F
+tick 508
+thread 508 0 loopCount=16
+dispatch 509 0 $D0:A012 8A
+dispatch 509 0 $D0:A00E 81
+frame 509 0 $D0:A011 1F
+tick 509
+thread 509 0 loopCount=15
+dispatch 510 0 $D0:A012 8A
+dispatch 510 0 $D0:A00E 81
+frame 510 0 $D0:A011 1F
+tick 510
+thread 510 0 loopCount=14
+dispatch 511 0 $D0:A012 8A
+dispatch 511 0 $D0:A00E 81
+frame 511 0 $D0:A011 1F
+tick 511
+thread 511 0 loopCount=13
+dispatch 512 0 $D0:A012 8A
+dispatch 512 0 $D0:A00E 81
+frame 512 0 $D0:A011 1F
+tick 512
+thread 512 0 loopCount=12
+dispatch 513 0 $D0:A012 8A
+dispatch 513 0 $D0:A00E 81
+frame 513 0 $D0:A011 1F
+tick 513
+thread 513 0 loopCount=11
+dispatch 514 0 $D0:A012 8A
+dispatch 514 0 $D0:A00E 81
+frame 514 0 $D0:A011 1F
+tick 514
+thread 514 0 loopCount=10
+dispatch 515 0 $D0:A012 8A
+dispatch 515 0 $D0:A00E 81
+frame 515 0 $D0:A011 1F
+tick 515
+thread 515 0 loopCount=0F
+dispatch 516 0 $D0:A012 8A
+dispatch 516 0 $D0:A00E 81
+frame 516 0 $D0:A011 1F
+tick 516
+thread 516 0 loopCount=0E
+dispatch 517 0 $D0:A012 8A
+dispatch 517 0 $D0:A00E 81
+frame 517 0 $D0:A011 1F
+tick 517
+thread 517 0 loopCount=0D
+dispatch 518 0 $D0:A012 8A
+dispatch 518 0 $D0:A00E 81
+frame 518 0 $D0:A011 1F
+tick 518
+thread 518 0 loopCount=0C
+dispatch 519 0 $D0:A012 8A
+dispatch 519 0 $D0:A00E 81
+frame 519 0 $D0:A011 1F
+tick 519
+thread 519 0 loopCount=0B
+dispatch 520 0 $D0:A012 8A
+dispatch 520 0 $D0:A00E 81
+frame 520 0 $D0:A011 1F
+tick 520
+thread 520 0 loopCount=0A
+dispatch 521 0 $D0:A012 8A
+dispatch 521 0 $D0:A00E 81
+frame 521 0 $D0:A011 1F
+tick 521
+thread 521 0 loopCount=09
+dispatch 522 0 $D0:A012 8A
+dispatch 522 0 $D0:A00E 81
+frame 522 0 $D0:A011 1F
+tick 522
+thread 522 0 loopCount=08
+dispatch 523 0 $D0:A012 8A
+dispatch 523 0 $D0:A00E 81
+frame 523 0 $D0:A011 1F
+tick 523
+thread 523 0 loopCount=07
+dispatch 524 0 $D0:A012 8A
+dispatch 524 0 $D0:A00E 81
+frame 524 0 $D0:A011 1F
+tick 524
+thread 524 0 loopCount=06
+dispatch 525 0 $D0:A012 8A
+dispatch 525 0 $D0:A00E 81
+frame 525 0 $D0:A011 1F
+tick 525
+thread 525 0 loopCount=05
+dispatch 526 0 $D0:A012 8A
+dispatch 526 0 $D0:A00E 81
+frame 526 0 $D0:A011 1F
+tick 526
+thread 526 0 loopCount=04
+dispatch 527 0 $D0:A012 8A
+dispatch 527 0 $D0:A00E 81
+frame 527 0 $D0:A011 1F
+tick 527
+thread 527 0 loopCount=03
+dispatch 528 0 $D0:A012 8A
+dispatch 528 0 $D0:A00E 81
+frame 528 0 $D0:A011 1F
+tick 528
+thread 528 0 loopCount=02
+dispatch 529 0 $D0:A012 8A
+dispatch 529 0 $D0:A00E 81
+frame 529 0 $D0:A011 1F
+tick 529
+thread 529 0 loopCount=01
+dispatch 530 0 $D0:A012 8A
+dispatch 530 0 $D0:A00E 81
+frame 530 0 $D0:A011 1F
+tick 530
+thread 530 0 loopCount=00
+dispatch 531 0 $D0:A012 8A
+dispatch 531 0 $D0:A013 81
+stop 531 0
+tick 531
+thread 531 0 shown=00 active=00
+tick 532
+tick 533
+tick 534
+tick 535
+tick 536
+tick 537
+tick 538
+tick 539
+tick 540
+tick 541
+tick 542
+tick 543
+tick 544
+tick 545
+tick 546
+tick 547
+tick 548
+tick 549
+tick 550
+tick 551
+tick 552
+tick 553
+tick 554
+tick 555
+tick 556
+tick 557
+tick 558
+tick 559
+tick 560
+tick 561
+tick 562
+tick 563
+tick 564
+tick 565
+tick 566
+tick 567
+tick 568
+tick 569
+tick 570
+tick 571
+tick 572
+tick 573
+tick 574
+tick 575
+tick 576
+tick 577
+tick 578
+tick 579
+tick 580
+tick 581
+tick 582
+tick 583
+tick 584
+tick 585
+tick 586
+tick 587
+tick 588
+tick 589
+tick 590
+tick 591
+tick 592
+tick 593
+tick 594
+tick 595
+tick 596
+tick 597
+tick 598
+tick 599
+tick 600
+tick 601
+tick 602
+tick 603
+tick 604
+tick 605
+tick 606
+tick 607
+tick 608
+tick 609
+tick 610
+tick 611
+tick 612
+tick 613
+tick 614
+tick 615
+tick 616
+tick 617
+tick 618
+tick 619
+tick 620
+tick 621
+tick 622
+tick 623
+tick 624
+tick 625
+tick 626
+tick 627
+tick 628
+tick 629
+tick 630
+tick 631
+tick 632
+tick 633
+tick 634
+tick 635
+tick 636
+tick 637
+tick 638
+tick 639
+tick 640
+tick 641
+tick 642
+tick 643
+tick 644
+tick 645
+tick 646
+tick 647
+tick 648
+tick 649
+tick 650
+tick 651
+tick 652
+tick 653
+tick 654
+tick 655
+tick 656
+tick 657
+tick 658
+tick 659
+tick 660
+tick 661
+tick 662
+tick 663
+tick 664
+tick 665
+tick 666
+tick 667
+tick 668
+tick 669
+tick 670
+tick 671
+tick 672
+tick 673
+tick 674
+tick 675
+tick 676
+tick 677
+tick 678
+tick 679
+tick 680
+tick 681
+tick 682
+tick 683
+tick 684
+tick 685
+tick 686
+tick 687
+tick 688
+tick 689
+tick 690
+tick 691
+tick 692
+tick 693
+tick 694
+tick 695
+tick 696
+tick 697
+tick 698
+tick 699
+tick 700
+tick 701
+tick 702
+tick 703
+tick 704
+tick 705
+tick 706
+tick 707
+tick 708
+tick 709
+tick 710
+tick 711
+tick 712
+tick 713
+tick 714
+tick 715
+tick 716
+tick 717
+tick 718
+tick 719
+tick 720
+tick 721
+tick 722
+tick 723
+tick 724
+tick 725
+tick 726
+tick 727
+tick 728
+tick 729
+tick 730
+tick 731
+tick 732
+tick 733
+tick 734
+tick 735
+tick 736
+tick 737
+tick 738
+tick 739
+tick 740
+tick 741
+tick 742
+tick 743
+tick 744
+tick 745
+tick 746
+tick 747
+tick 748
+tick 749
+tick 750
+tick 751
+tick 752
+tick 753
+tick 754
+tick 755
+tick 756
+tick 757
+tick 758
+tick 759
+tick 760
+tick 761
+tick 762
+tick 763
+tick 764
+tick 765
+tick 766
+tick 767
+tick 768
+tick 769
+tick 770
+thread 770 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 loopStart=0000 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+start 771 0 $D0:A019
+dispatch 771 0 $D0:A019 81
+dispatch 771 0 $D0:A01C BF
+dispatch 771 0 $D0:C0DE 86
+frame 771 0 $D0:C0E0 1F
+tick 771
+thread 771 0 shown=01 spriteX=9F00 spriteY=5000 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 work3=1DA0 active=01 frameWidth=01 frameHeight=01 script=E1C0D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=9F00 y=5000 attackerX=9F00 attackerY=4C00 targetX=9F00 targetY=5000 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+dispatch 772 0 $D0:C0E1 86
+frame 772 0 $D0:C0E3 1F
+tick 772
+thread 772 0 script=E4C0D0 attackerY=4900
+dispatch 773 0 $D0:C0E4 86
+frame 773 0 $D0:C0E6 1F
+tick 773
+thread 773 0 script=E7C0D0 attackerY=4600
+dispatch 774 0 $D0:C0E7 86
+frame 774 0 $D0:C0E9 1F
+tick 774
+thread 774 0 script=EAC0D0 attackerY=4300
+dispatch 775 0 $D0:C0EA 86
+frame 775 0 $D0:C0EC 1F
+tick 775
+thread 775 0 script=EDC0D0 attackerY=4100
+dispatch 776 0 $D0:C0ED 86
+frame 776 0 $D0:C0EF 1F
+tick 776
+thread 776 0 script=F0C0D0 attackerY=3F00
+dispatch 777 0 $D0:C0F0 86
+frame 777 0 $D0:C0F2 1F
+tick 777
+thread 777 0 script=F3C0D0 attackerY=3E00
+dispatch 778 0 $D0:C0F3 86
+frame 778 0 $D0:C0F5 1F
+tick 778
+thread 778 0 script=F6C0D0 attackerY=3D00
+dispatch 779 0 $D0:C0F6 86
+frame 779 0 $D0:C0F8 1F
+tick 779
+thread 779 0 script=F9C0D0 attackerY=3C00
+dispatch 780 0 $D0:C0F9 86
+frame 780 0 $D0:C0FB 1F
+tick 780
+thread 780 0 script=FCC0D0 attackerY=3D00
+dispatch 781 0 $D0:C0FC 86
+frame 781 0 $D0:C0FE 1F
+tick 781
+thread 781 0 script=FFC0D0 attackerY=3E00
+dispatch 782 0 $D0:C0FF 86
+frame 782 0 $D0:C101 1F
+tick 782
+thread 782 0 script=02C1D0 attackerY=3F00
+dispatch 783 0 $D0:C102 86
+frame 783 0 $D0:C104 1F
+tick 783
+thread 783 0 script=05C1D0 attackerY=4100
+dispatch 784 0 $D0:C105 86
+frame 784 0 $D0:C107 1F
+tick 784
+thread 784 0 script=08C1D0 attackerY=4300
+dispatch 785 0 $D0:C108 86
+frame 785 0 $D0:C10A 1F
+tick 785
+thread 785 0 script=0BC1D0 attackerY=4600
+dispatch 786 0 $D0:C10B 86
+frame 786 0 $D0:C10D 1F
+tick 786
+thread 786 0 script=0EC1D0 attackerY=4900
+dispatch 787 0 $D0:C10E 86
+frame 787 0 $D0:C110 1F
+tick 787
+thread 787 0 script=11C1D0 attackerY=4C00
+dispatch 788 0 $D0:C111 86
+frame 788 0 $D0:C113 1F
+tick 788
+thread 788 0 script=14C1D0 attackerY=5000
+dispatch 789 0 $D0:C114 C0
+dispatch 789 0 $D0:A01F BF
+dispatch 789 0 $D0:C0DE 86
+frame 789 0 $D0:C0E0 1F
+tick 789
+thread 789 0 work3=20A0 script=E1C0D0 attackerY=4C00
+dispatch 790 0 $D0:C0E1 86
+frame 790 0 $D0:C0E3 1F
+tick 790
+thread 790 0 script=E4C0D0 attackerY=4900
+dispatch 791 0 $D0:C0E4 86
+frame 791 0 $D0:C0E6 1F
+tick 791
+thread 791 0 script=E7C0D0 attackerY=4600
+dispatch 792 0 $D0:C0E7 86
+frame 792 0 $D0:C0E9 1F
+tick 792
+thread 792 0 script=EAC0D0 attackerY=4300
+dispatch 793 0 $D0:C0EA 86
+frame 793 0 $D0:C0EC 1F
+tick 793
+thread 793 0 script=EDC0D0 attackerY=4100
+dispatch 794 0 $D0:C0ED 86
+frame 794 0 $D0:C0EF 1F
+tick 794
+thread 794 0 script=F0C0D0 attackerY=3F00
+dispatch 795 0 $D0:C0F0 86
+frame 795 0 $D0:C0F2 1F
+tick 795
+thread 795 0 script=F3C0D0 attackerY=3E00
+dispatch 796 0 $D0:C0F3 86
+frame 796 0 $D0:C0F5 1F
+tick 796
+thread 796 0 script=F6C0D0 attackerY=3D00
+dispatch 797 0 $D0:C0F6 86
+frame 797 0 $D0:C0F8 1F
+tick 797
+thread 797 0 script=F9C0D0 attackerY=3C00
+dispatch 798 0 $D0:C0F9 86
+frame 798 0 $D0:C0FB 1F
+tick 798
+thread 798 0 script=FCC0D0 attackerY=3D00
+dispatch 799 0 $D0:C0FC 86
+frame 799 0 $D0:C0FE 1F
+tick 799
+thread 799 0 script=FFC0D0 attackerY=3E00
+dispatch 800 0 $D0:C0FF 86
+frame 800 0 $D0:C101 1F
+tick 800
+thread 800 0 script=02C1D0 attackerY=3F00
+dispatch 801 0 $D0:C102 86
+frame 801 0 $D0:C104 1F
+tick 801
+thread 801 0 script=05C1D0 attackerY=4100
+dispatch 802 0 $D0:C105 86
+frame 802 0 $D0:C107 1F
+tick 802
+thread 802 0 script=08C1D0 attackerY=4300
+dispatch 803 0 $D0:C108 86
+frame 803 0 $D0:C10A 1F
+tick 803
+thread 803 0 script=0BC1D0 attackerY=4600
+dispatch 804 0 $D0:C10B 86
+frame 804 0 $D0:C10D 1F
+tick 804
+thread 804 0 script=0EC1D0 attackerY=4900
+dispatch 805 0 $D0:C10E 86
+frame 805 0 $D0:C110 1F
+tick 805
+thread 805 0 script=11C1D0 attackerY=4C00
+dispatch 806 0 $D0:C111 86
+frame 806 0 $D0:C113 1F
+tick 806
+thread 806 0 script=14C1D0 attackerY=5000
+dispatch 807 0 $D0:C114 C0
+dispatch 807 0 $D0:A022 BF
+dispatch 807 0 $D0:C0DE 86
+frame 807 0 $D0:C0E0 1F
+tick 807
+thread 807 0 work3=23A0 script=E1C0D0 attackerY=4C00
+dispatch 808 0 $D0:C0E1 86
+frame 808 0 $D0:C0E3 1F
+tick 808
+thread 808 0 script=E4C0D0 attackerY=4900
+dispatch 809 0 $D0:C0E4 86
+frame 809 0 $D0:C0E6 1F
+tick 809
+thread 809 0 script=E7C0D0 attackerY=4600
+dispatch 810 0 $D0:C0E7 86
+frame 810 0 $D0:C0E9 1F
+tick 810
+thread 810 0 script=EAC0D0 attackerY=4300
+dispatch 811 0 $D0:C0EA 86
+frame 811 0 $D0:C0EC 1F
+tick 811
+thread 811 0 script=EDC0D0 attackerY=4100
+dispatch 812 0 $D0:C0ED 86
+frame 812 0 $D0:C0EF 1F
+tick 812
+thread 812 0 script=F0C0D0 attackerY=3F00
+dispatch 813 0 $D0:C0F0 86
+frame 813 0 $D0:C0F2 1F
+tick 813
+thread 813 0 script=F3C0D0 attackerY=3E00
+dispatch 814 0 $D0:C0F3 86
+frame 814 0 $D0:C0F5 1F
+tick 814
+thread 814 0 script=F6C0D0 attackerY=3D00
+dispatch 815 0 $D0:C0F6 86
+frame 815 0 $D0:C0F8 1F
+tick 815
+thread 815 0 script=F9C0D0 attackerY=3C00
+dispatch 816 0 $D0:C0F9 86
+frame 816 0 $D0:C0FB 1F
+tick 816
+thread 816 0 script=FCC0D0 attackerY=3D00
+dispatch 817 0 $D0:C0FC 86
+frame 817 0 $D0:C0FE 1F
+tick 817
+thread 817 0 script=FFC0D0 attackerY=3E00
+dispatch 818 0 $D0:C0FF 86
+frame 818 0 $D0:C101 1F
+tick 818
+thread 818 0 script=02C1D0 attackerY=3F00
+dispatch 819 0 $D0:C102 86
+frame 819 0 $D0:C104 1F
+tick 819
+thread 819 0 script=05C1D0 attackerY=4100
+dispatch 820 0 $D0:C105 86
+frame 820 0 $D0:C107 1F
+tick 820
+thread 820 0 script=08C1D0 attackerY=4300
+dispatch 821 0 $D0:C108 86
+frame 821 0 $D0:C10A 1F
+tick 821
+thread 821 0 script=0BC1D0 attackerY=4600
+dispatch 822 0 $D0:C10B 86
+frame 822 0 $D0:C10D 1F
+tick 822
+thread 822 0 script=0EC1D0 attackerY=4900
+dispatch 823 0 $D0:C10E 86
+frame 823 0 $D0:C110 1F
+tick 823
+thread 823 0 script=11C1D0 attackerY=4C00
+dispatch 824 0 $D0:C111 86
+frame 824 0 $D0:C113 1F
+tick 824
+thread 824 0 script=14C1D0 attackerY=5000
+dispatch 825 0 $D0:C114 C0
+dispatch 825 0 $D0:A025 BF
+dispatch 825 0 $D0:C0DE 86
+frame 825 0 $D0:C0E0 1F
+tick 825
+thread 825 0 work3=26A0 script=E1C0D0 attackerY=4C00
+dispatch 826 0 $D0:C0E1 86
+frame 826 0 $D0:C0E3 1F
+tick 826
+thread 826 0 script=E4C0D0 attackerY=4900
+dispatch 827 0 $D0:C0E4 86
+frame 827 0 $D0:C0E6 1F
+tick 827
+thread 827 0 script=E7C0D0 attackerY=4600
+dispatch 828 0 $D0:C0E7 86
+frame 828 0 $D0:C0E9 1F
+tick 828
+thread 828 0 script=EAC0D0 attackerY=4300
+dispatch 829 0 $D0:C0EA 86
+frame 829 0 $D0:C0EC 1F
+tick 829
+thread 829 0 script=EDC0D0 attackerY=4100
+dispatch 830 0 $D0:C0ED 86
+frame 830 0 $D0:C0EF 1F
+tick 830
+thread 830 0 script=F0C0D0 attackerY=3F00
+dispatch 831 0 $D0:C0F0 86
+frame 831 0 $D0:C0F2 1F
+tick 831
+thread 831 0 script=F3C0D0 attackerY=3E00
+dispatch 832 0 $D0:C0F3 86
+frame 832 0 $D0:C0F5 1F
+tick 832
+thread 832 0 script=F6C0D0 attackerY=3D00
+dispatch 833 0 $D0:C0F6 86
+frame 833 0 $D0:C0F8 1F
+tick 833
+thread 833 0 script=F9C0D0 attackerY=3C00
+dispatch 834 0 $D0:C0F9 86
+frame 834 0 $D0:C0FB 1F
+tick 834
+thread 834 0 script=FCC0D0 attackerY=3D00
+dispatch 835 0 $D0:C0FC 86
+frame 835 0 $D0:C0FE 1F
+tick 835
+thread 835 0 script=FFC0D0 attackerY=3E00
+dispatch 836 0 $D0:C0FF 86
+frame 836 0 $D0:C101 1F
+tick 836
+thread 836 0 script=02C1D0 attackerY=3F00
+dispatch 837 0 $D0:C102 86
+frame 837 0 $D0:C104 1F
+tick 837
+thread 837 0 script=05C1D0 attackerY=4100
+dispatch 838 0 $D0:C105 86
+frame 838 0 $D0:C107 1F
+tick 838
+thread 838 0 script=08C1D0 attackerY=4300
+dispatch 839 0 $D0:C108 86
+frame 839 0 $D0:C10A 1F
+tick 839
+thread 839 0 script=0BC1D0 attackerY=4600
+dispatch 840 0 $D0:C10B 86
+frame 840 0 $D0:C10D 1F
+tick 840
+thread 840 0 script=0EC1D0 attackerY=4900
+dispatch 841 0 $D0:C10E 86
+frame 841 0 $D0:C110 1F
+tick 841
+thread 841 0 script=11C1D0 attackerY=4C00
+dispatch 842 0 $D0:C111 86
+frame 842 0 $D0:C113 1F
+tick 842
+thread 842 0 script=14C1D0 attackerY=5000
+dispatch 843 0 $D0:C114 C0
+stop 843 0
+tick 843
+thread 843 0 shown=00 active=00
+tick 844
+tick 845
+tick 846
+tick 847
+tick 848
+tick 849
+tick 850
+tick 851
+tick 852
+tick 853
+tick 854
+tick 855
+tick 856
+tick 857
+tick 858
+tick 859
+tick 860
+tick 861
+tick 862
+tick 863
+tick 864
+tick 865
+tick 866
+tick 867
+tick 868
+tick 869
+tick 870
+tick 871
+tick 872
+tick 873
+tick 874
+tick 875
+tick 876
+tick 877
+tick 878
+tick 879
+tick 880
+tick 881
+tick 882
+tick 883
+tick 884
+tick 885
+tick 886
+tick 887
+tick 888
+tick 889
+tick 890
+tick 891
+tick 892
+tick 893
+tick 894
+tick 895
+tick 896
+tick 897
+tick 898
+tick 899
+tick 900
+tick 901
+tick 902
+tick 903
+tick 904
+tick 905
+tick 906
+tick 907
+tick 908
+tick 909
+tick 910
+tick 911
+tick 912
+tick 913
+tick 914
+tick 915
+tick 916
+tick 917
+tick 918
+tick 919
+tick 920
+tick 921
+tick 922
+tick 923
+tick 924
+tick 925
+tick 926
+tick 927
+tick 928
+tick 929
+tick 930
+tick 931
+tick 932
+tick 933
+tick 934
+tick 935
+tick 936
+tick 937
+tick 938
+tick 939
+tick 940
+tick 941
+tick 942
+tick 943
+tick 944
+tick 945
+tick 946
+tick 947
+tick 948
+tick 949
+tick 950
+tick 951
+tick 952
+tick 953
+tick 954
+tick 955
+tick 956
+tick 957
+tick 958
+tick 959
+tick 960
+tick 961
+tick 962
+thread 962 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 work3=0000 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+start 963 0 $D0:A02B
+start 963 8 $D0:A041
+dispatch 963 0 $D0:A02B 81
+dispatch 963 0 $D0:A02E D2
+dispatch 963 0 $D0:A031 E7
+dispatch 963 0 $D0:A032 C7
+frame 963 0 $D0:A034 1F
+dispatch 963 8 $D0:A041 81
+dispatch 963 8 $D0:A044 D2
+dispatch 963 8 $D0:A047 E7
+dispatch 963 8 $D0:A048 C7
+frame 963 8 $D0:A04A 1F
+tick 963
+thread 963 0 shown=01 spriteX=9F00 spriteY=5000 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=35A0D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=9F00 y=5000 attackerX=9F00 attackerY=5000 targetX=9800 targetY=5800 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06 vectorX=10 vectorPosition=10FF vectorAngle=FF vectorMagnitude=0710
+thread 963 8 shown=01 spriteX=8700 spriteY=5000 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=4BA0D0 speed=01 frameCounter=01 graphicIndex=40 x=8700 y=5000 attackerX=8700 attackerY=5000 targetX=9000 targetY=5800 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06 vectorX=10 vectorPosition=1001 vectorAngle=FF vectorMagnitude=0910
+dispatch 964 0 $D0:A035 E5
+frame 964 0 $D0:A034 1F
+dispatch 964 8 $D0:A04B E5
+frame 964 8 $D0:A04A 1F
+tick 964
+thread 964 0 spriteY=4F00 yOffset=FFFF work4=07 vectorX=0F
+thread 964 8 spriteX=8800 spriteY=4E00 xOffset=0100 yOffset=FEFF work4=02 vectorX=0E
+dispatch 965 0 $D0:A035 E5
+frame 965 0 $D0:A034 1F
+dispatch 965 8 $D0:A04B E5
+frame 965 8 $D0:A04A 1F
+tick 965
+thread 965 0 spriteY=4E00 yOffset=FEFF work4=0E vectorX=0E
+thread 965 8 spriteX=8900 spriteY=4C00 xOffset=0200 yOffset=FCFF work4=04 vectorX=0C
+dispatch 966 0 $D0:A035 E5
+frame 966 0 $D0:A034 1F
+dispatch 966 8 $D0:A04B E5
+frame 966 8 $D0:A04A 1F
+tick 966
+thread 966 0 spriteX=9E00 spriteY=4D00 xOffset=FFFF yOffset=FDFF work4=05 vectorX=0D
+thread 966 8 spriteX=8A00 spriteY=4A00 xOffset=0300 yOffset=FAFF work4=06 vectorX=0A
+dispatch 967 0 $D0:A035 E5
+frame 967 0 $D0:A034 1F
+dispatch 967 8 $D0:A04B E5
+frame 967 8 $D0:A04A 1F
+tick 967
+thread 967 0 spriteY=4C00 yOffset=FCFF work4=0C vectorX=0C
+thread 967 8 spriteX=8B00 spriteY=4800 xOffset=0400 yOffset=F8FF work4=08 vectorX=08
+dispatch 968 0 $D0:A035 E5
+frame 968 0 $D0:A034 1F
+dispatch 968 8 $D0:A04B E5
+frame 968 8 $D0:A04A 1F
+tick 968
+thread 968 0 spriteX=9D00 spriteY=4B00 xOffset=FEFF yOffset=FBFF work4=03 vectorX=0B
+thread 968 8 spriteX=8C00 spriteY=4600 xOffset=0500 yOffset=F6FF work4=0A vectorX=06
+dispatch 969 0 $D0:A035 E5
+frame 969 0 $D0:A034 1F
+dispatch 969 8 $D0:A04B E5
+frame 969 8 $D0:A04A 1F
+tick 969
+thread 969 0 spriteY=4A00 yOffset=FAFF work4=0A vectorX=0A
+thread 969 8 spriteX=8D00 spriteY=4400 xOffset=0600 yOffset=F4FF work4=0C vectorX=04
+dispatch 970 0 $D0:A035 E5
+frame 970 0 $D0:A034 1F
+dispatch 970 8 $D0:A04B E5
+frame 970 8 $D0:A04A 1F
+tick 970
+thread 970 0 spriteX=9C00 spriteY=4900 xOffset=FDFF yOffset=F9FF work4=01 vectorX=09
+thread 970 8 spriteX=8E00 spriteY=4200 xOffset=0700 yOffset=F2FF work4=0E vectorX=02
+dispatch 971 0 $D0:A035 E5
+frame 971 0 $D0:A034 1F
+dispatch 971 8 $D0:A04B E5
+frame 971 8 $D0:A04A 1F
+tick 971
+thread 971 0 spriteY=4800 yOffset=F8FF work4=08 vectorX=08
+thread 971 8 spriteX=9000 spriteY=4000 xOffset=0900 yOffset=F0FF work4=00 vectorX=00
+dispatch 972 0 $D0:A035 E5
+frame 972 0 $D0:A034 1F
+dispatch 972 8 $D0:A04B E5
+dispatch 972 8 $D0:A04F C7
+dispatch 972 8 $D0:A051 81
+stop 972 8
+tick 972
+thread 972 0 spriteY=4700 yOffset=F7FF work4=0F vectorX=07
+thread 972 8 shown=00 active=00 attackerX=9100 attackerY=4A00 xOffset=0A00 yOffset=EEFF work4=02 vectorX=10
+dispatch 973 0 $D0:A035 E5
+frame 973 0 $D0:A034 1F
+tick 973
+thread 973 0 spriteX=9B00 spriteY=4600 xOffset=FCFF yOffset=F6FF work4=06 vectorX=06
+dispatch 974 0 $D0:A035 E5
+frame 974 0 $D0:A034 1F
+tick 974
+thread 974 0 spriteY=4500 yOffset=F5FF work4=0D vectorX=05
+dispatch 975 0 $D0:A035 E5
+frame 975 0 $D0:A034 1F
+tick 975
+thread 975 0 spriteX=9A00 spriteY=4400 xOffset=FBFF yOffset=F4FF work4=04 vectorX=04
+dispatch 976 0 $D0:A035 E5
+frame 976 0 $D0:A034 1F
+tick 976
+thread 976 0 spriteY=4300 yOffset=F3FF work4=0B vectorX=03
+dispatch 977 0 $D0:A035 E5
+frame 977 0 $D0:A034 1F
+tick 977
+thread 977 0 spriteX=9900 spriteY=4200 xOffset=FAFF yOffset=F2FF work4=02 vectorX=02
+dispatch 978 0 $D0:A035 E5
+frame 978 0 $D0:A034 1F
+tick 978
+thread 978 0 spriteY=4100 yOffset=F1FF work4=09 vectorX=01
+dispatch 979 0 $D0:A035 E5
+frame 979 0 $D0:A034 1F
+tick 979
+thread 979 0 spriteX=9800 spriteY=4000 xOffset=F9FF yOffset=F0FF work4=00 vectorX=00
+dispatch 980 0 $D0:A035 E5
+dispatch 980 0 $D0:A039 C7
+dispatch 980 0 $D0:A03B 81
+stop 980 0
+tick 980
+thread 980 0 shown=00 active=00 attackerX=9800 attackerY=4B00 yOffset=EFFF work4=07 vectorX=10
+tick 981
+tick 982
+tick 983
+tick 984
+tick 985
+tick 986
+tick 987
+tick 988
+tick 989
+tick 990
+tick 991
+tick 992
+tick 993
+tick 994
+tick 995
+tick 996
+tick 997
+tick 998
+tick 999
+tick 1000
+tick 1001
+tick 1002
+tick 1003
+tick 1004
+tick 1005
+tick 1006
+tick 1007
+tick 1008
+tick 1009
+tick 1010
+tick 1011
+tick 1012
+tick 1013
+tick 1014
+tick 1015
+tick 1016
+tick 1017
+tick 1018
+tick 1019
+tick 1020
+tick 1021
+tick 1022
+tick 1023
+tick 1024
+tick 1025
+tick 1026
+tick 1027
+tick 1028
+tick 1029
+tick 1030
+tick 1031
+tick 1032
+tick 1033
+tick 1034
+tick 1035
+tick 1036
+tick 1037
+tick 1038
+tick 1039
+tick 1040
+tick 1041
+tick 1042
+thread 1042 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 xOffset=0000 yOffset=0000 targetWidth=00 targetHeight=00 flag=00 palette=00 work4=00 vectorX=00 vectorPosition=0000 vectorAngle=00 vectorMagnitude=0000
+thread 1042 8 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 xOffset=0000 yOffset=0000 targetWidth=00 targetHeight=00 flag=00 palette=00 work4=00 vectorX=00 vectorPosition=0000 vectorAngle=00 vectorMagnitude=0000
+start 1043 0 $D0:A057
+start 1043 8 $D0:A19A
+dispatch 1043 0 $D0:A057 81
+dispatch 1043 0 $D0:A05A D2
+dispatch 1043 0 $D0:A05D E7
+dispatch 1043 0 $D0:A05E C7
+frame 1043 0 $D0:A060 1F
+dispatch 1043 8 $D0:A19A 81
+stop 1043 8
+tick 1043
+thread 1043 0 shown=01 spriteX=9100 spriteY=3E00 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=61A0D0 speed=01 frameCounter=01 graphicIndex=40 x=9100 y=3E00 attackerX=9100 attackerY=3E00 targetX=B000 targetY=5800 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06 vectorX=1F vectorPosition=1F01 vectorAngle=01 vectorMagnitude=1F02
+thread 1043 8 frameWidth=01 frameHeight=01 script=9AA1D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=9800 y=3F00 attackerX=9800 attackerY=3F00 targetX=9800 targetY=3F00 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+dispatch 1044 0 $D0:A061 E5
+frame 1044 0 $D0:A060 1F
+tick 1044
+thread 1044 0 spriteX=9300 xOffset=0200 work4=04 vectorX=1D
+dispatch 1045 0 $D0:A061 E5
+frame 1045 0 $D0:A060 1F
+tick 1045
+thread 1045 0 spriteX=9500 spriteY=3900 xOffset=0400 yOffset=FBFF work4=08 vectorX=1B
+dispatch 1046 0 $D0:A061 E5
+frame 1046 0 $D0:A060 1F
+tick 1046
+thread 1046 0 spriteX=9700 spriteY=3500 xOffset=0600 yOffset=F7FF work4=0C vectorX=19
+dispatch 1047 0 $D0:A061 E5
+frame 1047 0 $D0:A060 1F
+tick 1047
+thread 1047 0 spriteX=9900 spriteY=3100 xOffset=0800 yOffset=F3FF work4=10 vectorX=17
+dispatch 1048 0 $D0:A061 E5
+frame 1048 0 $D0:A060 1F
+tick 1048
+thread 1048 0 spriteX=9B00 spriteY=2D00 xOffset=0A00 yOffset=EFFF work4=14 vectorX=15
+dispatch 1049 0 $D0:A061 E5
+frame 1049 0 $D0:A060 1F
+tick 1049
+thread 1049 0 spriteX=9D00 spriteY=2A00 xOffset=0C00 yOffset=ECFF work4=18 vectorX=13
+dispatch 1050 0 $D0:A061 E5
+frame 1050 0 $D0:A060 1F
+tick 1050
+thread 1050 0 spriteX=9F00 spriteY=2800 xOffset=0E00 yOffset=EAFF work4=1C vectorX=11
+dispatch 1051 0 $D0:A061 E5
+frame 1051 0 $D0:A060 1F
+tick 1051
+thread 1051 0 spriteX=A100 xOffset=1000 work4=01 vectorX=0F
+dispatch 1052 0 $D0:A061 E5
+frame 1052 0 $D0:A060 1F
+tick 1052
+thread 1052 0 spriteX=A300 xOffset=1200 work4=05 vectorX=0D
+dispatch 1053 0 $D0:A061 E5
+frame 1053 0 $D0:A060 1F
+tick 1053
+thread 1053 0 spriteX=A500 xOffset=1400 work4=09 vectorX=0B
+dispatch 1054 0 $D0:A061 E5
+frame 1054 0 $D0:A060 1F
+tick 1054
+thread 1054 0 spriteX=A700 spriteY=2A00 xOffset=1600 yOffset=ECFF work4=0D vectorX=09
+dispatch 1055 0 $D0:A061 E5
+frame 1055 0 $D0:A060 1F
+tick 1055
+thread 1055 0 spriteX=A900 spriteY=2D00 xOffset=1800 yOffset=EFFF work4=11 vectorX=07
+dispatch 1056 0 $D0:A061 E5
+frame 1056 0 $D0:A060 1F
+tick 1056
+thread 1056 0 spriteX=AB00 spriteY=3000 xOffset=1A00 yOffset=F2FF work4=15 vectorX=05
+dispatch 1057 0 $D0:A061 E5
+frame 1057 0 $D0:A060 1F
+tick 1057
+thread 1057 0 spriteX=AD00 spriteY=3400 xOffset=1C00 yOffset=F6FF work4=19 vectorX=03
+dispatch 1058 0 $D0:A061 E5
+frame 1058 0 $D0:A060 1F
+tick 1058
+thread 1058 0 spriteX=AF00 spriteY=3900 xOffset=1E00 yOffset=FBFF work4=1D vectorX=01
+dispatch 1059 0 $D0:A061 E5
+dispatch 1059 0 $D0:A065 C7
+dispatch 1059 0 $D0:A067 81
+stop 1059 0
+tick 1059
+thread 1059 0 shown=00 active=00 attackerX=B100 attackerY=4C00 xOffset=2000 yOffset=0200 work4=02 vectorX=1F
+tick 1060
+tick 1061
+tick 1062
+tick 1063
+tick 1064
+tick 1065
+tick 1066
+tick 1067
+tick 1068
+tick 1069
+tick 1070
+tick 1071
+tick 1072
+tick 1073
+tick 1074
+tick 1075
+tick 1076
+tick 1077
+tick 1078
+tick 1079
+tick 1080
+tick 1081
+tick 1082
+tick 1083
+tick 1084
+tick 1085
+tick 1086
+tick 1087
+tick 1088
+tick 1089
+tick 1090
+tick 1091
+tick 1092
+tick 1093
+tick 1094
+tick 1095
+tick 1096
+tick 1097
+tick 1098
+tick 1099
+tick 1100
+tick 1101
+tick 1102
+tick 1103
+tick 1104
+tick 1105
+tick 1106
+tick 1107
+tick 1108
+tick 1109
+tick 1110
+tick 1111
+tick 1112
+tick 1113
+tick 1114
+tick 1115
+tick 1116
+tick 1117
+tick 1118
+tick 1119
+tick 1120
+tick 1121
+tick 1122
+tick 1123
+tick 1124
+tick 1125
+tick 1126
+tick 1127
+tick 1128
+tick 1129
+tick 1130
+tick 1131
+tick 1132
+tick 1133
+tick 1134
+tick 1135
+tick 1136
+tick 1137
+tick 1138
+thread 1138 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 xOffset=0000 yOffset=0000 targetWidth=00 targetHeight=00 flag=00 palette=00 work4=00 vectorX=00 vectorPosition=0000 vectorAngle=00 vectorMagnitude=0000
+thread 1138 8 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+start 1139 0 $D0:A06D
+start 1139 8 $D0:A194
+start 1139 16 $D0:A194
+dispatch 1139 0 $D0:A06D C7
+dispatch 1139 0 $D0:A06F 81
+dispatch 1139 0 $D0:A072 D2
+dispatch 1139 0 $D0:A075 E7
+dispatch 1139 0 $D0:A076 C7
+frame 1139 0 $D0:A078 1F
+dispatch 1139 8 $D0:A194 81
+stop 1139 8
+dispatch 1139 16 $D0:A194 81
+stop 1139 16
+tick 1139
+thread 1139 0 shown=01 spriteX=D300 spriteY=5C00 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=79A0D0 speed=01 frameCounter=01 graphicIndex=40 attacker=02 target=02 x=D300 y=5C00 attackerX=D300 attackerY=5C00 targetX=B000 targetY=7800 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06 vectorX=23 vectorPosition=23FF vectorAngle=01 vectorMagnitude=2304
+thread 1139 8 frameWidth=01 frameHeight=01 script=94A1D0 speed=01 frameCounter=01 graphicIndex=40 x=B100 y=4000 attackerX=B100 attackerY=4000 targetX=B100 targetY=4000 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+thread 1139 16 frameWidth=01 frameHeight=01 script=94A1D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=9800 y=3F00 attackerX=9800 attackerY=3F00 targetX=9800 targetY=3F00 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+dispatch 1140 0 $D0:A079 E5
+frame 1140 0 $D0:A078 1F
+tick 1140
+thread 1140 0 spriteX=D200 xOffset=FFFF work4=04 vectorX=22
+dispatch 1141 0 $D0:A079 E5
+frame 1141 0 $D0:A078 1F
+tick 1141
+thread 1141 0 spriteX=D100 xOffset=FEFF work4=08 vectorX=21
+dispatch 1142 0 $D0:A079 E5
+frame 1142 0 $D0:A078 1F
+tick 1142
+thread 1142 0 spriteX=D000 xOffset=FDFF work4=0C vectorX=20
+dispatch 1143 0 $D0:A079 E5
+frame 1143 0 $D0:A078 1F
+tick 1143
+thread 1143 0 spriteX=CF00 xOffset=FCFF work4=10 vectorX=1F
+dispatch 1144 0 $D0:A079 E5
+frame 1144 0 $D0:A078 1F
+tick 1144
+thread 1144 0 spriteX=CE00 xOffset=FBFF work4=14 vectorX=1E
+dispatch 1145 0 $D0:A079 E5
+frame 1145 0 $D0:A078 1F
+tick 1145
+thread 1145 0 spriteX=CD00 xOffset=FAFF work4=18 vectorX=1D
+dispatch 1146 0 $D0:A079 E5
+frame 1146 0 $D0:A078 1F
+tick 1146
+thread 1146 0 spriteX=CC00 xOffset=F9FF work4=1C vectorX=1C
+dispatch 1147 0 $D0:A079 E5
+frame 1147 0 $D0:A078 1F
+tick 1147
+thread 1147 0 spriteX=CB00 xOffset=F8FF work4=20 vectorX=1B
+dispatch 1148 0 $D0:A079 E5
+frame 1148 0 $D0:A078 1F
+tick 1148
+thread 1148 0 spriteX=CA00 spriteY=5D00 xOffset=F7FF yOffset=0100 work4=01 vectorX=1A
+dispatch 1149 0 $D0:A079 E5
+frame 1149 0 $D0:A078 1F
+tick 1149
+thread 1149 0 spriteX=C900 xOffset=F6FF work4=05 vectorX=19
+dispatch 1150 0 $D0:A079 E5
+frame 1150 0 $D0:A078 1F
+tick 1150
+thread 1150 0 spriteX=C800 xOffset=F5FF work4=09 vectorX=18
+dispatch 1151 0 $D0:A079 E5
+frame 1151 0 $D0:A078 1F
+tick 1151
+thread 1151 0 spriteX=C700 xOffset=F4FF work4=0D vectorX=17
+dispatch 1152 0 $D0:A079 E5
+frame 1152 0 $D0:A078 1F
+tick 1152
+thread 1152 0 spriteX=C600 xOffset=F3FF work4=11 vectorX=16
+dispatch 1153 0 $D0:A079 E5
+frame 1153 0 $D0:A078 1F
+tick 1153
+thread 1153 0 spriteX=C500 xOffset=F2FF work4=15 vectorX=15
+dispatch 1154 0 $D0:A079 E5
+frame 1154 0 $D0:A078 1F
+tick 1154
+thread 1154 0 spriteX=C400 xOffset=F1FF work4=19 vectorX=14
+dispatch 1155 0 $D0:A079 E5
+frame 1155 0 $D0:A078 1F
+tick 1155
+thread 1155 0 spriteX=C300 xOffset=F0FF work4=1D vectorX=13
+dispatch 1156 0 $D0:A079 E5
+frame 1156 0 $D0:A078 1F
+tick 1156
+thread 1156 0 spriteX=C200 xOffset=EFFF work4=21 vectorX=12
+dispatch 1157 0 $D0:A079 E5
+frame 1157 0 $D0:A078 1F
+tick 1157
+thread 1157 0 spriteX=C100 spriteY=5E00 xOffset=EEFF yOffset=0200 work4=02 vectorX=11
+dispatch 1158 0 $D0:A079 E5
+frame 1158 0 $D0:A078 1F
+tick 1158
+thread 1158 0 spriteX=C000 xOffset=EDFF work4=06 vectorX=10
+dispatch 1159 0 $D0:A079 E5
+frame 1159 0 $D0:A078 1F
+tick 1159
+thread 1159 0 spriteX=BF00 xOffset=ECFF work4=0A vectorX=0F
+dispatch 1160 0 $D0:A079 E5
+frame 1160 0 $D0:A078 1F
+tick 1160
+thread 1160 0 spriteX=BE00 xOffset=EBFF work4=0E vectorX=0E
+dispatch 1161 0 $D0:A079 E5
+frame 1161 0 $D0:A078 1F
+tick 1161
+thread 1161 0 spriteX=BD00 xOffset=EAFF work4=12 vectorX=0D
+dispatch 1162 0 $D0:A079 E5
+frame 1162 0 $D0:A078 1F
+tick 1162
+thread 1162 0 spriteX=BC00 xOffset=E9FF work4=16 vectorX=0C
+dispatch 1163 0 $D0:A079 E5
+frame 1163 0 $D0:A078 1F
+tick 1163
+thread 1163 0 spriteX=BB00 xOffset=E8FF work4=1A vectorX=0B
+dispatch 1164 0 $D0:A079 E5
+frame 1164 0 $D0:A078 1F
+tick 1164
+thread 1164 0 spriteX=BA00 xOffset=E7FF work4=1E vectorX=0A
+dispatch 1165 0 $D0:A079 E5
+frame 1165 0 $D0:A078 1F
+tick 1165
+thread 1165 0 spriteX=B900 xOffset=E6FF work4=22 vectorX=09
+dispatch 1166 0 $D0:A079 E5
+frame 1166 0 $D0:A078 1F
+tick 1166
+thread 1166 0 spriteX=B800 spriteY=5F00 xOffset=E5FF yOffset=0300 work4=03 vectorX=08
+dispatch 1167 0 $D0:A079 E5
+frame 1167 0 $D0:A078 1F
+tick 1167
+thread 1167 0 spriteX=B700 xOffset=E4FF work4=07 vectorX=07
+dispatch 1168 0 $D0:A079 E5
+frame 1168 0 $D0:A078 1F
+tick 1168
+thread 1168 0 spriteX=B600 xOffset=E3FF work4=0B vectorX=06
+dispatch 1169 0 $D0:A079 E5
+frame 1169 0 $D0:A078 1F
+tick 1169
+thread 1169 0 spriteX=B500 xOffset=E2FF work4=0F vectorX=05
+dispatch 1170 0 $D0:A079 E5
+frame 1170 0 $D0:A078 1F
+tick 1170
+thread 1170 0 spriteX=B400 xOffset=E1FF work4=13 vectorX=04
+dispatch 1171 0 $D0:A079 E5
+frame 1171 0 $D0:A078 1F
+tick 1171
+thread 1171 0 spriteX=B300 xOffset=E0FF work4=17 vectorX=03
+dispatch 1172 0 $D0:A079 E5
+frame 1172 0 $D0:A078 1F
+tick 1172
+thread 1172 0 spriteX=B200 xOffset=DFFF work4=1B vectorX=02
+dispatch 1173 0 $D0:A079 E5
+frame 1173 0 $D0:A078 1F
+tick 1173
+thread 1173 0 spriteX=B100 xOffset=DEFF work4=1F vectorX=01
+dispatch 1174 0 $D0:A079 E5
+frame 1174 0 $D0:A078 1F
+tick 1174
+thread 1174 0 spriteX=B000 spriteY=6000 xOffset=DDFF yOffset=0400 work4=00 vectorX=00
+dispatch 1175 0 $D0:A079 E5
+dispatch 1175 0 $D0:A07D C7
+dispatch 1175 0 $D0:A07F 81
+stop 1175 0
+tick 1175
+thread 1175 0 shown=00 active=00 attackerX=AF00 attackerY=6C00 xOffset=DCFF work4=04 vectorX=23
+tick 1176
+tick 1177
+tick 1178
+tick 1179
+tick 1180
+tick 1181
+tick 1182
+tick 1183
+tick 1184
+tick 1185
+tick 1186
+tick 1187
+tick 1188
+tick 1189
+tick 1190
+tick 1191
+tick 1192
+tick 1193
+tick 1194
+tick 1195
+tick 1196
+tick 1197
+tick 1198
+tick 1199
+tick 1200
+tick 1201
+tick 1202
+tick 1203
+tick 1204
+tick 1205
+tick 1206
+tick 1207
+tick 1208
+tick 1209
+tick 1210
+tick 1211
+tick 1212
+tick 1213
+tick 1214
+tick 1215
+tick 1216
+tick 1217
+tick 1218
+tick 1219
+tick 1220
+tick 1221
+tick 1222
+tick 1223
+tick 1224
+tick 1225
+tick 1226
+tick 1227
+tick 1228
+tick 1229
+tick 1230
+tick 1231
+tick 1232
+tick 1233
+tick 1234
+tick 1235
+tick 1236
+tick 1237
+tick 1238
+tick 1239
+tick 1240
+tick 1241
+tick 1242
+tick 1243
+tick 1244
+tick 1245
+tick 1246
+tick 1247
+tick 1248
+tick 1249
+tick 1250
+thread 1250 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 xOffset=0000 yOffset=0000 targetWidth=00 targetHeight=00 flag=00 palette=00 work4=00 vectorX=00 vectorPosition=0000 vectorAngle=00 vectorMagnitude=0000
+thread 1250 8 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+thread 1250 16 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+start 1251 0 $D0:A085
+start 1251 8 $D0:A0A8
+dispatch 1251 0 $D0:A085 81
+dispatch 1251 0 $D0:A088 D2
+dispatch 1251 0 $D0:A08B E7
+dispatch 1251 0 $D0:A08C C7
+frame 1251 0 $D0:A08E 1F
+dispatch 1251 8 $D0:A0A8 89
+dispatch 1251 8 $D0:A0AA 81
+frame 1251 8 $D0:A0AD 1F
+tick 1251
+thread 1251 0 shown=01 spriteX=9800 spriteY=3F00 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=8FA0D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=9800 y=3F00 attackerX=9800 attackerY=3F00 targetX=A800 targetY=5800 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06 vectorX=10 vectorPosition=1001 vectorAngle=01 vectorMagnitude=1001
+thread 1251 8 shown=01 spriteX=B100 spriteY=4000 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=AEA0D0 speed=01 frameCounter=01 graphicIndex=40 x=B100 y=4000 attackerX=B100 attackerY=4000 targetX=B100 targetY=4000 layerPriority=30 loopStart=A9A0 loopCount=09 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+dispatch 1252 0 $D0:A08F E5
+frame 1252 0 $D0:A08E 1F
+dispatch 1252 8 $D0:A0AE 8A
+dispatch 1252 8 $D0:A0AA 81
+frame 1252 8 $D0:A0AD 1F
+tick 1252
+thread 1252 0 spriteX=9A00 xOffset=0200 work4=02 vectorX=0E
+thread 1252 8 loopCount=08
+dispatch 1253 0 $D0:A08F E5
+frame 1253 0 $D0:A08E 1F
+dispatch 1253 8 $D0:A0AE 8A
+dispatch 1253 8 $D0:A0AA 81
+frame 1253 8 $D0:A0AD 1F
+tick 1253
+thread 1253 0 spriteX=9C00 spriteY=3600 xOffset=0400 yOffset=F7FF work4=04 vectorX=0C
+thread 1253 8 loopCount=07
+dispatch 1254 0 $D0:A08F E5
+frame 1254 0 $D0:A08E 1F
+dispatch 1254 8 $D0:A0AE 8A
+dispatch 1254 8 $D0:A0AA 81
+frame 1254 8 $D0:A0AD 1F
+tick 1254
+thread 1254 0 spriteX=9E00 spriteY=2E00 xOffset=0600 yOffset=EFFF work4=06 vectorX=0A
+thread 1254 8 loopCount=06
+dispatch 1255 0 $D0:A08F E5
+frame 1255 0 $D0:A08E 1F
+dispatch 1255 8 $D0:A0AE 8A
+dispatch 1255 8 $D0:A0AA 81
+frame 1255 8 $D0:A0AD 1F
+tick 1255
+thread 1255 0 spriteX=A000 spriteY=2900 xOffset=0800 yOffset=EAFF work4=08 vectorX=08
+thread 1255 8 loopCount=05
+dispatch 1256 0 $D0:A08F E5
+frame 1256 0 $D0:A08E 1F
+dispatch 1256 8 $D0:A0AE 8A
+dispatch 1256 8 $D0:A0AA 81
+frame 1256 8 $D0:A0AD 1F
+tick 1256
+thread 1256 0 spriteX=A200 spriteY=2800 xOffset=0A00 yOffset=E9FF work4=0A vectorX=06
+thread 1256 8 loopCount=04
+dispatch 1257 0 $D0:A08F E5
+frame 1257 0 $D0:A08E 1F
+dispatch 1257 8 $D0:A0AE 8A
+dispatch 1257 8 $D0:A0AA 81
+frame 1257 8 $D0:A0AD 1F
+tick 1257
+thread 1257 0 spriteX=A400 spriteY=2A00 xOffset=0C00 yOffset=EBFF work4=0C vectorX=04
+thread 1257 8 loopCount=03
+dispatch 1258 0 $D0:A08F E5
+frame 1258 0 $D0:A08E 1F
+dispatch 1258 8 $D0:A0AE 8A
+dispatch 1258 8 $D0:A0AA 81
+frame 1258 8 $D0:A0AD 1F
+tick 1258
+thread 1258 0 spriteX=A600 spriteY=2F00 xOffset=0E00 yOffset=F0FF work4=0E vectorX=02
+thread 1258 8 loopCount=02
+dispatch 1259 0 $D0:A08F E5
+frame 1259 0 $D0:A08E 1F
+dispatch 1259 8 $D0:A0AE 8A
+dispatch 1259 8 $D0:A0AA 81
+frame 1259 8 $D0:A0AD 1F
+tick 1259
+thread 1259 0 spriteX=A800 spriteY=3800 xOffset=1000 yOffset=F9FF work4=00 vectorX=00
+thread 1259 8 loopCount=01
+dispatch 1260 0 $D0:A08F E5
+dispatch 1260 0 $D0:A093 C7
+dispatch 1260 0 $D0:A095 D2
+dispatch 1260 0 $D0:A098 E7
+dispatch 1260 0 $D0:A099 C7
+frame 1260 0 $D0:A09B 1F
+dispatch 1260 8 $D0:A0AE 8A
+dispatch 1260 8 $D0:A0AA 81
+frame 1260 8 $D0:A0AD 1F
+tick 1260
+thread 1260 0 spriteX=AA00 spriteY=4000 script=9CA0D0 attackerX=AA00 attackerY=4C00 targetY=6800 xOffset=1200 yOffset=0100 vectorX=04 vectorPosition=04FF vectorMagnitude=0204
+thread 1260 8 loopCount=00
+dispatch 1261 0 $D0:A09C E5
+frame 1261 0 $D0:A09B 1F
+dispatch 1261 8 $D0:A0AE 8A
+dispatch 1261 8 $D0:A0AF D2
+dispatch 1261 8 $D0:A0B2 E7
+dispatch 1261 8 $D0:A0B3 C7
+frame 1261 8 $D0:A0B5 1F
+tick 1261
+thread 1261 0 spriteX=9800 xOffset=0000 work4=02 vectorX=03
+thread 1261 8 script=B6A0D0 targetX=C800 targetY=5800 vectorX=17 vectorPosition=1701 vectorMagnitude=1700
+dispatch 1262 0 $D0:A09C E5
+frame 1262 0 $D0:A09B 1F
+dispatch 1262 8 $D0:A0B6 E5
+frame 1262 8 $D0:A0B5 1F
+tick 1262
+thread 1262 0 spriteX=9700 spriteY=4100 xOffset=FFFF yOffset=0200 work4=00 vectorX=02
+thread 1262 8 spriteX=B500 xOffset=0400 vectorX=13
+dispatch 1263 0 $D0:A09C E5
+frame 1263 0 $D0:A09B 1F
+dispatch 1263 8 $D0:A0B6 E5
+frame 1263 8 $D0:A0B5 1F
+tick 1263
+thread 1263 0 spriteY=4200 yOffset=0300 work4=02 vectorX=01
+thread 1263 8 spriteX=B900 spriteY=3400 xOffset=0800 yOffset=F4FF vectorX=0F
+dispatch 1264 0 $D0:A09C E5
+frame 1264 0 $D0:A09B 1F
+dispatch 1264 8 $D0:A0B6 E5
+frame 1264 8 $D0:A0B5 1F
+tick 1264
+thread 1264 0 spriteX=9600 spriteY=4300 xOffset=FEFF yOffset=0400 work4=00 vectorX=00
+thread 1264 8 spriteX=BD00 spriteY=2B00 xOffset=0C00 yOffset=EBFF vectorX=0B
+dispatch 1265 0 $D0:A09C E5
+dispatch 1265 0 $D0:A0A0 C7
+dispatch 1265 0 $D0:A0A2 81
+stop 1265 0
+dispatch 1265 8 $D0:A0B6 E5
+frame 1265 8 $D0:A0B5 1F
+tick 1265
+thread 1265 0 shown=00 active=00 attackerX=A800 attackerY=5100 yOffset=0500 work4=02 vectorX=04
+thread 1265 8 spriteX=C100 spriteY=2900 xOffset=1000 yOffset=E9FF vectorX=07
+dispatch 1266 8 $D0:A0B6 E5
+frame 1266 8 $D0:A0B5 1F
+tick 1266
+thread 1266 8 spriteX=C500 spriteY=2D00 xOffset=1400 yOffset=EDFF vectorX=03
+dispatch 1267 8 $D0:A0B6 E5
+dispatch 1267 8 $D0:A0BA C7
+dispatch 1267 8 $D0:A0BC 89
+dispatch 1267 8 $D0:A0BE 81
+frame 1267 8 $D0:A0C1 1F
+tick 1267
+thread 1267 8 spriteX=C900 spriteY=4000 script=C2A0D0 attackerX=C900 attackerY=4C00 loopStart=BDA0 loopCount=14 xOffset=1800 yOffset=0000 vectorX=17
+dispatch 1268 8 $D0:A0C2 8A
+dispatch 1268 8 $D0:A0BE 81
+frame 1268 8 $D0:A0C1 1F
+tick 1268
+thread 1268 8 loopCount=13
+dispatch 1269 8 $D0:A0C2 8A
+dispatch 1269 8 $D0:A0BE 81
+frame 1269 8 $D0:A0C1 1F
+tick 1269
+thread 1269 8 loopCount=12
+dispatch 1270 8 $D0:A0C2 8A
+dispatch 1270 8 $D0:A0BE 81
+frame 1270 8 $D0:A0C1 1F
+tick 1270
+thread 1270 8 loopCount=11
+dispatch 1271 8 $D0:A0C2 8A
+dispatch 1271 8 $D0:A0BE 81
+frame 1271 8 $D0:A0C1 1F
+tick 1271
+thread 1271 8 loopCount=10
+dispatch 1272 8 $D0:A0C2 8A
+dispatch 1272 8 $D0:A0BE 81
+frame 1272 8 $D0:A0C1 1F
+tick 1272
+thread 1272 8 loopCount=0F
+dispatch 1273 8 $D0:A0C2 8A
+dispatch 1273 8 $D0:A0BE 81
+frame 1273 8 $D0:A0C1 1F
+tick 1273
+thread 1273 8 loopCount=0E
+dispatch 1274 8 $D0:A0C2 8A
+dispatch 1274 8 $D0:A0BE 81
+frame 1274 8 $D0:A0C1 1F
+tick 1274
+thread 1274 8 loopCount=0D
+dispatch 1275 8 $D0:A0C2 8A
+dispatch 1275 8 $D0:A0BE 81
+frame 1275 8 $D0:A0C1 1F
+tick 1275
+thread 1275 8 loopCount=0C
+dispatch 1276 8 $D0:A0C2 8A
+dispatch 1276 8 $D0:A0BE 81
+frame 1276 8 $D0:A0C1 1F
+tick 1276
+thread 1276 8 loopCount=0B
+dispatch 1277 8 $D0:A0C2 8A
+dispatch 1277 8 $D0:A0BE 81
+frame 1277 8 $D0:A0C1 1F
+tick 1277
+thread 1277 8 loopCount=0A
+dispatch 1278 8 $D0:A0C2 8A
+dispatch 1278 8 $D0:A0BE 81
+frame 1278 8 $D0:A0C1 1F
+tick 1278
+thread 1278 8 loopCount=09
+dispatch 1279 8 $D0:A0C2 8A
+dispatch 1279 8 $D0:A0BE 81
+frame 1279 8 $D0:A0C1 1F
+tick 1279
+thread 1279 8 loopCount=08
+dispatch 1280 8 $D0:A0C2 8A
+dispatch 1280 8 $D0:A0BE 81
+frame 1280 8 $D0:A0C1 1F
+tick 1280
+thread 1280 8 loopCount=07
+dispatch 1281 8 $D0:A0C2 8A
+dispatch 1281 8 $D0:A0BE 81
+frame 1281 8 $D0:A0C1 1F
+tick 1281
+thread 1281 8 loopCount=06
+dispatch 1282 8 $D0:A0C2 8A
+dispatch 1282 8 $D0:A0BE 81
+frame 1282 8 $D0:A0C1 1F
+tick 1282
+thread 1282 8 loopCount=05
+dispatch 1283 8 $D0:A0C2 8A
+dispatch 1283 8 $D0:A0BE 81
+frame 1283 8 $D0:A0C1 1F
+tick 1283
+thread 1283 8 loopCount=04
+dispatch 1284 8 $D0:A0C2 8A
+dispatch 1284 8 $D0:A0BE 81
+frame 1284 8 $D0:A0C1 1F
+tick 1284
+thread 1284 8 loopCount=03
+dispatch 1285 8 $D0:A0C2 8A
+dispatch 1285 8 $D0:A0BE 81
+frame 1285 8 $D0:A0C1 1F
+tick 1285
+thread 1285 8 loopCount=02
+dispatch 1286 8 $D0:A0C2 8A
+dispatch 1286 8 $D0:A0BE 81
+frame 1286 8 $D0:A0C1 1F
+tick 1286
+thread 1286 8 loopCount=01
+dispatch 1287 8 $D0:A0C2 8A
+dispatch 1287 8 $D0:A0BE 81
+frame 1287 8 $D0:A0C1 1F
+tick 1287
+thread 1287 8 loopCount=00
+dispatch 1288 8 $D0:A0C2 8A
+dispatch 1288 8 $D0:A0C3 81
+stop 1288 8
+tick 1288
+thread 1288 8 shown=00 active=00
+tick 1289
+tick 1290
+tick 1291
+tick 1292
+tick 1293
+tick 1294
+tick 1295
+tick 1296
+tick 1297
+tick 1298
+tick 1299
+tick 1300
+tick 1301
+tick 1302
+tick 1303
+tick 1304
+tick 1305
+tick 1306
+tick 1307
+tick 1308
+tick 1309
+tick 1310
+tick 1311
+tick 1312
+tick 1313
+tick 1314
+tick 1315
+tick 1316
+tick 1317
+tick 1318
+tick 1319
+tick 1320
+tick 1321
+tick 1322
+tick 1323
+tick 1324
+tick 1325
+tick 1326
+tick 1327
+tick 1328
+tick 1329
+tick 1330
+tick 1331
+tick 1332
+tick 1333
+tick 1334
+tick 1335
+tick 1336
+tick 1337
+tick 1338
+tick 1339
+tick 1340
+tick 1341
+tick 1342
+tick 1343
+tick 1344
+tick 1345
+tick 1346
+tick 1347
+tick 1348
+tick 1349
+tick 1350
+tick 1351
+tick 1352
+tick 1353
+tick 1354
+tick 1355
+tick 1356
+tick 1357
+tick 1358
+tick 1359
+tick 1360
+tick 1361
+tick 1362
+tick 1363
+tick 1364
+tick 1365
+tick 1366
+tick 1367
+tick 1368
+tick 1369
+tick 1370
+tick 1371
+tick 1372
+tick 1373
+tick 1374
+tick 1375
+tick 1376
+tick 1377
+tick 1378
+thread 1378 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 xOffset=0000 yOffset=0000 targetWidth=00 targetHeight=00 flag=00 palette=00 work4=00 vectorX=00 vectorPosition=0000 vectorAngle=00 vectorMagnitude=0000
+thread 1378 8 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 loopStart=0000 frameOffsetCounter=00 xOffset=0000 targetWidth=00 targetHeight=00 flag=00 palette=00 vectorX=00 vectorPosition=0000 vectorMagnitude=0000
+start 1379 0 $D0:A0C9
+dispatch 1379 0 $D0:A0C9 81
+dispatch 1379 0 $D0:A0CC D2
+dispatch 1379 0 $D0:A0CF E7
+dispatch 1379 0 $D0:A0D0 C7
+frame 1379 0 $D0:A0D2 1F
+tick 1379
+thread 1379 0 shown=01 spriteX=C900 spriteY=4000 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=D3A0D0 speed=01 frameCounter=01 graphicIndex=40 x=C900 y=4000 attackerX=C900 attackerY=4000 targetX=C800 targetY=8000 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06 vectorX=28 vectorPosition=28FF vectorAngle=01 vectorMagnitude=0128
+dispatch 1380 0 $D0:A0D3 E5
+frame 1380 0 $D0:A0D2 1F
+tick 1380
+thread 1380 0 spriteY=4100 yOffset=0100 work4=01 vectorX=27
+dispatch 1381 0 $D0:A0D3 E5
+frame 1381 0 $D0:A0D2 1F
+tick 1381
+thread 1381 0 spriteY=4200 yOffset=0200 work4=02 vectorX=26
+dispatch 1382 0 $D0:A0D3 E5
+frame 1382 0 $D0:A0D2 1F
+tick 1382
+thread 1382 0 spriteY=4300 yOffset=0300 work4=03 vectorX=25
+dispatch 1383 0 $D0:A0D3 E5
+frame 1383 0 $D0:A0D2 1F
+tick 1383
+thread 1383 0 spriteY=4400 yOffset=0400 work4=04 vectorX=24
+dispatch 1384 0 $D0:A0D3 E5
+frame 1384 0 $D0:A0D2 1F
+tick 1384
+thread 1384 0 spriteY=4500 yOffset=0500 work4=05 vectorX=23
+dispatch 1385 0 $D0:A0D3 E5
+frame 1385 0 $D0:A0D2 1F
+tick 1385
+thread 1385 0 spriteY=4600 yOffset=0600 work4=06 vectorX=22
+dispatch 1386 0 $D0:A0D3 E5
+frame 1386 0 $D0:A0D2 1F
+tick 1386
+thread 1386 0 spriteY=4700 yOffset=0700 work4=07 vectorX=21
+dispatch 1387 0 $D0:A0D3 E5
+frame 1387 0 $D0:A0D2 1F
+tick 1387
+thread 1387 0 spriteY=4800 yOffset=0800 work4=08 vectorX=20
+dispatch 1388 0 $D0:A0D3 E5
+frame 1388 0 $D0:A0D2 1F
+tick 1388
+thread 1388 0 spriteY=4900 yOffset=0900 work4=09 vectorX=1F
+dispatch 1389 0 $D0:A0D3 E5
+frame 1389 0 $D0:A0D2 1F
+tick 1389
+thread 1389 0 spriteY=4A00 yOffset=0A00 work4=0A vectorX=1E
+dispatch 1390 0 $D0:A0D3 E5
+frame 1390 0 $D0:A0D2 1F
+tick 1390
+thread 1390 0 spriteY=4B00 yOffset=0B00 work4=0B vectorX=1D
+dispatch 1391 0 $D0:A0D3 E5
+frame 1391 0 $D0:A0D2 1F
+tick 1391
+thread 1391 0 spriteY=4C00 yOffset=0C00 work4=0C vectorX=1C
+dispatch 1392 0 $D0:A0D3 E5
+frame 1392 0 $D0:A0D2 1F
+tick 1392
+thread 1392 0 spriteY=4D00 yOffset=0D00 work4=0D vectorX=1B
+dispatch 1393 0 $D0:A0D3 E5
+frame 1393 0 $D0:A0D2 1F
+tick 1393
+thread 1393 0 spriteY=4E00 yOffset=0E00 work4=0E vectorX=1A
+dispatch 1394 0 $D0:A0D3 E5
+frame 1394 0 $D0:A0D2 1F
+tick 1394
+thread 1394 0 spriteY=4F00 yOffset=0F00 work4=0F vectorX=19
+dispatch 1395 0 $D0:A0D3 E5
+frame 1395 0 $D0:A0D2 1F
+tick 1395
+thread 1395 0 spriteY=5000 yOffset=1000 work4=10 vectorX=18
+dispatch 1396 0 $D0:A0D3 E5
+frame 1396 0 $D0:A0D2 1F
+tick 1396
+thread 1396 0 spriteY=5100 yOffset=1100 work4=11 vectorX=17
+dispatch 1397 0 $D0:A0D3 E5
+frame 1397 0 $D0:A0D2 1F
+tick 1397
+thread 1397 0 spriteY=5200 yOffset=1200 work4=12 vectorX=16
+dispatch 1398 0 $D0:A0D3 E5
+frame 1398 0 $D0:A0D2 1F
+tick 1398
+thread 1398 0 spriteY=5300 yOffset=1300 work4=13 vectorX=15
+dispatch 1399 0 $D0:A0D3 E5
+frame 1399 0 $D0:A0D2 1F
+tick 1399
+thread 1399 0 spriteY=5400 yOffset=1400 work4=14 vectorX=14
+dispatch 1400 0 $D0:A0D3 E5
+frame 1400 0 $D0:A0D2 1F
+tick 1400
+thread 1400 0 spriteY=5500 yOffset=1500 work4=15 vectorX=13
+dispatch 1401 0 $D0:A0D3 E5
+frame 1401 0 $D0:A0D2 1F
+tick 1401
+thread 1401 0 spriteY=5600 yOffset=1600 work4=16 vectorX=12
+dispatch 1402 0 $D0:A0D3 E5
+frame 1402 0 $D0:A0D2 1F
+tick 1402
+thread 1402 0 spriteY=5700 yOffset=1700 work4=17 vectorX=11
+dispatch 1403 0 $D0:A0D3 E5
+frame 1403 0 $D0:A0D2 1F
+tick 1403
+thread 1403 0 spriteY=5800 yOffset=1800 work4=18 vectorX=10
+dispatch 1404 0 $D0:A0D3 E5
+frame 1404 0 $D0:A0D2 1F
+tick 1404
+thread 1404 0 spriteY=5900 yOffset=1900 work4=19 vectorX=0F
+dispatch 1405 0 $D0:A0D3 E5
+frame 1405 0 $D0:A0D2 1F
+tick 1405
+thread 1405 0 spriteY=5A00 yOffset=1A00 work4=1A vectorX=0E
+dispatch 1406 0 $D0:A0D3 E5
+frame 1406 0 $D0:A0D2 1F
+tick 1406
+thread 1406 0 spriteY=5B00 yOffset=1B00 work4=1B vectorX=0D
+dispatch 1407 0 $D0:A0D3 E5
+frame 1407 0 $D0:A0D2 1F
+tick 1407
+thread 1407 0 spriteY=5C00 yOffset=1C00 work4=1C vectorX=0C
+dispatch 1408 0 $D0:A0D3 E5
+frame 1408 0 $D0:A0D2 1F
+tick 1408
+thread 1408 0 spriteY=5D00 yOffset=1D00 work4=1D vectorX=0B
+dispatch 1409 0 $D0:A0D3 E5
+frame 1409 0 $D0:A0D2 1F
+tick 1409
+thread 1409 0 spriteY=5E00 yOffset=1E00 work4=1E vectorX=0A
+dispatch 1410 0 $D0:A0D3 E5
+frame 1410 0 $D0:A0D2 1F
+tick 1410
+thread 1410 0 spriteY=5F00 yOffset=1F00 work4=1F vectorX=09
+dispatch 1411 0 $D0:A0D3 E5
+frame 1411 0 $D0:A0D2 1F
+tick 1411
+thread 1411 0 spriteY=6000 yOffset=2000 work4=20 vectorX=08
+dispatch 1412 0 $D0:A0D3 E5
+frame 1412 0 $D0:A0D2 1F
+tick 1412
+thread 1412 0 spriteY=6100 yOffset=2100 work4=21 vectorX=07
+dispatch 1413 0 $D0:A0D3 E5
+frame 1413 0 $D0:A0D2 1F
+tick 1413
+thread 1413 0 spriteY=6200 yOffset=2200 work4=22 vectorX=06
+dispatch 1414 0 $D0:A0D3 E5
+frame 1414 0 $D0:A0D2 1F
+tick 1414
+thread 1414 0 spriteY=6300 yOffset=2300 work4=23 vectorX=05
+dispatch 1415 0 $D0:A0D3 E5
+frame 1415 0 $D0:A0D2 1F
+tick 1415
+thread 1415 0 spriteY=6400 yOffset=2400 work4=24 vectorX=04
+dispatch 1416 0 $D0:A0D3 E5
+frame 1416 0 $D0:A0D2 1F
+tick 1416
+thread 1416 0 spriteY=6500 yOffset=2500 work4=25 vectorX=03
+dispatch 1417 0 $D0:A0D3 E5
+frame 1417 0 $D0:A0D2 1F
+tick 1417
+thread 1417 0 spriteY=6600 yOffset=2600 work4=26 vectorX=02
+dispatch 1418 0 $D0:A0D3 E5
+frame 1418 0 $D0:A0D2 1F
+tick 1418
+thread 1418 0 spriteY=6700 yOffset=2700 work4=27 vectorX=01
+dispatch 1419 0 $D0:A0D3 E5
+frame 1419 0 $D0:A0D2 1F
+tick 1419
+thread 1419 0 spriteX=C800 spriteY=6800 xOffset=FFFF yOffset=2800 work4=00 vectorX=00
+dispatch 1420 0 $D0:A0D3 E5
+dispatch 1420 0 $D0:A0D7 C7
+dispatch 1420 0 $D0:A0D9 81
+stop 1420 0
+tick 1420
+thread 1420 0 shown=00 active=00 attackerX=C800 attackerY=7500 yOffset=2900 work4=01 vectorX=28
+tick 1421
+tick 1422
+tick 1423
+tick 1424
+tick 1425
+tick 1426
+tick 1427
+tick 1428
+tick 1429
+tick 1430
+tick 1431
+tick 1432
+tick 1433
+tick 1434
+tick 1435
+tick 1436
+tick 1437
+tick 1438
+tick 1439
+tick 1440
+tick 1441
+tick 1442
+tick 1443
+tick 1444
+tick 1445
+tick 1446
+tick 1447
+tick 1448
+tick 1449
+tick 1450
+tick 1451
+tick 1452
+tick 1453
+tick 1454
+tick 1455
+tick 1456
+tick 1457
+tick 1458
+tick 1459
+tick 1460
+tick 1461
+tick 1462
+tick 1463
+tick 1464
+tick 1465
+tick 1466
+tick 1467
+tick 1468
+tick 1469
+tick 1470
+tick 1471
+tick 1472
+tick 1473
+tick 1474
+tick 1475
+tick 1476
+tick 1477
+tick 1478
+tick 1479
+tick 1480
+tick 1481
+tick 1482
+tick 1483
+tick 1484
+tick 1485
+tick 1486
+tick 1487
+tick 1488
+tick 1489
+tick 1490
+tick 1491
+tick 1492
+tick 1493
+tick 1494
+tick 1495
+tick 1496
+tick 1497
+tick 1498
+tick 1499
+tick 1500
+tick 1501
+tick 1502
+tick 1503
+tick 1504
+tick 1505
+tick 1506
+tick 1507
+tick 1508
+tick 1509
+tick 1510
+tick 1511
+tick 1512
+tick 1513
+tick 1514
+tick 1515
+tick 1516
+tick 1517
+tick 1518
+tick 1519
+tick 1520
+tick 1521
+tick 1522
+tick 1523
+tick 1524
+tick 1525
+tick 1526
+tick 1527
+tick 1528
+tick 1529
+tick 1530
+tick 1531
+tick 1532
+tick 1533
+tick 1534
+tick 1535
+tick 1536
+tick 1537
+tick 1538
+tick 1539
+tick 1540
+tick 1541
+tick 1542
+tick 1543
+tick 1544
+tick 1545
+tick 1546
+tick 1547
+tick 1548
+tick 1549
+tick 1550
+tick 1551
+tick 1552
+tick 1553
+tick 1554
+tick 1555
+tick 1556
+tick 1557
+tick 1558
+tick 1559
+tick 1560
+tick 1561
+tick 1562
+tick 1563
+tick 1564
+tick 1565
+tick 1566
+tick 1567
+tick 1568
+tick 1569
+tick 1570
+tick 1571
+tick 1572
+tick 1573
+tick 1574
+tick 1575
+tick 1576
+tick 1577
+tick 1578
+tick 1579
+tick 1580
+tick 1581
+tick 1582
+tick 1583
+tick 1584
+tick 1585
+tick 1586
+thread 1586 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 xOffset=0000 yOffset=0000 targetWidth=00 targetHeight=00 flag=00 palette=00 work4=00 vectorX=00 vectorPosition=0000 vectorAngle=00 vectorMagnitude=0000
+start 1587 0 $D0:A0DF
+dispatch 1587 0 $D0:A0DF 81
+dispatch 1587 0 $D0:A0E2 D2
+dispatch 1587 0 $D0:A0E5 E7
+dispatch 1587 0 $D0:A0E6 C7
+frame 1587 0 $D0:A0E8 1F
+tick 1587
+thread 1587 0 shown=01 spriteX=A800 spriteY=4500 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=E9A0D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=A800 y=4500 attackerX=A800 attackerY=4500 targetX=9800 targetY=8000 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06 vectorX=23 vectorPosition=23FF vectorAngle=01 vectorMagnitude=1023
+dispatch 1588 0 $D0:A0E9 E5
+frame 1588 0 $D0:A0E8 1F
+tick 1588
+thread 1588 0 spriteY=4600 yOffset=0100 work4=10 vectorX=22
+dispatch 1589 0 $D0:A0E9 E5
+frame 1589 0 $D0:A0E8 1F
+tick 1589
+thread 1589 0 spriteY=4400 yOffset=FFFF work4=20 vectorX=21
+dispatch 1590 0 $D0:A0E9 E5
+frame 1590 0 $D0:A0E8 1F
+tick 1590
+thread 1590 0 spriteX=A700 spriteY=4100 xOffset=FFFF yOffset=FCFF work4=0D vectorX=20
+dispatch 1591 0 $D0:A0E9 E5
+frame 1591 0 $D0:A0E8 1F
+tick 1591
+thread 1591 0 spriteY=3F00 yOffset=FAFF work4=1D vectorX=1F
+dispatch 1592 0 $D0:A0E9 E5
+frame 1592 0 $D0:A0E8 1F
+tick 1592
+thread 1592 0 spriteX=A600 spriteY=3C00 xOffset=FEFF yOffset=F7FF work4=0A vectorX=1E
+dispatch 1593 0 $D0:A0E9 E5
+frame 1593 0 $D0:A0E8 1F
+tick 1593
+thread 1593 0 spriteY=3A00 yOffset=F5FF work4=1A vectorX=1D
+dispatch 1594 0 $D0:A0E9 E5
+frame 1594 0 $D0:A0E8 1F
+tick 1594
+thread 1594 0 spriteX=A500 spriteY=3800 xOffset=FDFF yOffset=F3FF work4=07 vectorX=1C
+dispatch 1595 0 $D0:A0E9 E5
+frame 1595 0 $D0:A0E8 1F
+tick 1595
+thread 1595 0 spriteY=3600 yOffset=F1FF work4=17 vectorX=1B
+dispatch 1596 0 $D0:A0E9 E5
+frame 1596 0 $D0:A0E8 1F
+tick 1596
+thread 1596 0 spriteX=A400 spriteY=3400 xOffset=FCFF yOffset=EFFF work4=04 vectorX=1A
+dispatch 1597 0 $D0:A0E9 E5
+frame 1597 0 $D0:A0E8 1F
+tick 1597
+thread 1597 0 spriteY=3300 yOffset=EEFF work4=14 vectorX=19
+dispatch 1598 0 $D0:A0E9 E5
+frame 1598 0 $D0:A0E8 1F
+tick 1598
+thread 1598 0 spriteX=A300 spriteY=3100 xOffset=FBFF yOffset=ECFF work4=01 vectorX=18
+dispatch 1599 0 $D0:A0E9 E5
+frame 1599 0 $D0:A0E8 1F
+tick 1599
+thread 1599 0 spriteY=3000 yOffset=EBFF work4=11 vectorX=17
+dispatch 1600 0 $D0:A0E9 E5
+frame 1600 0 $D0:A0E8 1F
+tick 1600
+thread 1600 0 spriteY=2F00 yOffset=EAFF work4=21 vectorX=16
+dispatch 1601 0 $D0:A0E9 E5
+frame 1601 0 $D0:A0E8 1F
+tick 1601
+thread 1601 0 spriteX=A200 xOffset=FAFF work4=0E vectorX=15
+dispatch 1602 0 $D0:A0E9 E5
+frame 1602 0 $D0:A0E8 1F
+tick 1602
+thread 1602 0 spriteY=2E00 yOffset=E9FF work4=1E vectorX=14
+dispatch 1603 0 $D0:A0E9 E5
+frame 1603 0 $D0:A0E8 1F
+tick 1603
+thread 1603 0 spriteX=A100 xOffset=F9FF work4=0B vectorX=13
+dispatch 1604 0 $D0:A0E9 E5
+frame 1604 0 $D0:A0E8 1F
+tick 1604
+thread 1604 0 spriteY=2F00 yOffset=EAFF work4=1B vectorX=12
+dispatch 1605 0 $D0:A0E9 E5
+frame 1605 0 $D0:A0E8 1F
+tick 1605
+thread 1605 0 spriteX=A000 spriteY=3000 xOffset=F8FF yOffset=EBFF work4=08 vectorX=11
+dispatch 1606 0 $D0:A0E9 E5
+frame 1606 0 $D0:A0E8 1F
+tick 1606
+thread 1606 0 spriteY=3100 yOffset=ECFF work4=18 vectorX=10
+dispatch 1607 0 $D0:A0E9 E5
+frame 1607 0 $D0:A0E8 1F
+tick 1607
+thread 1607 0 spriteX=9F00 spriteY=3200 xOffset=F7FF yOffset=EDFF work4=05 vectorX=0F
+dispatch 1608 0 $D0:A0E9 E5
+frame 1608 0 $D0:A0E8 1F
+tick 1608
+thread 1608 0 spriteY=3400 yOffset=EFFF work4=15 vectorX=0E
+dispatch 1609 0 $D0:A0E9 E5
+frame 1609 0 $D0:A0E8 1F
+tick 1609
+thread 1609 0 spriteX=9E00 spriteY=3600 xOffset=F6FF yOffset=F1FF work4=02 vectorX=0D
+dispatch 1610 0 $D0:A0E9 E5
+frame 1610 0 $D0:A0E8 1F
+tick 1610
+thread 1610 0 spriteY=3800 yOffset=F3FF work4=12 vectorX=0C
+dispatch 1611 0 $D0:A0E9 E5
+frame 1611 0 $D0:A0E8 1F
+tick 1611
+thread 1611 0 spriteY=3B00 yOffset=F6FF work4=22 vectorX=0B
+dispatch 1612 0 $D0:A0E9 E5
+frame 1612 0 $D0:A0E8 1F
+tick 1612
+thread 1612 0 spriteX=9D00 spriteY=3D00 xOffset=F5FF yOffset=F8FF work4=0F vectorX=0A
+dispatch 1613 0 $D0:A0E9 E5
+frame 1613 0 $D0:A0E8 1F
+tick 1613
+thread 1613 0 spriteY=4100 yOffset=FCFF work4=1F vectorX=09
+dispatch 1614 0 $D0:A0E9 E5
+frame 1614 0 $D0:A0E8 1F
+tick 1614
+thread 1614 0 spriteX=9C00 spriteY=4400 xOffset=F4FF yOffset=FFFF work4=0C vectorX=08
+dispatch 1615 0 $D0:A0E9 E5
+frame 1615 0 $D0:A0E8 1F
+tick 1615
+thread 1615 0 spriteY=4700 yOffset=0200 work4=1C vectorX=07
+dispatch 1616 0 $D0:A0E9 E5
+frame 1616 0 $D0:A0E8 1F
+tick 1616
+thread 1616 0 spriteX=9B00 spriteY=4B00 xOffset=F3FF yOffset=0600 work4=09 vectorX=06
+dispatch 1617 0 $D0:A0E9 E5
+frame 1617 0 $D0:A0E8 1F
+tick 1617
+thread 1617 0 spriteY=5000 yOffset=0B00 work4=19 vectorX=05
+dispatch 1618 0 $D0:A0E9 E5
+frame 1618 0 $D0:A0E8 1F
+tick 1618
+thread 1618 0 spriteX=9A00 spriteY=5300 xOffset=F2FF yOffset=0E00 work4=06 vectorX=04
+dispatch 1619 0 $D0:A0E9 E5
+frame 1619 0 $D0:A0E8 1F
+tick 1619
+thread 1619 0 spriteY=5800 yOffset=1300 work4=16 vectorX=03
+dispatch 1620 0 $D0:A0E9 E5
+frame 1620 0 $D0:A0E8 1F
+tick 1620
+thread 1620 0 spriteX=9900 spriteY=5D00 xOffset=F1FF yOffset=1800 work4=03 vectorX=02
+dispatch 1621 0 $D0:A0E9 E5
+frame 1621 0 $D0:A0E8 1F
+tick 1621
+thread 1621 0 spriteY=6100 yOffset=1C00 work4=13 vectorX=01
+dispatch 1622 0 $D0:A0E9 E5
+frame 1622 0 $D0:A0E8 1F
+tick 1622
+thread 1622 0 spriteX=9800 spriteY=6600 xOffset=F0FF yOffset=2100 work4=00 vectorX=00
+dispatch 1623 0 $D0:A0E9 E5
+dispatch 1623 0 $D0:A0ED C7
+dispatch 1623 0 $D0:A0EF 81
+stop 1623 0
+tick 1623
+thread 1623 0 shown=00 active=00 attackerX=9800 attackerY=7500 yOffset=2400 work4=10 vectorX=23
+tick 1624
+tick 1625
+tick 1626
+tick 1627
+tick 1628
+tick 1629
+tick 1630
+tick 1631
+tick 1632
+tick 1633
+tick 1634
+tick 1635
+tick 1636
+tick 1637
+tick 1638
+tick 1639
+tick 1640
+tick 1641
+tick 1642
+tick 1643
+tick 1644
+tick 1645
+tick 1646
+tick 1647
+tick 1648
+tick 1649
+tick 1650
+tick 1651
+tick 1652
+tick 1653
+tick 1654
+tick 1655
+tick 1656
+tick 1657
+tick 1658
+tick 1659
+tick 1660
+tick 1661
+tick 1662
+tick 1663
+tick 1664
+tick 1665
+tick 1666
+tick 1667
+tick 1668
+tick 1669
+tick 1670
+tick 1671
+tick 1672
+tick 1673
+tick 1674
+tick 1675
+tick 1676
+tick 1677
+tick 1678
+tick 1679
+tick 1680
+tick 1681
+tick 1682
+tick 1683
+tick 1684
+tick 1685
+tick 1686
+tick 1687
+tick 1688
+tick 1689
+tick 1690
+tick 1691
+tick 1692
+tick 1693
+tick 1694
+tick 1695
+tick 1696
+tick 1697
+tick 1698
+tick 1699
+tick 1700
+tick 1701
+tick 1702
+tick 1703
+tick 1704
+tick 1705
+tick 1706
+tick 1707
+tick 1708
+tick 1709
+tick 1710
+tick 1711
+tick 1712
+tick 1713
+tick 1714
+tick 1715
+tick 1716
+tick 1717
+tick 1718
+tick 1719
+tick 1720
+tick 1721
+tick 1722
+tick 1723
+tick 1724
+tick 1725
+tick 1726
+tick 1727
+tick 1728
+tick 1729
+tick 1730
+tick 1731
+tick 1732
+tick 1733
+tick 1734
+tick 1735
+tick 1736
+tick 1737
+tick 1738
+tick 1739
+tick 1740
+tick 1741
+tick 1742
+tick 1743
+tick 1744
+tick 1745
+tick 1746
+tick 1747
+tick 1748
+tick 1749
+tick 1750
+tick 1751
+tick 1752
+tick 1753
+tick 1754
+tick 1755
+tick 1756
+tick 1757
+tick 1758
+tick 1759
+tick 1760
+tick 1761
+tick 1762
+tick 1763
+tick 1764
+tick 1765
+tick 1766
+tick 1767
+tick 1768
+tick 1769
+tick 1770
+tick 1771
+tick 1772
+tick 1773
+tick 1774
+tick 1775
+tick 1776
+tick 1777
+tick 1778
+tick 1779
+tick 1780
+tick 1781
+tick 1782
+tick 1783
+tick 1784
+tick 1785
+tick 1786
+tick 1787
+tick 1788
+tick 1789
+tick 1790
+tick 1791
+tick 1792
+tick 1793
+tick 1794
+thread 1794 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 xOffset=0000 yOffset=0000 targetWidth=00 targetHeight=00 flag=00 palette=00 work4=00 vectorX=00 vectorPosition=0000 vectorAngle=00 vectorMagnitude=0000
+start 1795 0 $D0:A0F5
+dispatch 1795 0 $D0:A0F5 81
+dispatch 1795 0 $D0:A0F8 89
+dispatch 1795 0 $D0:A0FA C8
+frame 1795 0 $D0:A0FC 1F
+tick 1795
+thread 1795 0 shown=01 spriteX=AF00 spriteY=6000 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=FDA0D0 speed=01 frameCounter=01 graphicIndex=40 attacker=02 target=02 x=AF00 y=6000 attackerX=AF00 attackerY=6000 targetX=AF00 targetY=6000 layerPriority=30 loopStart=F9A0 loopCount=0F frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+dispatch 1796 0 $D0:A0FD 8A
+dispatch 1796 0 $D0:A0FA C8
+frame 1796 0 $D0:A0FC 1F
+tick 1796
+thread 1796 0 loopCount=0E
+dispatch 1797 0 $D0:A0FD 8A
+dispatch 1797 0 $D0:A0FA C8
+frame 1797 0 $D0:A0FC 1F
+tick 1797
+thread 1797 0 loopCount=0D
+dispatch 1798 0 $D0:A0FD 8A
+dispatch 1798 0 $D0:A0FA C8
+frame 1798 0 $D0:A0FC 1F
+tick 1798
+thread 1798 0 loopCount=0C
+dispatch 1799 0 $D0:A0FD 8A
+dispatch 1799 0 $D0:A0FA C8
+frame 1799 0 $D0:A0FC 1F
+tick 1799
+thread 1799 0 loopCount=0B
+dispatch 1800 0 $D0:A0FD 8A
+dispatch 1800 0 $D0:A0FA C8
+frame 1800 0 $D0:A0FC 1F
+tick 1800
+thread 1800 0 loopCount=0A
+dispatch 1801 0 $D0:A0FD 8A
+dispatch 1801 0 $D0:A0FA C8
+frame 1801 0 $D0:A0FC 1F
+tick 1801
+thread 1801 0 loopCount=09
+dispatch 1802 0 $D0:A0FD 8A
+dispatch 1802 0 $D0:A0FA C8
+frame 1802 0 $D0:A0FC 1F
+tick 1802
+thread 1802 0 loopCount=08
+dispatch 1803 0 $D0:A0FD 8A
+dispatch 1803 0 $D0:A0FA C8
+frame 1803 0 $D0:A0FC 1F
+tick 1803
+thread 1803 0 loopCount=07
+dispatch 1804 0 $D0:A0FD 8A
+dispatch 1804 0 $D0:A0FA C8
+frame 1804 0 $D0:A0FC 1F
+tick 1804
+thread 1804 0 loopCount=06
+dispatch 1805 0 $D0:A0FD 8A
+dispatch 1805 0 $D0:A0FA C8
+frame 1805 0 $D0:A0FC 1F
+tick 1805
+thread 1805 0 loopCount=05
+dispatch 1806 0 $D0:A0FD 8A
+dispatch 1806 0 $D0:A0FA C8
+frame 1806 0 $D0:A0FC 1F
+tick 1806
+thread 1806 0 loopCount=04
+dispatch 1807 0 $D0:A0FD 8A
+dispatch 1807 0 $D0:A0FA C8
+frame 1807 0 $D0:A0FC 1F
+tick 1807
+thread 1807 0 loopCount=03
+dispatch 1808 0 $D0:A0FD 8A
+dispatch 1808 0 $D0:A0FA C8
+frame 1808 0 $D0:A0FC 1F
+tick 1808
+thread 1808 0 loopCount=02
+dispatch 1809 0 $D0:A0FD 8A
+dispatch 1809 0 $D0:A0FA C8
+frame 1809 0 $D0:A0FC 1F
+tick 1809
+thread 1809 0 loopCount=01
+dispatch 1810 0 $D0:A0FD 8A
+dispatch 1810 0 $D0:A0FA C8
+frame 1810 0 $D0:A0FC 1F
+tick 1810
+thread 1810 0 loopCount=00
+dispatch 1811 0 $D0:A0FD 8A
+dispatch 1811 0 $D0:A0FE 81
+stop 1811 0
+tick 1811
+thread 1811 0 shown=00 active=00
+tick 1812
+tick 1813
+tick 1814
+tick 1815
+tick 1816
+tick 1817
+tick 1818
+tick 1819
+tick 1820
+tick 1821
+tick 1822
+tick 1823
+tick 1824
+tick 1825
+tick 1826
+tick 1827
+tick 1828
+tick 1829
+tick 1830
+tick 1831
+tick 1832
+tick 1833
+tick 1834
+tick 1835
+tick 1836
+tick 1837
+tick 1838
+tick 1839
+tick 1840
+tick 1841
+tick 1842
+tick 1843
+tick 1844
+tick 1845
+tick 1846
+tick 1847
+tick 1848
+tick 1849
+tick 1850
+tick 1851
+tick 1852
+tick 1853
+tick 1854
+tick 1855
+tick 1856
+tick 1857
+tick 1858
+thread 1858 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 loopStart=0000 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+start 1859 0 $D0:A104
+dispatch 1859 0 $D0:A104 81
+dispatch 1859 0 $D0:A107 89
+dispatch 1859 0 $D0:A109 C8
+frame 1859 0 $D0:A10B 1F
+tick 1859
+thread 1859 0 shown=01 spriteX=AF00 spriteY=6000 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=0CA1D0 speed=01 frameCounter=01 graphicIndex=40 attacker=02 target=02 x=AF00 y=6000 attackerX=AF00 attackerY=6000 targetX=AF00 targetY=6000 layerPriority=30 loopStart=08A1 loopCount=0F frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+dispatch 1860 0 $D0:A10C 8A
+dispatch 1860 0 $D0:A109 C8
+frame 1860 0 $D0:A10B 1F
+tick 1860
+thread 1860 0 loopCount=0E
+dispatch 1861 0 $D0:A10C 8A
+dispatch 1861 0 $D0:A109 C8
+frame 1861 0 $D0:A10B 1F
+tick 1861
+thread 1861 0 loopCount=0D
+dispatch 1862 0 $D0:A10C 8A
+dispatch 1862 0 $D0:A109 C8
+frame 1862 0 $D0:A10B 1F
+tick 1862
+thread 1862 0 loopCount=0C
+dispatch 1863 0 $D0:A10C 8A
+dispatch 1863 0 $D0:A109 C8
+frame 1863 0 $D0:A10B 1F
+tick 1863
+thread 1863 0 loopCount=0B
+dispatch 1864 0 $D0:A10C 8A
+dispatch 1864 0 $D0:A109 C8
+frame 1864 0 $D0:A10B 1F
+tick 1864
+thread 1864 0 loopCount=0A
+dispatch 1865 0 $D0:A10C 8A
+dispatch 1865 0 $D0:A109 C8
+frame 1865 0 $D0:A10B 1F
+tick 1865
+thread 1865 0 loopCount=09
+dispatch 1866 0 $D0:A10C 8A
+dispatch 1866 0 $D0:A109 C8
+frame 1866 0 $D0:A10B 1F
+tick 1866
+thread 1866 0 loopCount=08
+dispatch 1867 0 $D0:A10C 8A
+dispatch 1867 0 $D0:A109 C8
+frame 1867 0 $D0:A10B 1F
+tick 1867
+thread 1867 0 loopCount=07
+dispatch 1868 0 $D0:A10C 8A
+dispatch 1868 0 $D0:A109 C8
+frame 1868 0 $D0:A10B 1F
+tick 1868
+thread 1868 0 loopCount=06
+dispatch 1869 0 $D0:A10C 8A
+dispatch 1869 0 $D0:A109 C8
+frame 1869 0 $D0:A10B 1F
+tick 1869
+thread 1869 0 loopCount=05
+dispatch 1870 0 $D0:A10C 8A
+dispatch 1870 0 $D0:A109 C8
+frame 1870 0 $D0:A10B 1F
+tick 1870
+thread 1870 0 loopCount=04
+dispatch 1871 0 $D0:A10C 8A
+dispatch 1871 0 $D0:A109 C8
+frame 1871 0 $D0:A10B 1F
+tick 1871
+thread 1871 0 loopCount=03
+dispatch 1872 0 $D0:A10C 8A
+dispatch 1872 0 $D0:A109 C8
+frame 1872 0 $D0:A10B 1F
+tick 1872
+thread 1872 0 loopCount=02
+dispatch 1873 0 $D0:A10C 8A
+dispatch 1873 0 $D0:A109 C8
+frame 1873 0 $D0:A10B 1F
+tick 1873
+thread 1873 0 loopCount=01
+dispatch 1874 0 $D0:A10C 8A
+dispatch 1874 0 $D0:A109 C8
+frame 1874 0 $D0:A10B 1F
+tick 1874
+thread 1874 0 loopCount=00
+dispatch 1875 0 $D0:A10C 8A
+dispatch 1875 0 $D0:A10D 81
+stop 1875 0
+tick 1875
+thread 1875 0 shown=00 active=00
+tick 1876
+tick 1877
+tick 1878
+tick 1879
+tick 1880
+tick 1881
+tick 1882
+tick 1883
+tick 1884
+tick 1885
+tick 1886
+tick 1887
+tick 1888
+tick 1889
+tick 1890
+tick 1891
+tick 1892
+tick 1893
+tick 1894
+tick 1895
+tick 1896
+tick 1897
+tick 1898
+tick 1899
+tick 1900
+tick 1901
+tick 1902
+tick 1903
+tick 1904
+tick 1905
+tick 1906
+tick 1907
+tick 1908
+tick 1909
+tick 1910
+tick 1911
+tick 1912
+tick 1913
+tick 1914
+tick 1915
+tick 1916
+tick 1917
+tick 1918
+tick 1919
+tick 1920
+tick 1921
+tick 1922
+thread 1922 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 loopStart=0000 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+start 1923 0 $D0:A1A6
+start 1923 8 $D0:A1A6
+start 1923 16 $D0:A14F
+dispatch 1923 0 $D0:A1A6 81
+stop 1923 0
+dispatch 1923 8 $D0:A1A6 81
+stop 1923 8
+dispatch 1923 16 $D0:A14F 81
+dispatch 1923 16 $D0:A152 D2
+dispatch 1923 16 $D0:A155 E7
+dispatch 1923 16 $D0:A156 C7
+frame 1923 16 $D0:A158 1F
+tick 1923
+thread 1923 0 frameWidth=01 frameHeight=01 script=A6A1D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=9800 y=6900 attackerX=9800 attackerY=6900 targetX=9800 targetY=6900 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+thread 1923 8 frameWidth=01 frameHeight=01 script=A6A1D0 speed=01 frameCounter=01 graphicIndex=40 x=C800 y=6900 attackerX=C800 attackerY=6900 targetX=C800 targetY=6900 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+thread 1923 16 shown=01 spriteX=AF00 spriteY=6000 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=59A1D0 speed=01 frameCounter=01 graphicIndex=40 attacker=02 target=02 x=AF00 y=6000 attackerX=AF00 attackerY=6000 targetX=C000 targetY=6000 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06 vectorX=18 vectorPosition=1801 vectorAngle=FF vectorMagnitude=1118
+dispatch 1924 16 $D0:A159 E5
+frame 1924 16 $D0:A158 1F
+tick 1924
+thread 1924 16 spriteY=5F00 yOffset=FFFF work4=11 vectorX=17
+dispatch 1925 16 $D0:A159 E5
+frame 1925 16 $D0:A158 1F
+tick 1925
+thread 1925 16 spriteX=B000 spriteY=5E00 xOffset=0100 yOffset=FEFF work4=0A vectorX=16
+dispatch 1926 16 $D0:A159 E5
+frame 1926 16 $D0:A158 1F
+tick 1926
+thread 1926 16 spriteX=B100 spriteY=5D00 xOffset=0200 yOffset=FDFF work4=03 vectorX=15
+dispatch 1927 16 $D0:A159 E5
+frame 1927 16 $D0:A158 1F
+tick 1927
+thread 1927 16 spriteY=5C00 yOffset=FCFF work4=14 vectorX=14
+dispatch 1928 16 $D0:A159 E5
+frame 1928 16 $D0:A158 1F
+tick 1928
+thread 1928 16 spriteX=B200 spriteY=5B00 xOffset=0300 yOffset=FBFF work4=0D vectorX=13
+dispatch 1929 16 $D0:A159 E5
+frame 1929 16 $D0:A158 1F
+tick 1929
+thread 1929 16 spriteX=B300 spriteY=5A00 xOffset=0400 yOffset=FAFF work4=06 vectorX=12
+dispatch 1930 16 $D0:A159 E5
+frame 1930 16 $D0:A158 1F
+tick 1930
+thread 1930 16 spriteY=5900 yOffset=F9FF work4=17 vectorX=11
+dispatch 1931 16 $D0:A159 E5
+frame 1931 16 $D0:A158 1F
+tick 1931
+thread 1931 16 spriteX=B400 spriteY=5800 xOffset=0500 yOffset=F8FF work4=10 vectorX=10
+dispatch 1932 16 $D0:A159 E5
+frame 1932 16 $D0:A158 1F
+tick 1932
+thread 1932 16 spriteX=B500 spriteY=5700 xOffset=0600 yOffset=F7FF work4=09 vectorX=0F
+dispatch 1933 16 $D0:A159 E5
+frame 1933 16 $D0:A158 1F
+tick 1933
+thread 1933 16 spriteX=B600 spriteY=5600 xOffset=0700 yOffset=F6FF work4=02 vectorX=0E
+dispatch 1934 16 $D0:A159 E5
+frame 1934 16 $D0:A158 1F
+tick 1934
+thread 1934 16 spriteY=5500 yOffset=F5FF work4=13 vectorX=0D
+dispatch 1935 16 $D0:A159 E5
+frame 1935 16 $D0:A158 1F
+tick 1935
+thread 1935 16 spriteX=B700 spriteY=5400 xOffset=0800 yOffset=F4FF work4=0C vectorX=0C
+dispatch 1936 16 $D0:A159 E5
+frame 1936 16 $D0:A158 1F
+tick 1936
+thread 1936 16 spriteX=B800 spriteY=5300 xOffset=0900 yOffset=F3FF work4=05 vectorX=0B
+dispatch 1937 16 $D0:A159 E5
+frame 1937 16 $D0:A158 1F
+tick 1937
+thread 1937 16 spriteY=5200 yOffset=F2FF work4=16 vectorX=0A
+dispatch 1938 16 $D0:A159 E5
+frame 1938 16 $D0:A158 1F
+tick 1938
+thread 1938 16 spriteX=B900 spriteY=5100 xOffset=0A00 yOffset=F1FF work4=0F vectorX=09
+dispatch 1939 16 $D0:A159 E5
+frame 1939 16 $D0:A158 1F
+tick 1939
+thread 1939 16 spriteX=BA00 spriteY=5000 xOffset=0B00 yOffset=F0FF work4=08 vectorX=08
+dispatch 1940 16 $D0:A159 E5
+frame 1940 16 $D0:A158 1F
+tick 1940
+thread 1940 16 spriteX=BB00 spriteY=4F00 xOffset=0C00 yOffset=EFFF work4=01 vectorX=07
+dispatch 1941 16 $D0:A159 E5
+frame 1941 16 $D0:A158 1F
+tick 1941
+thread 1941 16 spriteY=4E00 yOffset=EEFF work4=12 vectorX=06
+dispatch 1942 16 $D0:A159 E5
+frame 1942 16 $D0:A158 1F
+tick 1942
+thread 1942 16 spriteX=BC00 spriteY=4D00 xOffset=0D00 yOffset=EDFF work4=0B vectorX=05
+dispatch 1943 16 $D0:A159 E5
+frame 1943 16 $D0:A158 1F
+tick 1943
+thread 1943 16 spriteX=BD00 spriteY=4C00 xOffset=0E00 yOffset=ECFF work4=04 vectorX=04
+dispatch 1944 16 $D0:A159 E5
+frame 1944 16 $D0:A158 1F
+tick 1944
+thread 1944 16 spriteY=4B00 yOffset=EBFF work4=15 vectorX=03
+dispatch 1945 16 $D0:A159 E5
+frame 1945 16 $D0:A158 1F
+tick 1945
+thread 1945 16 spriteX=BE00 spriteY=4A00 xOffset=0F00 yOffset=EAFF work4=0E vectorX=02
+dispatch 1946 16 $D0:A159 E5
+frame 1946 16 $D0:A158 1F
+tick 1946
+thread 1946 16 spriteX=BF00 spriteY=4900 xOffset=1000 yOffset=E9FF work4=07 vectorX=01
+dispatch 1947 16 $D0:A159 E5
+frame 1947 16 $D0:A158 1F
+tick 1947
+thread 1947 16 spriteX=C000 spriteY=4800 xOffset=1100 yOffset=E8FF work4=00 vectorX=00
+dispatch 1948 16 $D0:A159 E5
+dispatch 1948 16 $D0:A15D C7
+dispatch 1948 16 $D0:A15F 89
+dispatch 1948 16 $D0:A161 81
+frame 1948 16 $D0:A164 1F
+tick 1948
+thread 1948 16 spriteY=4700 script=65A1D0 attackerX=C000 attackerY=5300 loopStart=60A1 loopCount=1F yOffset=E7FF work4=11 vectorX=18
+frame 1949 16 $D0:A165 1F
+tick 1949
+thread 1949 16 script=66A1D0
+dispatch 1950 16 $D0:A166 8A
+dispatch 1950 16 $D0:A161 81
+frame 1950 16 $D0:A164 1F
+tick 1950
+thread 1950 16 script=65A1D0 loopCount=1E
+frame 1951 16 $D0:A165 1F
+tick 1951
+thread 1951 16 script=66A1D0
+dispatch 1952 16 $D0:A166 8A
+dispatch 1952 16 $D0:A161 81
+frame 1952 16 $D0:A164 1F
+tick 1952
+thread 1952 16 script=65A1D0 loopCount=1D
+frame 1953 16 $D0:A165 1F
+tick 1953
+thread 1953 16 script=66A1D0
+dispatch 1954 16 $D0:A166 8A
+dispatch 1954 16 $D0:A161 81
+frame 1954 16 $D0:A164 1F
+tick 1954
+thread 1954 16 script=65A1D0 loopCount=1C
+frame 1955 16 $D0:A165 1F
+tick 1955
+thread 1955 16 script=66A1D0
+dispatch 1956 16 $D0:A166 8A
+dispatch 1956 16 $D0:A161 81
+frame 1956 16 $D0:A164 1F
+tick 1956
+thread 1956 16 script=65A1D0 loopCount=1B
+frame 1957 16 $D0:A165 1F
+tick 1957
+thread 1957 16 script=66A1D0
+dispatch 1958 16 $D0:A166 8A
+dispatch 1958 16 $D0:A161 81
+frame 1958 16 $D0:A164 1F
+tick 1958
+thread 1958 16 script=65A1D0 loopCount=1A
+frame 1959 16 $D0:A165 1F
+tick 1959
+thread 1959 16 script=66A1D0
+dispatch 1960 16 $D0:A166 8A
+dispatch 1960 16 $D0:A161 81
+frame 1960 16 $D0:A164 1F
+tick 1960
+thread 1960 16 script=65A1D0 loopCount=19
+frame 1961 16 $D0:A165 1F
+tick 1961
+thread 1961 16 script=66A1D0
+dispatch 1962 16 $D0:A166 8A
+dispatch 1962 16 $D0:A161 81
+frame 1962 16 $D0:A164 1F
+tick 1962
+thread 1962 16 script=65A1D0 loopCount=18
+frame 1963 16 $D0:A165 1F
+tick 1963
+thread 1963 16 script=66A1D0
+dispatch 1964 16 $D0:A166 8A
+dispatch 1964 16 $D0:A161 81
+frame 1964 16 $D0:A164 1F
+tick 1964
+thread 1964 16 script=65A1D0 loopCount=17
+frame 1965 16 $D0:A165 1F
+tick 1965
+thread 1965 16 script=66A1D0
+dispatch 1966 16 $D0:A166 8A
+dispatch 1966 16 $D0:A161 81
+frame 1966 16 $D0:A164 1F
+tick 1966
+thread 1966 16 script=65A1D0 loopCount=16
+frame 1967 16 $D0:A165 1F
+tick 1967
+thread 1967 16 script=66A1D0
+dispatch 1968 16 $D0:A166 8A
+dispatch 1968 16 $D0:A161 81
+frame 1968 16 $D0:A164 1F
+tick 1968
+thread 1968 16 script=65A1D0 loopCount=15
+frame 1969 16 $D0:A165 1F
+tick 1969
+thread 1969 16 script=66A1D0
+dispatch 1970 16 $D0:A166 8A
+dispatch 1970 16 $D0:A161 81
+frame 1970 16 $D0:A164 1F
+tick 1970
+thread 1970 16 script=65A1D0 loopCount=14
+frame 1971 16 $D0:A165 1F
+tick 1971
+thread 1971 16 script=66A1D0
+dispatch 1972 16 $D0:A166 8A
+dispatch 1972 16 $D0:A161 81
+frame 1972 16 $D0:A164 1F
+tick 1972
+thread 1972 16 script=65A1D0 loopCount=13
+frame 1973 16 $D0:A165 1F
+tick 1973
+thread 1973 16 script=66A1D0
+dispatch 1974 16 $D0:A166 8A
+dispatch 1974 16 $D0:A161 81
+frame 1974 16 $D0:A164 1F
+tick 1974
+thread 1974 16 script=65A1D0 loopCount=12
+frame 1975 16 $D0:A165 1F
+tick 1975
+thread 1975 16 script=66A1D0
+dispatch 1976 16 $D0:A166 8A
+dispatch 1976 16 $D0:A161 81
+frame 1976 16 $D0:A164 1F
+tick 1976
+thread 1976 16 script=65A1D0 loopCount=11
+frame 1977 16 $D0:A165 1F
+tick 1977
+thread 1977 16 script=66A1D0
+dispatch 1978 16 $D0:A166 8A
+dispatch 1978 16 $D0:A161 81
+frame 1978 16 $D0:A164 1F
+tick 1978
+thread 1978 16 script=65A1D0 loopCount=10
+frame 1979 16 $D0:A165 1F
+tick 1979
+thread 1979 16 script=66A1D0
+dispatch 1980 16 $D0:A166 8A
+dispatch 1980 16 $D0:A161 81
+frame 1980 16 $D0:A164 1F
+tick 1980
+thread 1980 16 script=65A1D0 loopCount=0F
+frame 1981 16 $D0:A165 1F
+tick 1981
+thread 1981 16 script=66A1D0
+dispatch 1982 16 $D0:A166 8A
+dispatch 1982 16 $D0:A161 81
+frame 1982 16 $D0:A164 1F
+tick 1982
+thread 1982 16 script=65A1D0 loopCount=0E
+frame 1983 16 $D0:A165 1F
+tick 1983
+thread 1983 16 script=66A1D0
+dispatch 1984 16 $D0:A166 8A
+dispatch 1984 16 $D0:A161 81
+frame 1984 16 $D0:A164 1F
+tick 1984
+thread 1984 16 script=65A1D0 loopCount=0D
+frame 1985 16 $D0:A165 1F
+tick 1985
+thread 1985 16 script=66A1D0
+dispatch 1986 16 $D0:A166 8A
+dispatch 1986 16 $D0:A161 81
+frame 1986 16 $D0:A164 1F
+tick 1986
+thread 1986 16 script=65A1D0 loopCount=0C
+frame 1987 16 $D0:A165 1F
+tick 1987
+thread 1987 16 script=66A1D0
+dispatch 1988 16 $D0:A166 8A
+dispatch 1988 16 $D0:A161 81
+frame 1988 16 $D0:A164 1F
+tick 1988
+thread 1988 16 script=65A1D0 loopCount=0B
+frame 1989 16 $D0:A165 1F
+tick 1989
+thread 1989 16 script=66A1D0
+dispatch 1990 16 $D0:A166 8A
+dispatch 1990 16 $D0:A161 81
+frame 1990 16 $D0:A164 1F
+tick 1990
+thread 1990 16 script=65A1D0 loopCount=0A
+frame 1991 16 $D0:A165 1F
+tick 1991
+thread 1991 16 script=66A1D0
+dispatch 1992 16 $D0:A166 8A
+dispatch 1992 16 $D0:A161 81
+frame 1992 16 $D0:A164 1F
+tick 1992
+thread 1992 16 script=65A1D0 loopCount=09
+frame 1993 16 $D0:A165 1F
+tick 1993
+thread 1993 16 script=66A1D0
+dispatch 1994 16 $D0:A166 8A
+dispatch 1994 16 $D0:A161 81
+frame 1994 16 $D0:A164 1F
+tick 1994
+thread 1994 16 script=65A1D0 loopCount=08
+frame 1995 16 $D0:A165 1F
+tick 1995
+thread 1995 16 script=66A1D0
+dispatch 1996 16 $D0:A166 8A
+dispatch 1996 16 $D0:A161 81
+frame 1996 16 $D0:A164 1F
+tick 1996
+thread 1996 16 script=65A1D0 loopCount=07
+frame 1997 16 $D0:A165 1F
+tick 1997
+thread 1997 16 script=66A1D0
+dispatch 1998 16 $D0:A166 8A
+dispatch 1998 16 $D0:A161 81
+frame 1998 16 $D0:A164 1F
+tick 1998
+thread 1998 16 script=65A1D0 loopCount=06
+frame 1999 16 $D0:A165 1F
+tick 1999
+thread 1999 16 script=66A1D0
+dispatch 2000 16 $D0:A166 8A
+dispatch 2000 16 $D0:A161 81
+frame 2000 16 $D0:A164 1F
+tick 2000
+thread 2000 16 script=65A1D0 loopCount=05
+frame 2001 16 $D0:A165 1F
+tick 2001
+thread 2001 16 script=66A1D0
+dispatch 2002 16 $D0:A166 8A
+dispatch 2002 16 $D0:A161 81
+frame 2002 16 $D0:A164 1F
+tick 2002
+thread 2002 16 script=65A1D0 loopCount=04
+frame 2003 16 $D0:A165 1F
+tick 2003
+thread 2003 16 script=66A1D0
+dispatch 2004 16 $D0:A166 8A
+dispatch 2004 16 $D0:A161 81
+frame 2004 16 $D0:A164 1F
+tick 2004
+thread 2004 16 script=65A1D0 loopCount=03
+frame 2005 16 $D0:A165 1F
+tick 2005
+thread 2005 16 script=66A1D0
+dispatch 2006 16 $D0:A166 8A
+dispatch 2006 16 $D0:A161 81
+frame 2006 16 $D0:A164 1F
+tick 2006
+thread 2006 16 script=65A1D0 loopCount=02
+frame 2007 16 $D0:A165 1F
+tick 2007
+thread 2007 16 script=66A1D0
+dispatch 2008 16 $D0:A166 8A
+dispatch 2008 16 $D0:A161 81
+frame 2008 16 $D0:A164 1F
+tick 2008
+thread 2008 16 script=65A1D0 loopCount=01
+frame 2009 16 $D0:A165 1F
+tick 2009
+thread 2009 16 script=66A1D0
+dispatch 2010 16 $D0:A166 8A
+dispatch 2010 16 $D0:A161 81
+frame 2010 16 $D0:A164 1F
+tick 2010
+thread 2010 16 script=65A1D0 loopCount=00
+frame 2011 16 $D0:A165 1F
+tick 2011
+thread 2011 16 script=66A1D0
+dispatch 2012 16 $D0:A166 8A
+dispatch 2012 16 $D0:A167 84
+dispatch 2012 16 $D0:A169 81
+frame 2012 16 $D0:A16C 1F
+tick 2012
+thread 2012 16 script=6DA1D0 speed=04
+frame 2013 16 $D0:A16D 1F
+tick 2013
+thread 2013 16 script=6EA1D0 frameCounter=04
+tick 2014
+thread 2014 16 frameCounter=03
+tick 2015
+thread 2015 16 frameCounter=02
+tick 2016
+thread 2016 16 frameCounter=01
+dispatch 2017 16 $D0:A16E 84
+dispatch 2017 16 $D0:A170 89
+dispatch 2017 16 $D0:A172 81
+frame 2017 16 $D0:A175 1F
+tick 2017
+thread 2017 16 script=76A1D0 speed=01 frameCounter=04 loopStart=71A1 loopCount=1F
+tick 2018
+thread 2018 16 frameCounter=03
+tick 2019
+thread 2019 16 frameCounter=02
+tick 2020
+thread 2020 16 frameCounter=01
+frame 2021 16 $D0:A176 1F
+tick 2021
+thread 2021 16 script=77A1D0
+dispatch 2022 16 $D0:A177 8A
+dispatch 2022 16 $D0:A172 81
+frame 2022 16 $D0:A175 1F
+tick 2022
+thread 2022 16 script=76A1D0 loopCount=1E
+frame 2023 16 $D0:A176 1F
+tick 2023
+thread 2023 16 script=77A1D0
+dispatch 2024 16 $D0:A177 8A
+dispatch 2024 16 $D0:A172 81
+frame 2024 16 $D0:A175 1F
+tick 2024
+thread 2024 16 script=76A1D0 loopCount=1D
+frame 2025 16 $D0:A176 1F
+tick 2025
+thread 2025 16 script=77A1D0
+dispatch 2026 16 $D0:A177 8A
+dispatch 2026 16 $D0:A172 81
+frame 2026 16 $D0:A175 1F
+tick 2026
+thread 2026 16 script=76A1D0 loopCount=1C
+frame 2027 16 $D0:A176 1F
+tick 2027
+thread 2027 16 script=77A1D0
+dispatch 2028 16 $D0:A177 8A
+dispatch 2028 16 $D0:A172 81
+frame 2028 16 $D0:A175 1F
+tick 2028
+thread 2028 16 script=76A1D0 loopCount=1B
+frame 2029 16 $D0:A176 1F
+tick 2029
+thread 2029 16 script=77A1D0
+dispatch 2030 16 $D0:A177 8A
+dispatch 2030 16 $D0:A172 81
+frame 2030 16 $D0:A175 1F
+tick 2030
+thread 2030 16 script=76A1D0 loopCount=1A
+frame 2031 16 $D0:A176 1F
+tick 2031
+thread 2031 16 script=77A1D0
+dispatch 2032 16 $D0:A177 8A
+dispatch 2032 16 $D0:A172 81
+frame 2032 16 $D0:A175 1F
+tick 2032
+thread 2032 16 script=76A1D0 loopCount=19
+frame 2033 16 $D0:A176 1F
+tick 2033
+thread 2033 16 script=77A1D0
+dispatch 2034 16 $D0:A177 8A
+dispatch 2034 16 $D0:A172 81
+frame 2034 16 $D0:A175 1F
+tick 2034
+thread 2034 16 script=76A1D0 loopCount=18
+frame 2035 16 $D0:A176 1F
+tick 2035
+thread 2035 16 script=77A1D0
+dispatch 2036 16 $D0:A177 8A
+dispatch 2036 16 $D0:A172 81
+frame 2036 16 $D0:A175 1F
+tick 2036
+thread 2036 16 script=76A1D0 loopCount=17
+frame 2037 16 $D0:A176 1F
+tick 2037
+thread 2037 16 script=77A1D0
+dispatch 2038 16 $D0:A177 8A
+dispatch 2038 16 $D0:A172 81
+frame 2038 16 $D0:A175 1F
+tick 2038
+thread 2038 16 script=76A1D0 loopCount=16
+frame 2039 16 $D0:A176 1F
+tick 2039
+thread 2039 16 script=77A1D0
+dispatch 2040 16 $D0:A177 8A
+dispatch 2040 16 $D0:A172 81
+frame 2040 16 $D0:A175 1F
+tick 2040
+thread 2040 16 script=76A1D0 loopCount=15
+frame 2041 16 $D0:A176 1F
+tick 2041
+thread 2041 16 script=77A1D0
+dispatch 2042 16 $D0:A177 8A
+dispatch 2042 16 $D0:A172 81
+frame 2042 16 $D0:A175 1F
+tick 2042
+thread 2042 16 script=76A1D0 loopCount=14
+frame 2043 16 $D0:A176 1F
+tick 2043
+thread 2043 16 script=77A1D0
+dispatch 2044 16 $D0:A177 8A
+dispatch 2044 16 $D0:A172 81
+frame 2044 16 $D0:A175 1F
+tick 2044
+thread 2044 16 script=76A1D0 loopCount=13
+frame 2045 16 $D0:A176 1F
+tick 2045
+thread 2045 16 script=77A1D0
+dispatch 2046 16 $D0:A177 8A
+dispatch 2046 16 $D0:A172 81
+frame 2046 16 $D0:A175 1F
+tick 2046
+thread 2046 16 script=76A1D0 loopCount=12
+frame 2047 16 $D0:A176 1F
+tick 2047
+thread 2047 16 script=77A1D0
+dispatch 2048 16 $D0:A177 8A
+dispatch 2048 16 $D0:A172 81
+frame 2048 16 $D0:A175 1F
+tick 2048
+thread 2048 16 script=76A1D0 loopCount=11
+frame 2049 16 $D0:A176 1F
+tick 2049
+thread 2049 16 script=77A1D0
+dispatch 2050 16 $D0:A177 8A
+dispatch 2050 16 $D0:A172 81
+frame 2050 16 $D0:A175 1F
+tick 2050
+thread 2050 16 script=76A1D0 loopCount=10
+frame 2051 16 $D0:A176 1F
+tick 2051
+thread 2051 16 script=77A1D0
+dispatch 2052 16 $D0:A177 8A
+dispatch 2052 16 $D0:A172 81
+frame 2052 16 $D0:A175 1F
+tick 2052
+thread 2052 16 script=76A1D0 loopCount=0F
+frame 2053 16 $D0:A176 1F
+tick 2053
+thread 2053 16 script=77A1D0
+dispatch 2054 16 $D0:A177 8A
+dispatch 2054 16 $D0:A172 81
+frame 2054 16 $D0:A175 1F
+tick 2054
+thread 2054 16 script=76A1D0 loopCount=0E
+frame 2055 16 $D0:A176 1F
+tick 2055
+thread 2055 16 script=77A1D0
+dispatch 2056 16 $D0:A177 8A
+dispatch 2056 16 $D0:A172 81
+frame 2056 16 $D0:A175 1F
+tick 2056
+thread 2056 16 script=76A1D0 loopCount=0D
+frame 2057 16 $D0:A176 1F
+tick 2057
+thread 2057 16 script=77A1D0
+dispatch 2058 16 $D0:A177 8A
+dispatch 2058 16 $D0:A172 81
+frame 2058 16 $D0:A175 1F
+tick 2058
+thread 2058 16 script=76A1D0 loopCount=0C
+frame 2059 16 $D0:A176 1F
+tick 2059
+thread 2059 16 script=77A1D0
+dispatch 2060 16 $D0:A177 8A
+dispatch 2060 16 $D0:A172 81
+frame 2060 16 $D0:A175 1F
+tick 2060
+thread 2060 16 script=76A1D0 loopCount=0B
+frame 2061 16 $D0:A176 1F
+tick 2061
+thread 2061 16 script=77A1D0
+dispatch 2062 16 $D0:A177 8A
+dispatch 2062 16 $D0:A172 81
+frame 2062 16 $D0:A175 1F
+tick 2062
+thread 2062 16 script=76A1D0 loopCount=0A
+frame 2063 16 $D0:A176 1F
+tick 2063
+thread 2063 16 script=77A1D0
+dispatch 2064 16 $D0:A177 8A
+dispatch 2064 16 $D0:A172 81
+frame 2064 16 $D0:A175 1F
+tick 2064
+thread 2064 16 script=76A1D0 loopCount=09
+frame 2065 16 $D0:A176 1F
+tick 2065
+thread 2065 16 script=77A1D0
+dispatch 2066 16 $D0:A177 8A
+dispatch 2066 16 $D0:A172 81
+frame 2066 16 $D0:A175 1F
+tick 2066
+thread 2066 16 script=76A1D0 loopCount=08
+frame 2067 16 $D0:A176 1F
+tick 2067
+thread 2067 16 script=77A1D0
+dispatch 2068 16 $D0:A177 8A
+dispatch 2068 16 $D0:A172 81
+frame 2068 16 $D0:A175 1F
+tick 2068
+thread 2068 16 script=76A1D0 loopCount=07
+frame 2069 16 $D0:A176 1F
+tick 2069
+thread 2069 16 script=77A1D0
+dispatch 2070 16 $D0:A177 8A
+dispatch 2070 16 $D0:A172 81
+frame 2070 16 $D0:A175 1F
+tick 2070
+thread 2070 16 script=76A1D0 loopCount=06
+frame 2071 16 $D0:A176 1F
+tick 2071
+thread 2071 16 script=77A1D0
+dispatch 2072 16 $D0:A177 8A
+dispatch 2072 16 $D0:A172 81
+frame 2072 16 $D0:A175 1F
+tick 2072
+thread 2072 16 script=76A1D0 loopCount=05
+frame 2073 16 $D0:A176 1F
+tick 2073
+thread 2073 16 script=77A1D0
+dispatch 2074 16 $D0:A177 8A
+dispatch 2074 16 $D0:A172 81
+frame 2074 16 $D0:A175 1F
+tick 2074
+thread 2074 16 script=76A1D0 loopCount=04
+frame 2075 16 $D0:A176 1F
+tick 2075
+thread 2075 16 script=77A1D0
+dispatch 2076 16 $D0:A177 8A
+dispatch 2076 16 $D0:A172 81
+frame 2076 16 $D0:A175 1F
+tick 2076
+thread 2076 16 script=76A1D0 loopCount=03
+frame 2077 16 $D0:A176 1F
+tick 2077
+thread 2077 16 script=77A1D0
+dispatch 2078 16 $D0:A177 8A
+dispatch 2078 16 $D0:A172 81
+frame 2078 16 $D0:A175 1F
+tick 2078
+thread 2078 16 script=76A1D0 loopCount=02
+frame 2079 16 $D0:A176 1F
+tick 2079
+thread 2079 16 script=77A1D0
+dispatch 2080 16 $D0:A177 8A
+dispatch 2080 16 $D0:A172 81
+frame 2080 16 $D0:A175 1F
+tick 2080
+thread 2080 16 script=76A1D0 loopCount=01
+frame 2081 16 $D0:A176 1F
+tick 2081
+thread 2081 16 script=77A1D0
+dispatch 2082 16 $D0:A177 8A
+dispatch 2082 16 $D0:A172 81
+frame 2082 16 $D0:A175 1F
+tick 2082
+thread 2082 16 script=76A1D0 loopCount=00
+frame 2083 16 $D0:A176 1F
+tick 2083
+thread 2083 16 script=77A1D0
+dispatch 2084 16 $D0:A177 8A
+dispatch 2084 16 $D0:A178 81
+dispatch 2084 16 $D0:A17B C7
+dispatch 2084 16 $D0:A17D E7
+dispatch 2084 16 $D0:A17E C7
+frame 2084 16 $D0:A180 1F
+tick 2084
+thread 2084 16 script=81A1D0 targetX=D300 targetY=6800 work4=00 vectorX=13 vectorPosition=1301 vectorMagnitude=1303
+dispatch 2085 16 $D0:A181 E5
+frame 2085 16 $D0:A180 1F
+tick 2085
+thread 2085 16 spriteX=B200 spriteY=6000 xOffset=0300 yOffset=0000 work4=09 vectorX=10
+dispatch 2086 16 $D0:A181 E5
+frame 2086 16 $D0:A180 1F
+tick 2086
+thread 2086 16 spriteX=B500 spriteY=5900 xOffset=0600 yOffset=F9FF work4=12 vectorX=0D
+dispatch 2087 16 $D0:A181 E5
+frame 2087 16 $D0:A180 1F
+tick 2087
+thread 2087 16 spriteX=B800 spriteY=5200 xOffset=0900 yOffset=F2FF work4=08 vectorX=0A
+dispatch 2088 16 $D0:A181 E5
+frame 2088 16 $D0:A180 1F
+tick 2088
+thread 2088 16 spriteX=BB00 spriteY=5000 xOffset=0C00 yOffset=F0FF work4=11 vectorX=07
+dispatch 2089 16 $D0:A181 E5
+frame 2089 16 $D0:A180 1F
+tick 2089
+thread 2089 16 spriteX=BE00 xOffset=0F00 work4=07 vectorX=04
+dispatch 2090 16 $D0:A181 E5
+frame 2090 16 $D0:A180 1F
+tick 2090
+thread 2090 16 spriteX=C100 spriteY=5500 xOffset=1200 yOffset=F5FF work4=10 vectorX=01
+dispatch 2091 16 $D0:A181 E5
+dispatch 2091 16 $D0:A185 C7
+dispatch 2091 16 $D0:A187 C8
+dispatch 2091 16 $D0:A189 C7
+stop 2091 16
+tick 2091
+thread 2091 16 shown=00 active=00 attackerX=D500 attackerY=5000 xOffset=1500 yOffset=FDFF work4=06 vectorX=13
+tick 2092
+tick 2093
+tick 2094
+tick 2095
+tick 2096
+tick 2097
+tick 2098
+tick 2099
+thread 2099 0 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+thread 2099 8 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+thread 2099 16 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 loopStart=0000 frameOffsetCounter=00 xOffset=0000 yOffset=0000 targetWidth=00 targetHeight=00 flag=00 palette=00 work4=00 vectorX=00 vectorPosition=0000 vectorAngle=00 vectorMagnitude=0000
+start 2100 0 $D0:A113
+start 2100 8 $D0:A113
+dispatch 2100 0 $D0:A113 89
+dispatch 2100 0 $D0:A115 81
+frame 2100 0 $D0:A118 1F
+dispatch 2100 8 $D0:A113 89
+dispatch 2100 8 $D0:A115 81
+frame 2100 8 $D0:A118 1F
+tick 2100
+thread 2100 0 shown=01 spriteX=9800 spriteY=6900 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=19A1D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=9800 y=6900 attackerX=9800 attackerY=6900 targetX=9800 targetY=6900 layerPriority=30 loopStart=14A1 loopCount=1F frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+thread 2100 8 shown=01 spriteX=C800 spriteY=6900 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=19A1D0 speed=01 frameCounter=01 graphicIndex=40 x=C800 y=6900 attackerX=C800 attackerY=6900 targetX=C800 targetY=6900 layerPriority=30 loopStart=14A1 loopCount=1F frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06
+frame 2101 0 $D0:A119 1F
+frame 2101 8 $D0:A119 1F
+tick 2101
+thread 2101 0 script=1AA1D0
+thread 2101 8 script=1AA1D0
+frame 2102 0 $D0:A11A 1F
+frame 2102 8 $D0:A11A 1F
+tick 2102
+thread 2102 0 script=1BA1D0
+thread 2102 8 script=1BA1D0
+dispatch 2103 0 $D0:A11B 8A
+dispatch 2103 0 $D0:A115 81
+frame 2103 0 $D0:A118 1F
+dispatch 2103 8 $D0:A11B 8A
+dispatch 2103 8 $D0:A115 81
+frame 2103 8 $D0:A118 1F
+tick 2103
+thread 2103 0 script=19A1D0 loopCount=1E
+thread 2103 8 script=19A1D0 loopCount=1E
+frame 2104 0 $D0:A119 1F
+frame 2104 8 $D0:A119 1F
+tick 2104
+thread 2104 0 script=1AA1D0
+thread 2104 8 script=1AA1D0
+frame 2105 0 $D0:A11A 1F
+frame 2105 8 $D0:A11A 1F
+tick 2105
+thread 2105 0 script=1BA1D0
+thread 2105 8 script=1BA1D0
+dispatch 2106 0 $D0:A11B 8A
+dispatch 2106 0 $D0:A115 81
+frame 2106 0 $D0:A118 1F
+dispatch 2106 8 $D0:A11B 8A
+dispatch 2106 8 $D0:A115 81
+frame 2106 8 $D0:A118 1F
+tick 2106
+thread 2106 0 script=19A1D0 loopCount=1D
+thread 2106 8 script=19A1D0 loopCount=1D
+frame 2107 0 $D0:A119 1F
+frame 2107 8 $D0:A119 1F
+tick 2107
+thread 2107 0 script=1AA1D0
+thread 2107 8 script=1AA1D0
+frame 2108 0 $D0:A11A 1F
+frame 2108 8 $D0:A11A 1F
+tick 2108
+thread 2108 0 script=1BA1D0
+thread 2108 8 script=1BA1D0
+dispatch 2109 0 $D0:A11B 8A
+dispatch 2109 0 $D0:A115 81
+frame 2109 0 $D0:A118 1F
+dispatch 2109 8 $D0:A11B 8A
+dispatch 2109 8 $D0:A115 81
+frame 2109 8 $D0:A118 1F
+tick 2109
+thread 2109 0 script=19A1D0 loopCount=1C
+thread 2109 8 script=19A1D0 loopCount=1C
+frame 2110 0 $D0:A119 1F
+frame 2110 8 $D0:A119 1F
+tick 2110
+thread 2110 0 script=1AA1D0
+thread 2110 8 script=1AA1D0
+frame 2111 0 $D0:A11A 1F
+frame 2111 8 $D0:A11A 1F
+tick 2111
+thread 2111 0 script=1BA1D0
+thread 2111 8 script=1BA1D0
+dispatch 2112 0 $D0:A11B 8A
+dispatch 2112 0 $D0:A115 81
+frame 2112 0 $D0:A118 1F
+dispatch 2112 8 $D0:A11B 8A
+dispatch 2112 8 $D0:A115 81
+frame 2112 8 $D0:A118 1F
+tick 2112
+thread 2112 0 script=19A1D0 loopCount=1B
+thread 2112 8 script=19A1D0 loopCount=1B
+frame 2113 0 $D0:A119 1F
+frame 2113 8 $D0:A119 1F
+tick 2113
+thread 2113 0 script=1AA1D0
+thread 2113 8 script=1AA1D0
+frame 2114 0 $D0:A11A 1F
+frame 2114 8 $D0:A11A 1F
+tick 2114
+thread 2114 0 script=1BA1D0
+thread 2114 8 script=1BA1D0
+dispatch 2115 0 $D0:A11B 8A
+dispatch 2115 0 $D0:A115 81
+frame 2115 0 $D0:A118 1F
+dispatch 2115 8 $D0:A11B 8A
+dispatch 2115 8 $D0:A115 81
+frame 2115 8 $D0:A118 1F
+tick 2115
+thread 2115 0 script=19A1D0 loopCount=1A
+thread 2115 8 script=19A1D0 loopCount=1A
+frame 2116 0 $D0:A119 1F
+frame 2116 8 $D0:A119 1F
+tick 2116
+thread 2116 0 script=1AA1D0
+thread 2116 8 script=1AA1D0
+frame 2117 0 $D0:A11A 1F
+frame 2117 8 $D0:A11A 1F
+tick 2117
+thread 2117 0 script=1BA1D0
+thread 2117 8 script=1BA1D0
+dispatch 2118 0 $D0:A11B 8A
+dispatch 2118 0 $D0:A115 81
+frame 2118 0 $D0:A118 1F
+dispatch 2118 8 $D0:A11B 8A
+dispatch 2118 8 $D0:A115 81
+frame 2118 8 $D0:A118 1F
+tick 2118
+thread 2118 0 script=19A1D0 loopCount=19
+thread 2118 8 script=19A1D0 loopCount=19
+frame 2119 0 $D0:A119 1F
+frame 2119 8 $D0:A119 1F
+tick 2119
+thread 2119 0 script=1AA1D0
+thread 2119 8 script=1AA1D0
+frame 2120 0 $D0:A11A 1F
+frame 2120 8 $D0:A11A 1F
+tick 2120
+thread 2120 0 script=1BA1D0
+thread 2120 8 script=1BA1D0
+dispatch 2121 0 $D0:A11B 8A
+dispatch 2121 0 $D0:A115 81
+frame 2121 0 $D0:A118 1F
+dispatch 2121 8 $D0:A11B 8A
+dispatch 2121 8 $D0:A115 81
+frame 2121 8 $D0:A118 1F
+tick 2121
+thread 2121 0 script=19A1D0 loopCount=18
+thread 2121 8 script=19A1D0 loopCount=18
+frame 2122 0 $D0:A119 1F
+frame 2122 8 $D0:A119 1F
+tick 2122
+thread 2122 0 script=1AA1D0
+thread 2122 8 script=1AA1D0
+frame 2123 0 $D0:A11A 1F
+frame 2123 8 $D0:A11A 1F
+tick 2123
+thread 2123 0 script=1BA1D0
+thread 2123 8 script=1BA1D0
+dispatch 2124 0 $D0:A11B 8A
+dispatch 2124 0 $D0:A115 81
+frame 2124 0 $D0:A118 1F
+dispatch 2124 8 $D0:A11B 8A
+dispatch 2124 8 $D0:A115 81
+frame 2124 8 $D0:A118 1F
+tick 2124
+thread 2124 0 script=19A1D0 loopCount=17
+thread 2124 8 script=19A1D0 loopCount=17
+frame 2125 0 $D0:A119 1F
+frame 2125 8 $D0:A119 1F
+tick 2125
+thread 2125 0 script=1AA1D0
+thread 2125 8 script=1AA1D0
+frame 2126 0 $D0:A11A 1F
+frame 2126 8 $D0:A11A 1F
+tick 2126
+thread 2126 0 script=1BA1D0
+thread 2126 8 script=1BA1D0
+dispatch 2127 0 $D0:A11B 8A
+dispatch 2127 0 $D0:A115 81
+frame 2127 0 $D0:A118 1F
+dispatch 2127 8 $D0:A11B 8A
+dispatch 2127 8 $D0:A115 81
+frame 2127 8 $D0:A118 1F
+tick 2127
+thread 2127 0 script=19A1D0 loopCount=16
+thread 2127 8 script=19A1D0 loopCount=16
+frame 2128 0 $D0:A119 1F
+frame 2128 8 $D0:A119 1F
+tick 2128
+thread 2128 0 script=1AA1D0
+thread 2128 8 script=1AA1D0
+frame 2129 0 $D0:A11A 1F
+frame 2129 8 $D0:A11A 1F
+tick 2129
+thread 2129 0 script=1BA1D0
+thread 2129 8 script=1BA1D0
+dispatch 2130 0 $D0:A11B 8A
+dispatch 2130 0 $D0:A115 81
+frame 2130 0 $D0:A118 1F
+dispatch 2130 8 $D0:A11B 8A
+dispatch 2130 8 $D0:A115 81
+frame 2130 8 $D0:A118 1F
+tick 2130
+thread 2130 0 script=19A1D0 loopCount=15
+thread 2130 8 script=19A1D0 loopCount=15
+frame 2131 0 $D0:A119 1F
+frame 2131 8 $D0:A119 1F
+tick 2131
+thread 2131 0 script=1AA1D0
+thread 2131 8 script=1AA1D0
+frame 2132 0 $D0:A11A 1F
+frame 2132 8 $D0:A11A 1F
+tick 2132
+thread 2132 0 script=1BA1D0
+thread 2132 8 script=1BA1D0
+dispatch 2133 0 $D0:A11B 8A
+dispatch 2133 0 $D0:A115 81
+frame 2133 0 $D0:A118 1F
+dispatch 2133 8 $D0:A11B 8A
+dispatch 2133 8 $D0:A115 81
+frame 2133 8 $D0:A118 1F
+tick 2133
+thread 2133 0 script=19A1D0 loopCount=14
+thread 2133 8 script=19A1D0 loopCount=14
+frame 2134 0 $D0:A119 1F
+frame 2134 8 $D0:A119 1F
+tick 2134
+thread 2134 0 script=1AA1D0
+thread 2134 8 script=1AA1D0
+frame 2135 0 $D0:A11A 1F
+frame 2135 8 $D0:A11A 1F
+tick 2135
+thread 2135 0 script=1BA1D0
+thread 2135 8 script=1BA1D0
+dispatch 2136 0 $D0:A11B 8A
+dispatch 2136 0 $D0:A115 81
+frame 2136 0 $D0:A118 1F
+dispatch 2136 8 $D0:A11B 8A
+dispatch 2136 8 $D0:A115 81
+frame 2136 8 $D0:A118 1F
+tick 2136
+thread 2136 0 script=19A1D0 loopCount=13
+thread 2136 8 script=19A1D0 loopCount=13
+frame 2137 0 $D0:A119 1F
+frame 2137 8 $D0:A119 1F
+tick 2137
+thread 2137 0 script=1AA1D0
+thread 2137 8 script=1AA1D0
+frame 2138 0 $D0:A11A 1F
+frame 2138 8 $D0:A11A 1F
+tick 2138
+thread 2138 0 script=1BA1D0
+thread 2138 8 script=1BA1D0
+dispatch 2139 0 $D0:A11B 8A
+dispatch 2139 0 $D0:A115 81
+frame 2139 0 $D0:A118 1F
+dispatch 2139 8 $D0:A11B 8A
+dispatch 2139 8 $D0:A115 81
+frame 2139 8 $D0:A118 1F
+tick 2139
+thread 2139 0 script=19A1D0 loopCount=12
+thread 2139 8 script=19A1D0 loopCount=12
+frame 2140 0 $D0:A119 1F
+frame 2140 8 $D0:A119 1F
+tick 2140
+thread 2140 0 script=1AA1D0
+thread 2140 8 script=1AA1D0
+frame 2141 0 $D0:A11A 1F
+frame 2141 8 $D0:A11A 1F
+tick 2141
+thread 2141 0 script=1BA1D0
+thread 2141 8 script=1BA1D0
+dispatch 2142 0 $D0:A11B 8A
+dispatch 2142 0 $D0:A115 81
+frame 2142 0 $D0:A118 1F
+dispatch 2142 8 $D0:A11B 8A
+dispatch 2142 8 $D0:A115 81
+frame 2142 8 $D0:A118 1F
+tick 2142
+thread 2142 0 script=19A1D0 loopCount=11
+thread 2142 8 script=19A1D0 loopCount=11
+frame 2143 0 $D0:A119 1F
+frame 2143 8 $D0:A119 1F
+tick 2143
+thread 2143 0 script=1AA1D0
+thread 2143 8 script=1AA1D0
+frame 2144 0 $D0:A11A 1F
+frame 2144 8 $D0:A11A 1F
+tick 2144
+thread 2144 0 script=1BA1D0
+thread 2144 8 script=1BA1D0
+dispatch 2145 0 $D0:A11B 8A
+dispatch 2145 0 $D0:A115 81
+frame 2145 0 $D0:A118 1F
+dispatch 2145 8 $D0:A11B 8A
+dispatch 2145 8 $D0:A115 81
+frame 2145 8 $D0:A118 1F
+tick 2145
+thread 2145 0 script=19A1D0 loopCount=10
+thread 2145 8 script=19A1D0 loopCount=10
+frame 2146 0 $D0:A119 1F
+frame 2146 8 $D0:A119 1F
+tick 2146
+thread 2146 0 script=1AA1D0
+thread 2146 8 script=1AA1D0
+frame 2147 0 $D0:A11A 1F
+frame 2147 8 $D0:A11A 1F
+tick 2147
+thread 2147 0 script=1BA1D0
+thread 2147 8 script=1BA1D0
+dispatch 2148 0 $D0:A11B 8A
+dispatch 2148 0 $D0:A115 81
+frame 2148 0 $D0:A118 1F
+dispatch 2148 8 $D0:A11B 8A
+dispatch 2148 8 $D0:A115 81
+frame 2148 8 $D0:A118 1F
+tick 2148
+thread 2148 0 script=19A1D0 loopCount=0F
+thread 2148 8 script=19A1D0 loopCount=0F
+frame 2149 0 $D0:A119 1F
+frame 2149 8 $D0:A119 1F
+tick 2149
+thread 2149 0 script=1AA1D0
+thread 2149 8 script=1AA1D0
+frame 2150 0 $D0:A11A 1F
+frame 2150 8 $D0:A11A 1F
+tick 2150
+thread 2150 0 script=1BA1D0
+thread 2150 8 script=1BA1D0
+dispatch 2151 0 $D0:A11B 8A
+dispatch 2151 0 $D0:A115 81
+frame 2151 0 $D0:A118 1F
+dispatch 2151 8 $D0:A11B 8A
+dispatch 2151 8 $D0:A115 81
+frame 2151 8 $D0:A118 1F
+tick 2151
+thread 2151 0 script=19A1D0 loopCount=0E
+thread 2151 8 script=19A1D0 loopCount=0E
+frame 2152 0 $D0:A119 1F
+frame 2152 8 $D0:A119 1F
+tick 2152
+thread 2152 0 script=1AA1D0
+thread 2152 8 script=1AA1D0
+frame 2153 0 $D0:A11A 1F
+frame 2153 8 $D0:A11A 1F
+tick 2153
+thread 2153 0 script=1BA1D0
+thread 2153 8 script=1BA1D0
+dispatch 2154 0 $D0:A11B 8A
+dispatch 2154 0 $D0:A115 81
+frame 2154 0 $D0:A118 1F
+dispatch 2154 8 $D0:A11B 8A
+dispatch 2154 8 $D0:A115 81
+frame 2154 8 $D0:A118 1F
+tick 2154
+thread 2154 0 script=19A1D0 loopCount=0D
+thread 2154 8 script=19A1D0 loopCount=0D
+frame 2155 0 $D0:A119 1F
+frame 2155 8 $D0:A119 1F
+tick 2155
+thread 2155 0 script=1AA1D0
+thread 2155 8 script=1AA1D0
+frame 2156 0 $D0:A11A 1F
+frame 2156 8 $D0:A11A 1F
+tick 2156
+thread 2156 0 script=1BA1D0
+thread 2156 8 script=1BA1D0
+dispatch 2157 0 $D0:A11B 8A
+dispatch 2157 0 $D0:A115 81
+frame 2157 0 $D0:A118 1F
+dispatch 2157 8 $D0:A11B 8A
+dispatch 2157 8 $D0:A115 81
+frame 2157 8 $D0:A118 1F
+tick 2157
+thread 2157 0 script=19A1D0 loopCount=0C
+thread 2157 8 script=19A1D0 loopCount=0C
+frame 2158 0 $D0:A119 1F
+frame 2158 8 $D0:A119 1F
+tick 2158
+thread 2158 0 script=1AA1D0
+thread 2158 8 script=1AA1D0
+frame 2159 0 $D0:A11A 1F
+frame 2159 8 $D0:A11A 1F
+tick 2159
+thread 2159 0 script=1BA1D0
+thread 2159 8 script=1BA1D0
+dispatch 2160 0 $D0:A11B 8A
+dispatch 2160 0 $D0:A115 81
+frame 2160 0 $D0:A118 1F
+dispatch 2160 8 $D0:A11B 8A
+dispatch 2160 8 $D0:A115 81
+frame 2160 8 $D0:A118 1F
+tick 2160
+thread 2160 0 script=19A1D0 loopCount=0B
+thread 2160 8 script=19A1D0 loopCount=0B
+frame 2161 0 $D0:A119 1F
+frame 2161 8 $D0:A119 1F
+tick 2161
+thread 2161 0 script=1AA1D0
+thread 2161 8 script=1AA1D0
+frame 2162 0 $D0:A11A 1F
+frame 2162 8 $D0:A11A 1F
+tick 2162
+thread 2162 0 script=1BA1D0
+thread 2162 8 script=1BA1D0
+dispatch 2163 0 $D0:A11B 8A
+dispatch 2163 0 $D0:A115 81
+frame 2163 0 $D0:A118 1F
+dispatch 2163 8 $D0:A11B 8A
+dispatch 2163 8 $D0:A115 81
+frame 2163 8 $D0:A118 1F
+tick 2163
+thread 2163 0 script=19A1D0 loopCount=0A
+thread 2163 8 script=19A1D0 loopCount=0A
+frame 2164 0 $D0:A119 1F
+frame 2164 8 $D0:A119 1F
+tick 2164
+thread 2164 0 script=1AA1D0
+thread 2164 8 script=1AA1D0
+frame 2165 0 $D0:A11A 1F
+frame 2165 8 $D0:A11A 1F
+tick 2165
+thread 2165 0 script=1BA1D0
+thread 2165 8 script=1BA1D0
+dispatch 2166 0 $D0:A11B 8A
+dispatch 2166 0 $D0:A115 81
+frame 2166 0 $D0:A118 1F
+dispatch 2166 8 $D0:A11B 8A
+dispatch 2166 8 $D0:A115 81
+frame 2166 8 $D0:A118 1F
+tick 2166
+thread 2166 0 script=19A1D0 loopCount=09
+thread 2166 8 script=19A1D0 loopCount=09
+frame 2167 0 $D0:A119 1F
+frame 2167 8 $D0:A119 1F
+tick 2167
+thread 2167 0 script=1AA1D0
+thread 2167 8 script=1AA1D0
+frame 2168 0 $D0:A11A 1F
+frame 2168 8 $D0:A11A 1F
+tick 2168
+thread 2168 0 script=1BA1D0
+thread 2168 8 script=1BA1D0
+dispatch 2169 0 $D0:A11B 8A
+dispatch 2169 0 $D0:A115 81
+frame 2169 0 $D0:A118 1F
+dispatch 2169 8 $D0:A11B 8A
+dispatch 2169 8 $D0:A115 81
+frame 2169 8 $D0:A118 1F
+tick 2169
+thread 2169 0 script=19A1D0 loopCount=08
+thread 2169 8 script=19A1D0 loopCount=08
+frame 2170 0 $D0:A119 1F
+frame 2170 8 $D0:A119 1F
+tick 2170
+thread 2170 0 script=1AA1D0
+thread 2170 8 script=1AA1D0
+frame 2171 0 $D0:A11A 1F
+frame 2171 8 $D0:A11A 1F
+tick 2171
+thread 2171 0 script=1BA1D0
+thread 2171 8 script=1BA1D0
+dispatch 2172 0 $D0:A11B 8A
+dispatch 2172 0 $D0:A115 81
+frame 2172 0 $D0:A118 1F
+dispatch 2172 8 $D0:A11B 8A
+dispatch 2172 8 $D0:A115 81
+frame 2172 8 $D0:A118 1F
+tick 2172
+thread 2172 0 script=19A1D0 loopCount=07
+thread 2172 8 script=19A1D0 loopCount=07
+frame 2173 0 $D0:A119 1F
+frame 2173 8 $D0:A119 1F
+tick 2173
+thread 2173 0 script=1AA1D0
+thread 2173 8 script=1AA1D0
+frame 2174 0 $D0:A11A 1F
+frame 2174 8 $D0:A11A 1F
+tick 2174
+thread 2174 0 script=1BA1D0
+thread 2174 8 script=1BA1D0
+dispatch 2175 0 $D0:A11B 8A
+dispatch 2175 0 $D0:A115 81
+frame 2175 0 $D0:A118 1F
+dispatch 2175 8 $D0:A11B 8A
+dispatch 2175 8 $D0:A115 81
+frame 2175 8 $D0:A118 1F
+tick 2175
+thread 2175 0 script=19A1D0 loopCount=06
+thread 2175 8 script=19A1D0 loopCount=06
+frame 2176 0 $D0:A119 1F
+frame 2176 8 $D0:A119 1F
+tick 2176
+thread 2176 0 script=1AA1D0
+thread 2176 8 script=1AA1D0
+frame 2177 0 $D0:A11A 1F
+frame 2177 8 $D0:A11A 1F
+tick 2177
+thread 2177 0 script=1BA1D0
+thread 2177 8 script=1BA1D0
+dispatch 2178 0 $D0:A11B 8A
+dispatch 2178 0 $D0:A115 81
+frame 2178 0 $D0:A118 1F
+dispatch 2178 8 $D0:A11B 8A
+dispatch 2178 8 $D0:A115 81
+frame 2178 8 $D0:A118 1F
+tick 2178
+thread 2178 0 script=19A1D0 loopCount=05
+thread 2178 8 script=19A1D0 loopCount=05
+frame 2179 0 $D0:A119 1F
+frame 2179 8 $D0:A119 1F
+tick 2179
+thread 2179 0 script=1AA1D0
+thread 2179 8 script=1AA1D0
+frame 2180 0 $D0:A11A 1F
+frame 2180 8 $D0:A11A 1F
+tick 2180
+thread 2180 0 script=1BA1D0
+thread 2180 8 script=1BA1D0
+dispatch 2181 0 $D0:A11B 8A
+dispatch 2181 0 $D0:A115 81
+frame 2181 0 $D0:A118 1F
+dispatch 2181 8 $D0:A11B 8A
+dispatch 2181 8 $D0:A115 81
+frame 2181 8 $D0:A118 1F
+tick 2181
+thread 2181 0 script=19A1D0 loopCount=04
+thread 2181 8 script=19A1D0 loopCount=04
+frame 2182 0 $D0:A119 1F
+frame 2182 8 $D0:A119 1F
+tick 2182
+thread 2182 0 script=1AA1D0
+thread 2182 8 script=1AA1D0
+frame 2183 0 $D0:A11A 1F
+frame 2183 8 $D0:A11A 1F
+tick 2183
+thread 2183 0 script=1BA1D0
+thread 2183 8 script=1BA1D0
+dispatch 2184 0 $D0:A11B 8A
+dispatch 2184 0 $D0:A115 81
+frame 2184 0 $D0:A118 1F
+dispatch 2184 8 $D0:A11B 8A
+dispatch 2184 8 $D0:A115 81
+frame 2184 8 $D0:A118 1F
+tick 2184
+thread 2184 0 script=19A1D0 loopCount=03
+thread 2184 8 script=19A1D0 loopCount=03
+frame 2185 0 $D0:A119 1F
+frame 2185 8 $D0:A119 1F
+tick 2185
+thread 2185 0 script=1AA1D0
+thread 2185 8 script=1AA1D0
+frame 2186 0 $D0:A11A 1F
+frame 2186 8 $D0:A11A 1F
+tick 2186
+thread 2186 0 script=1BA1D0
+thread 2186 8 script=1BA1D0
+dispatch 2187 0 $D0:A11B 8A
+dispatch 2187 0 $D0:A115 81
+frame 2187 0 $D0:A118 1F
+dispatch 2187 8 $D0:A11B 8A
+dispatch 2187 8 $D0:A115 81
+frame 2187 8 $D0:A118 1F
+tick 2187
+thread 2187 0 script=19A1D0 loopCount=02
+thread 2187 8 script=19A1D0 loopCount=02
+frame 2188 0 $D0:A119 1F
+frame 2188 8 $D0:A119 1F
+tick 2188
+thread 2188 0 script=1AA1D0
+thread 2188 8 script=1AA1D0
+frame 2189 0 $D0:A11A 1F
+frame 2189 8 $D0:A11A 1F
+tick 2189
+thread 2189 0 script=1BA1D0
+thread 2189 8 script=1BA1D0
+dispatch 2190 0 $D0:A11B 8A
+dispatch 2190 0 $D0:A115 81
+frame 2190 0 $D0:A118 1F
+dispatch 2190 8 $D0:A11B 8A
+dispatch 2190 8 $D0:A115 81
+frame 2190 8 $D0:A118 1F
+tick 2190
+thread 2190 0 script=19A1D0 loopCount=01
+thread 2190 8 script=19A1D0 loopCount=01
+frame 2191 0 $D0:A119 1F
+frame 2191 8 $D0:A119 1F
+tick 2191
+thread 2191 0 script=1AA1D0
+thread 2191 8 script=1AA1D0
+frame 2192 0 $D0:A11A 1F
+frame 2192 8 $D0:A11A 1F
+tick 2192
+thread 2192 0 script=1BA1D0
+thread 2192 8 script=1BA1D0
+dispatch 2193 0 $D0:A11B 8A
+dispatch 2193 0 $D0:A115 81
+frame 2193 0 $D0:A118 1F
+dispatch 2193 8 $D0:A11B 8A
+dispatch 2193 8 $D0:A115 81
+frame 2193 8 $D0:A118 1F
+tick 2193
+thread 2193 0 script=19A1D0 loopCount=00
+thread 2193 8 script=19A1D0 loopCount=00
+frame 2194 0 $D0:A119 1F
+frame 2194 8 $D0:A119 1F
+tick 2194
+thread 2194 0 script=1AA1D0
+thread 2194 8 script=1AA1D0
+frame 2195 0 $D0:A11A 1F
+frame 2195 8 $D0:A11A 1F
+tick 2195
+thread 2195 0 script=1BA1D0
+thread 2195 8 script=1BA1D0
+dispatch 2196 0 $D0:A11B 8A
+dispatch 2196 0 $D0:A11C 89
+dispatch 2196 0 $D0:A11E 81
+frame 2196 0 $D0:A121 1F
+dispatch 2196 8 $D0:A11B 8A
+dispatch 2196 8 $D0:A11C 89
+dispatch 2196 8 $D0:A11E 81
+frame 2196 8 $D0:A121 1F
+tick 2196
+thread 2196 0 script=22A1D0 loopStart=1DA1 loopCount=1F
+thread 2196 8 script=22A1D0 loopStart=1DA1 loopCount=1F
+frame 2197 0 $D0:A122 1F
+frame 2197 8 $D0:A122 1F
+tick 2197
+thread 2197 0 script=23A1D0
+thread 2197 8 script=23A1D0
+dispatch 2198 0 $D0:A123 8A
+dispatch 2198 0 $D0:A11E 81
+frame 2198 0 $D0:A121 1F
+dispatch 2198 8 $D0:A123 8A
+dispatch 2198 8 $D0:A11E 81
+frame 2198 8 $D0:A121 1F
+tick 2198
+thread 2198 0 script=22A1D0 loopCount=1E
+thread 2198 8 script=22A1D0 loopCount=1E
+frame 2199 0 $D0:A122 1F
+frame 2199 8 $D0:A122 1F
+tick 2199
+thread 2199 0 script=23A1D0
+thread 2199 8 script=23A1D0
+dispatch 2200 0 $D0:A123 8A
+dispatch 2200 0 $D0:A11E 81
+frame 2200 0 $D0:A121 1F
+dispatch 2200 8 $D0:A123 8A
+dispatch 2200 8 $D0:A11E 81
+frame 2200 8 $D0:A121 1F
+tick 2200
+thread 2200 0 script=22A1D0 loopCount=1D
+thread 2200 8 script=22A1D0 loopCount=1D
+frame 2201 0 $D0:A122 1F
+frame 2201 8 $D0:A122 1F
+tick 2201
+thread 2201 0 script=23A1D0
+thread 2201 8 script=23A1D0
+dispatch 2202 0 $D0:A123 8A
+dispatch 2202 0 $D0:A11E 81
+frame 2202 0 $D0:A121 1F
+dispatch 2202 8 $D0:A123 8A
+dispatch 2202 8 $D0:A11E 81
+frame 2202 8 $D0:A121 1F
+tick 2202
+thread 2202 0 script=22A1D0 loopCount=1C
+thread 2202 8 script=22A1D0 loopCount=1C
+frame 2203 0 $D0:A122 1F
+frame 2203 8 $D0:A122 1F
+tick 2203
+thread 2203 0 script=23A1D0
+thread 2203 8 script=23A1D0
+dispatch 2204 0 $D0:A123 8A
+dispatch 2204 0 $D0:A11E 81
+frame 2204 0 $D0:A121 1F
+dispatch 2204 8 $D0:A123 8A
+dispatch 2204 8 $D0:A11E 81
+frame 2204 8 $D0:A121 1F
+tick 2204
+thread 2204 0 script=22A1D0 loopCount=1B
+thread 2204 8 script=22A1D0 loopCount=1B
+frame 2205 0 $D0:A122 1F
+frame 2205 8 $D0:A122 1F
+tick 2205
+thread 2205 0 script=23A1D0
+thread 2205 8 script=23A1D0
+dispatch 2206 0 $D0:A123 8A
+dispatch 2206 0 $D0:A11E 81
+frame 2206 0 $D0:A121 1F
+dispatch 2206 8 $D0:A123 8A
+dispatch 2206 8 $D0:A11E 81
+frame 2206 8 $D0:A121 1F
+tick 2206
+thread 2206 0 script=22A1D0 loopCount=1A
+thread 2206 8 script=22A1D0 loopCount=1A
+frame 2207 0 $D0:A122 1F
+frame 2207 8 $D0:A122 1F
+tick 2207
+thread 2207 0 script=23A1D0
+thread 2207 8 script=23A1D0
+dispatch 2208 0 $D0:A123 8A
+dispatch 2208 0 $D0:A11E 81
+frame 2208 0 $D0:A121 1F
+dispatch 2208 8 $D0:A123 8A
+dispatch 2208 8 $D0:A11E 81
+frame 2208 8 $D0:A121 1F
+tick 2208
+thread 2208 0 script=22A1D0 loopCount=19
+thread 2208 8 script=22A1D0 loopCount=19
+frame 2209 0 $D0:A122 1F
+frame 2209 8 $D0:A122 1F
+tick 2209
+thread 2209 0 script=23A1D0
+thread 2209 8 script=23A1D0
+dispatch 2210 0 $D0:A123 8A
+dispatch 2210 0 $D0:A11E 81
+frame 2210 0 $D0:A121 1F
+dispatch 2210 8 $D0:A123 8A
+dispatch 2210 8 $D0:A11E 81
+frame 2210 8 $D0:A121 1F
+tick 2210
+thread 2210 0 script=22A1D0 loopCount=18
+thread 2210 8 script=22A1D0 loopCount=18
+frame 2211 0 $D0:A122 1F
+frame 2211 8 $D0:A122 1F
+tick 2211
+thread 2211 0 script=23A1D0
+thread 2211 8 script=23A1D0
+dispatch 2212 0 $D0:A123 8A
+dispatch 2212 0 $D0:A11E 81
+frame 2212 0 $D0:A121 1F
+dispatch 2212 8 $D0:A123 8A
+dispatch 2212 8 $D0:A11E 81
+frame 2212 8 $D0:A121 1F
+tick 2212
+thread 2212 0 script=22A1D0 loopCount=17
+thread 2212 8 script=22A1D0 loopCount=17
+frame 2213 0 $D0:A122 1F
+frame 2213 8 $D0:A122 1F
+tick 2213
+thread 2213 0 script=23A1D0
+thread 2213 8 script=23A1D0
+dispatch 2214 0 $D0:A123 8A
+dispatch 2214 0 $D0:A11E 81
+frame 2214 0 $D0:A121 1F
+dispatch 2214 8 $D0:A123 8A
+dispatch 2214 8 $D0:A11E 81
+frame 2214 8 $D0:A121 1F
+tick 2214
+thread 2214 0 script=22A1D0 loopCount=16
+thread 2214 8 script=22A1D0 loopCount=16
+frame 2215 0 $D0:A122 1F
+frame 2215 8 $D0:A122 1F
+tick 2215
+thread 2215 0 script=23A1D0
+thread 2215 8 script=23A1D0
+dispatch 2216 0 $D0:A123 8A
+dispatch 2216 0 $D0:A11E 81
+frame 2216 0 $D0:A121 1F
+dispatch 2216 8 $D0:A123 8A
+dispatch 2216 8 $D0:A11E 81
+frame 2216 8 $D0:A121 1F
+tick 2216
+thread 2216 0 script=22A1D0 loopCount=15
+thread 2216 8 script=22A1D0 loopCount=15
+frame 2217 0 $D0:A122 1F
+frame 2217 8 $D0:A122 1F
+tick 2217
+thread 2217 0 script=23A1D0
+thread 2217 8 script=23A1D0
+dispatch 2218 0 $D0:A123 8A
+dispatch 2218 0 $D0:A11E 81
+frame 2218 0 $D0:A121 1F
+dispatch 2218 8 $D0:A123 8A
+dispatch 2218 8 $D0:A11E 81
+frame 2218 8 $D0:A121 1F
+tick 2218
+thread 2218 0 script=22A1D0 loopCount=14
+thread 2218 8 script=22A1D0 loopCount=14
+frame 2219 0 $D0:A122 1F
+frame 2219 8 $D0:A122 1F
+tick 2219
+thread 2219 0 script=23A1D0
+thread 2219 8 script=23A1D0
+dispatch 2220 0 $D0:A123 8A
+dispatch 2220 0 $D0:A11E 81
+frame 2220 0 $D0:A121 1F
+dispatch 2220 8 $D0:A123 8A
+dispatch 2220 8 $D0:A11E 81
+frame 2220 8 $D0:A121 1F
+tick 2220
+thread 2220 0 script=22A1D0 loopCount=13
+thread 2220 8 script=22A1D0 loopCount=13
+frame 2221 0 $D0:A122 1F
+frame 2221 8 $D0:A122 1F
+tick 2221
+thread 2221 0 script=23A1D0
+thread 2221 8 script=23A1D0
+dispatch 2222 0 $D0:A123 8A
+dispatch 2222 0 $D0:A11E 81
+frame 2222 0 $D0:A121 1F
+dispatch 2222 8 $D0:A123 8A
+dispatch 2222 8 $D0:A11E 81
+frame 2222 8 $D0:A121 1F
+tick 2222
+thread 2222 0 script=22A1D0 loopCount=12
+thread 2222 8 script=22A1D0 loopCount=12
+frame 2223 0 $D0:A122 1F
+frame 2223 8 $D0:A122 1F
+tick 2223
+thread 2223 0 script=23A1D0
+thread 2223 8 script=23A1D0
+dispatch 2224 0 $D0:A123 8A
+dispatch 2224 0 $D0:A11E 81
+frame 2224 0 $D0:A121 1F
+dispatch 2224 8 $D0:A123 8A
+dispatch 2224 8 $D0:A11E 81
+frame 2224 8 $D0:A121 1F
+tick 2224
+thread 2224 0 script=22A1D0 loopCount=11
+thread 2224 8 script=22A1D0 loopCount=11
+frame 2225 0 $D0:A122 1F
+frame 2225 8 $D0:A122 1F
+tick 2225
+thread 2225 0 script=23A1D0
+thread 2225 8 script=23A1D0
+dispatch 2226 0 $D0:A123 8A
+dispatch 2226 0 $D0:A11E 81
+frame 2226 0 $D0:A121 1F
+dispatch 2226 8 $D0:A123 8A
+dispatch 2226 8 $D0:A11E 81
+frame 2226 8 $D0:A121 1F
+tick 2226
+thread 2226 0 script=22A1D0 loopCount=10
+thread 2226 8 script=22A1D0 loopCount=10
+frame 2227 0 $D0:A122 1F
+frame 2227 8 $D0:A122 1F
+tick 2227
+thread 2227 0 script=23A1D0
+thread 2227 8 script=23A1D0
+dispatch 2228 0 $D0:A123 8A
+dispatch 2228 0 $D0:A11E 81
+frame 2228 0 $D0:A121 1F
+dispatch 2228 8 $D0:A123 8A
+dispatch 2228 8 $D0:A11E 81
+frame 2228 8 $D0:A121 1F
+tick 2228
+thread 2228 0 script=22A1D0 loopCount=0F
+thread 2228 8 script=22A1D0 loopCount=0F
+frame 2229 0 $D0:A122 1F
+frame 2229 8 $D0:A122 1F
+tick 2229
+thread 2229 0 script=23A1D0
+thread 2229 8 script=23A1D0
+dispatch 2230 0 $D0:A123 8A
+dispatch 2230 0 $D0:A11E 81
+frame 2230 0 $D0:A121 1F
+dispatch 2230 8 $D0:A123 8A
+dispatch 2230 8 $D0:A11E 81
+frame 2230 8 $D0:A121 1F
+tick 2230
+thread 2230 0 script=22A1D0 loopCount=0E
+thread 2230 8 script=22A1D0 loopCount=0E
+frame 2231 0 $D0:A122 1F
+frame 2231 8 $D0:A122 1F
+tick 2231
+thread 2231 0 script=23A1D0
+thread 2231 8 script=23A1D0
+dispatch 2232 0 $D0:A123 8A
+dispatch 2232 0 $D0:A11E 81
+frame 2232 0 $D0:A121 1F
+dispatch 2232 8 $D0:A123 8A
+dispatch 2232 8 $D0:A11E 81
+frame 2232 8 $D0:A121 1F
+tick 2232
+thread 2232 0 script=22A1D0 loopCount=0D
+thread 2232 8 script=22A1D0 loopCount=0D
+frame 2233 0 $D0:A122 1F
+frame 2233 8 $D0:A122 1F
+tick 2233
+thread 2233 0 script=23A1D0
+thread 2233 8 script=23A1D0
+dispatch 2234 0 $D0:A123 8A
+dispatch 2234 0 $D0:A11E 81
+frame 2234 0 $D0:A121 1F
+dispatch 2234 8 $D0:A123 8A
+dispatch 2234 8 $D0:A11E 81
+frame 2234 8 $D0:A121 1F
+tick 2234
+thread 2234 0 script=22A1D0 loopCount=0C
+thread 2234 8 script=22A1D0 loopCount=0C
+frame 2235 0 $D0:A122 1F
+frame 2235 8 $D0:A122 1F
+tick 2235
+thread 2235 0 script=23A1D0
+thread 2235 8 script=23A1D0
+dispatch 2236 0 $D0:A123 8A
+dispatch 2236 0 $D0:A11E 81
+frame 2236 0 $D0:A121 1F
+dispatch 2236 8 $D0:A123 8A
+dispatch 2236 8 $D0:A11E 81
+frame 2236 8 $D0:A121 1F
+tick 2236
+thread 2236 0 script=22A1D0 loopCount=0B
+thread 2236 8 script=22A1D0 loopCount=0B
+frame 2237 0 $D0:A122 1F
+frame 2237 8 $D0:A122 1F
+tick 2237
+thread 2237 0 script=23A1D0
+thread 2237 8 script=23A1D0
+dispatch 2238 0 $D0:A123 8A
+dispatch 2238 0 $D0:A11E 81
+frame 2238 0 $D0:A121 1F
+dispatch 2238 8 $D0:A123 8A
+dispatch 2238 8 $D0:A11E 81
+frame 2238 8 $D0:A121 1F
+tick 2238
+thread 2238 0 script=22A1D0 loopCount=0A
+thread 2238 8 script=22A1D0 loopCount=0A
+frame 2239 0 $D0:A122 1F
+frame 2239 8 $D0:A122 1F
+tick 2239
+thread 2239 0 script=23A1D0
+thread 2239 8 script=23A1D0
+dispatch 2240 0 $D0:A123 8A
+dispatch 2240 0 $D0:A11E 81
+frame 2240 0 $D0:A121 1F
+dispatch 2240 8 $D0:A123 8A
+dispatch 2240 8 $D0:A11E 81
+frame 2240 8 $D0:A121 1F
+tick 2240
+thread 2240 0 script=22A1D0 loopCount=09
+thread 2240 8 script=22A1D0 loopCount=09
+frame 2241 0 $D0:A122 1F
+frame 2241 8 $D0:A122 1F
+tick 2241
+thread 2241 0 script=23A1D0
+thread 2241 8 script=23A1D0
+dispatch 2242 0 $D0:A123 8A
+dispatch 2242 0 $D0:A11E 81
+frame 2242 0 $D0:A121 1F
+dispatch 2242 8 $D0:A123 8A
+dispatch 2242 8 $D0:A11E 81
+frame 2242 8 $D0:A121 1F
+tick 2242
+thread 2242 0 script=22A1D0 loopCount=08
+thread 2242 8 script=22A1D0 loopCount=08
+frame 2243 0 $D0:A122 1F
+frame 2243 8 $D0:A122 1F
+tick 2243
+thread 2243 0 script=23A1D0
+thread 2243 8 script=23A1D0
+dispatch 2244 0 $D0:A123 8A
+dispatch 2244 0 $D0:A11E 81
+frame 2244 0 $D0:A121 1F
+dispatch 2244 8 $D0:A123 8A
+dispatch 2244 8 $D0:A11E 81
+frame 2244 8 $D0:A121 1F
+tick 2244
+thread 2244 0 script=22A1D0 loopCount=07
+thread 2244 8 script=22A1D0 loopCount=07
+frame 2245 0 $D0:A122 1F
+frame 2245 8 $D0:A122 1F
+tick 2245
+thread 2245 0 script=23A1D0
+thread 2245 8 script=23A1D0
+dispatch 2246 0 $D0:A123 8A
+dispatch 2246 0 $D0:A11E 81
+frame 2246 0 $D0:A121 1F
+dispatch 2246 8 $D0:A123 8A
+dispatch 2246 8 $D0:A11E 81
+frame 2246 8 $D0:A121 1F
+tick 2246
+thread 2246 0 script=22A1D0 loopCount=06
+thread 2246 8 script=22A1D0 loopCount=06
+frame 2247 0 $D0:A122 1F
+frame 2247 8 $D0:A122 1F
+tick 2247
+thread 2247 0 script=23A1D0
+thread 2247 8 script=23A1D0
+dispatch 2248 0 $D0:A123 8A
+dispatch 2248 0 $D0:A11E 81
+frame 2248 0 $D0:A121 1F
+dispatch 2248 8 $D0:A123 8A
+dispatch 2248 8 $D0:A11E 81
+frame 2248 8 $D0:A121 1F
+tick 2248
+thread 2248 0 script=22A1D0 loopCount=05
+thread 2248 8 script=22A1D0 loopCount=05
+frame 2249 0 $D0:A122 1F
+frame 2249 8 $D0:A122 1F
+tick 2249
+thread 2249 0 script=23A1D0
+thread 2249 8 script=23A1D0
+dispatch 2250 0 $D0:A123 8A
+dispatch 2250 0 $D0:A11E 81
+frame 2250 0 $D0:A121 1F
+dispatch 2250 8 $D0:A123 8A
+dispatch 2250 8 $D0:A11E 81
+frame 2250 8 $D0:A121 1F
+tick 2250
+thread 2250 0 script=22A1D0 loopCount=04
+thread 2250 8 script=22A1D0 loopCount=04
+frame 2251 0 $D0:A122 1F
+frame 2251 8 $D0:A122 1F
+tick 2251
+thread 2251 0 script=23A1D0
+thread 2251 8 script=23A1D0
+dispatch 2252 0 $D0:A123 8A
+dispatch 2252 0 $D0:A11E 81
+frame 2252 0 $D0:A121 1F
+dispatch 2252 8 $D0:A123 8A
+dispatch 2252 8 $D0:A11E 81
+frame 2252 8 $D0:A121 1F
+tick 2252
+thread 2252 0 script=22A1D0 loopCount=03
+thread 2252 8 script=22A1D0 loopCount=03
+frame 2253 0 $D0:A122 1F
+frame 2253 8 $D0:A122 1F
+tick 2253
+thread 2253 0 script=23A1D0
+thread 2253 8 script=23A1D0
+dispatch 2254 0 $D0:A123 8A
+dispatch 2254 0 $D0:A11E 81
+frame 2254 0 $D0:A121 1F
+dispatch 2254 8 $D0:A123 8A
+dispatch 2254 8 $D0:A11E 81
+frame 2254 8 $D0:A121 1F
+tick 2254
+thread 2254 0 script=22A1D0 loopCount=02
+thread 2254 8 script=22A1D0 loopCount=02
+frame 2255 0 $D0:A122 1F
+frame 2255 8 $D0:A122 1F
+tick 2255
+thread 2255 0 script=23A1D0
+thread 2255 8 script=23A1D0
+dispatch 2256 0 $D0:A123 8A
+dispatch 2256 0 $D0:A11E 81
+frame 2256 0 $D0:A121 1F
+dispatch 2256 8 $D0:A123 8A
+dispatch 2256 8 $D0:A11E 81
+frame 2256 8 $D0:A121 1F
+tick 2256
+thread 2256 0 script=22A1D0 loopCount=01
+thread 2256 8 script=22A1D0 loopCount=01
+frame 2257 0 $D0:A122 1F
+frame 2257 8 $D0:A122 1F
+tick 2257
+thread 2257 0 script=23A1D0
+thread 2257 8 script=23A1D0
+dispatch 2258 0 $D0:A123 8A
+dispatch 2258 0 $D0:A11E 81
+frame 2258 0 $D0:A121 1F
+dispatch 2258 8 $D0:A123 8A
+dispatch 2258 8 $D0:A11E 81
+frame 2258 8 $D0:A121 1F
+tick 2258
+thread 2258 0 script=22A1D0 loopCount=00
+thread 2258 8 script=22A1D0 loopCount=00
+frame 2259 0 $D0:A122 1F
+frame 2259 8 $D0:A122 1F
+tick 2259
+thread 2259 0 script=23A1D0
+thread 2259 8 script=23A1D0
+dispatch 2260 0 $D0:A123 8A
+dispatch 2260 0 $D0:A124 81
+dispatch 2260 0 $D0:A127 89
+dispatch 2260 0 $D0:A129 86
+frame 2260 0 $D0:A12B 1F
+dispatch 2260 8 $D0:A123 8A
+dispatch 2260 8 $D0:A124 81
+dispatch 2260 8 $D0:A127 89
+dispatch 2260 8 $D0:A129 86
+frame 2260 8 $D0:A12B 1F
+tick 2260
+thread 2260 0 script=2CA1D0 attackerY=6A00 loopStart=28A1 loopCount=1F
+thread 2260 8 script=2CA1D0 attackerY=6A00 loopStart=28A1 loopCount=1F
+frame 2261 0 $D0:A12C 1F
+frame 2261 8 $D0:A12C 1F
+tick 2261
+thread 2261 0 script=2DA1D0
+thread 2261 8 script=2DA1D0
+frame 2262 0 $D0:A12D 1F
+frame 2262 8 $D0:A12D 1F
+tick 2262
+thread 2262 0 script=2EA1D0
+thread 2262 8 script=2EA1D0
+frame 2263 0 $D0:A12E 1F
+frame 2263 8 $D0:A12E 1F
+tick 2263
+thread 2263 0 script=2FA1D0
+thread 2263 8 script=2FA1D0
+dispatch 2264 0 $D0:A12F 8A
+dispatch 2264 0 $D0:A129 86
+frame 2264 0 $D0:A12B 1F
+dispatch 2264 8 $D0:A12F 8A
+dispatch 2264 8 $D0:A129 86
+frame 2264 8 $D0:A12B 1F
+tick 2264
+thread 2264 0 script=2CA1D0 attackerY=6B00 loopCount=1E
+thread 2264 8 script=2CA1D0 attackerY=6B00 loopCount=1E
+frame 2265 0 $D0:A12C 1F
+frame 2265 8 $D0:A12C 1F
+tick 2265
+thread 2265 0 script=2DA1D0
+thread 2265 8 script=2DA1D0
+frame 2266 0 $D0:A12D 1F
+frame 2266 8 $D0:A12D 1F
+tick 2266
+thread 2266 0 script=2EA1D0
+thread 2266 8 script=2EA1D0
+frame 2267 0 $D0:A12E 1F
+frame 2267 8 $D0:A12E 1F
+tick 2267
+thread 2267 0 script=2FA1D0
+thread 2267 8 script=2FA1D0
+dispatch 2268 0 $D0:A12F 8A
+dispatch 2268 0 $D0:A129 86
+frame 2268 0 $D0:A12B 1F
+dispatch 2268 8 $D0:A12F 8A
+dispatch 2268 8 $D0:A129 86
+frame 2268 8 $D0:A12B 1F
+tick 2268
+thread 2268 0 script=2CA1D0 attackerY=6C00 loopCount=1D
+thread 2268 8 script=2CA1D0 attackerY=6C00 loopCount=1D
+frame 2269 0 $D0:A12C 1F
+frame 2269 8 $D0:A12C 1F
+tick 2269
+thread 2269 0 script=2DA1D0
+thread 2269 8 script=2DA1D0
+frame 2270 0 $D0:A12D 1F
+frame 2270 8 $D0:A12D 1F
+tick 2270
+thread 2270 0 script=2EA1D0
+thread 2270 8 script=2EA1D0
+frame 2271 0 $D0:A12E 1F
+frame 2271 8 $D0:A12E 1F
+tick 2271
+thread 2271 0 script=2FA1D0
+thread 2271 8 script=2FA1D0
+dispatch 2272 0 $D0:A12F 8A
+dispatch 2272 0 $D0:A129 86
+frame 2272 0 $D0:A12B 1F
+dispatch 2272 8 $D0:A12F 8A
+dispatch 2272 8 $D0:A129 86
+frame 2272 8 $D0:A12B 1F
+tick 2272
+thread 2272 0 script=2CA1D0 attackerY=6D00 loopCount=1C
+thread 2272 8 script=2CA1D0 attackerY=6D00 loopCount=1C
+frame 2273 0 $D0:A12C 1F
+frame 2273 8 $D0:A12C 1F
+tick 2273
+thread 2273 0 script=2DA1D0
+thread 2273 8 script=2DA1D0
+frame 2274 0 $D0:A12D 1F
+frame 2274 8 $D0:A12D 1F
+tick 2274
+thread 2274 0 script=2EA1D0
+thread 2274 8 script=2EA1D0
+frame 2275 0 $D0:A12E 1F
+frame 2275 8 $D0:A12E 1F
+tick 2275
+thread 2275 0 script=2FA1D0
+thread 2275 8 script=2FA1D0
+dispatch 2276 0 $D0:A12F 8A
+dispatch 2276 0 $D0:A129 86
+frame 2276 0 $D0:A12B 1F
+dispatch 2276 8 $D0:A12F 8A
+dispatch 2276 8 $D0:A129 86
+frame 2276 8 $D0:A12B 1F
+tick 2276
+thread 2276 0 script=2CA1D0 attackerY=6E00 loopCount=1B
+thread 2276 8 script=2CA1D0 attackerY=6E00 loopCount=1B
+frame 2277 0 $D0:A12C 1F
+frame 2277 8 $D0:A12C 1F
+tick 2277
+thread 2277 0 script=2DA1D0
+thread 2277 8 script=2DA1D0
+frame 2278 0 $D0:A12D 1F
+frame 2278 8 $D0:A12D 1F
+tick 2278
+thread 2278 0 script=2EA1D0
+thread 2278 8 script=2EA1D0
+frame 2279 0 $D0:A12E 1F
+frame 2279 8 $D0:A12E 1F
+tick 2279
+thread 2279 0 script=2FA1D0
+thread 2279 8 script=2FA1D0
+dispatch 2280 0 $D0:A12F 8A
+dispatch 2280 0 $D0:A129 86
+frame 2280 0 $D0:A12B 1F
+dispatch 2280 8 $D0:A12F 8A
+dispatch 2280 8 $D0:A129 86
+frame 2280 8 $D0:A12B 1F
+tick 2280
+thread 2280 0 script=2CA1D0 attackerY=6F00 loopCount=1A
+thread 2280 8 script=2CA1D0 attackerY=6F00 loopCount=1A
+frame 2281 0 $D0:A12C 1F
+frame 2281 8 $D0:A12C 1F
+tick 2281
+thread 2281 0 script=2DA1D0
+thread 2281 8 script=2DA1D0
+frame 2282 0 $D0:A12D 1F
+frame 2282 8 $D0:A12D 1F
+tick 2282
+thread 2282 0 script=2EA1D0
+thread 2282 8 script=2EA1D0
+frame 2283 0 $D0:A12E 1F
+frame 2283 8 $D0:A12E 1F
+tick 2283
+thread 2283 0 script=2FA1D0
+thread 2283 8 script=2FA1D0
+dispatch 2284 0 $D0:A12F 8A
+dispatch 2284 0 $D0:A129 86
+frame 2284 0 $D0:A12B 1F
+dispatch 2284 8 $D0:A12F 8A
+dispatch 2284 8 $D0:A129 86
+frame 2284 8 $D0:A12B 1F
+tick 2284
+thread 2284 0 script=2CA1D0 attackerY=7000 loopCount=19
+thread 2284 8 script=2CA1D0 attackerY=7000 loopCount=19
+frame 2285 0 $D0:A12C 1F
+frame 2285 8 $D0:A12C 1F
+tick 2285
+thread 2285 0 script=2DA1D0
+thread 2285 8 script=2DA1D0
+frame 2286 0 $D0:A12D 1F
+frame 2286 8 $D0:A12D 1F
+tick 2286
+thread 2286 0 script=2EA1D0
+thread 2286 8 script=2EA1D0
+frame 2287 0 $D0:A12E 1F
+frame 2287 8 $D0:A12E 1F
+tick 2287
+thread 2287 0 script=2FA1D0
+thread 2287 8 script=2FA1D0
+dispatch 2288 0 $D0:A12F 8A
+dispatch 2288 0 $D0:A129 86
+frame 2288 0 $D0:A12B 1F
+dispatch 2288 8 $D0:A12F 8A
+dispatch 2288 8 $D0:A129 86
+frame 2288 8 $D0:A12B 1F
+tick 2288
+thread 2288 0 script=2CA1D0 attackerY=7100 loopCount=18
+thread 2288 8 script=2CA1D0 attackerY=7100 loopCount=18
+frame 2289 0 $D0:A12C 1F
+frame 2289 8 $D0:A12C 1F
+tick 2289
+thread 2289 0 script=2DA1D0
+thread 2289 8 script=2DA1D0
+frame 2290 0 $D0:A12D 1F
+frame 2290 8 $D0:A12D 1F
+tick 2290
+thread 2290 0 script=2EA1D0
+thread 2290 8 script=2EA1D0
+frame 2291 0 $D0:A12E 1F
+frame 2291 8 $D0:A12E 1F
+tick 2291
+thread 2291 0 script=2FA1D0
+thread 2291 8 script=2FA1D0
+dispatch 2292 0 $D0:A12F 8A
+dispatch 2292 0 $D0:A129 86
+frame 2292 0 $D0:A12B 1F
+dispatch 2292 8 $D0:A12F 8A
+dispatch 2292 8 $D0:A129 86
+frame 2292 8 $D0:A12B 1F
+tick 2292
+thread 2292 0 script=2CA1D0 attackerY=7200 loopCount=17
+thread 2292 8 script=2CA1D0 attackerY=7200 loopCount=17
+frame 2293 0 $D0:A12C 1F
+frame 2293 8 $D0:A12C 1F
+tick 2293
+thread 2293 0 script=2DA1D0
+thread 2293 8 script=2DA1D0
+frame 2294 0 $D0:A12D 1F
+frame 2294 8 $D0:A12D 1F
+tick 2294
+thread 2294 0 script=2EA1D0
+thread 2294 8 script=2EA1D0
+frame 2295 0 $D0:A12E 1F
+frame 2295 8 $D0:A12E 1F
+tick 2295
+thread 2295 0 script=2FA1D0
+thread 2295 8 script=2FA1D0
+dispatch 2296 0 $D0:A12F 8A
+dispatch 2296 0 $D0:A129 86
+frame 2296 0 $D0:A12B 1F
+dispatch 2296 8 $D0:A12F 8A
+dispatch 2296 8 $D0:A129 86
+frame 2296 8 $D0:A12B 1F
+tick 2296
+thread 2296 0 script=2CA1D0 attackerY=7300 loopCount=16
+thread 2296 8 script=2CA1D0 attackerY=7300 loopCount=16
+frame 2297 0 $D0:A12C 1F
+frame 2297 8 $D0:A12C 1F
+tick 2297
+thread 2297 0 script=2DA1D0
+thread 2297 8 script=2DA1D0
+frame 2298 0 $D0:A12D 1F
+frame 2298 8 $D0:A12D 1F
+tick 2298
+thread 2298 0 script=2EA1D0
+thread 2298 8 script=2EA1D0
+frame 2299 0 $D0:A12E 1F
+frame 2299 8 $D0:A12E 1F
+tick 2299
+thread 2299 0 script=2FA1D0
+thread 2299 8 script=2FA1D0
+dispatch 2300 0 $D0:A12F 8A
+dispatch 2300 0 $D0:A129 86
+frame 2300 0 $D0:A12B 1F
+dispatch 2300 8 $D0:A12F 8A
+dispatch 2300 8 $D0:A129 86
+frame 2300 8 $D0:A12B 1F
+tick 2300
+thread 2300 0 script=2CA1D0 attackerY=7400 loopCount=15
+thread 2300 8 script=2CA1D0 attackerY=7400 loopCount=15
+frame 2301 0 $D0:A12C 1F
+frame 2301 8 $D0:A12C 1F
+tick 2301
+thread 2301 0 script=2DA1D0
+thread 2301 8 script=2DA1D0
+frame 2302 0 $D0:A12D 1F
+frame 2302 8 $D0:A12D 1F
+tick 2302
+thread 2302 0 script=2EA1D0
+thread 2302 8 script=2EA1D0
+frame 2303 0 $D0:A12E 1F
+frame 2303 8 $D0:A12E 1F
+tick 2303
+thread 2303 0 script=2FA1D0
+thread 2303 8 script=2FA1D0
+dispatch 2304 0 $D0:A12F 8A
+dispatch 2304 0 $D0:A129 86
+frame 2304 0 $D0:A12B 1F
+dispatch 2304 8 $D0:A12F 8A
+dispatch 2304 8 $D0:A129 86
+frame 2304 8 $D0:A12B 1F
+tick 2304
+thread 2304 0 script=2CA1D0 attackerY=7500 loopCount=14
+thread 2304 8 script=2CA1D0 attackerY=7500 loopCount=14
+frame 2305 0 $D0:A12C 1F
+frame 2305 8 $D0:A12C 1F
+tick 2305
+thread 2305 0 script=2DA1D0
+thread 2305 8 script=2DA1D0
+frame 2306 0 $D0:A12D 1F
+frame 2306 8 $D0:A12D 1F
+tick 2306
+thread 2306 0 script=2EA1D0
+thread 2306 8 script=2EA1D0
+frame 2307 0 $D0:A12E 1F
+frame 2307 8 $D0:A12E 1F
+tick 2307
+thread 2307 0 script=2FA1D0
+thread 2307 8 script=2FA1D0
+dispatch 2308 0 $D0:A12F 8A
+dispatch 2308 0 $D0:A129 86
+frame 2308 0 $D0:A12B 1F
+dispatch 2308 8 $D0:A12F 8A
+dispatch 2308 8 $D0:A129 86
+frame 2308 8 $D0:A12B 1F
+tick 2308
+thread 2308 0 script=2CA1D0 attackerY=7600 loopCount=13
+thread 2308 8 script=2CA1D0 attackerY=7600 loopCount=13
+frame 2309 0 $D0:A12C 1F
+frame 2309 8 $D0:A12C 1F
+tick 2309
+thread 2309 0 script=2DA1D0
+thread 2309 8 script=2DA1D0
+frame 2310 0 $D0:A12D 1F
+frame 2310 8 $D0:A12D 1F
+tick 2310
+thread 2310 0 script=2EA1D0
+thread 2310 8 script=2EA1D0
+frame 2311 0 $D0:A12E 1F
+frame 2311 8 $D0:A12E 1F
+tick 2311
+thread 2311 0 script=2FA1D0
+thread 2311 8 script=2FA1D0
+dispatch 2312 0 $D0:A12F 8A
+dispatch 2312 0 $D0:A129 86
+frame 2312 0 $D0:A12B 1F
+dispatch 2312 8 $D0:A12F 8A
+dispatch 2312 8 $D0:A129 86
+frame 2312 8 $D0:A12B 1F
+tick 2312
+thread 2312 0 script=2CA1D0 attackerY=7700 loopCount=12
+thread 2312 8 script=2CA1D0 attackerY=7700 loopCount=12
+frame 2313 0 $D0:A12C 1F
+frame 2313 8 $D0:A12C 1F
+tick 2313
+thread 2313 0 script=2DA1D0
+thread 2313 8 script=2DA1D0
+frame 2314 0 $D0:A12D 1F
+frame 2314 8 $D0:A12D 1F
+tick 2314
+thread 2314 0 script=2EA1D0
+thread 2314 8 script=2EA1D0
+frame 2315 0 $D0:A12E 1F
+frame 2315 8 $D0:A12E 1F
+tick 2315
+thread 2315 0 script=2FA1D0
+thread 2315 8 script=2FA1D0
+dispatch 2316 0 $D0:A12F 8A
+dispatch 2316 0 $D0:A129 86
+frame 2316 0 $D0:A12B 1F
+dispatch 2316 8 $D0:A12F 8A
+dispatch 2316 8 $D0:A129 86
+frame 2316 8 $D0:A12B 1F
+tick 2316
+thread 2316 0 script=2CA1D0 attackerY=7800 loopCount=11
+thread 2316 8 script=2CA1D0 attackerY=7800 loopCount=11
+frame 2317 0 $D0:A12C 1F
+frame 2317 8 $D0:A12C 1F
+tick 2317
+thread 2317 0 script=2DA1D0
+thread 2317 8 script=2DA1D0
+frame 2318 0 $D0:A12D 1F
+frame 2318 8 $D0:A12D 1F
+tick 2318
+thread 2318 0 script=2EA1D0
+thread 2318 8 script=2EA1D0
+frame 2319 0 $D0:A12E 1F
+frame 2319 8 $D0:A12E 1F
+tick 2319
+thread 2319 0 script=2FA1D0
+thread 2319 8 script=2FA1D0
+dispatch 2320 0 $D0:A12F 8A
+dispatch 2320 0 $D0:A129 86
+frame 2320 0 $D0:A12B 1F
+dispatch 2320 8 $D0:A12F 8A
+dispatch 2320 8 $D0:A129 86
+frame 2320 8 $D0:A12B 1F
+tick 2320
+thread 2320 0 script=2CA1D0 attackerY=7900 loopCount=10
+thread 2320 8 script=2CA1D0 attackerY=7900 loopCount=10
+frame 2321 0 $D0:A12C 1F
+frame 2321 8 $D0:A12C 1F
+tick 2321
+thread 2321 0 script=2DA1D0
+thread 2321 8 script=2DA1D0
+frame 2322 0 $D0:A12D 1F
+frame 2322 8 $D0:A12D 1F
+tick 2322
+thread 2322 0 script=2EA1D0
+thread 2322 8 script=2EA1D0
+frame 2323 0 $D0:A12E 1F
+frame 2323 8 $D0:A12E 1F
+tick 2323
+thread 2323 0 script=2FA1D0
+thread 2323 8 script=2FA1D0
+dispatch 2324 0 $D0:A12F 8A
+dispatch 2324 0 $D0:A129 86
+frame 2324 0 $D0:A12B 1F
+dispatch 2324 8 $D0:A12F 8A
+dispatch 2324 8 $D0:A129 86
+frame 2324 8 $D0:A12B 1F
+tick 2324
+thread 2324 0 script=2CA1D0 attackerY=7A00 loopCount=0F
+thread 2324 8 script=2CA1D0 attackerY=7A00 loopCount=0F
+frame 2325 0 $D0:A12C 1F
+frame 2325 8 $D0:A12C 1F
+tick 2325
+thread 2325 0 script=2DA1D0
+thread 2325 8 script=2DA1D0
+frame 2326 0 $D0:A12D 1F
+frame 2326 8 $D0:A12D 1F
+tick 2326
+thread 2326 0 script=2EA1D0
+thread 2326 8 script=2EA1D0
+frame 2327 0 $D0:A12E 1F
+frame 2327 8 $D0:A12E 1F
+tick 2327
+thread 2327 0 script=2FA1D0
+thread 2327 8 script=2FA1D0
+dispatch 2328 0 $D0:A12F 8A
+dispatch 2328 0 $D0:A129 86
+frame 2328 0 $D0:A12B 1F
+dispatch 2328 8 $D0:A12F 8A
+dispatch 2328 8 $D0:A129 86
+frame 2328 8 $D0:A12B 1F
+tick 2328
+thread 2328 0 script=2CA1D0 attackerY=7B00 loopCount=0E
+thread 2328 8 script=2CA1D0 attackerY=7B00 loopCount=0E
+frame 2329 0 $D0:A12C 1F
+frame 2329 8 $D0:A12C 1F
+tick 2329
+thread 2329 0 script=2DA1D0
+thread 2329 8 script=2DA1D0
+frame 2330 0 $D0:A12D 1F
+frame 2330 8 $D0:A12D 1F
+tick 2330
+thread 2330 0 script=2EA1D0
+thread 2330 8 script=2EA1D0
+frame 2331 0 $D0:A12E 1F
+frame 2331 8 $D0:A12E 1F
+tick 2331
+thread 2331 0 script=2FA1D0
+thread 2331 8 script=2FA1D0
+dispatch 2332 0 $D0:A12F 8A
+dispatch 2332 0 $D0:A129 86
+frame 2332 0 $D0:A12B 1F
+dispatch 2332 8 $D0:A12F 8A
+dispatch 2332 8 $D0:A129 86
+frame 2332 8 $D0:A12B 1F
+tick 2332
+thread 2332 0 script=2CA1D0 attackerY=7C00 loopCount=0D
+thread 2332 8 script=2CA1D0 attackerY=7C00 loopCount=0D
+frame 2333 0 $D0:A12C 1F
+frame 2333 8 $D0:A12C 1F
+tick 2333
+thread 2333 0 script=2DA1D0
+thread 2333 8 script=2DA1D0
+frame 2334 0 $D0:A12D 1F
+frame 2334 8 $D0:A12D 1F
+tick 2334
+thread 2334 0 script=2EA1D0
+thread 2334 8 script=2EA1D0
+frame 2335 0 $D0:A12E 1F
+frame 2335 8 $D0:A12E 1F
+tick 2335
+thread 2335 0 script=2FA1D0
+thread 2335 8 script=2FA1D0
+dispatch 2336 0 $D0:A12F 8A
+dispatch 2336 0 $D0:A129 86
+frame 2336 0 $D0:A12B 1F
+dispatch 2336 8 $D0:A12F 8A
+dispatch 2336 8 $D0:A129 86
+frame 2336 8 $D0:A12B 1F
+tick 2336
+thread 2336 0 script=2CA1D0 attackerY=7D00 loopCount=0C
+thread 2336 8 script=2CA1D0 attackerY=7D00 loopCount=0C
+frame 2337 0 $D0:A12C 1F
+frame 2337 8 $D0:A12C 1F
+tick 2337
+thread 2337 0 script=2DA1D0
+thread 2337 8 script=2DA1D0
+frame 2338 0 $D0:A12D 1F
+frame 2338 8 $D0:A12D 1F
+tick 2338
+thread 2338 0 script=2EA1D0
+thread 2338 8 script=2EA1D0
+frame 2339 0 $D0:A12E 1F
+frame 2339 8 $D0:A12E 1F
+tick 2339
+thread 2339 0 script=2FA1D0
+thread 2339 8 script=2FA1D0
+dispatch 2340 0 $D0:A12F 8A
+dispatch 2340 0 $D0:A129 86
+frame 2340 0 $D0:A12B 1F
+dispatch 2340 8 $D0:A12F 8A
+dispatch 2340 8 $D0:A129 86
+frame 2340 8 $D0:A12B 1F
+tick 2340
+thread 2340 0 script=2CA1D0 attackerY=7E00 loopCount=0B
+thread 2340 8 script=2CA1D0 attackerY=7E00 loopCount=0B
+frame 2341 0 $D0:A12C 1F
+frame 2341 8 $D0:A12C 1F
+tick 2341
+thread 2341 0 script=2DA1D0
+thread 2341 8 script=2DA1D0
+frame 2342 0 $D0:A12D 1F
+frame 2342 8 $D0:A12D 1F
+tick 2342
+thread 2342 0 script=2EA1D0
+thread 2342 8 script=2EA1D0
+frame 2343 0 $D0:A12E 1F
+frame 2343 8 $D0:A12E 1F
+tick 2343
+thread 2343 0 script=2FA1D0
+thread 2343 8 script=2FA1D0
+dispatch 2344 0 $D0:A12F 8A
+dispatch 2344 0 $D0:A129 86
+frame 2344 0 $D0:A12B 1F
+dispatch 2344 8 $D0:A12F 8A
+dispatch 2344 8 $D0:A129 86
+frame 2344 8 $D0:A12B 1F
+tick 2344
+thread 2344 0 script=2CA1D0 attackerY=7F00 loopCount=0A
+thread 2344 8 script=2CA1D0 attackerY=7F00 loopCount=0A
+frame 2345 0 $D0:A12C 1F
+frame 2345 8 $D0:A12C 1F
+tick 2345
+thread 2345 0 script=2DA1D0
+thread 2345 8 script=2DA1D0
+frame 2346 0 $D0:A12D 1F
+frame 2346 8 $D0:A12D 1F
+tick 2346
+thread 2346 0 script=2EA1D0
+thread 2346 8 script=2EA1D0
+frame 2347 0 $D0:A12E 1F
+frame 2347 8 $D0:A12E 1F
+tick 2347
+thread 2347 0 script=2FA1D0
+thread 2347 8 script=2FA1D0
+dispatch 2348 0 $D0:A12F 8A
+dispatch 2348 0 $D0:A129 86
+frame 2348 0 $D0:A12B 1F
+dispatch 2348 8 $D0:A12F 8A
+dispatch 2348 8 $D0:A129 86
+frame 2348 8 $D0:A12B 1F
+tick 2348
+thread 2348 0 script=2CA1D0 attackerY=8000 loopCount=09
+thread 2348 8 script=2CA1D0 attackerY=8000 loopCount=09
+frame 2349 0 $D0:A12C 1F
+frame 2349 8 $D0:A12C 1F
+tick 2349
+thread 2349 0 script=2DA1D0
+thread 2349 8 script=2DA1D0
+frame 2350 0 $D0:A12D 1F
+frame 2350 8 $D0:A12D 1F
+tick 2350
+thread 2350 0 script=2EA1D0
+thread 2350 8 script=2EA1D0
+frame 2351 0 $D0:A12E 1F
+frame 2351 8 $D0:A12E 1F
+tick 2351
+thread 2351 0 script=2FA1D0
+thread 2351 8 script=2FA1D0
+dispatch 2352 0 $D0:A12F 8A
+dispatch 2352 0 $D0:A129 86
+frame 2352 0 $D0:A12B 1F
+dispatch 2352 8 $D0:A12F 8A
+dispatch 2352 8 $D0:A129 86
+frame 2352 8 $D0:A12B 1F
+tick 2352
+thread 2352 0 script=2CA1D0 attackerY=8100 loopCount=08
+thread 2352 8 script=2CA1D0 attackerY=8100 loopCount=08
+frame 2353 0 $D0:A12C 1F
+frame 2353 8 $D0:A12C 1F
+tick 2353
+thread 2353 0 script=2DA1D0
+thread 2353 8 script=2DA1D0
+frame 2354 0 $D0:A12D 1F
+frame 2354 8 $D0:A12D 1F
+tick 2354
+thread 2354 0 script=2EA1D0
+thread 2354 8 script=2EA1D0
+frame 2355 0 $D0:A12E 1F
+frame 2355 8 $D0:A12E 1F
+tick 2355
+thread 2355 0 script=2FA1D0
+thread 2355 8 script=2FA1D0
+dispatch 2356 0 $D0:A12F 8A
+dispatch 2356 0 $D0:A129 86
+frame 2356 0 $D0:A12B 1F
+dispatch 2356 8 $D0:A12F 8A
+dispatch 2356 8 $D0:A129 86
+frame 2356 8 $D0:A12B 1F
+tick 2356
+thread 2356 0 script=2CA1D0 attackerY=8200 loopCount=07
+thread 2356 8 script=2CA1D0 attackerY=8200 loopCount=07
+frame 2357 0 $D0:A12C 1F
+frame 2357 8 $D0:A12C 1F
+tick 2357
+thread 2357 0 script=2DA1D0
+thread 2357 8 script=2DA1D0
+frame 2358 0 $D0:A12D 1F
+frame 2358 8 $D0:A12D 1F
+tick 2358
+thread 2358 0 script=2EA1D0
+thread 2358 8 script=2EA1D0
+frame 2359 0 $D0:A12E 1F
+frame 2359 8 $D0:A12E 1F
+tick 2359
+thread 2359 0 script=2FA1D0
+thread 2359 8 script=2FA1D0
+dispatch 2360 0 $D0:A12F 8A
+dispatch 2360 0 $D0:A129 86
+frame 2360 0 $D0:A12B 1F
+dispatch 2360 8 $D0:A12F 8A
+dispatch 2360 8 $D0:A129 86
+frame 2360 8 $D0:A12B 1F
+tick 2360
+thread 2360 0 script=2CA1D0 attackerY=8300 loopCount=06
+thread 2360 8 script=2CA1D0 attackerY=8300 loopCount=06
+frame 2361 0 $D0:A12C 1F
+frame 2361 8 $D0:A12C 1F
+tick 2361
+thread 2361 0 script=2DA1D0
+thread 2361 8 script=2DA1D0
+frame 2362 0 $D0:A12D 1F
+frame 2362 8 $D0:A12D 1F
+tick 2362
+thread 2362 0 script=2EA1D0
+thread 2362 8 script=2EA1D0
+frame 2363 0 $D0:A12E 1F
+frame 2363 8 $D0:A12E 1F
+tick 2363
+thread 2363 0 script=2FA1D0
+thread 2363 8 script=2FA1D0
+dispatch 2364 0 $D0:A12F 8A
+dispatch 2364 0 $D0:A129 86
+frame 2364 0 $D0:A12B 1F
+dispatch 2364 8 $D0:A12F 8A
+dispatch 2364 8 $D0:A129 86
+frame 2364 8 $D0:A12B 1F
+tick 2364
+thread 2364 0 script=2CA1D0 attackerY=8400 loopCount=05
+thread 2364 8 script=2CA1D0 attackerY=8400 loopCount=05
+frame 2365 0 $D0:A12C 1F
+frame 2365 8 $D0:A12C 1F
+tick 2365
+thread 2365 0 script=2DA1D0
+thread 2365 8 script=2DA1D0
+frame 2366 0 $D0:A12D 1F
+frame 2366 8 $D0:A12D 1F
+tick 2366
+thread 2366 0 script=2EA1D0
+thread 2366 8 script=2EA1D0
+frame 2367 0 $D0:A12E 1F
+frame 2367 8 $D0:A12E 1F
+tick 2367
+thread 2367 0 script=2FA1D0
+thread 2367 8 script=2FA1D0
+dispatch 2368 0 $D0:A12F 8A
+dispatch 2368 0 $D0:A129 86
+frame 2368 0 $D0:A12B 1F
+dispatch 2368 8 $D0:A12F 8A
+dispatch 2368 8 $D0:A129 86
+frame 2368 8 $D0:A12B 1F
+tick 2368
+thread 2368 0 script=2CA1D0 attackerY=8500 loopCount=04
+thread 2368 8 script=2CA1D0 attackerY=8500 loopCount=04
+frame 2369 0 $D0:A12C 1F
+frame 2369 8 $D0:A12C 1F
+tick 2369
+thread 2369 0 script=2DA1D0
+thread 2369 8 script=2DA1D0
+frame 2370 0 $D0:A12D 1F
+frame 2370 8 $D0:A12D 1F
+tick 2370
+thread 2370 0 script=2EA1D0
+thread 2370 8 script=2EA1D0
+frame 2371 0 $D0:A12E 1F
+frame 2371 8 $D0:A12E 1F
+tick 2371
+thread 2371 0 script=2FA1D0
+thread 2371 8 script=2FA1D0
+dispatch 2372 0 $D0:A12F 8A
+dispatch 2372 0 $D0:A129 86
+frame 2372 0 $D0:A12B 1F
+dispatch 2372 8 $D0:A12F 8A
+dispatch 2372 8 $D0:A129 86
+frame 2372 8 $D0:A12B 1F
+tick 2372
+thread 2372 0 script=2CA1D0 attackerY=8600 loopCount=03
+thread 2372 8 script=2CA1D0 attackerY=8600 loopCount=03
+frame 2373 0 $D0:A12C 1F
+frame 2373 8 $D0:A12C 1F
+tick 2373
+thread 2373 0 script=2DA1D0
+thread 2373 8 script=2DA1D0
+frame 2374 0 $D0:A12D 1F
+frame 2374 8 $D0:A12D 1F
+tick 2374
+thread 2374 0 script=2EA1D0
+thread 2374 8 script=2EA1D0
+frame 2375 0 $D0:A12E 1F
+frame 2375 8 $D0:A12E 1F
+tick 2375
+thread 2375 0 script=2FA1D0
+thread 2375 8 script=2FA1D0
+dispatch 2376 0 $D0:A12F 8A
+dispatch 2376 0 $D0:A129 86
+frame 2376 0 $D0:A12B 1F
+dispatch 2376 8 $D0:A12F 8A
+dispatch 2376 8 $D0:A129 86
+frame 2376 8 $D0:A12B 1F
+tick 2376
+thread 2376 0 script=2CA1D0 attackerY=8700 loopCount=02
+thread 2376 8 script=2CA1D0 attackerY=8700 loopCount=02
+frame 2377 0 $D0:A12C 1F
+frame 2377 8 $D0:A12C 1F
+tick 2377
+thread 2377 0 script=2DA1D0
+thread 2377 8 script=2DA1D0
+frame 2378 0 $D0:A12D 1F
+frame 2378 8 $D0:A12D 1F
+tick 2378
+thread 2378 0 script=2EA1D0
+thread 2378 8 script=2EA1D0
+frame 2379 0 $D0:A12E 1F
+frame 2379 8 $D0:A12E 1F
+tick 2379
+thread 2379 0 script=2FA1D0
+thread 2379 8 script=2FA1D0
+dispatch 2380 0 $D0:A12F 8A
+dispatch 2380 0 $D0:A129 86
+frame 2380 0 $D0:A12B 1F
+dispatch 2380 8 $D0:A12F 8A
+dispatch 2380 8 $D0:A129 86
+frame 2380 8 $D0:A12B 1F
+tick 2380
+thread 2380 0 script=2CA1D0 attackerY=8800 loopCount=01
+thread 2380 8 script=2CA1D0 attackerY=8800 loopCount=01
+frame 2381 0 $D0:A12C 1F
+frame 2381 8 $D0:A12C 1F
+tick 2381
+thread 2381 0 script=2DA1D0
+thread 2381 8 script=2DA1D0
+frame 2382 0 $D0:A12D 1F
+frame 2382 8 $D0:A12D 1F
+tick 2382
+thread 2382 0 script=2EA1D0
+thread 2382 8 script=2EA1D0
+frame 2383 0 $D0:A12E 1F
+frame 2383 8 $D0:A12E 1F
+tick 2383
+thread 2383 0 script=2FA1D0
+thread 2383 8 script=2FA1D0
+dispatch 2384 0 $D0:A12F 8A
+dispatch 2384 0 $D0:A129 86
+frame 2384 0 $D0:A12B 1F
+dispatch 2384 8 $D0:A12F 8A
+dispatch 2384 8 $D0:A129 86
+frame 2384 8 $D0:A12B 1F
+tick 2384
+thread 2384 0 script=2CA1D0 attackerY=8900 loopCount=00
+thread 2384 8 script=2CA1D0 attackerY=8900 loopCount=00
+frame 2385 0 $D0:A12C 1F
+frame 2385 8 $D0:A12C 1F
+tick 2385
+thread 2385 0 script=2DA1D0
+thread 2385 8 script=2DA1D0
+frame 2386 0 $D0:A12D 1F
+frame 2386 8 $D0:A12D 1F
+tick 2386
+thread 2386 0 script=2EA1D0
+thread 2386 8 script=2EA1D0
+frame 2387 0 $D0:A12E 1F
+frame 2387 8 $D0:A12E 1F
+tick 2387
+thread 2387 0 script=2FA1D0
+thread 2387 8 script=2FA1D0
+dispatch 2388 0 $D0:A12F 8A
+stop 2388 0
+dispatch 2388 8 $D0:A12F 8A
+stop 2388 8
+tick 2388
+thread 2388 0 shown=00 active=00
+thread 2388 8 shown=00 active=00
+tick 2389
+tick 2390
+tick 2391
+tick 2392
+tick 2393
+tick 2394
+tick 2395
+tick 2396
+tick 2397
+tick 2398
+tick 2399
+tick 2400
+tick 2401
+tick 2402
+tick 2403
+tick 2404
+tick 2405
+tick 2406
+tick 2407
+tick 2408
+tick 2409
+tick 2410
+tick 2411
+tick 2412
+tick 2413
+tick 2414
+tick 2415
+tick 2416
+tick 2417
+tick 2418
+tick 2419
+tick 2420
+tick 2421
+tick 2422
+tick 2423
+tick 2424
+tick 2425
+tick 2426
+tick 2427
+tick 2428
+tick 2429
+tick 2430
+tick 2431
+tick 2432
+tick 2433
+tick 2434
+tick 2435
+tick 2436
+tick 2437
+tick 2438
+tick 2439
+tick 2440
+tick 2441
+tick 2442
+tick 2443
+tick 2444
+tick 2445
+tick 2446
+tick 2447
+tick 2448
+tick 2449
+tick 2450
+tick 2451
+tick 2452
+tick 2453
+tick 2454
+tick 2455
+tick 2456
+tick 2457
+tick 2458
+tick 2459
+tick 2460
+tick 2461
+tick 2462
+tick 2463
+tick 2464
+tick 2465
+tick 2466
+tick 2467
+tick 2468
+tick 2469
+tick 2470
+tick 2471
+tick 2472
+tick 2473
+tick 2474
+tick 2475
+tick 2476
+tick 2477
+tick 2478
+tick 2479
+tick 2480
+tick 2481
+tick 2482
+tick 2483
+tick 2484
+tick 2485
+tick 2486
+tick 2487
+tick 2488
+tick 2489
+tick 2490
+thread 2490 0 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 attacker=00 target=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 loopStart=0000 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+thread 2490 8 spriteX=0000 spriteY=0000 spriteFrame=00 spriteTile=00 spritePriorityPalette=00 frameWidth=00 frameHeight=00 script=000000 speed=00 frameCounter=00 graphicIndex=00 x=0000 y=0000 attackerX=0000 attackerY=0000 targetX=0000 targetY=0000 layerPriority=00 loopStart=0000 frameOffsetCounter=00 targetWidth=00 targetHeight=00 flag=00 palette=00
+start 2491 0 $D0:A133
+start 2491 8 $D0:A133
+dispatch 2491 0 $D0:A133 81
+dispatch 2491 0 $D0:A136 C7
+dispatch 2491 0 $D0:A138 E7
+dispatch 2491 0 $D0:A139 C7
+frame 2491 0 $D0:A13B 1F
+dispatch 2491 8 $D0:A133 81
+dispatch 2491 8 $D0:A136 C7
+dispatch 2491 8 $D0:A138 E7
+dispatch 2491 8 $D0:A139 C7
+frame 2491 8 $D0:A13B 1F
+tick 2491
+thread 2491 0 shown=01 spriteX=9800 spriteY=8900 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=3CA1D0 speed=01 frameCounter=01 graphicIndex=40 attacker=01 target=01 x=9800 y=8900 attackerX=9800 attackerY=8900 targetX=CB00 targetY=5600 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06 vectorX=4B vectorPosition=4B01 vectorAngle=FF vectorMagnitude=334B
+thread 2491 8 shown=01 spriteX=C800 spriteY=8900 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 active=01 frameWidth=01 frameHeight=01 script=3CA1D0 speed=01 frameCounter=01 graphicIndex=40 x=C800 y=8900 attackerX=C800 attackerY=8900 targetX=C300 targetY=4400 layerPriority=30 frameOffsetCounter=01 targetWidth=02 targetHeight=03 flag=01 palette=06 vectorX=5D vectorPosition=5DFF vectorAngle=FF vectorMagnitude=055D
+dispatch 2492 0 $D0:A13C E5
+frame 2492 0 $D0:A13B 1F
+dispatch 2492 8 $D0:A13C E5
+frame 2492 8 $D0:A13B 1F
+tick 2492
+thread 2492 0 spriteX=9A00 spriteY=A600 xOffset=0200 yOffset=1D00 work4=03 vectorX=48
+thread 2492 8 spriteY=A600 yOffset=1D00 work4=0F vectorX=5A
+dispatch 2493 0 $D0:A13C E5
+frame 2493 0 $D0:A13B 1F
+dispatch 2493 8 $D0:A13C E5
+frame 2493 8 $D0:A13B 1F
+tick 2493
+thread 2493 0 spriteX=9C00 spriteY=9E00 xOffset=0400 yOffset=1500 work4=06 vectorX=45
+thread 2493 8 spriteY=9F00 yOffset=1600 work4=1E vectorX=57
+dispatch 2494 0 $D0:A13C E5
+frame 2494 0 $D0:A13B 1F
+dispatch 2494 8 $D0:A13C E5
+frame 2494 8 $D0:A13B 1F
+tick 2494
+thread 2494 0 spriteX=9E00 spriteY=9600 xOffset=0600 yOffset=0D00 work4=09 vectorX=42
+thread 2494 8 spriteY=9800 yOffset=0F00 work4=2D vectorX=54
+dispatch 2495 0 $D0:A13C E5
+frame 2495 0 $D0:A13B 1F
+dispatch 2495 8 $D0:A13C E5
+frame 2495 8 $D0:A13B 1F
+tick 2495
+thread 2495 0 spriteX=A000 spriteY=8E00 xOffset=0800 yOffset=0500 work4=0C vectorX=3F
+thread 2495 8 spriteY=9100 yOffset=0800 work4=3C vectorX=51
+dispatch 2496 0 $D0:A13C E5
+frame 2496 0 $D0:A13B 1F
+dispatch 2496 8 $D0:A13C E5
+frame 2496 8 $D0:A13B 1F
+tick 2496
+thread 2496 0 spriteX=A200 spriteY=8700 xOffset=0A00 yOffset=FEFF work4=0F vectorX=3C
+thread 2496 8 spriteY=8A00 yOffset=0100 work4=4B vectorX=4E
+dispatch 2497 0 $D0:A13C E5
+frame 2497 0 $D0:A13B 1F
+dispatch 2497 8 $D0:A13C E5
+frame 2497 8 $D0:A13B 1F
+tick 2497
+thread 2497 0 spriteX=A400 spriteY=8000 xOffset=0C00 yOffset=F7FF work4=12 vectorX=39
+thread 2497 8 spriteY=8400 yOffset=FBFF work4=5A vectorX=4B
+dispatch 2498 0 $D0:A13C E5
+frame 2498 0 $D0:A13B 1F
+dispatch 2498 8 $D0:A13C E5
+frame 2498 8 $D0:A13B 1F
+tick 2498
+thread 2498 0 spriteX=A600 spriteY=7900 xOffset=0E00 yOffset=F0FF work4=15 vectorX=36
+thread 2498 8 spriteX=C700 spriteY=7D00 xOffset=FFFF yOffset=F4FF work4=0C vectorX=48
+dispatch 2499 0 $D0:A13C E5
+frame 2499 0 $D0:A13B 1F
+dispatch 2499 8 $D0:A13C E5
+frame 2499 8 $D0:A13B 1F
+tick 2499
+thread 2499 0 spriteX=A800 spriteY=7300 xOffset=1000 yOffset=EAFF work4=18 vectorX=33
+thread 2499 8 spriteY=7700 yOffset=EEFF work4=1B vectorX=45
+dispatch 2500 0 $D0:A13C E5
+frame 2500 0 $D0:A13B 1F
+dispatch 2500 8 $D0:A13C E5
+frame 2500 8 $D0:A13B 1F
+tick 2500
+thread 2500 0 spriteX=AA00 spriteY=6C00 xOffset=1200 yOffset=E3FF work4=1B vectorX=30
+thread 2500 8 spriteY=7100 yOffset=E8FF work4=2A vectorX=42
+dispatch 2501 0 $D0:A13C E5
+frame 2501 0 $D0:A13B 1F
+dispatch 2501 8 $D0:A13C E5
+frame 2501 8 $D0:A13B 1F
+tick 2501
+thread 2501 0 spriteX=AC00 spriteY=6700 xOffset=1400 yOffset=DEFF work4=1E vectorX=2D
+thread 2501 8 spriteY=6B00 yOffset=E2FF work4=39 vectorX=3F
+dispatch 2502 0 $D0:A13C E5
+frame 2502 0 $D0:A13B 1F
+dispatch 2502 8 $D0:A13C E5
+frame 2502 8 $D0:A13B 1F
+tick 2502
+thread 2502 0 spriteX=AE00 spriteY=6200 xOffset=1600 yOffset=D9FF work4=21 vectorX=2A
+thread 2502 8 spriteY=6600 yOffset=DDFF work4=48 vectorX=3C
+dispatch 2503 0 $D0:A13C E5
+frame 2503 0 $D0:A13B 1F
+dispatch 2503 8 $D0:A13C E5
+frame 2503 8 $D0:A13B 1F
+tick 2503
+thread 2503 0 spriteX=B000 spriteY=5E00 xOffset=1800 yOffset=D5FF work4=24 vectorX=27
+thread 2503 8 spriteY=6100 yOffset=D8FF work4=57 vectorX=39
+dispatch 2504 0 $D0:A13C E5
+frame 2504 0 $D0:A13B 1F
+dispatch 2504 8 $D0:A13C E5
+frame 2504 8 $D0:A13B 1F
+tick 2504
+thread 2504 0 spriteX=B200 spriteY=5B00 xOffset=1A00 yOffset=D2FF work4=27 vectorX=24
+thread 2504 8 spriteX=C600 spriteY=5D00 xOffset=FEFF yOffset=D4FF work4=09 vectorX=36
+dispatch 2505 0 $D0:A13C E5
+frame 2505 0 $D0:A13B 1F
+dispatch 2505 8 $D0:A13C E5
+frame 2505 8 $D0:A13B 1F
+tick 2505
+thread 2505 0 spriteX=B400 spriteY=5800 xOffset=1C00 yOffset=CFFF work4=2A vectorX=21
+thread 2505 8 spriteY=5900 yOffset=D0FF work4=18 vectorX=33
+dispatch 2506 0 $D0:A13C E5
+frame 2506 0 $D0:A13B 1F
+dispatch 2506 8 $D0:A13C E5
+frame 2506 8 $D0:A13B 1F
+tick 2506
+thread 2506 0 spriteX=B600 spriteY=5500 xOffset=1E00 yOffset=CCFF work4=2D vectorX=1E
+thread 2506 8 spriteY=5500 yOffset=CCFF work4=27 vectorX=30
+dispatch 2507 0 $D0:A13C E5
+frame 2507 0 $D0:A13B 1F
+dispatch 2507 8 $D0:A13C E5
+frame 2507 8 $D0:A13B 1F
+tick 2507
+thread 2507 0 spriteX=B800 spriteY=5400 xOffset=2000 yOffset=CBFF work4=30 vectorX=1B
+thread 2507 8 spriteY=5200 yOffset=C9FF work4=36 vectorX=2D
+dispatch 2508 0 $D0:A13C E5
+frame 2508 0 $D0:A13B 1F
+dispatch 2508 8 $D0:A13C E5
+frame 2508 8 $D0:A13B 1F
+tick 2508
+thread 2508 0 spriteX=BA00 spriteY=5200 xOffset=2200 yOffset=C9FF work4=33 vectorX=18
+thread 2508 8 spriteY=4F00 yOffset=C6FF work4=45 vectorX=2A
+dispatch 2509 0 $D0:A13C E5
+frame 2509 0 $D0:A13B 1F
+dispatch 2509 8 $D0:A13C E5
+frame 2509 8 $D0:A13B 1F
+tick 2509
+thread 2509 0 spriteX=BC00 xOffset=2400 work4=36 vectorX=15
+thread 2509 8 spriteY=4C00 yOffset=C3FF work4=54 vectorX=27
+dispatch 2510 0 $D0:A13C E5
+frame 2510 0 $D0:A13B 1F
+dispatch 2510 8 $D0:A13C E5
+frame 2510 8 $D0:A13B 1F
+tick 2510
+thread 2510 0 spriteX=BE00 xOffset=2600 work4=39 vectorX=12
+thread 2510 8 spriteX=C500 spriteY=4A00 xOffset=FDFF yOffset=C1FF work4=06 vectorX=24
+dispatch 2511 0 $D0:A13C E5
+frame 2511 0 $D0:A13B 1F
+dispatch 2511 8 $D0:A13C E5
+frame 2511 8 $D0:A13B 1F
+tick 2511
+thread 2511 0 spriteX=C000 spriteY=5300 xOffset=2800 yOffset=CAFF work4=3C vectorX=0F
+thread 2511 8 spriteY=4800 yOffset=BFFF work4=15 vectorX=21
+dispatch 2512 0 $D0:A13C E5
+frame 2512 0 $D0:A13B 1F
+dispatch 2512 8 $D0:A13C E5
+frame 2512 8 $D0:A13B 1F
+tick 2512
+thread 2512 0 spriteX=C200 xOffset=2A00 work4=3F vectorX=0C
+thread 2512 8 spriteY=4700 yOffset=BEFF work4=24 vectorX=1E
+dispatch 2513 0 $D0:A13C E5
+frame 2513 0 $D0:A13B 1F
+dispatch 2513 8 $D0:A13C E5
+frame 2513 8 $D0:A13B 1F
+tick 2513
+thread 2513 0 spriteX=C400 spriteY=5500 xOffset=2C00 yOffset=CCFF work4=42 vectorX=09
+thread 2513 8 spriteY=4600 yOffset=BDFF work4=33 vectorX=1B
+dispatch 2514 0 $D0:A13C E5
+frame 2514 0 $D0:A13B 1F
+dispatch 2514 8 $D0:A13C E5
+frame 2514 8 $D0:A13B 1F
+tick 2514
+thread 2514 0 spriteX=C600 spriteY=5600 xOffset=2E00 yOffset=CDFF work4=45 vectorX=06
+thread 2514 8 spriteY=4500 yOffset=BCFF work4=42 vectorX=18
+dispatch 2515 0 $D0:A13C E5
+frame 2515 0 $D0:A13B 1F
+dispatch 2515 8 $D0:A13C E5
+frame 2515 8 $D0:A13B 1F
+tick 2515
+thread 2515 0 spriteX=C800 spriteY=5800 xOffset=3000 yOffset=CFFF work4=48 vectorX=03
+thread 2515 8 work4=51 vectorX=15
+dispatch 2516 0 $D0:A13C E5
+frame 2516 0 $D0:A13B 1F
+dispatch 2516 8 $D0:A13C E5
+frame 2516 8 $D0:A13B 1F
+tick 2516
+thread 2516 0 spriteX=CB00 spriteY=5A00 xOffset=3300 yOffset=D1FF work4=00 vectorX=00
+thread 2516 8 spriteX=C400 xOffset=FCFF work4=03 vectorX=12
+dispatch 2517 0 $D0:A13C E5
+dispatch 2517 0 $D0:A140 C7
+dispatch 2517 0 $D0:A142 C8
+dispatch 2517 0 $D0:A144 C7
+stop 2517 0
+dispatch 2517 8 $D0:A13C E5
+frame 2517 8 $D0:A13B 1F
+tick 2517
+thread 2517 0 shown=00 active=00 attackerX=CD00 attackerY=4700 xOffset=3500 yOffset=D2FF work4=03 vectorX=4B
+thread 2517 8 work4=12 vectorX=0F
+dispatch 2518 8 $D0:A13C E5
+frame 2518 8 $D0:A13B 1F
+tick 2518
+thread 2518 8 spriteY=4600 yOffset=BDFF work4=21 vectorX=0C
+dispatch 2519 8 $D0:A13C E5
+frame 2519 8 $D0:A13B 1F
+tick 2519
+thread 2519 8 work4=30 vectorX=09
+dispatch 2520 8 $D0:A13C E5
+frame 2520 8 $D0:A13B 1F
+tick 2520
+thread 2520 8 spriteY=4700 yOffset=BEFF work4=3F vectorX=06
+dispatch 2521 8 $D0:A13C E5
+frame 2521 8 $D0:A13B 1F
+tick 2521
+thread 2521 8 spriteY=4800 yOffset=BFFF work4=4E vectorX=03
+dispatch 2522 8 $D0:A13C E5
+frame 2522 8 $D0:A13B 1F
+tick 2522
+thread 2522 8 spriteX=C300 spriteY=4900 xOffset=FBFF yOffset=C0FF work4=00 vectorX=00
+dispatch 2523 8 $D0:A13C E5
+dispatch 2523 8 $D0:A140 C7
+dispatch 2523 8 $D0:A142 C8
+dispatch 2523 8 $D0:A144 C7
+stop 2523 8
+tick 2523
+thread 2523 8 shown=00 active=00 attackerX=C300 attackerY=3500 work4=0F vectorX=5D
+tick 2524
+tick 2525
+tick 2526
+tick 2527
+tick 2528
+tick 2529
+tick 2530
+tick 2531
+tick 2532
+tick 2533
+tick 2534
+tick 2535
+tick 2536
+tick 2537
+tick 2538
+tick 2539
+tick 2540
+tick 2541
+tick 2542
+return 2542 2457

@@ -1,0 +1,272 @@
+animation fight-block-type-4 06000000 81040100010000000000040000000000
+call 86
+tick 86
+tick 87
+tick 88
+tick 89
+tick 90
+tick 91
+tick 92
+tick 93
+tick 94
+tick 95
+tick 96
+tick 97
+tick 98
+tick 99
+tick 100
+tick 101
+tick 102
+tick 103
+tick 104
+tick 105
+tick 106
+tick 107
+tick 108
+tick 109
+tick 110
+tick 111
+tick 112
+tick 113
+tick 114
+tick 115
+tick 116
+tick 117
+tick 118
+tick 119
+tick 120
+tick 121
+start 122 32 $D0:29B6
+stop 122 32
+start 122 1 $D0:7A23
+tick 122
+thread 122 1 active=01 frameWidth=04 frameHeight=04 script=237AD0 speed=01 frameCounter=01 graphicIndex=40 attacker=84 x=CB00 y=4000 targetX=CB00 targetY=4000 layerPriority=30 flip=40 frameOffsetCounter=01 targetWidth=02 targetHeight=03 palette=06
+thread 122 32 frameWidth=01 frameHeight=01 script=B629D0 speed=01 frameCounter=01 graphicIndex=60 attacker=84 targetX=CB00 targetY=4000 flip=40 frameOffsetCounter=01 palette=06
+tick 123
+tick 124
+dispatch 125 1 $D0:7A23 89
+frame 125 1 $D0:7A25 1F
+tick 125
+thread 125 1 shown=01 spriteX=CB00 spriteY=4000 spriteFrame=1F spriteTile=40 spriteFlip=40 spritePriorityPalette=36 script=267AD0 loopStart=247A loopCount=0E
+dispatch 126 1 $D0:7A26 8A
+frame 126 1 $D0:7A25 1F
+tick 126
+thread 126 1 loopCount=0D
+dispatch 127 1 $D0:7A26 8A
+frame 127 1 $D0:7A25 1F
+tick 127
+thread 127 1 loopCount=0C
+dispatch 128 1 $D0:7A26 8A
+frame 128 1 $D0:7A25 1F
+tick 128
+thread 128 1 loopCount=0B
+dispatch 129 1 $D0:7A26 8A
+frame 129 1 $D0:7A25 1F
+tick 129
+thread 129 1 loopCount=0A
+dispatch 130 1 $D0:7A26 8A
+frame 130 1 $D0:7A25 1F
+tick 130
+thread 130 1 loopCount=09
+dispatch 131 1 $D0:7A26 8A
+frame 131 1 $D0:7A25 1F
+tick 131
+thread 131 1 loopCount=08
+dispatch 132 1 $D0:7A26 8A
+frame 132 1 $D0:7A25 1F
+tick 132
+thread 132 1 loopCount=07
+dispatch 133 1 $D0:7A26 8A
+frame 133 1 $D0:7A25 1F
+tick 133
+thread 133 1 loopCount=06
+dispatch 134 1 $D0:7A26 8A
+frame 134 1 $D0:7A25 1F
+tick 134
+thread 134 1 loopCount=05
+dispatch 135 1 $D0:7A26 8A
+frame 135 1 $D0:7A25 1F
+tick 135
+thread 135 1 loopCount=04
+dispatch 136 1 $D0:7A26 8A
+frame 136 1 $D0:7A25 1F
+tick 136
+thread 136 1 loopCount=03
+dispatch 137 1 $D0:7A26 8A
+frame 137 1 $D0:7A25 1F
+tick 137
+thread 137 1 loopCount=02
+dispatch 138 1 $D0:7A26 8A
+frame 138 1 $D0:7A25 1F
+tick 138
+thread 138 1 loopCount=01
+dispatch 139 1 $D0:7A26 8A
+frame 139 1 $D0:7A25 1F
+tick 139
+thread 139 1 loopCount=00
+dispatch 140 1 $D0:7A26 8A
+dispatch 140 1 $D0:7A27 C9
+dispatch 140 1 $D0:7A29 9B
+dispatch 140 1 $D0:7A2B 9A
+dispatch 140 1 $D0:7A2C 80
+dispatch 140 1 $D0:7A2E 83
+dispatch 140 1 $D0:7A30 83
+dispatch 140 1 $D0:7A32 82
+dispatch 140 1 $D0:7A35 9C
+dispatch 140 1 $D0:7A37 9E
+dispatch 140 1 $D0:7A3A 89
+frame 140 1 $D0:7A3C 1C
+tick 140
+thread 140 1 spriteX=CC00 spriteY=5200 spriteFrame=1C spriteLayer=01 script=3D7AD0 x=CC00 y=5200 loopStart=3B7A loopCount=10
+dispatch 141 1 $D0:7A3D 8A
+frame 141 1 $D0:7A3C 1C
+tick 141
+thread 141 1 loopCount=0F
+sprites 141 0322 4476
+dispatch 142 1 $D0:7A3D 8A
+frame 142 1 $D0:7A3C 1C
+tick 142
+thread 142 1 loopCount=0E
+dispatch 143 1 $D0:7A3D 8A
+frame 143 1 $D0:7A3C 1C
+tick 143
+thread 143 1 loopCount=0D
+dispatch 144 1 $D0:7A3D 8A
+frame 144 1 $D0:7A3C 1C
+tick 144
+thread 144 1 loopCount=0C
+dispatch 145 1 $D0:7A3D 8A
+frame 145 1 $D0:7A3C 1C
+tick 145
+thread 145 1 loopCount=0B
+dispatch 146 1 $D0:7A3D 8A
+frame 146 1 $D0:7A3C 1C
+tick 146
+thread 146 1 loopCount=0A
+dispatch 147 1 $D0:7A3D 8A
+frame 147 1 $D0:7A3C 1C
+tick 147
+thread 147 1 loopCount=09
+dispatch 148 1 $D0:7A3D 8A
+frame 148 1 $D0:7A3C 1C
+tick 148
+thread 148 1 loopCount=08
+dispatch 149 1 $D0:7A3D 8A
+frame 149 1 $D0:7A3C 1C
+tick 149
+thread 149 1 loopCount=07
+dispatch 150 1 $D0:7A3D 8A
+frame 150 1 $D0:7A3C 1C
+tick 150
+thread 150 1 loopCount=06
+dispatch 151 1 $D0:7A3D 8A
+frame 151 1 $D0:7A3C 1C
+tick 151
+thread 151 1 loopCount=05
+dispatch 152 1 $D0:7A3D 8A
+frame 152 1 $D0:7A3C 1C
+tick 152
+thread 152 1 loopCount=04
+dispatch 153 1 $D0:7A3D 8A
+frame 153 1 $D0:7A3C 1C
+tick 153
+thread 153 1 loopCount=03
+dispatch 154 1 $D0:7A3D 8A
+frame 154 1 $D0:7A3C 1C
+tick 154
+thread 154 1 loopCount=02
+dispatch 155 1 $D0:7A3D 8A
+frame 155 1 $D0:7A3C 1C
+tick 155
+thread 155 1 loopCount=01
+dispatch 156 1 $D0:7A3D 8A
+frame 156 1 $D0:7A3C 1C
+tick 156
+thread 156 1 loopCount=00
+dispatch 157 1 $D0:7A3D 8A
+dispatch 157 1 $D0:7A3E 9B
+dispatch 157 1 $D0:7A40 83
+dispatch 157 1 $D0:7A42 83
+dispatch 157 1 $D0:7A44 82
+dispatch 157 1 $D0:7A47 89
+frame 157 1 $D0:7A49 1D
+tick 157
+thread 157 1 spriteX=CA00 spriteY=5500 spriteFrame=1D spriteLayer=00 script=4A7AD0 x=CA00 y=5500 loopStart=487A loopCount=10
+dispatch 158 1 $D0:7A4A 8A
+frame 158 1 $D0:7A49 1D
+tick 158
+thread 158 1 loopCount=0F
+sprites 158 0322 46
+dispatch 159 1 $D0:7A4A 8A
+frame 159 1 $D0:7A49 1D
+tick 159
+thread 159 1 loopCount=0E
+dispatch 160 1 $D0:7A4A 8A
+frame 160 1 $D0:7A49 1D
+tick 160
+thread 160 1 loopCount=0D
+dispatch 161 1 $D0:7A4A 8A
+frame 161 1 $D0:7A49 1D
+tick 161
+thread 161 1 loopCount=0C
+dispatch 162 1 $D0:7A4A 8A
+frame 162 1 $D0:7A49 1D
+tick 162
+thread 162 1 loopCount=0B
+dispatch 163 1 $D0:7A4A 8A
+frame 163 1 $D0:7A49 1D
+tick 163
+thread 163 1 loopCount=0A
+dispatch 164 1 $D0:7A4A 8A
+frame 164 1 $D0:7A49 1D
+tick 164
+thread 164 1 loopCount=09
+dispatch 165 1 $D0:7A4A 8A
+frame 165 1 $D0:7A49 1D
+tick 165
+thread 165 1 loopCount=08
+dispatch 166 1 $D0:7A4A 8A
+frame 166 1 $D0:7A49 1D
+tick 166
+thread 166 1 loopCount=07
+dispatch 167 1 $D0:7A4A 8A
+frame 167 1 $D0:7A49 1D
+tick 167
+thread 167 1 loopCount=06
+dispatch 168 1 $D0:7A4A 8A
+frame 168 1 $D0:7A49 1D
+tick 168
+thread 168 1 loopCount=05
+dispatch 169 1 $D0:7A4A 8A
+frame 169 1 $D0:7A49 1D
+tick 169
+thread 169 1 loopCount=04
+dispatch 170 1 $D0:7A4A 8A
+frame 170 1 $D0:7A49 1D
+tick 170
+thread 170 1 loopCount=03
+dispatch 171 1 $D0:7A4A 8A
+frame 171 1 $D0:7A49 1D
+tick 171
+thread 171 1 loopCount=02
+dispatch 172 1 $D0:7A4A 8A
+frame 172 1 $D0:7A49 1D
+tick 172
+thread 172 1 loopCount=01
+dispatch 173 1 $D0:7A4A 8A
+frame 173 1 $D0:7A49 1D
+tick 173
+thread 173 1 loopCount=00
+dispatch 174 1 $D0:7A4A 8A
+dispatch 174 1 $D0:7A4B 82
+dispatch 174 1 $D0:7A4E C2
+stop 174 1
+tick 174
+thread 174 1 shown=00 active=00
+tick 175
+tick 176
+tick 177
+tick 178
+tick 179
+tick 180
+return 180 95

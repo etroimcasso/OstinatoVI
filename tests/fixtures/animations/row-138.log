@@ -1,0 +1,486 @@
+animation row-138 06028A00 10000001000100000000000000000000
+call 86
+tick 86
+tick 87
+tick 88
+tick 89
+tick 90
+tick 91
+tick 92
+tick 93
+tick 94
+tick 95
+tick 96
+tick 97
+tick 98
+start 99 32 $D0:3438
+tick 99
+thread 99 32 active=01 frameWidth=02 frameHeight=03 script=3834D0 speed=01 frameCounter=01 graphicIndex=40 target=84 attackerX=CB00 attackerY=4000 layerPriority=30 frameOffsetCounter=01 flag=01 palette=06
+tick 100
+tick 101
+tick 102
+thread 102 0 direction=80
+thread 102 1 direction=80
+thread 102 2 direction=80
+thread 102 3 direction=80
+thread 102 4 direction=80
+thread 102 5 direction=80
+thread 102 6 direction=80
+thread 102 7 direction=80
+thread 102 8 direction=80
+thread 102 9 direction=80
+thread 102 10 direction=80
+thread 102 11 direction=80
+thread 102 12 direction=80
+thread 102 13 direction=80
+thread 102 14 direction=80
+thread 102 15 direction=80
+thread 102 16 direction=80
+thread 102 17 direction=80
+thread 102 18 direction=80
+thread 102 19 direction=80
+thread 102 20 direction=80
+thread 102 21 direction=80
+thread 102 22 direction=80
+thread 102 23 direction=80
+thread 102 24 direction=80
+thread 102 25 direction=80
+thread 102 26 direction=80
+thread 102 27 direction=80
+thread 102 28 direction=80
+thread 102 29 direction=80
+thread 102 30 direction=80
+thread 102 31 direction=80
+thread 102 40 direction=80
+thread 102 41 direction=80
+thread 102 42 direction=80
+thread 102 43 direction=80
+thread 102 44 direction=80
+thread 102 45 direction=80
+thread 102 46 direction=80
+thread 102 47 direction=80
+thread 102 48 direction=80
+thread 102 49 direction=80
+thread 102 50 direction=80
+thread 102 51 direction=80
+thread 102 52 direction=80
+thread 102 53 direction=80
+thread 102 54 direction=80
+thread 102 55 direction=80
+thread 102 56 direction=80
+thread 102 57 direction=80
+thread 102 58 direction=80
+thread 102 59 direction=80
+thread 102 60 direction=80
+thread 102 61 direction=80
+thread 102 62 direction=80
+thread 102 63 direction=80
+thread 102 64 direction=80
+thread 102 65 direction=80
+thread 102 66 direction=80
+thread 102 67 direction=80
+thread 102 68 direction=80
+thread 102 69 direction=80
+thread 102 70 direction=80
+thread 102 71 direction=80
+thread 102 72 direction=80
+thread 102 73 direction=80
+thread 102 74 direction=80
+thread 102 75 direction=80
+thread 102 76 direction=80
+thread 102 77 direction=80
+thread 102 78 direction=80
+thread 102 79 direction=80
+thread 102 82 frameCounter=08
+thread 102 83 frameCounter=10 index=01
+thread 102 84 frameCounter=18 index=02
+dispatch 103 32 $D0:3438 D1
+dispatch 103 32 $D0:343A 83
+dispatch 103 32 $D0:343C BF
+dispatch 103 32 $D0:5F25 EB
+dispatch 103 32 $D0:5F36 C9
+dispatch 103 32 $D0:5F38 C0
+dispatch 103 32 $D0:343F 85
+dispatch 103 32 $D0:3440 89
+dispatch 103 32 $D0:3442 83
+frame 103 32 $D0:3444 00
+tick 103
+thread 103 32 shown=01 spriteX=CB00 spriteY=4100 spriteTile=40 spritePriorityPalette=36 work3=3D34 script=4534D0 x=CB00 y=4100 loopStart=4134 loopCount=0F
+sprites 103 0320 BB294836
+dispatch 104 32 $D0:3445 8A
+dispatch 104 32 $D0:3442 83
+frame 104 32 $D0:3444 00
+tick 104
+thread 104 32 spriteY=4200 y=4200 loopCount=0E
+sprites 104 0321 2A
+dispatch 105 32 $D0:3445 8A
+dispatch 105 32 $D0:3442 83
+frame 105 32 $D0:3444 00
+tick 105
+thread 105 32 spriteY=4300 y=4300 loopCount=0D
+sprites 105 0321 2B
+dispatch 106 32 $D0:3445 8A
+dispatch 106 32 $D0:3442 83
+frame 106 32 $D0:3444 00
+tick 106
+thread 106 32 spriteY=4400 y=4400 loopCount=0C
+sprites 106 0321 2C
+dispatch 107 32 $D0:3445 8A
+dispatch 107 32 $D0:3442 83
+frame 107 32 $D0:3444 00
+tick 107
+thread 107 32 spriteY=4500 y=4500 loopCount=0B
+sprites 107 0321 2D
+dispatch 108 32 $D0:3445 8A
+dispatch 108 32 $D0:3442 83
+frame 108 32 $D0:3444 00
+tick 108
+thread 108 32 spriteY=4600 y=4600 loopCount=0A
+sprites 108 0321 2E
+dispatch 109 32 $D0:3445 8A
+dispatch 109 32 $D0:3442 83
+frame 109 32 $D0:3444 00
+tick 109
+thread 109 32 spriteY=4700 y=4700 loopCount=09
+sprites 109 0321 2F
+dispatch 110 32 $D0:3445 8A
+dispatch 110 32 $D0:3442 83
+frame 110 32 $D0:3444 00
+tick 110
+thread 110 32 spriteY=4800 y=4800 loopCount=08
+sprites 110 0321 30
+dispatch 111 32 $D0:3445 8A
+dispatch 111 32 $D0:3442 83
+frame 111 32 $D0:3444 00
+tick 111
+thread 111 32 spriteY=4900 y=4900 loopCount=07
+sprites 111 0321 31
+dispatch 112 32 $D0:3445 8A
+dispatch 112 32 $D0:3442 83
+frame 112 32 $D0:3444 00
+tick 112
+thread 112 32 spriteY=4A00 y=4A00 loopCount=06
+sprites 112 0321 32
+dispatch 113 32 $D0:3445 8A
+dispatch 113 32 $D0:3442 83
+frame 113 32 $D0:3444 00
+tick 113
+thread 113 32 spriteY=4B00 y=4B00 loopCount=05
+sprites 113 0321 33
+dispatch 114 32 $D0:3445 8A
+dispatch 114 32 $D0:3442 83
+frame 114 32 $D0:3444 00
+tick 114
+thread 114 32 spriteY=4C00 y=4C00 loopCount=04
+sprites 114 0321 34
+dispatch 115 32 $D0:3445 8A
+dispatch 115 32 $D0:3442 83
+frame 115 32 $D0:3444 00
+tick 115
+thread 115 32 spriteY=4D00 y=4D00 loopCount=03
+sprites 115 0321 35
+dispatch 116 32 $D0:3445 8A
+dispatch 116 32 $D0:3442 83
+frame 116 32 $D0:3444 00
+tick 116
+thread 116 32 spriteY=4E00 y=4E00 loopCount=02
+sprites 116 0321 36
+dispatch 117 32 $D0:3445 8A
+dispatch 117 32 $D0:3442 83
+frame 117 32 $D0:3444 00
+tick 117
+thread 117 32 spriteY=4F00 y=4F00 loopCount=01
+sprites 117 0321 37
+dispatch 118 32 $D0:3445 8A
+dispatch 118 32 $D0:3442 83
+frame 118 32 $D0:3444 00
+tick 118
+thread 118 32 spriteY=5000 y=5000 loopCount=00
+sprites 118 0321 38
+dispatch 119 32 $D0:3445 8A
+frame 119 32 $D0:3446 01
+tick 119
+thread 119 32 spriteFrame=01 script=4734D0
+sprites 119 0324 CB384A36
+frame 120 32 $D0:3447 02
+tick 120
+thread 120 32 spriteFrame=02 script=4834D0
+sprites 120 0326 4C
+dispatch 121 32 $D0:3448 95
+dispatch 121 32 $D0:3449 98
+frame 121 32 $D0:344C 02
+tick 121
+thread 121 32 spriteFrame=03 script=4D34D0 frameOffset=01 vectorX=CB vectorAngle=8C vectorMagnitude=D000
+sprites 121 0326 4E
+dispatch 122 32 $D0:344D 92
+dispatch 122 32 $D0:3449 98
+frame 122 32 $D0:344C 02
+tick 122
+thread 122 32 spriteFrame=04 frameOffset=02 vectorSpeed=08 vectorPosition=0800
+sprites 122 0326 6E
+dispatch 123 32 $D0:344D 92
+dispatch 123 32 $D0:3449 98
+frame 123 32 $D0:344C 02
+tick 123
+thread 123 32 spriteX=C400 spriteY=4E00 spriteFrame=02 frameOffset=00 xOffset=F9FF yOffset=FEFF vectorPosition=1000
+sprites 123 0320 B436
+sprites 123 0324 C4364C
+dispatch 124 32 $D0:344D 92
+dispatch 124 32 $D0:3449 98
+frame 124 32 $D0:344C 02
+tick 124
+thread 124 32 spriteX=BC00 spriteY=4C00 spriteFrame=03 frameOffset=01 xOffset=F1FF yOffset=FCFF vectorPosition=1800
+sprites 124 0320 AC34
+sprites 124 0324 BC344E
+dispatch 125 32 $D0:344D 92
+dispatch 125 32 $D0:3449 98
+frame 125 32 $D0:344C 02
+tick 125
+thread 125 32 spriteX=B500 spriteY=4A00 spriteFrame=04 frameOffset=02 xOffset=EAFF yOffset=FAFF vectorPosition=2000
+sprites 125 0320 A532
+sprites 125 0324 B5326E
+dispatch 126 32 $D0:344D 92
+dispatch 126 32 $D0:3449 98
+frame 126 32 $D0:344C 02
+tick 126
+thread 126 32 spriteX=AD00 spriteY=4700 spriteFrame=02 frameOffset=00 xOffset=E2FF yOffset=F7FF vectorPosition=2800
+sprites 126 0320 9D2F
+sprites 126 0324 AD2F4C
+dispatch 127 32 $D0:344D 92
+dispatch 127 32 $D0:3449 98
+frame 127 32 $D0:344C 02
+tick 127
+thread 127 32 spriteX=A500 spriteY=4500 spriteFrame=03 frameOffset=01 xOffset=DAFF yOffset=F5FF vectorPosition=3000
+sprites 127 0320 952D
+sprites 127 0324 A52D4E
+dispatch 128 32 $D0:344D 92
+dispatch 128 32 $D0:3449 98
+frame 128 32 $D0:344C 02
+tick 128
+thread 128 32 spriteX=9E00 spriteY=4300 spriteFrame=04 frameOffset=02 xOffset=D3FF yOffset=F3FF vectorPosition=3800
+sprites 128 0320 8E2B
+sprites 128 0324 9E2B6E
+dispatch 129 32 $D0:344D 92
+dispatch 129 32 $D0:3449 98
+frame 129 32 $D0:344C 02
+tick 129
+thread 129 32 spriteX=9600 spriteY=4000 spriteFrame=02 frameOffset=00 xOffset=CBFF yOffset=F0FF vectorPosition=4000
+sprites 129 0320 8628
+sprites 129 0324 96284C
+dispatch 130 32 $D0:344D 92
+dispatch 130 32 $D0:3449 98
+frame 130 32 $D0:344C 02
+tick 130
+thread 130 32 spriteX=8E00 spriteY=3E00 spriteFrame=03 frameOffset=01 xOffset=C3FF yOffset=EEFF vectorPosition=4800
+sprites 130 0320 7E26
+sprites 130 0324 8E264E
+dispatch 131 32 $D0:344D 92
+dispatch 131 32 $D0:3449 98
+frame 131 32 $D0:344C 02
+tick 131
+thread 131 32 spriteX=8700 spriteY=3C00 spriteFrame=04 frameOffset=02 xOffset=BCFF yOffset=ECFF vectorPosition=5000
+sprites 131 0320 7724
+sprites 131 0324 87246E
+dispatch 132 32 $D0:344D 92
+dispatch 132 32 $D0:3449 98
+frame 132 32 $D0:344C 02
+tick 132
+thread 132 32 spriteX=7F00 spriteY=3900 spriteFrame=02 frameOffset=00 xOffset=B4FF yOffset=E9FF vectorPosition=5800
+sprites 132 0320 6F21
+sprites 132 0324 7F214C
+dispatch 133 32 $D0:344D 92
+dispatch 133 32 $D0:3449 98
+frame 133 32 $D0:344C 02
+tick 133
+thread 133 32 spriteX=7700 spriteY=3700 spriteFrame=03 frameOffset=01 xOffset=ACFF yOffset=E7FF vectorPosition=6000
+sprites 133 0320 671F
+sprites 133 0324 771F4E
+dispatch 134 32 $D0:344D 92
+dispatch 134 32 $D0:3449 98
+frame 134 32 $D0:344C 02
+tick 134
+thread 134 32 spriteX=7000 spriteY=3500 spriteFrame=04 frameOffset=02 xOffset=A5FF yOffset=E5FF vectorPosition=6800
+sprites 134 0320 601D
+sprites 134 0324 701D6E
+dispatch 135 32 $D0:344D 92
+dispatch 135 32 $D0:3449 98
+frame 135 32 $D0:344C 02
+tick 135
+thread 135 32 spriteX=6800 spriteY=3200 spriteFrame=02 frameOffset=00 xOffset=9DFF yOffset=E2FF vectorPosition=7000
+sprites 135 0320 581A
+sprites 135 0324 681A4C
+dispatch 136 32 $D0:344D 92
+dispatch 136 32 $D0:3449 98
+frame 136 32 $D0:344C 02
+tick 136
+thread 136 32 spriteX=6000 spriteY=3000 spriteFrame=03 frameOffset=01 xOffset=95FF yOffset=E0FF vectorPosition=7800
+sprites 136 0320 5018
+sprites 136 0324 60184E
+dispatch 137 32 $D0:344D 92
+dispatch 137 32 $D0:3449 98
+frame 137 32 $D0:344C 02
+tick 137
+thread 137 32 spriteX=5900 spriteY=2E00 spriteFrame=04 frameOffset=02 xOffset=8EFF yOffset=DEFF vectorPosition=8000
+sprites 137 0320 4916
+sprites 137 0324 59166E
+dispatch 138 32 $D0:344D 92
+dispatch 138 32 $D0:3449 98
+frame 138 32 $D0:344C 02
+tick 138
+thread 138 32 spriteX=5100 spriteY=2B00 spriteFrame=02 frameOffset=00 xOffset=86FF yOffset=DBFF vectorPosition=8800
+sprites 138 0320 4113
+sprites 138 0324 51134C
+dispatch 139 32 $D0:344D 92
+dispatch 139 32 $D0:3449 98
+frame 139 32 $D0:344C 02
+tick 139
+thread 139 32 spriteX=4900 spriteY=2900 spriteFrame=03 frameOffset=01 xOffset=7EFF yOffset=D9FF vectorPosition=9000
+sprites 139 0320 3911
+sprites 139 0324 49114E
+dispatch 140 32 $D0:344D 92
+dispatch 140 32 $D0:3449 98
+frame 140 32 $D0:344C 02
+tick 140
+thread 140 32 spriteX=4200 spriteY=2700 spriteFrame=04 frameOffset=02 xOffset=77FF yOffset=D7FF vectorPosition=9800
+sprites 140 0320 320F
+sprites 140 0324 420F6E
+dispatch 141 32 $D0:344D 92
+dispatch 141 32 $D0:3449 98
+frame 141 32 $D0:344C 02
+tick 141
+thread 141 32 spriteX=3A00 spriteY=2400 spriteFrame=02 frameOffset=00 xOffset=6FFF yOffset=D4FF vectorPosition=A000
+sprites 141 0320 2A0C
+sprites 141 0324 3A0C4C
+dispatch 142 32 $D0:344D 92
+dispatch 142 32 $D0:3449 98
+frame 142 32 $D0:344C 02
+tick 142
+thread 142 32 spriteX=3200 spriteY=2200 spriteFrame=03 frameOffset=01 xOffset=67FF yOffset=D2FF vectorPosition=A800
+sprites 142 0320 220A
+sprites 142 0324 320A4E
+dispatch 143 32 $D0:344D 92
+dispatch 143 32 $D0:3449 98
+frame 143 32 $D0:344C 02
+tick 143
+thread 143 32 spriteX=2B00 spriteY=2000 spriteFrame=04 frameOffset=02 xOffset=60FF yOffset=D0FF vectorPosition=B000
+sprites 143 0320 1B08
+sprites 143 0324 2B086E
+dispatch 144 32 $D0:344D 92
+dispatch 144 32 $D0:3449 98
+frame 144 32 $D0:344C 02
+tick 144
+thread 144 32 spriteX=2300 spriteY=1D00 spriteFrame=02 frameOffset=00 xOffset=58FF yOffset=CDFF vectorPosition=B800
+sprites 144 0320 1305
+sprites 144 0324 23054C
+dispatch 145 32 $D0:344D 92
+dispatch 145 32 $D0:3449 98
+frame 145 32 $D0:344C 02
+tick 145
+thread 145 32 spriteX=1B00 spriteY=1B00 spriteFrame=03 frameOffset=01 xOffset=50FF yOffset=CBFF vectorPosition=C000
+sprites 145 0320 0B03
+sprites 145 0324 1B034E
+dispatch 146 32 $D0:344D 92
+dispatch 146 32 $D0:3449 98
+frame 146 32 $D0:344C 02
+tick 146
+thread 146 32 spriteX=1400 spriteY=1900 spriteFrame=04 frameOffset=02 xOffset=49FF yOffset=C9FF vectorPosition=C800
+sprites 146 0320 0401
+sprites 146 0324 14016E
+dispatch 147 32 $D0:344D 92
+dispatch 147 32 $D0:3450 80
+dispatch 147 32 $D0:3452 C9
+dispatch 147 32 $D0:3454 82
+dispatch 147 32 $D0:3457 89
+dispatch 147 32 $D0:3459 87
+frame 147 32 $D0:345B 1F
+tick 147
+thread 147 32 spriteX=0C00 spriteY=1600 spriteFrame=1F script=5C34D0 targetX=FDFF loopStart=5834 loopCount=07 frameOffset=00 xOffset=41FF yOffset=C6FF vectorPosition=D000
+sprites 147 0320 E0E0
+sprites 147 0324 E0E0
+dispatch 148 32 $D0:345C 87
+frame 148 32 $D0:345E 1F
+tick 148
+thread 148 32 script=5F34D0 targetX=0000
+dispatch 149 32 $D0:345F 8A
+dispatch 149 32 $D0:3459 87
+frame 149 32 $D0:345B 1F
+tick 149
+thread 149 32 script=5C34D0 targetX=FDFF loopCount=06
+dispatch 150 32 $D0:345C 87
+frame 150 32 $D0:345E 1F
+tick 150
+thread 150 32 script=5F34D0 targetX=0000
+dispatch 151 32 $D0:345F 8A
+dispatch 151 32 $D0:3459 87
+frame 151 32 $D0:345B 1F
+tick 151
+thread 151 32 script=5C34D0 targetX=FDFF loopCount=05
+dispatch 152 32 $D0:345C 87
+frame 152 32 $D0:345E 1F
+tick 152
+thread 152 32 script=5F34D0 targetX=0000
+dispatch 153 32 $D0:345F 8A
+dispatch 153 32 $D0:3459 87
+frame 153 32 $D0:345B 1F
+tick 153
+thread 153 32 script=5C34D0 targetX=FDFF loopCount=04
+dispatch 154 32 $D0:345C 87
+frame 154 32 $D0:345E 1F
+tick 154
+thread 154 32 script=5F34D0 targetX=0000
+dispatch 155 32 $D0:345F 8A
+dispatch 155 32 $D0:3459 87
+frame 155 32 $D0:345B 1F
+tick 155
+thread 155 32 script=5C34D0 targetX=FDFF loopCount=03
+dispatch 156 32 $D0:345C 87
+frame 156 32 $D0:345E 1F
+tick 156
+thread 156 32 script=5F34D0 targetX=0000
+dispatch 157 32 $D0:345F 8A
+dispatch 157 32 $D0:3459 87
+frame 157 32 $D0:345B 1F
+tick 157
+thread 157 32 script=5C34D0 targetX=FDFF loopCount=02
+dispatch 158 32 $D0:345C 87
+frame 158 32 $D0:345E 1F
+tick 158
+thread 158 32 script=5F34D0 targetX=0000
+dispatch 159 32 $D0:345F 8A
+dispatch 159 32 $D0:3459 87
+frame 159 32 $D0:345B 1F
+tick 159
+thread 159 32 script=5C34D0 targetX=FDFF loopCount=01
+dispatch 160 32 $D0:345C 87
+frame 160 32 $D0:345E 1F
+tick 160
+thread 160 32 script=5F34D0 targetX=0000
+dispatch 161 32 $D0:345F 8A
+dispatch 161 32 $D0:3459 87
+frame 161 32 $D0:345B 1F
+tick 161
+thread 161 32 script=5C34D0 targetX=FDFF loopCount=00
+dispatch 162 32 $D0:345C 87
+frame 162 32 $D0:345E 1F
+tick 162
+thread 162 32 script=5F34D0 targetX=0000
+dispatch 163 32 $D0:345F 8A
+dispatch 163 32 $D0:3460 82
+stop 163 32
+tick 163
+thread 163 32 shown=00 active=00
+tick 164
+tick 165
+tick 166
+tick 167
+tick 168
+tick 169
+tick 170
+tick 171
+tick 172
+tick 173
+tick 174
+tick 175
+tick 176
+tick 177
+return 177 92

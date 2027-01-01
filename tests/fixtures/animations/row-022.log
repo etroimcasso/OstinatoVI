@@ -1,0 +1,2469 @@
+animation row-022 06021600 10000001000100000000000000000000
+call 86
+tick 86
+tick 87
+tick 88
+tick 89
+tick 90
+tick 91
+tick 92
+tick 93
+tick 94
+tick 95
+tick 96
+tick 97
+tick 98
+tick 99
+tick 100
+tick 101
+tick 102
+tick 103
+tick 104
+tick 105
+tick 106
+tick 107
+tick 108
+tick 109
+tick 110
+tick 111
+tick 112
+start 113 32 $D0:03A3
+start 113 80 $D0:0002
+tick 113
+thread 113 32 active=01 frameWidth=01 frameHeight=01 script=A303D0 speed=01 frameCounter=01 graphicIndex=40 target=84 attackerX=CB00 attackerY=4000 layerPriority=30 frameOffsetCounter=01 flag=01 palette=06
+thread 113 80 active=01 frameWidth=0C frameHeight=0C script=0200D0 speed=01 frameCounter=01 graphicIndex=40 target=84 attackerX=CB00 attackerY=4000 layerPriority=31 frameOffsetCounter=01 palette=06
+tick 114
+tick 115
+tick 116
+tick 117
+thread 117 0 direction=80
+thread 117 1 direction=80
+thread 117 2 direction=80
+thread 117 3 direction=80
+thread 117 4 direction=80
+thread 117 5 direction=80
+thread 117 6 direction=80
+thread 117 7 direction=80
+thread 117 8 direction=80
+thread 117 9 direction=80
+thread 117 10 direction=80
+thread 117 11 direction=80
+thread 117 12 direction=80
+thread 117 13 direction=80
+thread 117 14 direction=80
+thread 117 15 direction=80
+thread 117 16 direction=80
+thread 117 17 direction=80
+thread 117 18 direction=80
+thread 117 19 direction=80
+thread 117 20 direction=80
+thread 117 21 direction=80
+thread 117 22 direction=80
+thread 117 23 direction=80
+thread 117 24 direction=80
+thread 117 25 direction=80
+thread 117 26 direction=80
+thread 117 27 direction=80
+thread 117 28 direction=80
+thread 117 29 direction=80
+thread 117 30 direction=80
+thread 117 31 direction=80
+thread 117 40 direction=80
+thread 117 41 direction=80
+thread 117 42 direction=80
+thread 117 43 direction=80
+thread 117 44 direction=80
+thread 117 45 direction=80
+thread 117 46 direction=80
+thread 117 47 direction=80
+thread 117 48 direction=80
+thread 117 49 direction=80
+thread 117 50 direction=80
+thread 117 51 direction=80
+thread 117 52 direction=80
+thread 117 53 direction=80
+thread 117 54 direction=80
+thread 117 55 direction=80
+thread 117 56 direction=80
+thread 117 57 direction=80
+thread 117 58 direction=80
+thread 117 59 direction=80
+thread 117 60 direction=80
+thread 117 61 direction=80
+thread 117 62 direction=80
+thread 117 63 direction=80
+thread 117 64 direction=80
+thread 117 65 direction=80
+thread 117 66 direction=80
+thread 117 67 direction=80
+thread 117 68 direction=80
+thread 117 69 direction=80
+thread 117 70 direction=80
+thread 117 71 direction=80
+thread 117 72 direction=80
+thread 117 73 direction=80
+thread 117 74 direction=80
+thread 117 75 direction=80
+thread 117 76 direction=80
+thread 117 77 direction=80
+thread 117 78 direction=80
+thread 117 79 direction=80
+stop 118 32
+dispatch 118 80 $D0:0002 C9
+dispatch 118 80 $D0:0004 D1
+dispatch 118 80 $D0:0006 CC
+dispatch 118 80 $D0:0008 AD
+frame 118 80 $D0:000A 00
+tick 118
+thread 118 32 active=00
+thread 118 80 script=0B00D0
+dispatch 119 80 $D0:000B BD
+dispatch 119 80 $D0:000D 85
+dispatch 119 80 $D0:000E 83
+dispatch 119 80 $D0:0010 83
+dispatch 119 80 $D0:0012 D2
+dispatch 119 80 $D0:0015 95
+dispatch 119 80 $D0:0016 93
+dispatch 119 80 $D0:0018 80
+dispatch 119 80 $D0:001A 80
+dispatch 119 80 $D0:001C 83
+dispatch 119 80 $D0:001E 83
+dispatch 119 80 $D0:0020 83
+dispatch 119 80 $D0:0022 83
+dispatch 119 80 $D0:0024 89
+dispatch 119 80 $D0:0026 83
+dispatch 119 80 $D0:0028 DA
+tick 119
+thread 119 80 x=4901 y=82FF targetX=6400 targetY=6000 loopStart=2500 loopCount=10 vectorX=67 vectorAngle=73 vectorMagnitude=6400
+dispatch 120 80 $D0:002B A3
+dispatch 120 80 $D0:002E CF
+dispatch 120 80 $D0:0030 80
+frame 120 80 $D0:0032 00
+tick 120
+thread 120 80 script=3300D0
+dispatch 121 80 $D0:0033 80
+dispatch 121 80 $D0:0035 8A
+dispatch 121 80 $D0:0026 83
+dispatch 121 80 $D0:0028 DA
+dispatch 121 80 $D0:002B A3
+dispatch 121 80 $D0:002E CF
+dispatch 121 80 $D0:0030 80
+frame 121 80 $D0:0032 00
+tick 121
+thread 121 80 x=4701 y=84FF loopCount=0F
+dispatch 122 80 $D0:0033 80
+dispatch 122 80 $D0:0035 8A
+dispatch 122 80 $D0:0026 83
+dispatch 122 80 $D0:0028 DA
+dispatch 122 80 $D0:002B A3
+dispatch 122 80 $D0:002E CF
+dispatch 122 80 $D0:0030 80
+frame 122 80 $D0:0032 00
+tick 122
+thread 122 80 x=4501 y=86FF loopCount=0E
+dispatch 123 80 $D0:0033 80
+dispatch 123 80 $D0:0035 8A
+dispatch 123 80 $D0:0026 83
+dispatch 123 80 $D0:0028 DA
+dispatch 123 80 $D0:002B A3
+dispatch 123 80 $D0:002E CF
+dispatch 123 80 $D0:0030 80
+frame 123 80 $D0:0032 00
+tick 123
+thread 123 80 x=4301 y=88FF loopCount=0D xOffset=0100
+dispatch 124 80 $D0:0033 80
+dispatch 124 80 $D0:0035 8A
+dispatch 124 80 $D0:0026 83
+dispatch 124 80 $D0:0028 DA
+dispatch 124 80 $D0:002B A3
+dispatch 124 80 $D0:002E CF
+dispatch 124 80 $D0:0030 80
+frame 124 80 $D0:0032 00
+tick 124
+thread 124 80 x=4101 y=8AFF loopCount=0C xOffset=0200
+dispatch 125 80 $D0:0033 80
+dispatch 125 80 $D0:0035 8A
+dispatch 125 80 $D0:0026 83
+dispatch 125 80 $D0:0028 DA
+dispatch 125 80 $D0:002B A3
+dispatch 125 80 $D0:002E CF
+dispatch 125 80 $D0:0030 80
+frame 125 80 $D0:0032 00
+tick 125
+thread 125 80 x=3F01 y=8CFF loopCount=0B
+dispatch 126 80 $D0:0033 80
+dispatch 126 80 $D0:0035 8A
+dispatch 126 80 $D0:0026 83
+dispatch 126 80 $D0:0028 DA
+dispatch 126 80 $D0:002B A3
+dispatch 126 80 $D0:002E CF
+dispatch 126 80 $D0:0030 80
+frame 126 80 $D0:0032 00
+tick 126
+thread 126 80 x=3D01 y=8EFF loopCount=0A xOffset=0300
+dispatch 127 80 $D0:0033 80
+dispatch 127 80 $D0:0035 8A
+dispatch 127 80 $D0:0026 83
+dispatch 127 80 $D0:0028 DA
+dispatch 127 80 $D0:002B A3
+dispatch 127 80 $D0:002E CF
+dispatch 127 80 $D0:0030 80
+frame 127 80 $D0:0032 00
+tick 127
+thread 127 80 x=3B01 y=90FF loopCount=09 xOffset=0400
+dispatch 128 80 $D0:0033 80
+dispatch 128 80 $D0:0035 8A
+dispatch 128 80 $D0:0026 83
+dispatch 128 80 $D0:0028 DA
+dispatch 128 80 $D0:002B A3
+dispatch 128 80 $D0:002E CF
+dispatch 128 80 $D0:0030 80
+frame 128 80 $D0:0032 00
+tick 128
+thread 128 80 x=3901 y=92FF loopCount=08 xOffset=0500
+dispatch 129 80 $D0:0033 80
+dispatch 129 80 $D0:0035 8A
+dispatch 129 80 $D0:0026 83
+dispatch 129 80 $D0:0028 DA
+dispatch 129 80 $D0:002B A3
+dispatch 129 80 $D0:002E CF
+dispatch 129 80 $D0:0030 80
+frame 129 80 $D0:0032 00
+tick 129
+thread 129 80 x=3701 y=94FF loopCount=07 xOffset=0600
+dispatch 130 80 $D0:0033 80
+dispatch 130 80 $D0:0035 8A
+dispatch 130 80 $D0:0026 83
+dispatch 130 80 $D0:0028 DA
+dispatch 130 80 $D0:002B A3
+dispatch 130 80 $D0:002E CF
+dispatch 130 80 $D0:0030 80
+frame 130 80 $D0:0032 00
+tick 130
+thread 130 80 x=3501 y=96FF loopCount=06 xOffset=0700 yOffset=0100
+dispatch 131 80 $D0:0033 80
+dispatch 131 80 $D0:0035 8A
+dispatch 131 80 $D0:0026 83
+dispatch 131 80 $D0:0028 DA
+dispatch 131 80 $D0:002B A3
+dispatch 131 80 $D0:002E CF
+dispatch 131 80 $D0:0030 80
+frame 131 80 $D0:0032 00
+tick 131
+thread 131 80 x=3301 y=98FF loopCount=05 xOffset=0800
+dispatch 132 80 $D0:0033 80
+dispatch 132 80 $D0:0035 8A
+dispatch 132 80 $D0:0026 83
+dispatch 132 80 $D0:0028 DA
+dispatch 132 80 $D0:002B A3
+dispatch 132 80 $D0:002E CF
+dispatch 132 80 $D0:0030 80
+frame 132 80 $D0:0032 00
+tick 132
+thread 132 80 x=3101 y=9AFF loopCount=04 xOffset=0900
+dispatch 133 80 $D0:0033 80
+dispatch 133 80 $D0:0035 8A
+dispatch 133 80 $D0:0026 83
+dispatch 133 80 $D0:0028 DA
+dispatch 133 80 $D0:002B A3
+dispatch 133 80 $D0:002E CF
+dispatch 133 80 $D0:0030 80
+frame 133 80 $D0:0032 00
+tick 133
+thread 133 80 x=2F01 y=9CFF loopCount=03 xOffset=0B00
+dispatch 134 80 $D0:0033 80
+dispatch 134 80 $D0:0035 8A
+dispatch 134 80 $D0:0026 83
+dispatch 134 80 $D0:0028 DA
+dispatch 134 80 $D0:002B A3
+dispatch 134 80 $D0:002E CF
+dispatch 134 80 $D0:0030 80
+frame 134 80 $D0:0032 00
+tick 134
+thread 134 80 x=2D01 y=9EFF loopCount=02 xOffset=0C00 yOffset=0200
+dispatch 135 80 $D0:0033 80
+dispatch 135 80 $D0:0035 8A
+dispatch 135 80 $D0:0026 83
+dispatch 135 80 $D0:0028 DA
+dispatch 135 80 $D0:002B A3
+dispatch 135 80 $D0:002E CF
+dispatch 135 80 $D0:0030 80
+frame 135 80 $D0:0032 00
+tick 135
+thread 135 80 x=2B01 y=A0FF loopCount=01 xOffset=0D00
+dispatch 136 80 $D0:0033 80
+dispatch 136 80 $D0:0035 8A
+dispatch 136 80 $D0:0026 83
+dispatch 136 80 $D0:0028 DA
+dispatch 136 80 $D0:002B A3
+dispatch 136 80 $D0:002E CF
+dispatch 136 80 $D0:0030 80
+frame 136 80 $D0:0032 00
+tick 136
+thread 136 80 x=2901 y=A2FF loopCount=00 xOffset=0E00 yOffset=0300
+dispatch 137 80 $D0:0033 80
+dispatch 137 80 $D0:0035 8A
+dispatch 137 80 $D0:0036 F7
+dispatch 137 80 $D0:0038 D4
+dispatch 137 80 $D0:003C 89
+dispatch 137 80 $D0:003E 83
+dispatch 137 80 $D0:0040 DA
+dispatch 137 80 $D0:0043 A3
+dispatch 137 80 $D0:0046 CF
+dispatch 137 80 $D0:0048 B4
+tick 137
+thread 137 80 x=2701 y=A4FF loopStart=3D00 loopCount=2C xOffset=1000
+dispatch 138 80 $D0:004A 80
+frame 138 80 $D0:004C 00
+tick 138
+thread 138 80 script=4D00D0
+dispatch 139 80 $D0:004D 80
+dispatch 139 80 $D0:004F 8A
+dispatch 139 80 $D0:003E 83
+dispatch 139 80 $D0:0040 DA
+dispatch 139 80 $D0:0043 A3
+dispatch 139 80 $D0:0046 CF
+dispatch 139 80 $D0:0048 B4
+dispatch 139 80 $D0:004A 80
+frame 139 80 $D0:004C 00
+tick 139
+thread 139 80 x=2501 y=A6FF loopCount=2B xOffset=1100
+dispatch 140 80 $D0:004D 80
+dispatch 140 80 $D0:004F 8A
+dispatch 140 80 $D0:003E 83
+dispatch 140 80 $D0:0040 DA
+dispatch 140 80 $D0:0043 A3
+dispatch 140 80 $D0:0046 CF
+dispatch 140 80 $D0:0048 B4
+dispatch 140 80 $D0:004A 80
+frame 140 80 $D0:004C 00
+tick 140
+thread 140 80 x=2301 y=A8FF loopCount=2A xOffset=1200 yOffset=0400
+dispatch 141 80 $D0:004D 80
+dispatch 141 80 $D0:004F 8A
+dispatch 141 80 $D0:003E 83
+dispatch 141 80 $D0:0040 DA
+dispatch 141 80 $D0:0043 A3
+dispatch 141 80 $D0:0046 CF
+dispatch 141 80 $D0:0048 B4
+dispatch 141 80 $D0:004A 80
+frame 141 80 $D0:004C 00
+tick 141
+thread 141 80 x=2101 y=AAFF loopCount=29 xOffset=1300
+dispatch 142 80 $D0:004D 80
+dispatch 142 80 $D0:004F 8A
+dispatch 142 80 $D0:003E 83
+dispatch 142 80 $D0:0040 DA
+dispatch 142 80 $D0:0043 A3
+dispatch 142 80 $D0:0046 CF
+dispatch 142 80 $D0:0048 B4
+dispatch 142 80 $D0:004A 80
+frame 142 80 $D0:004C 00
+tick 142
+thread 142 80 x=1F01 y=ACFF loopCount=28 xOffset=1400
+dispatch 143 80 $D0:004D 80
+dispatch 143 80 $D0:004F 8A
+dispatch 143 80 $D0:003E 83
+dispatch 143 80 $D0:0040 DA
+dispatch 143 80 $D0:0043 A3
+dispatch 143 80 $D0:0046 CF
+dispatch 143 80 $D0:0048 B4
+dispatch 143 80 $D0:004A 80
+frame 143 80 $D0:004C 00
+tick 143
+thread 143 80 x=1D01 y=AEFF loopCount=27 xOffset=1500 yOffset=0500
+dispatch 144 80 $D0:004D 80
+dispatch 144 80 $D0:004F 8A
+dispatch 144 80 $D0:003E 83
+dispatch 144 80 $D0:0040 DA
+dispatch 144 80 $D0:0043 A3
+dispatch 144 80 $D0:0046 CF
+dispatch 144 80 $D0:0048 B4
+dispatch 144 80 $D0:004A 80
+frame 144 80 $D0:004C 00
+tick 144
+thread 144 80 x=1B01 y=B0FF loopCount=26 xOffset=1600
+dispatch 145 80 $D0:004D 80
+dispatch 145 80 $D0:004F 8A
+dispatch 145 80 $D0:003E 83
+dispatch 145 80 $D0:0040 DA
+dispatch 145 80 $D0:0043 A3
+dispatch 145 80 $D0:0046 CF
+dispatch 145 80 $D0:0048 B4
+dispatch 145 80 $D0:004A 80
+frame 145 80 $D0:004C 00
+tick 145
+thread 145 80 x=1901 y=B2FF loopCount=25 xOffset=1700 yOffset=0600
+dispatch 146 80 $D0:004D 80
+dispatch 146 80 $D0:004F 8A
+dispatch 146 80 $D0:003E 83
+dispatch 146 80 $D0:0040 DA
+dispatch 146 80 $D0:0043 A3
+dispatch 146 80 $D0:0046 CF
+dispatch 146 80 $D0:0048 B4
+dispatch 146 80 $D0:004A 80
+frame 146 80 $D0:004C 00
+tick 146
+thread 146 80 x=1701 y=B4FF loopCount=24 xOffset=1800
+dispatch 147 80 $D0:004D 80
+dispatch 147 80 $D0:004F 8A
+dispatch 147 80 $D0:003E 83
+dispatch 147 80 $D0:0040 DA
+dispatch 147 80 $D0:0043 A3
+dispatch 147 80 $D0:0046 CF
+dispatch 147 80 $D0:0048 B4
+dispatch 147 80 $D0:004A 80
+frame 147 80 $D0:004C 00
+tick 147
+thread 147 80 x=1501 y=B6FF loopCount=23 xOffset=1900 yOffset=0700
+dispatch 148 80 $D0:004D 80
+dispatch 148 80 $D0:004F 8A
+dispatch 148 80 $D0:003E 83
+dispatch 148 80 $D0:0040 DA
+dispatch 148 80 $D0:0043 A3
+dispatch 148 80 $D0:0046 CF
+dispatch 148 80 $D0:0048 B4
+dispatch 148 80 $D0:004A 80
+frame 148 80 $D0:004C 00
+tick 148
+thread 148 80 x=1301 y=B8FF loopCount=22 xOffset=1A00
+dispatch 149 80 $D0:004D 80
+dispatch 149 80 $D0:004F 8A
+dispatch 149 80 $D0:003E 83
+dispatch 149 80 $D0:0040 DA
+dispatch 149 80 $D0:0043 A3
+dispatch 149 80 $D0:0046 CF
+dispatch 149 80 $D0:0048 B4
+dispatch 149 80 $D0:004A 80
+frame 149 80 $D0:004C 00
+tick 149
+thread 149 80 x=1101 y=BAFF loopCount=21 xOffset=1B00 yOffset=0800
+dispatch 150 80 $D0:004D 80
+dispatch 150 80 $D0:004F 8A
+dispatch 150 80 $D0:003E 83
+dispatch 150 80 $D0:0040 DA
+dispatch 150 80 $D0:0043 A3
+dispatch 150 80 $D0:0046 CF
+dispatch 150 80 $D0:0048 B4
+dispatch 150 80 $D0:004A 80
+frame 150 80 $D0:004C 00
+tick 150
+thread 150 80 x=0F01 y=BCFF loopCount=20 xOffset=1C00 yOffset=0900
+dispatch 151 80 $D0:004D 80
+dispatch 151 80 $D0:004F 8A
+dispatch 151 80 $D0:003E 83
+dispatch 151 80 $D0:0040 DA
+dispatch 151 80 $D0:0043 A3
+dispatch 151 80 $D0:0046 CF
+dispatch 151 80 $D0:0048 B4
+dispatch 151 80 $D0:004A 80
+frame 151 80 $D0:004C 00
+tick 151
+thread 151 80 x=0D01 y=BEFF loopCount=1F yOffset=0A00
+dispatch 152 80 $D0:004D 80
+dispatch 152 80 $D0:004F 8A
+dispatch 152 80 $D0:003E 83
+dispatch 152 80 $D0:0040 DA
+dispatch 152 80 $D0:0043 A3
+dispatch 152 80 $D0:0046 CF
+dispatch 152 80 $D0:0048 B4
+dispatch 152 80 $D0:004A 80
+frame 152 80 $D0:004C 00
+tick 152
+thread 152 80 x=0B01 y=C0FF loopCount=1E xOffset=1D00
+dispatch 153 80 $D0:004D 80
+dispatch 153 80 $D0:004F 8A
+dispatch 153 80 $D0:003E 83
+dispatch 153 80 $D0:0040 DA
+dispatch 153 80 $D0:0043 A3
+dispatch 153 80 $D0:0046 CF
+dispatch 153 80 $D0:0048 B4
+dispatch 153 80 $D0:004A 80
+frame 153 80 $D0:004C 00
+tick 153
+thread 153 80 x=0901 y=C2FF loopCount=1D yOffset=0B00
+dispatch 154 80 $D0:004D 80
+dispatch 154 80 $D0:004F 8A
+dispatch 154 80 $D0:003E 83
+dispatch 154 80 $D0:0040 DA
+dispatch 154 80 $D0:0043 A3
+dispatch 154 80 $D0:0046 CF
+dispatch 154 80 $D0:0048 B4
+dispatch 154 80 $D0:004A 80
+frame 154 80 $D0:004C 00
+tick 154
+thread 154 80 x=0701 y=C4FF loopCount=1C
+dispatch 155 80 $D0:004D 80
+dispatch 155 80 $D0:004F 8A
+dispatch 155 80 $D0:003E 83
+dispatch 155 80 $D0:0040 DA
+dispatch 155 80 $D0:0043 A3
+dispatch 155 80 $D0:0046 CF
+dispatch 155 80 $D0:0048 B4
+dispatch 155 80 $D0:004A 80
+frame 155 80 $D0:004C 00
+tick 155
+thread 155 80 x=0501 y=C6FF loopCount=1B yOffset=0C00
+dispatch 156 80 $D0:004D 80
+dispatch 156 80 $D0:004F 8A
+dispatch 156 80 $D0:003E 83
+dispatch 156 80 $D0:0040 DA
+dispatch 156 80 $D0:0043 A3
+dispatch 156 80 $D0:0046 CF
+dispatch 156 80 $D0:0048 B4
+dispatch 156 80 $D0:004A 80
+frame 156 80 $D0:004C 00
+tick 156
+thread 156 80 x=0301 y=C8FF loopCount=1A xOffset=1E00
+dispatch 157 80 $D0:004D 80
+dispatch 157 80 $D0:004F 8A
+dispatch 157 80 $D0:003E 83
+dispatch 157 80 $D0:0040 DA
+dispatch 157 80 $D0:0043 A3
+dispatch 157 80 $D0:0046 CF
+dispatch 157 80 $D0:0048 B4
+dispatch 157 80 $D0:004A 80
+frame 157 80 $D0:004C 00
+tick 157
+thread 157 80 x=0101 y=CAFF loopCount=19 xOffset=1D00 yOffset=0D00
+dispatch 158 80 $D0:004D 80
+dispatch 158 80 $D0:004F 8A
+dispatch 158 80 $D0:003E 83
+dispatch 158 80 $D0:0040 DA
+dispatch 158 80 $D0:0043 A3
+dispatch 158 80 $D0:0046 CF
+dispatch 158 80 $D0:0048 B4
+dispatch 158 80 $D0:004A 80
+frame 158 80 $D0:004C 00
+tick 158
+thread 158 80 x=FF00 y=CCFF loopCount=18 yOffset=0E00
+dispatch 159 80 $D0:004D 80
+dispatch 159 80 $D0:004F 8A
+dispatch 159 80 $D0:003E 83
+dispatch 159 80 $D0:0040 DA
+dispatch 159 80 $D0:0043 A3
+dispatch 159 80 $D0:0046 CF
+dispatch 159 80 $D0:0048 B4
+dispatch 159 80 $D0:004A 80
+frame 159 80 $D0:004C 00
+tick 159
+thread 159 80 x=FD00 y=CEFF loopCount=17 yOffset=0F00
+dispatch 160 80 $D0:004D 80
+dispatch 160 80 $D0:004F 8A
+dispatch 160 80 $D0:003E 83
+dispatch 160 80 $D0:0040 DA
+dispatch 160 80 $D0:0043 A3
+dispatch 160 80 $D0:0046 CF
+dispatch 160 80 $D0:0048 B4
+dispatch 160 80 $D0:004A 80
+frame 160 80 $D0:004C 00
+tick 160
+thread 160 80 x=FB00 y=D0FF loopCount=16 xOffset=1C00
+dispatch 161 80 $D0:004D 80
+dispatch 161 80 $D0:004F 8A
+dispatch 161 80 $D0:003E 83
+dispatch 161 80 $D0:0040 DA
+dispatch 161 80 $D0:0043 A3
+dispatch 161 80 $D0:0046 CF
+dispatch 161 80 $D0:0048 B4
+dispatch 161 80 $D0:004A 80
+frame 161 80 $D0:004C 00
+tick 161
+thread 161 80 x=F900 y=D2FF loopCount=15 yOffset=1000
+dispatch 162 80 $D0:004D 80
+dispatch 162 80 $D0:004F 8A
+dispatch 162 80 $D0:003E 83
+dispatch 162 80 $D0:0040 DA
+dispatch 162 80 $D0:0043 A3
+dispatch 162 80 $D0:0046 CF
+dispatch 162 80 $D0:0048 B4
+dispatch 162 80 $D0:004A 80
+frame 162 80 $D0:004C 00
+tick 162
+thread 162 80 x=F700 y=D4FF loopCount=14 xOffset=1B00
+dispatch 163 80 $D0:004D 80
+dispatch 163 80 $D0:004F 8A
+dispatch 163 80 $D0:003E 83
+dispatch 163 80 $D0:0040 DA
+dispatch 163 80 $D0:0043 A3
+dispatch 163 80 $D0:0046 CF
+dispatch 163 80 $D0:0048 B4
+dispatch 163 80 $D0:004A 80
+frame 163 80 $D0:004C 00
+tick 163
+thread 163 80 x=F500 y=D6FF loopCount=13 xOffset=1A00 yOffset=1200
+dispatch 164 80 $D0:004D 80
+dispatch 164 80 $D0:004F 8A
+dispatch 164 80 $D0:003E 83
+dispatch 164 80 $D0:0040 DA
+dispatch 164 80 $D0:0043 A3
+dispatch 164 80 $D0:0046 CF
+dispatch 164 80 $D0:0048 B4
+dispatch 164 80 $D0:004A 80
+frame 164 80 $D0:004C 00
+tick 164
+thread 164 80 x=F300 y=D8FF loopCount=12 xOffset=1900
+dispatch 165 80 $D0:004D 80
+dispatch 165 80 $D0:004F 8A
+dispatch 165 80 $D0:003E 83
+dispatch 165 80 $D0:0040 DA
+dispatch 165 80 $D0:0043 A3
+dispatch 165 80 $D0:0046 CF
+dispatch 165 80 $D0:0048 B4
+dispatch 165 80 $D0:004A 80
+frame 165 80 $D0:004C 00
+tick 165
+thread 165 80 x=F100 y=DAFF loopCount=11 xOffset=1800 yOffset=1300
+dispatch 166 80 $D0:004D 80
+dispatch 166 80 $D0:004F 8A
+dispatch 166 80 $D0:003E 83
+dispatch 166 80 $D0:0040 DA
+dispatch 166 80 $D0:0043 A3
+dispatch 166 80 $D0:0046 CF
+dispatch 166 80 $D0:0048 B4
+dispatch 166 80 $D0:004A 80
+frame 166 80 $D0:004C 00
+tick 166
+thread 166 80 x=EF00 y=DCFF loopCount=10 xOffset=1700
+dispatch 167 80 $D0:004D 80
+dispatch 167 80 $D0:004F 8A
+dispatch 167 80 $D0:003E 83
+dispatch 167 80 $D0:0040 DA
+dispatch 167 80 $D0:0043 A3
+dispatch 167 80 $D0:0046 CF
+dispatch 167 80 $D0:0048 B4
+dispatch 167 80 $D0:004A 80
+frame 167 80 $D0:004C 00
+tick 167
+thread 167 80 x=ED00 y=DEFF loopCount=0F xOffset=1500 yOffset=1400
+dispatch 168 80 $D0:004D 80
+dispatch 168 80 $D0:004F 8A
+dispatch 168 80 $D0:003E 83
+dispatch 168 80 $D0:0040 DA
+dispatch 168 80 $D0:0043 A3
+dispatch 168 80 $D0:0046 CF
+dispatch 168 80 $D0:0048 B4
+dispatch 168 80 $D0:004A 80
+frame 168 80 $D0:004C 00
+tick 168
+thread 168 80 x=EB00 y=E0FF loopCount=0E xOffset=1400 yOffset=1500
+dispatch 169 80 $D0:004D 80
+dispatch 169 80 $D0:004F 8A
+dispatch 169 80 $D0:003E 83
+dispatch 169 80 $D0:0040 DA
+dispatch 169 80 $D0:0043 A3
+dispatch 169 80 $D0:0046 CF
+dispatch 169 80 $D0:0048 B4
+dispatch 169 80 $D0:004A 80
+frame 169 80 $D0:004C 00
+tick 169
+thread 169 80 x=E900 y=E2FF loopCount=0D xOffset=1200 yOffset=1600
+dispatch 170 80 $D0:004D 80
+dispatch 170 80 $D0:004F 8A
+dispatch 170 80 $D0:003E 83
+dispatch 170 80 $D0:0040 DA
+dispatch 170 80 $D0:0043 A3
+dispatch 170 80 $D0:0046 CF
+dispatch 170 80 $D0:0048 B4
+dispatch 170 80 $D0:004A 80
+frame 170 80 $D0:004C 00
+tick 170
+thread 170 80 x=E700 y=E4FF loopCount=0C xOffset=1000
+dispatch 171 80 $D0:004D 80
+dispatch 171 80 $D0:004F 8A
+dispatch 171 80 $D0:003E 83
+dispatch 171 80 $D0:0040 DA
+dispatch 171 80 $D0:0043 A3
+dispatch 171 80 $D0:0046 CF
+dispatch 171 80 $D0:0048 B4
+dispatch 171 80 $D0:004A 80
+frame 171 80 $D0:004C 00
+tick 171
+thread 171 80 x=E500 y=E6FF loopCount=0B xOffset=0E00 yOffset=1700
+dispatch 172 80 $D0:004D 80
+dispatch 172 80 $D0:004F 8A
+dispatch 172 80 $D0:003E 83
+dispatch 172 80 $D0:0040 DA
+dispatch 172 80 $D0:0043 A3
+dispatch 172 80 $D0:0046 CF
+dispatch 172 80 $D0:0048 B4
+dispatch 172 80 $D0:004A 80
+frame 172 80 $D0:004C 00
+tick 172
+thread 172 80 x=E300 y=E8FF loopCount=0A xOffset=0C00
+dispatch 173 80 $D0:004D 80
+dispatch 173 80 $D0:004F 8A
+dispatch 173 80 $D0:003E 83
+dispatch 173 80 $D0:0040 DA
+dispatch 173 80 $D0:0043 A3
+dispatch 173 80 $D0:0046 CF
+dispatch 173 80 $D0:0048 B4
+dispatch 173 80 $D0:004A 80
+frame 173 80 $D0:004C 00
+tick 173
+thread 173 80 x=E100 y=EAFF loopCount=09 xOffset=0A00 yOffset=1800
+dispatch 174 80 $D0:004D 80
+dispatch 174 80 $D0:004F 8A
+dispatch 174 80 $D0:003E 83
+dispatch 174 80 $D0:0040 DA
+dispatch 174 80 $D0:0043 A3
+dispatch 174 80 $D0:0046 CF
+dispatch 174 80 $D0:0048 B4
+dispatch 174 80 $D0:004A 80
+frame 174 80 $D0:004C 00
+tick 174
+thread 174 80 x=DF00 y=ECFF loopCount=08 xOffset=0700 yOffset=1900
+dispatch 175 80 $D0:004D 80
+dispatch 175 80 $D0:004F 8A
+dispatch 175 80 $D0:003E 83
+dispatch 175 80 $D0:0040 DA
+dispatch 175 80 $D0:0043 A3
+dispatch 175 80 $D0:0046 CF
+dispatch 175 80 $D0:0048 B4
+dispatch 175 80 $D0:004A 80
+frame 175 80 $D0:004C 00
+tick 175
+thread 175 80 x=DD00 y=EEFF loopCount=07 xOffset=0500 yOffset=1A00
+dispatch 176 80 $D0:004D 80
+dispatch 176 80 $D0:004F 8A
+dispatch 176 80 $D0:003E 83
+dispatch 176 80 $D0:0040 DA
+dispatch 176 80 $D0:0043 A3
+dispatch 176 80 $D0:0046 CF
+dispatch 176 80 $D0:0048 B4
+dispatch 176 80 $D0:004A 80
+frame 176 80 $D0:004C 00
+tick 176
+thread 176 80 x=DB00 y=F0FF loopCount=06 xOffset=0200
+dispatch 177 80 $D0:004D 80
+dispatch 177 80 $D0:004F 8A
+dispatch 177 80 $D0:003E 83
+dispatch 177 80 $D0:0040 DA
+dispatch 177 80 $D0:0043 A3
+dispatch 177 80 $D0:0046 CF
+dispatch 177 80 $D0:0048 B4
+dispatch 177 80 $D0:004A 80
+frame 177 80 $D0:004C 00
+tick 177
+thread 177 80 x=D900 y=F2FF loopCount=05 xOffset=0000 yOffset=1B00
+dispatch 178 80 $D0:004D 80
+dispatch 178 80 $D0:004F 8A
+dispatch 178 80 $D0:003E 83
+dispatch 178 80 $D0:0040 DA
+dispatch 178 80 $D0:0043 A3
+dispatch 178 80 $D0:0046 CF
+dispatch 178 80 $D0:0048 B4
+dispatch 178 80 $D0:004A 80
+frame 178 80 $D0:004C 00
+tick 178
+thread 178 80 x=D700 y=F4FF loopCount=04 xOffset=FEFF
+dispatch 179 80 $D0:004D 80
+dispatch 179 80 $D0:004F 8A
+dispatch 179 80 $D0:003E 83
+dispatch 179 80 $D0:0040 DA
+dispatch 179 80 $D0:0043 A3
+dispatch 179 80 $D0:0046 CF
+dispatch 179 80 $D0:0048 B4
+dispatch 179 80 $D0:004A 80
+frame 179 80 $D0:004C 00
+tick 179
+thread 179 80 x=D500 y=F6FF loopCount=03 xOffset=FBFF yOffset=1C00
+dispatch 180 80 $D0:004D 80
+dispatch 180 80 $D0:004F 8A
+dispatch 180 80 $D0:003E 83
+dispatch 180 80 $D0:0040 DA
+dispatch 180 80 $D0:0043 A3
+dispatch 180 80 $D0:0046 CF
+dispatch 180 80 $D0:0048 B4
+dispatch 180 80 $D0:004A 80
+frame 180 80 $D0:004C 00
+tick 180
+thread 180 80 x=D300 y=F8FF loopCount=02 xOffset=F8FF
+dispatch 181 80 $D0:004D 80
+dispatch 181 80 $D0:004F 8A
+dispatch 181 80 $D0:003E 83
+dispatch 181 80 $D0:0040 DA
+dispatch 181 80 $D0:0043 A3
+dispatch 181 80 $D0:0046 CF
+dispatch 181 80 $D0:0048 B4
+dispatch 181 80 $D0:004A 80
+frame 181 80 $D0:004C 00
+tick 181
+thread 181 80 x=D100 y=FAFF loopCount=01 xOffset=F5FF yOffset=1D00
+dispatch 182 80 $D0:004D 80
+dispatch 182 80 $D0:004F 8A
+dispatch 182 80 $D0:003E 83
+dispatch 182 80 $D0:0040 DA
+dispatch 182 80 $D0:0043 A3
+dispatch 182 80 $D0:0046 CF
+dispatch 182 80 $D0:0048 B4
+dispatch 182 80 $D0:004A 80
+frame 182 80 $D0:004C 00
+tick 182
+thread 182 80 x=CF00 y=FCFF loopCount=00 xOffset=F2FF
+dispatch 183 80 $D0:004D 80
+dispatch 183 80 $D0:004F 8A
+dispatch 183 80 $D0:0050 80
+dispatch 183 80 $D0:0052 DA
+dispatch 183 80 $D0:0055 A3
+dispatch 183 80 $D0:0058 80
+frame 183 80 $D0:005A 00
+tick 183
+thread 183 80 script=5B00D0 xOffset=EFFF yOffset=1E00
+dispatch 184 80 $D0:005B 92
+dispatch 184 80 $D0:0050 80
+dispatch 184 80 $D0:0052 DA
+dispatch 184 80 $D0:0055 A3
+dispatch 184 80 $D0:0058 80
+frame 184 80 $D0:005A 00
+tick 184
+thread 184 80 xOffset=EBFF vectorSpeed=01 vectorPosition=0100
+dispatch 185 80 $D0:005B 92
+dispatch 185 80 $D0:0050 80
+dispatch 185 80 $D0:0052 DA
+dispatch 185 80 $D0:0055 A3
+dispatch 185 80 $D0:0058 80
+frame 185 80 $D0:005A 00
+tick 185
+thread 185 80 xOffset=E8FF yOffset=1F00 vectorPosition=0200
+dispatch 186 80 $D0:005B 92
+dispatch 186 80 $D0:0050 80
+dispatch 186 80 $D0:0052 DA
+dispatch 186 80 $D0:0055 A3
+dispatch 186 80 $D0:0058 80
+frame 186 80 $D0:005A 00
+tick 186
+thread 186 80 xOffset=E4FF vectorPosition=0300
+dispatch 187 80 $D0:005B 92
+dispatch 187 80 $D0:0050 80
+dispatch 187 80 $D0:0052 DA
+dispatch 187 80 $D0:0055 A3
+dispatch 187 80 $D0:0058 80
+frame 187 80 $D0:005A 00
+tick 187
+thread 187 80 xOffset=E0FF vectorPosition=0400
+dispatch 188 80 $D0:005B 92
+dispatch 188 80 $D0:0050 80
+dispatch 188 80 $D0:0052 DA
+dispatch 188 80 $D0:0055 A3
+dispatch 188 80 $D0:0058 80
+frame 188 80 $D0:005A 00
+tick 188
+thread 188 80 xOffset=DDFF yOffset=2000 vectorPosition=0500
+dispatch 189 80 $D0:005B 92
+dispatch 189 80 $D0:0050 80
+dispatch 189 80 $D0:0052 DA
+dispatch 189 80 $D0:0055 A3
+dispatch 189 80 $D0:0058 80
+frame 189 80 $D0:005A 00
+tick 189
+thread 189 80 xOffset=D9FF vectorPosition=0600
+dispatch 190 80 $D0:005B 92
+dispatch 190 80 $D0:0050 80
+dispatch 190 80 $D0:0052 DA
+dispatch 190 80 $D0:0055 A3
+dispatch 190 80 $D0:0058 80
+frame 190 80 $D0:005A 00
+tick 190
+thread 190 80 xOffset=D5FF vectorPosition=0700
+dispatch 191 80 $D0:005B 92
+dispatch 191 80 $D0:0050 80
+dispatch 191 80 $D0:0052 DA
+dispatch 191 80 $D0:0055 A3
+dispatch 191 80 $D0:0058 80
+frame 191 80 $D0:005A 00
+tick 191
+thread 191 80 xOffset=D2FF yOffset=2100 vectorPosition=0800
+dispatch 192 80 $D0:005B 92
+dispatch 192 80 $D0:0050 80
+dispatch 192 80 $D0:0052 DA
+dispatch 192 80 $D0:0055 A3
+dispatch 192 80 $D0:0058 80
+frame 192 80 $D0:005A 00
+tick 192
+thread 192 80 xOffset=CFFF vectorPosition=0900
+dispatch 193 80 $D0:005B 92
+dispatch 193 80 $D0:0050 80
+dispatch 193 80 $D0:0052 DA
+dispatch 193 80 $D0:0055 A3
+dispatch 193 80 $D0:0058 80
+frame 193 80 $D0:005A 00
+tick 193
+thread 193 80 xOffset=CBFF vectorPosition=0A00
+dispatch 194 80 $D0:005B 92
+dispatch 194 80 $D0:0050 80
+dispatch 194 80 $D0:0052 DA
+dispatch 194 80 $D0:0055 A3
+dispatch 194 80 $D0:0058 80
+frame 194 80 $D0:005A 00
+tick 194
+thread 194 80 xOffset=C8FF yOffset=2200 vectorPosition=0B00
+dispatch 195 80 $D0:005B 92
+dispatch 195 80 $D0:0050 80
+dispatch 195 80 $D0:0052 DA
+dispatch 195 80 $D0:0055 A3
+dispatch 195 80 $D0:0058 80
+frame 195 80 $D0:005A 00
+tick 195
+thread 195 80 xOffset=C5FF vectorPosition=0C00
+dispatch 196 80 $D0:005B 92
+dispatch 196 80 $D0:0050 80
+dispatch 196 80 $D0:0052 DA
+dispatch 196 80 $D0:0055 A3
+dispatch 196 80 $D0:0058 80
+frame 196 80 $D0:005A 00
+tick 196
+thread 196 80 xOffset=C2FF yOffset=2100 vectorPosition=0D00
+dispatch 197 80 $D0:005B 92
+dispatch 197 80 $D0:0050 80
+dispatch 197 80 $D0:0052 DA
+dispatch 197 80 $D0:0055 A3
+dispatch 197 80 $D0:0058 80
+frame 197 80 $D0:005A 00
+tick 197
+thread 197 80 xOffset=BFFF yOffset=2200 vectorPosition=0E00
+dispatch 198 80 $D0:005B 92
+dispatch 198 80 $D0:0050 80
+dispatch 198 80 $D0:0052 DA
+dispatch 198 80 $D0:0055 A3
+dispatch 198 80 $D0:0058 80
+frame 198 80 $D0:005A 00
+tick 198
+thread 198 80 xOffset=BDFF vectorPosition=0F00
+dispatch 199 80 $D0:005B 92
+dispatch 199 80 $D0:0050 80
+dispatch 199 80 $D0:0052 DA
+dispatch 199 80 $D0:0055 A3
+dispatch 199 80 $D0:0058 80
+frame 199 80 $D0:005A 00
+tick 199
+thread 199 80 xOffset=BAFF vectorPosition=1000
+dispatch 200 80 $D0:005B 92
+dispatch 200 80 $D0:0050 80
+dispatch 200 80 $D0:0052 DA
+dispatch 200 80 $D0:0055 A3
+dispatch 200 80 $D0:0058 80
+frame 200 80 $D0:005A 00
+tick 200
+thread 200 80 xOffset=B8FF vectorPosition=1100
+dispatch 201 80 $D0:005B 92
+dispatch 201 80 $D0:0050 80
+dispatch 201 80 $D0:0052 DA
+dispatch 201 80 $D0:0055 A3
+dispatch 201 80 $D0:0058 80
+frame 201 80 $D0:005A 00
+tick 201
+thread 201 80 xOffset=B5FF vectorPosition=1200
+dispatch 202 80 $D0:005B 92
+dispatch 202 80 $D0:0050 80
+dispatch 202 80 $D0:0052 DA
+dispatch 202 80 $D0:0055 A3
+dispatch 202 80 $D0:0058 80
+frame 202 80 $D0:005A 00
+tick 202
+thread 202 80 xOffset=B3FF vectorPosition=1300
+dispatch 203 80 $D0:005B 92
+dispatch 203 80 $D0:0050 80
+dispatch 203 80 $D0:0052 DA
+dispatch 203 80 $D0:0055 A3
+dispatch 203 80 $D0:0058 80
+frame 203 80 $D0:005A 00
+tick 203
+thread 203 80 xOffset=B1FF yOffset=2100 vectorPosition=1400
+dispatch 204 80 $D0:005B 92
+dispatch 204 80 $D0:0050 80
+dispatch 204 80 $D0:0052 DA
+dispatch 204 80 $D0:0055 A3
+dispatch 204 80 $D0:0058 80
+frame 204 80 $D0:005A 00
+tick 204
+thread 204 80 xOffset=B0FF yOffset=2200 vectorPosition=1500
+dispatch 205 80 $D0:005B 92
+dispatch 205 80 $D0:0050 80
+dispatch 205 80 $D0:0052 DA
+dispatch 205 80 $D0:0055 A3
+dispatch 205 80 $D0:0058 80
+frame 205 80 $D0:005A 00
+tick 205
+thread 205 80 xOffset=AFFF vectorPosition=1600
+dispatch 206 80 $D0:005B 92
+dispatch 206 80 $D0:0050 80
+dispatch 206 80 $D0:0052 DA
+dispatch 206 80 $D0:0055 A3
+dispatch 206 80 $D0:0058 80
+frame 206 80 $D0:005A 00
+tick 206
+thread 206 80 xOffset=ADFF yOffset=2100 vectorPosition=1700
+dispatch 207 80 $D0:005B 92
+dispatch 207 80 $D0:0050 80
+dispatch 207 80 $D0:0052 DA
+dispatch 207 80 $D0:0055 A3
+dispatch 207 80 $D0:0058 80
+frame 207 80 $D0:005A 00
+tick 207
+thread 207 80 xOffset=ACFF yOffset=2200 vectorPosition=1800
+dispatch 208 80 $D0:005B 92
+dispatch 208 80 $D0:0050 80
+dispatch 208 80 $D0:0052 DA
+dispatch 208 80 $D0:0055 A3
+dispatch 208 80 $D0:0058 80
+frame 208 80 $D0:005A 00
+tick 208
+thread 208 80 xOffset=ABFF vectorPosition=1900
+dispatch 209 80 $D0:005B 92
+dispatch 209 80 $D0:0050 80
+dispatch 209 80 $D0:0052 DA
+dispatch 209 80 $D0:0055 A3
+dispatch 209 80 $D0:0058 80
+frame 209 80 $D0:005A 00
+tick 209
+thread 209 80 xOffset=AAFF yOffset=2100 vectorPosition=1A00
+dispatch 210 80 $D0:005B 92
+dispatch 210 80 $D0:0050 80
+dispatch 210 80 $D0:0052 DA
+dispatch 210 80 $D0:0055 A3
+dispatch 210 80 $D0:0058 80
+frame 210 80 $D0:005A 00
+tick 210
+thread 210 80 xOffset=A9FF yOffset=2200 vectorPosition=1B00
+dispatch 211 80 $D0:005B 92
+dispatch 211 80 $D0:0050 80
+dispatch 211 80 $D0:0052 DA
+dispatch 211 80 $D0:0055 A3
+dispatch 211 80 $D0:0058 80
+frame 211 80 $D0:005A 00
+tick 211
+thread 211 80 xOffset=A8FF yOffset=2100 vectorPosition=1C00
+dispatch 212 80 $D0:005B 92
+dispatch 212 80 $D0:0050 80
+dispatch 212 80 $D0:0052 DA
+dispatch 212 80 $D0:0055 A3
+dispatch 212 80 $D0:0058 80
+frame 212 80 $D0:005A 00
+tick 212
+thread 212 80 xOffset=A7FF vectorPosition=1D00
+dispatch 213 80 $D0:005B 92
+dispatch 213 80 $D0:0050 80
+dispatch 213 80 $D0:0052 DA
+dispatch 213 80 $D0:0055 A3
+dispatch 213 80 $D0:0058 80
+frame 213 80 $D0:005A 00
+tick 213
+thread 213 80 vectorPosition=1E00
+dispatch 214 80 $D0:005B 92
+dispatch 214 80 $D0:0050 80
+dispatch 214 80 $D0:0052 DA
+dispatch 214 80 $D0:0055 A3
+dispatch 214 80 $D0:0058 80
+frame 214 80 $D0:005A 00
+tick 214
+thread 214 80 xOffset=A6FF vectorPosition=1F00
+dispatch 215 80 $D0:005B 92
+dispatch 215 80 $D0:0050 80
+dispatch 215 80 $D0:0052 DA
+dispatch 215 80 $D0:0055 A3
+dispatch 215 80 $D0:0058 80
+frame 215 80 $D0:005A 00
+tick 215
+thread 215 80 yOffset=2000 vectorPosition=2000
+dispatch 216 80 $D0:005B 92
+dispatch 216 80 $D0:0050 80
+dispatch 216 80 $D0:0052 DA
+dispatch 216 80 $D0:0055 A3
+dispatch 216 80 $D0:0058 80
+frame 216 80 $D0:005A 00
+tick 216
+thread 216 80 yOffset=2100 vectorPosition=2100
+dispatch 217 80 $D0:005B 92
+dispatch 217 80 $D0:0050 80
+dispatch 217 80 $D0:0052 DA
+dispatch 217 80 $D0:0055 A3
+dispatch 217 80 $D0:0058 80
+frame 217 80 $D0:005A 00
+tick 217
+thread 217 80 yOffset=2000 vectorPosition=2200
+dispatch 218 80 $D0:005B 92
+dispatch 218 80 $D0:0050 80
+dispatch 218 80 $D0:0052 DA
+dispatch 218 80 $D0:0055 A3
+dispatch 218 80 $D0:0058 80
+frame 218 80 $D0:005A 00
+tick 218
+thread 218 80 xOffset=A7FF vectorPosition=2300
+dispatch 219 80 $D0:005B 92
+dispatch 219 80 $D0:0050 80
+dispatch 219 80 $D0:0052 DA
+dispatch 219 80 $D0:0055 A3
+dispatch 219 80 $D0:0058 80
+frame 219 80 $D0:005A 00
+tick 219
+thread 219 80 yOffset=1F00 vectorPosition=2400
+dispatch 220 80 $D0:005B 92
+dispatch 220 80 $D0:0050 80
+dispatch 220 80 $D0:0052 DA
+dispatch 220 80 $D0:0055 A3
+dispatch 220 80 $D0:0058 80
+frame 220 80 $D0:005A 00
+tick 220
+thread 220 80 xOffset=A8FF vectorPosition=2500
+dispatch 221 80 $D0:005B 92
+dispatch 221 80 $D0:0050 80
+dispatch 221 80 $D0:0052 DA
+dispatch 221 80 $D0:0055 A3
+dispatch 221 80 $D0:0058 80
+frame 221 80 $D0:005A 00
+tick 221
+thread 221 80 vectorPosition=2600
+dispatch 222 80 $D0:005B 92
+dispatch 222 80 $D0:0050 80
+dispatch 222 80 $D0:0052 DA
+dispatch 222 80 $D0:0055 A3
+dispatch 222 80 $D0:0058 80
+frame 222 80 $D0:005A 00
+tick 222
+thread 222 80 xOffset=A9FF yOffset=1E00 vectorPosition=2700
+dispatch 223 80 $D0:005B 92
+dispatch 223 80 $D0:0050 80
+dispatch 223 80 $D0:0052 DA
+dispatch 223 80 $D0:0055 A3
+dispatch 223 80 $D0:0058 80
+frame 223 80 $D0:005A 00
+tick 223
+thread 223 80 xOffset=AAFF yOffset=1F00 vectorPosition=2800
+dispatch 224 80 $D0:005B 92
+dispatch 224 80 $D0:0050 80
+dispatch 224 80 $D0:0052 DA
+dispatch 224 80 $D0:0055 A3
+dispatch 224 80 $D0:0058 80
+frame 224 80 $D0:005A 00
+tick 224
+thread 224 80 xOffset=ACFF yOffset=1E00 vectorPosition=2900
+dispatch 225 80 $D0:005B 92
+dispatch 225 80 $D0:0050 80
+dispatch 225 80 $D0:0052 DA
+dispatch 225 80 $D0:0055 A3
+dispatch 225 80 $D0:0058 80
+frame 225 80 $D0:005A 00
+tick 225
+thread 225 80 xOffset=ADFF yOffset=1D00 vectorPosition=2A00
+dispatch 226 80 $D0:005B 92
+dispatch 226 80 $D0:0050 80
+dispatch 226 80 $D0:0052 DA
+dispatch 226 80 $D0:0055 A3
+dispatch 226 80 $D0:0058 80
+frame 226 80 $D0:005A 00
+tick 226
+thread 226 80 xOffset=AFFF yOffset=1E00 vectorPosition=2B00
+dispatch 227 80 $D0:005B 92
+dispatch 227 80 $D0:0050 80
+dispatch 227 80 $D0:0052 DA
+dispatch 227 80 $D0:0055 A3
+dispatch 227 80 $D0:0058 80
+frame 227 80 $D0:005A 00
+tick 227
+thread 227 80 xOffset=B0FF yOffset=1D00 vectorPosition=2C00
+dispatch 228 80 $D0:005B 92
+dispatch 228 80 $D0:0050 80
+dispatch 228 80 $D0:0052 DA
+dispatch 228 80 $D0:0055 A3
+dispatch 228 80 $D0:0058 80
+frame 228 80 $D0:005A 00
+tick 228
+thread 228 80 xOffset=B1FF yOffset=1C00 vectorPosition=2D00
+dispatch 229 80 $D0:005B 92
+dispatch 229 80 $D0:0050 80
+dispatch 229 80 $D0:0052 DA
+dispatch 229 80 $D0:0055 A3
+dispatch 229 80 $D0:0058 80
+frame 229 80 $D0:005A 00
+tick 229
+thread 229 80 xOffset=B3FF yOffset=1D00 vectorPosition=2E00
+dispatch 230 80 $D0:005B 92
+dispatch 230 80 $D0:0050 80
+dispatch 230 80 $D0:0052 DA
+dispatch 230 80 $D0:0055 A3
+dispatch 230 80 $D0:0058 80
+frame 230 80 $D0:005A 00
+tick 230
+thread 230 80 xOffset=B5FF yOffset=1C00 vectorPosition=2F00
+dispatch 231 80 $D0:005B 92
+dispatch 231 80 $D0:0050 80
+dispatch 231 80 $D0:0052 DA
+dispatch 231 80 $D0:0055 A3
+dispatch 231 80 $D0:0058 80
+frame 231 80 $D0:005A 00
+tick 231
+thread 231 80 xOffset=B6FF yOffset=1B00 vectorPosition=3000
+dispatch 232 80 $D0:005B 92
+dispatch 232 80 $D0:0050 80
+dispatch 232 80 $D0:0052 DA
+dispatch 232 80 $D0:0055 A3
+dispatch 232 80 $D0:0058 80
+frame 232 80 $D0:005A 00
+tick 232
+thread 232 80 xOffset=B8FF vectorPosition=3100
+dispatch 233 80 $D0:005B 92
+dispatch 233 80 $D0:0050 80
+dispatch 233 80 $D0:0052 DA
+dispatch 233 80 $D0:0055 A3
+dispatch 233 80 $D0:0058 80
+frame 233 80 $D0:005A 00
+tick 233
+thread 233 80 xOffset=BAFF vectorPosition=3200
+dispatch 234 80 $D0:005B 92
+dispatch 234 80 $D0:0050 80
+dispatch 234 80 $D0:0052 DA
+dispatch 234 80 $D0:0055 A3
+dispatch 234 80 $D0:0058 80
+frame 234 80 $D0:005A 00
+tick 234
+thread 234 80 xOffset=BCFF yOffset=1A00 vectorPosition=3300
+dispatch 235 80 $D0:005B 92
+dispatch 235 80 $D0:0050 80
+dispatch 235 80 $D0:0052 DA
+dispatch 235 80 $D0:0055 A3
+dispatch 235 80 $D0:0058 80
+frame 235 80 $D0:005A 00
+tick 235
+thread 235 80 xOffset=BEFF yOffset=1900 vectorPosition=3400
+dispatch 236 80 $D0:005B 92
+dispatch 236 80 $D0:0050 80
+dispatch 236 80 $D0:0052 DA
+dispatch 236 80 $D0:0055 A3
+dispatch 236 80 $D0:0058 80
+frame 236 80 $D0:005A 00
+tick 236
+thread 236 80 xOffset=C0FF yOffset=1A00 vectorPosition=3500
+dispatch 237 80 $D0:005B 92
+dispatch 237 80 $D0:0050 80
+dispatch 237 80 $D0:0052 DA
+dispatch 237 80 $D0:0055 A3
+dispatch 237 80 $D0:0058 80
+frame 237 80 $D0:005A 00
+tick 237
+thread 237 80 xOffset=C2FF yOffset=1900 vectorPosition=3600
+dispatch 238 80 $D0:005B 92
+dispatch 238 80 $D0:0050 80
+dispatch 238 80 $D0:0052 DA
+dispatch 238 80 $D0:0055 A3
+dispatch 238 80 $D0:0058 80
+frame 238 80 $D0:005A 00
+tick 238
+thread 238 80 xOffset=C4FF yOffset=1800 vectorPosition=3700
+dispatch 239 80 $D0:005B 92
+dispatch 239 80 $D0:0050 80
+dispatch 239 80 $D0:0052 DA
+dispatch 239 80 $D0:0055 A3
+dispatch 239 80 $D0:0058 80
+frame 239 80 $D0:005A 00
+tick 239
+thread 239 80 xOffset=C6FF vectorPosition=3800
+dispatch 240 80 $D0:005B 92
+dispatch 240 80 $D0:0050 80
+dispatch 240 80 $D0:0052 DA
+dispatch 240 80 $D0:0055 A3
+dispatch 240 80 $D0:0058 80
+frame 240 80 $D0:005A 00
+tick 240
+thread 240 80 xOffset=C8FF vectorPosition=3900
+dispatch 241 80 $D0:005B 92
+dispatch 241 80 $D0:0050 80
+dispatch 241 80 $D0:0052 DA
+dispatch 241 80 $D0:0055 A3
+dispatch 241 80 $D0:0058 80
+frame 241 80 $D0:005A 00
+tick 241
+thread 241 80 xOffset=CAFF yOffset=1700 vectorPosition=3A00
+dispatch 242 80 $D0:005B 92
+dispatch 242 80 $D0:0050 80
+dispatch 242 80 $D0:0052 DA
+dispatch 242 80 $D0:0055 A3
+dispatch 242 80 $D0:0058 80
+frame 242 80 $D0:005A 00
+tick 242
+thread 242 80 xOffset=CCFF vectorPosition=3B00
+dispatch 243 80 $D0:005B 92
+dispatch 243 80 $D0:0050 80
+dispatch 243 80 $D0:0052 DA
+dispatch 243 80 $D0:0055 A3
+dispatch 243 80 $D0:0058 80
+frame 243 80 $D0:005A 00
+tick 243
+thread 243 80 xOffset=CEFF yOffset=1600 vectorPosition=3C00
+dispatch 244 80 $D0:005B 92
+dispatch 244 80 $D0:0050 80
+dispatch 244 80 $D0:0052 DA
+dispatch 244 80 $D0:0055 A3
+dispatch 244 80 $D0:0058 80
+frame 244 80 $D0:005A 00
+tick 244
+thread 244 80 xOffset=D1FF yOffset=1500 vectorPosition=3D00
+dispatch 245 80 $D0:005B 92
+dispatch 245 80 $D0:0050 80
+dispatch 245 80 $D0:0052 DA
+dispatch 245 80 $D0:0055 A3
+dispatch 245 80 $D0:0058 80
+frame 245 80 $D0:005A 00
+tick 245
+thread 245 80 xOffset=D3FF yOffset=1600 vectorPosition=3E00
+dispatch 246 80 $D0:005B 92
+dispatch 246 80 $D0:0050 80
+dispatch 246 80 $D0:0052 DA
+dispatch 246 80 $D0:0055 A3
+dispatch 246 80 $D0:0058 80
+frame 246 80 $D0:005A 00
+tick 246
+thread 246 80 xOffset=D5FF yOffset=1500 vectorPosition=3F00
+dispatch 247 80 $D0:005B 92
+dispatch 247 80 $D0:0050 80
+dispatch 247 80 $D0:0052 DA
+dispatch 247 80 $D0:0055 A3
+dispatch 247 80 $D0:0058 80
+frame 247 80 $D0:005A 00
+tick 247
+thread 247 80 xOffset=D7FF yOffset=1400 vectorPosition=4000
+dispatch 248 80 $D0:005B 92
+dispatch 248 80 $D0:0050 80
+dispatch 248 80 $D0:0052 DA
+dispatch 248 80 $D0:0055 A3
+dispatch 248 80 $D0:0058 80
+frame 248 80 $D0:005A 00
+tick 248
+thread 248 80 xOffset=D9FF vectorPosition=4100
+dispatch 249 80 $D0:005B 92
+dispatch 249 80 $D0:0050 80
+dispatch 249 80 $D0:0052 DA
+dispatch 249 80 $D0:0055 A3
+dispatch 249 80 $D0:0058 80
+frame 249 80 $D0:005A 00
+tick 249
+thread 249 80 xOffset=DBFF vectorPosition=4200
+dispatch 250 80 $D0:005B 92
+dispatch 250 80 $D0:0050 80
+dispatch 250 80 $D0:0052 DA
+dispatch 250 80 $D0:0055 A3
+dispatch 250 80 $D0:0058 80
+frame 250 80 $D0:005A 00
+tick 250
+thread 250 80 xOffset=DDFF vectorPosition=4300
+dispatch 251 80 $D0:005B 92
+dispatch 251 80 $D0:0050 80
+dispatch 251 80 $D0:0052 DA
+dispatch 251 80 $D0:0055 A3
+dispatch 251 80 $D0:0058 80
+frame 251 80 $D0:005A 00
+tick 251
+thread 251 80 xOffset=DFFF vectorPosition=4400
+dispatch 252 80 $D0:005B 92
+dispatch 252 80 $D0:0050 80
+dispatch 252 80 $D0:0052 DA
+dispatch 252 80 $D0:0055 A3
+dispatch 252 80 $D0:0058 80
+frame 252 80 $D0:005A 00
+tick 252
+thread 252 80 xOffset=E0FF yOffset=1300 vectorPosition=4500
+dispatch 253 80 $D0:005B 92
+dispatch 253 80 $D0:0050 80
+dispatch 253 80 $D0:0052 DA
+dispatch 253 80 $D0:0055 A3
+dispatch 253 80 $D0:0058 80
+frame 253 80 $D0:005A 00
+tick 253
+thread 253 80 xOffset=E2FF yOffset=1200 vectorPosition=4600
+dispatch 254 80 $D0:005B 92
+dispatch 254 80 $D0:0050 80
+dispatch 254 80 $D0:0052 DA
+dispatch 254 80 $D0:0055 A3
+dispatch 254 80 $D0:0058 80
+frame 254 80 $D0:005A 00
+tick 254
+thread 254 80 xOffset=E4FF vectorPosition=4700
+dispatch 255 80 $D0:005B 92
+dispatch 255 80 $D0:0050 80
+dispatch 255 80 $D0:0052 DA
+dispatch 255 80 $D0:0055 A3
+dispatch 255 80 $D0:0058 80
+frame 255 80 $D0:005A 00
+tick 255
+thread 255 80 xOffset=E5FF vectorPosition=4800
+dispatch 256 80 $D0:005B 92
+dispatch 256 80 $D0:0050 80
+dispatch 256 80 $D0:0052 DA
+dispatch 256 80 $D0:0055 A3
+dispatch 256 80 $D0:0058 80
+frame 256 80 $D0:005A 00
+tick 256
+thread 256 80 xOffset=E6FF yOffset=1100 vectorPosition=4900
+dispatch 257 80 $D0:005B 92
+dispatch 257 80 $D0:0050 80
+dispatch 257 80 $D0:0052 DA
+dispatch 257 80 $D0:0055 A3
+dispatch 257 80 $D0:0058 80
+frame 257 80 $D0:005A 00
+tick 257
+thread 257 80 xOffset=E8FF yOffset=1000 vectorPosition=4A00
+dispatch 258 80 $D0:005B 92
+dispatch 258 80 $D0:0050 80
+dispatch 258 80 $D0:0052 DA
+dispatch 258 80 $D0:0055 A3
+dispatch 258 80 $D0:0058 80
+frame 258 80 $D0:005A 00
+tick 258
+thread 258 80 xOffset=E9FF vectorPosition=4B00
+dispatch 259 80 $D0:005B 92
+dispatch 259 80 $D0:0050 80
+dispatch 259 80 $D0:0052 DA
+dispatch 259 80 $D0:0055 A3
+dispatch 259 80 $D0:0058 80
+frame 259 80 $D0:005A 00
+tick 259
+thread 259 80 xOffset=EAFF vectorPosition=4C00
+dispatch 260 80 $D0:005B 92
+dispatch 260 80 $D0:0050 80
+dispatch 260 80 $D0:0052 DA
+dispatch 260 80 $D0:0055 A3
+dispatch 260 80 $D0:0058 80
+frame 260 80 $D0:005A 00
+tick 260
+thread 260 80 xOffset=EBFF yOffset=0F00 vectorPosition=4D00
+dispatch 261 80 $D0:005B 92
+dispatch 261 80 $D0:0050 80
+dispatch 261 80 $D0:0052 DA
+dispatch 261 80 $D0:0055 A3
+dispatch 261 80 $D0:0058 80
+frame 261 80 $D0:005A 00
+tick 261
+thread 261 80 xOffset=ECFF vectorPosition=4E00
+dispatch 262 80 $D0:005B 92
+dispatch 262 80 $D0:0050 80
+dispatch 262 80 $D0:0052 DA
+dispatch 262 80 $D0:0055 A3
+dispatch 262 80 $D0:0058 80
+frame 262 80 $D0:005A 00
+tick 262
+thread 262 80 yOffset=0E00 vectorPosition=4F00
+dispatch 263 80 $D0:005B 92
+dispatch 263 80 $D0:0050 80
+dispatch 263 80 $D0:0052 DA
+dispatch 263 80 $D0:0055 A3
+dispatch 263 80 $D0:0058 80
+frame 263 80 $D0:005A 00
+tick 263
+thread 263 80 xOffset=EDFF vectorPosition=5000
+dispatch 264 80 $D0:005B 92
+dispatch 264 80 $D0:0050 80
+dispatch 264 80 $D0:0052 DA
+dispatch 264 80 $D0:0055 A3
+dispatch 264 80 $D0:0058 80
+frame 264 80 $D0:005A 00
+tick 264
+thread 264 80 xOffset=EEFF vectorPosition=5100
+dispatch 265 80 $D0:005B 92
+dispatch 265 80 $D0:0050 80
+dispatch 265 80 $D0:0052 DA
+dispatch 265 80 $D0:0055 A3
+dispatch 265 80 $D0:0058 80
+frame 265 80 $D0:005A 00
+tick 265
+thread 265 80 xOffset=EFFF yOffset=0D00 vectorPosition=5200
+dispatch 266 80 $D0:005B 92
+dispatch 266 80 $D0:0050 80
+dispatch 266 80 $D0:0052 DA
+dispatch 266 80 $D0:0055 A3
+dispatch 266 80 $D0:0058 80
+frame 266 80 $D0:005A 00
+tick 266
+thread 266 80 vectorPosition=5300
+dispatch 267 80 $D0:005B 92
+dispatch 267 80 $D0:0050 80
+dispatch 267 80 $D0:0052 DA
+dispatch 267 80 $D0:0055 A3
+dispatch 267 80 $D0:0058 80
+frame 267 80 $D0:005A 00
+tick 267
+thread 267 80 vectorPosition=5400
+dispatch 268 80 $D0:005B 92
+dispatch 268 80 $D0:0050 80
+dispatch 268 80 $D0:0052 DA
+dispatch 268 80 $D0:0055 A3
+dispatch 268 80 $D0:0058 80
+frame 268 80 $D0:005A 00
+tick 268
+thread 268 80 yOffset=0C00 vectorPosition=5500
+dispatch 269 80 $D0:005B 92
+dispatch 269 80 $D0:0050 80
+dispatch 269 80 $D0:0052 DA
+dispatch 269 80 $D0:0055 A3
+dispatch 269 80 $D0:0058 80
+frame 269 80 $D0:005A 00
+tick 269
+thread 269 80 xOffset=EEFF yOffset=0B00 vectorPosition=5600
+dispatch 270 80 $D0:005B 92
+dispatch 270 80 $D0:0050 80
+dispatch 270 80 $D0:0052 DA
+dispatch 270 80 $D0:0055 A3
+dispatch 270 80 $D0:0058 80
+frame 270 80 $D0:005A 00
+tick 270
+thread 270 80 vectorPosition=5700
+dispatch 271 80 $D0:005B 92
+dispatch 271 80 $D0:0050 80
+dispatch 271 80 $D0:0052 DA
+dispatch 271 80 $D0:0055 A3
+dispatch 271 80 $D0:0058 80
+frame 271 80 $D0:005A 00
+tick 271
+thread 271 80 xOffset=EDFF vectorPosition=5800
+dispatch 272 80 $D0:005B 92
+dispatch 272 80 $D0:0050 80
+dispatch 272 80 $D0:0052 DA
+dispatch 272 80 $D0:0055 A3
+dispatch 272 80 $D0:0058 80
+frame 272 80 $D0:005A 00
+tick 272
+thread 272 80 xOffset=ECFF yOffset=0A00 vectorPosition=5900
+dispatch 273 80 $D0:005B 92
+dispatch 273 80 $D0:0050 80
+dispatch 273 80 $D0:0052 DA
+dispatch 273 80 $D0:0055 A3
+dispatch 273 80 $D0:0058 80
+frame 273 80 $D0:005A 00
+tick 273
+thread 273 80 xOffset=EBFF vectorPosition=5A00
+dispatch 274 80 $D0:005B 92
+dispatch 274 80 $D0:0050 80
+dispatch 274 80 $D0:0052 DA
+dispatch 274 80 $D0:0055 A3
+dispatch 274 80 $D0:0058 80
+frame 274 80 $D0:005A 00
+tick 274
+thread 274 80 xOffset=EAFF vectorPosition=5B00
+dispatch 275 80 $D0:005B 92
+dispatch 275 80 $D0:0050 80
+dispatch 275 80 $D0:0052 DA
+dispatch 275 80 $D0:0055 A3
+dispatch 275 80 $D0:0058 80
+frame 275 80 $D0:005A 00
+tick 275
+thread 275 80 xOffset=E9FF yOffset=0900 vectorPosition=5C00
+dispatch 276 80 $D0:005B 92
+dispatch 276 80 $D0:0050 80
+dispatch 276 80 $D0:0052 DA
+dispatch 276 80 $D0:0055 A3
+dispatch 276 80 $D0:0058 80
+frame 276 80 $D0:005A 00
+tick 276
+thread 276 80 xOffset=E8FF vectorPosition=5D00
+dispatch 277 80 $D0:005B 92
+dispatch 277 80 $D0:0050 80
+dispatch 277 80 $D0:0052 DA
+dispatch 277 80 $D0:0055 A3
+dispatch 277 80 $D0:0058 80
+frame 277 80 $D0:005A 00
+tick 277
+thread 277 80 xOffset=E6FF vectorPosition=5E00
+dispatch 278 80 $D0:005B 92
+dispatch 278 80 $D0:0050 80
+dispatch 278 80 $D0:0052 DA
+dispatch 278 80 $D0:0055 A3
+dispatch 278 80 $D0:0058 80
+frame 278 80 $D0:005A 00
+tick 278
+thread 278 80 xOffset=E5FF vectorPosition=5F00
+dispatch 279 80 $D0:005B 92
+dispatch 279 80 $D0:0050 80
+dispatch 279 80 $D0:0052 DA
+dispatch 279 80 $D0:0055 A3
+dispatch 279 80 $D0:0058 80
+frame 279 80 $D0:005A 00
+tick 279
+thread 279 80 xOffset=E3FF yOffset=0800 vectorPosition=6000
+dispatch 280 80 $D0:005B 92
+dispatch 280 80 $D0:0050 80
+dispatch 280 80 $D0:0052 DA
+dispatch 280 80 $D0:0055 A3
+dispatch 280 80 $D0:0058 80
+frame 280 80 $D0:005A 00
+tick 280
+thread 280 80 xOffset=E1FF vectorPosition=6100
+dispatch 281 80 $D0:005B 92
+dispatch 281 80 $D0:0050 80
+dispatch 281 80 $D0:0052 DA
+dispatch 281 80 $D0:0055 A3
+dispatch 281 80 $D0:0058 80
+frame 281 80 $D0:005A 00
+tick 281
+thread 281 80 xOffset=DFFF vectorPosition=6200
+dispatch 282 80 $D0:005B 92
+dispatch 282 80 $D0:0050 80
+dispatch 282 80 $D0:0052 DA
+dispatch 282 80 $D0:0055 A3
+dispatch 282 80 $D0:0058 80
+frame 282 80 $D0:005A 00
+tick 282
+thread 282 80 xOffset=DCFF yOffset=0700 vectorPosition=6300
+dispatch 283 80 $D0:005B 92
+dispatch 283 80 $D0:005E 89
+dispatch 283 80 $D0:0060 DA
+dispatch 283 80 $D0:0063 A3
+dispatch 283 80 $D0:0066 80
+frame 283 80 $D0:0068 00
+tick 283
+thread 283 80 script=6900D0 loopStart=5F00 loopCount=60 xOffset=DBFF vectorPosition=6400
+dispatch 284 80 $D0:0069 8A
+dispatch 284 80 $D0:0060 DA
+dispatch 284 80 $D0:0063 A3
+dispatch 284 80 $D0:0066 80
+frame 284 80 $D0:0068 00
+tick 284
+thread 284 80 loopCount=5F xOffset=D9FF yOffset=0600
+dispatch 285 80 $D0:0069 8A
+dispatch 285 80 $D0:0060 DA
+dispatch 285 80 $D0:0063 A3
+dispatch 285 80 $D0:0066 80
+frame 285 80 $D0:0068 00
+tick 285
+thread 285 80 loopCount=5E xOffset=D8FF
+dispatch 286 80 $D0:0069 8A
+dispatch 286 80 $D0:0060 DA
+dispatch 286 80 $D0:0063 A3
+dispatch 286 80 $D0:0066 80
+frame 286 80 $D0:0068 00
+tick 286
+thread 286 80 loopCount=5D xOffset=D6FF yOffset=0500
+dispatch 287 80 $D0:0069 8A
+dispatch 287 80 $D0:0060 DA
+dispatch 287 80 $D0:0063 A3
+dispatch 287 80 $D0:0066 80
+frame 287 80 $D0:0068 00
+tick 287
+thread 287 80 loopCount=5C xOffset=D4FF
+dispatch 288 80 $D0:0069 8A
+dispatch 288 80 $D0:0060 DA
+dispatch 288 80 $D0:0063 A3
+dispatch 288 80 $D0:0066 80
+frame 288 80 $D0:0068 00
+tick 288
+thread 288 80 loopCount=5B xOffset=D2FF yOffset=0400
+dispatch 289 80 $D0:0069 8A
+dispatch 289 80 $D0:0060 DA
+dispatch 289 80 $D0:0063 A3
+dispatch 289 80 $D0:0066 80
+frame 289 80 $D0:0068 00
+tick 289
+thread 289 80 loopCount=5A xOffset=D0FF
+dispatch 290 80 $D0:0069 8A
+dispatch 290 80 $D0:0060 DA
+dispatch 290 80 $D0:0063 A3
+dispatch 290 80 $D0:0066 80
+frame 290 80 $D0:0068 00
+tick 290
+thread 290 80 loopCount=59 xOffset=CDFF yOffset=0300
+dispatch 291 80 $D0:0069 8A
+dispatch 291 80 $D0:0060 DA
+dispatch 291 80 $D0:0063 A3
+dispatch 291 80 $D0:0066 80
+frame 291 80 $D0:0068 00
+tick 291
+thread 291 80 loopCount=58 xOffset=CBFF
+dispatch 292 80 $D0:0069 8A
+dispatch 292 80 $D0:0060 DA
+dispatch 292 80 $D0:0063 A3
+dispatch 292 80 $D0:0066 80
+frame 292 80 $D0:0068 00
+tick 292
+thread 292 80 loopCount=57 xOffset=C9FF
+dispatch 293 80 $D0:0069 8A
+dispatch 293 80 $D0:0060 DA
+dispatch 293 80 $D0:0063 A3
+dispatch 293 80 $D0:0066 80
+frame 293 80 $D0:0068 00
+tick 293
+thread 293 80 loopCount=56 xOffset=C6FF yOffset=0200
+dispatch 294 80 $D0:0069 8A
+dispatch 294 80 $D0:0060 DA
+dispatch 294 80 $D0:0063 A3
+dispatch 294 80 $D0:0066 80
+frame 294 80 $D0:0068 00
+tick 294
+thread 294 80 loopCount=55 xOffset=C3FF
+dispatch 295 80 $D0:0069 8A
+dispatch 295 80 $D0:0060 DA
+dispatch 295 80 $D0:0063 A3
+dispatch 295 80 $D0:0066 80
+frame 295 80 $D0:0068 00
+tick 295
+thread 295 80 loopCount=54 xOffset=C1FF
+dispatch 296 80 $D0:0069 8A
+dispatch 296 80 $D0:0060 DA
+dispatch 296 80 $D0:0063 A3
+dispatch 296 80 $D0:0066 80
+frame 296 80 $D0:0068 00
+tick 296
+thread 296 80 loopCount=53 xOffset=BEFF yOffset=0100
+dispatch 297 80 $D0:0069 8A
+dispatch 297 80 $D0:0060 DA
+dispatch 297 80 $D0:0063 A3
+dispatch 297 80 $D0:0066 80
+frame 297 80 $D0:0068 00
+tick 297
+thread 297 80 loopCount=52 xOffset=BBFF
+dispatch 298 80 $D0:0069 8A
+dispatch 298 80 $D0:0060 DA
+dispatch 298 80 $D0:0063 A3
+dispatch 298 80 $D0:0066 80
+frame 298 80 $D0:0068 00
+tick 298
+thread 298 80 loopCount=51 xOffset=B8FF
+dispatch 299 80 $D0:0069 8A
+dispatch 299 80 $D0:0060 DA
+dispatch 299 80 $D0:0063 A3
+dispatch 299 80 $D0:0066 80
+frame 299 80 $D0:0068 00
+tick 299
+thread 299 80 loopCount=50 xOffset=B5FF yOffset=0000
+dispatch 300 80 $D0:0069 8A
+dispatch 300 80 $D0:0060 DA
+dispatch 300 80 $D0:0063 A3
+dispatch 300 80 $D0:0066 80
+frame 300 80 $D0:0068 00
+tick 300
+thread 300 80 loopCount=4F xOffset=B2FF
+dispatch 301 80 $D0:0069 8A
+dispatch 301 80 $D0:0060 DA
+dispatch 301 80 $D0:0063 A3
+dispatch 301 80 $D0:0066 80
+frame 301 80 $D0:0068 00
+tick 301
+thread 301 80 loopCount=4E xOffset=AFFF
+dispatch 302 80 $D0:0069 8A
+dispatch 302 80 $D0:0060 DA
+dispatch 302 80 $D0:0063 A3
+dispatch 302 80 $D0:0066 80
+frame 302 80 $D0:0068 00
+tick 302
+thread 302 80 loopCount=4D xOffset=ACFF
+dispatch 303 80 $D0:0069 8A
+dispatch 303 80 $D0:0060 DA
+dispatch 303 80 $D0:0063 A3
+dispatch 303 80 $D0:0066 80
+frame 303 80 $D0:0068 00
+tick 303
+thread 303 80 loopCount=4C xOffset=A9FF yOffset=FFFF
+dispatch 304 80 $D0:0069 8A
+dispatch 304 80 $D0:0060 DA
+dispatch 304 80 $D0:0063 A3
+dispatch 304 80 $D0:0066 80
+frame 304 80 $D0:0068 00
+tick 304
+thread 304 80 loopCount=4B xOffset=A6FF
+dispatch 305 80 $D0:0069 8A
+dispatch 305 80 $D0:0060 DA
+dispatch 305 80 $D0:0063 A3
+dispatch 305 80 $D0:0066 80
+frame 305 80 $D0:0068 00
+tick 305
+thread 305 80 loopCount=4A xOffset=A3FF
+dispatch 306 80 $D0:0069 8A
+dispatch 306 80 $D0:0060 DA
+dispatch 306 80 $D0:0063 A3
+dispatch 306 80 $D0:0066 80
+frame 306 80 $D0:0068 00
+tick 306
+thread 306 80 loopCount=49 xOffset=A0FF
+dispatch 307 80 $D0:0069 8A
+dispatch 307 80 $D0:0060 DA
+dispatch 307 80 $D0:0063 A3
+dispatch 307 80 $D0:0066 80
+frame 307 80 $D0:0068 00
+tick 307
+thread 307 80 loopCount=48 xOffset=9DFF
+dispatch 308 80 $D0:0069 8A
+dispatch 308 80 $D0:0060 DA
+dispatch 308 80 $D0:0063 A3
+dispatch 308 80 $D0:0066 80
+frame 308 80 $D0:0068 00
+tick 308
+thread 308 80 loopCount=47 xOffset=9AFF
+dispatch 309 80 $D0:0069 8A
+dispatch 309 80 $D0:0060 DA
+dispatch 309 80 $D0:0063 A3
+dispatch 309 80 $D0:0066 80
+frame 309 80 $D0:0068 00
+tick 309
+thread 309 80 loopCount=46 xOffset=97FF
+dispatch 310 80 $D0:0069 8A
+dispatch 310 80 $D0:0060 DA
+dispatch 310 80 $D0:0063 A3
+dispatch 310 80 $D0:0066 80
+frame 310 80 $D0:0068 00
+tick 310
+thread 310 80 loopCount=45 xOffset=94FF
+dispatch 311 80 $D0:0069 8A
+dispatch 311 80 $D0:0060 DA
+dispatch 311 80 $D0:0063 A3
+dispatch 311 80 $D0:0066 80
+frame 311 80 $D0:0068 00
+tick 311
+thread 311 80 loopCount=44 xOffset=91FF
+dispatch 312 80 $D0:0069 8A
+dispatch 312 80 $D0:0060 DA
+dispatch 312 80 $D0:0063 A3
+dispatch 312 80 $D0:0066 80
+frame 312 80 $D0:0068 00
+tick 312
+thread 312 80 loopCount=43 xOffset=8EFF
+dispatch 313 80 $D0:0069 8A
+dispatch 313 80 $D0:0060 DA
+dispatch 313 80 $D0:0063 A3
+dispatch 313 80 $D0:0066 80
+frame 313 80 $D0:0068 00
+tick 313
+thread 313 80 loopCount=42 xOffset=8BFF
+dispatch 314 80 $D0:0069 8A
+dispatch 314 80 $D0:0060 DA
+dispatch 314 80 $D0:0063 A3
+dispatch 314 80 $D0:0066 80
+frame 314 80 $D0:0068 00
+tick 314
+thread 314 80 loopCount=41 xOffset=88FF
+dispatch 315 80 $D0:0069 8A
+dispatch 315 80 $D0:0060 DA
+dispatch 315 80 $D0:0063 A3
+dispatch 315 80 $D0:0066 80
+frame 315 80 $D0:0068 00
+tick 315
+thread 315 80 loopCount=40 xOffset=85FF
+dispatch 316 80 $D0:0069 8A
+dispatch 316 80 $D0:0060 DA
+dispatch 316 80 $D0:0063 A3
+dispatch 316 80 $D0:0066 80
+frame 316 80 $D0:0068 00
+tick 316
+thread 316 80 loopCount=3F xOffset=83FF
+dispatch 317 80 $D0:0069 8A
+dispatch 317 80 $D0:0060 DA
+dispatch 317 80 $D0:0063 A3
+dispatch 317 80 $D0:0066 80
+frame 317 80 $D0:0068 00
+tick 317
+thread 317 80 loopCount=3E xOffset=80FF
+dispatch 318 80 $D0:0069 8A
+dispatch 318 80 $D0:0060 DA
+dispatch 318 80 $D0:0063 A3
+dispatch 318 80 $D0:0066 80
+frame 318 80 $D0:0068 00
+tick 318
+thread 318 80 loopCount=3D xOffset=7DFF
+dispatch 319 80 $D0:0069 8A
+dispatch 319 80 $D0:0060 DA
+dispatch 319 80 $D0:0063 A3
+dispatch 319 80 $D0:0066 80
+frame 319 80 $D0:0068 00
+tick 319
+thread 319 80 loopCount=3C xOffset=7BFF
+dispatch 320 80 $D0:0069 8A
+dispatch 320 80 $D0:0060 DA
+dispatch 320 80 $D0:0063 A3
+dispatch 320 80 $D0:0066 80
+frame 320 80 $D0:0068 00
+tick 320
+thread 320 80 loopCount=3B xOffset=79FF
+dispatch 321 80 $D0:0069 8A
+dispatch 321 80 $D0:0060 DA
+dispatch 321 80 $D0:0063 A3
+dispatch 321 80 $D0:0066 80
+frame 321 80 $D0:0068 00
+tick 321
+thread 321 80 loopCount=3A xOffset=76FF
+dispatch 322 80 $D0:0069 8A
+dispatch 322 80 $D0:0060 DA
+dispatch 322 80 $D0:0063 A3
+dispatch 322 80 $D0:0066 80
+frame 322 80 $D0:0068 00
+tick 322
+thread 322 80 loopCount=39 xOffset=74FF
+dispatch 323 80 $D0:0069 8A
+dispatch 323 80 $D0:0060 DA
+dispatch 323 80 $D0:0063 A3
+dispatch 323 80 $D0:0066 80
+frame 323 80 $D0:0068 00
+tick 323
+thread 323 80 loopCount=38 xOffset=72FF
+dispatch 324 80 $D0:0069 8A
+dispatch 324 80 $D0:0060 DA
+dispatch 324 80 $D0:0063 A3
+dispatch 324 80 $D0:0066 80
+frame 324 80 $D0:0068 00
+tick 324
+thread 324 80 loopCount=37 xOffset=70FF yOffset=0000
+dispatch 325 80 $D0:0069 8A
+dispatch 325 80 $D0:0060 DA
+dispatch 325 80 $D0:0063 A3
+dispatch 325 80 $D0:0066 80
+frame 325 80 $D0:0068 00
+tick 325
+thread 325 80 loopCount=36 xOffset=6EFF
+dispatch 326 80 $D0:0069 8A
+dispatch 326 80 $D0:0060 DA
+dispatch 326 80 $D0:0063 A3
+dispatch 326 80 $D0:0066 80
+frame 326 80 $D0:0068 00
+tick 326
+thread 326 80 loopCount=35 xOffset=6DFF
+dispatch 327 80 $D0:0069 8A
+dispatch 327 80 $D0:0060 DA
+dispatch 327 80 $D0:0063 A3
+dispatch 327 80 $D0:0066 80
+frame 327 80 $D0:0068 00
+tick 327
+thread 327 80 loopCount=34 xOffset=6BFF
+dispatch 328 80 $D0:0069 8A
+dispatch 328 80 $D0:0060 DA
+dispatch 328 80 $D0:0063 A3
+dispatch 328 80 $D0:0066 80
+frame 328 80 $D0:0068 00
+tick 328
+thread 328 80 loopCount=33 xOffset=6AFF yOffset=0100
+dispatch 329 80 $D0:0069 8A
+dispatch 329 80 $D0:0060 DA
+dispatch 329 80 $D0:0063 A3
+dispatch 329 80 $D0:0066 80
+frame 329 80 $D0:0068 00
+tick 329
+thread 329 80 loopCount=32 xOffset=68FF
+dispatch 330 80 $D0:0069 8A
+dispatch 330 80 $D0:0060 DA
+dispatch 330 80 $D0:0063 A3
+dispatch 330 80 $D0:0066 80
+frame 330 80 $D0:0068 00
+tick 330
+thread 330 80 loopCount=31 xOffset=67FF
+dispatch 331 80 $D0:0069 8A
+dispatch 331 80 $D0:0060 DA
+dispatch 331 80 $D0:0063 A3
+dispatch 331 80 $D0:0066 80
+frame 331 80 $D0:0068 00
+tick 331
+thread 331 80 loopCount=30 xOffset=66FF yOffset=0200
+dispatch 332 80 $D0:0069 8A
+dispatch 332 80 $D0:0060 DA
+dispatch 332 80 $D0:0063 A3
+dispatch 332 80 $D0:0066 80
+frame 332 80 $D0:0068 00
+tick 332
+thread 332 80 loopCount=2F xOffset=65FF
+dispatch 333 80 $D0:0069 8A
+dispatch 333 80 $D0:0060 DA
+dispatch 333 80 $D0:0063 A3
+dispatch 333 80 $D0:0066 80
+frame 333 80 $D0:0068 00
+tick 333
+thread 333 80 loopCount=2E
+dispatch 334 80 $D0:0069 8A
+dispatch 334 80 $D0:0060 DA
+dispatch 334 80 $D0:0063 A3
+dispatch 334 80 $D0:0066 80
+frame 334 80 $D0:0068 00
+tick 334
+thread 334 80 loopCount=2D xOffset=64FF yOffset=0300
+dispatch 335 80 $D0:0069 8A
+dispatch 335 80 $D0:0060 DA
+dispatch 335 80 $D0:0063 A3
+dispatch 335 80 $D0:0066 80
+frame 335 80 $D0:0068 00
+tick 335
+thread 335 80 loopCount=2C
+dispatch 336 80 $D0:0069 8A
+dispatch 336 80 $D0:0060 DA
+dispatch 336 80 $D0:0063 A3
+dispatch 336 80 $D0:0066 80
+frame 336 80 $D0:0068 00
+tick 336
+thread 336 80 loopCount=2B
+dispatch 337 80 $D0:0069 8A
+dispatch 337 80 $D0:0060 DA
+dispatch 337 80 $D0:0063 A3
+dispatch 337 80 $D0:0066 80
+frame 337 80 $D0:0068 00
+tick 337
+thread 337 80 loopCount=2A yOffset=0400
+dispatch 338 80 $D0:0069 8A
+dispatch 338 80 $D0:0060 DA
+dispatch 338 80 $D0:0063 A3
+dispatch 338 80 $D0:0066 80
+frame 338 80 $D0:0068 00
+tick 338
+thread 338 80 loopCount=29
+dispatch 339 80 $D0:0069 8A
+dispatch 339 80 $D0:0060 DA
+dispatch 339 80 $D0:0063 A3
+dispatch 339 80 $D0:0066 80
+frame 339 80 $D0:0068 00
+tick 339
+thread 339 80 loopCount=28 yOffset=0500
+dispatch 340 80 $D0:0069 8A
+dispatch 340 80 $D0:0060 DA
+dispatch 340 80 $D0:0063 A3
+dispatch 340 80 $D0:0066 80
+frame 340 80 $D0:0068 00
+tick 340
+thread 340 80 loopCount=27
+dispatch 341 80 $D0:0069 8A
+dispatch 341 80 $D0:0060 DA
+dispatch 341 80 $D0:0063 A3
+dispatch 341 80 $D0:0066 80
+frame 341 80 $D0:0068 00
+tick 341
+thread 341 80 loopCount=26 xOffset=65FF yOffset=0600
+dispatch 342 80 $D0:0069 8A
+dispatch 342 80 $D0:0060 DA
+dispatch 342 80 $D0:0063 A3
+dispatch 342 80 $D0:0066 80
+frame 342 80 $D0:0068 00
+tick 342
+thread 342 80 loopCount=25
+dispatch 343 80 $D0:0069 8A
+dispatch 343 80 $D0:0060 DA
+dispatch 343 80 $D0:0063 A3
+dispatch 343 80 $D0:0066 80
+frame 343 80 $D0:0068 00
+tick 343
+thread 343 80 loopCount=24 xOffset=66FF yOffset=0700
+dispatch 344 80 $D0:0069 8A
+dispatch 344 80 $D0:0060 DA
+dispatch 344 80 $D0:0063 A3
+dispatch 344 80 $D0:0066 80
+frame 344 80 $D0:0068 00
+tick 344
+thread 344 80 loopCount=23 xOffset=67FF
+dispatch 345 80 $D0:0069 8A
+dispatch 345 80 $D0:0060 DA
+dispatch 345 80 $D0:0063 A3
+dispatch 345 80 $D0:0066 80
+frame 345 80 $D0:0068 00
+tick 345
+thread 345 80 loopCount=22 xOffset=68FF yOffset=0800
+dispatch 346 80 $D0:0069 8A
+dispatch 346 80 $D0:0060 DA
+dispatch 346 80 $D0:0063 A3
+dispatch 346 80 $D0:0066 80
+frame 346 80 $D0:0068 00
+tick 346
+thread 346 80 loopCount=21 xOffset=6AFF
+dispatch 347 80 $D0:0069 8A
+dispatch 347 80 $D0:0060 DA
+dispatch 347 80 $D0:0063 A3
+dispatch 347 80 $D0:0066 80
+frame 347 80 $D0:0068 00
+tick 347
+thread 347 80 loopCount=20 xOffset=6BFF yOffset=0900
+dispatch 348 80 $D0:0069 8A
+dispatch 348 80 $D0:0060 DA
+dispatch 348 80 $D0:0063 A3
+dispatch 348 80 $D0:0066 80
+frame 348 80 $D0:0068 00
+tick 348
+thread 348 80 loopCount=1F xOffset=6DFF yOffset=0A00
+dispatch 349 80 $D0:0069 8A
+dispatch 349 80 $D0:0060 DA
+dispatch 349 80 $D0:0063 A3
+dispatch 349 80 $D0:0066 80
+frame 349 80 $D0:0068 00
+tick 349
+thread 349 80 loopCount=1E xOffset=6EFF
+dispatch 350 80 $D0:0069 8A
+dispatch 350 80 $D0:0060 DA
+dispatch 350 80 $D0:0063 A3
+dispatch 350 80 $D0:0066 80
+frame 350 80 $D0:0068 00
+tick 350
+thread 350 80 loopCount=1D xOffset=70FF yOffset=0B00
+dispatch 351 80 $D0:0069 8A
+dispatch 351 80 $D0:0060 DA
+dispatch 351 80 $D0:0063 A3
+dispatch 351 80 $D0:0066 80
+frame 351 80 $D0:0068 00
+tick 351
+thread 351 80 loopCount=1C xOffset=72FF
+dispatch 352 80 $D0:0069 8A
+dispatch 352 80 $D0:0060 DA
+dispatch 352 80 $D0:0063 A3
+dispatch 352 80 $D0:0066 80
+frame 352 80 $D0:0068 00
+tick 352
+thread 352 80 loopCount=1B xOffset=74FF yOffset=0C00
+dispatch 353 80 $D0:0069 8A
+dispatch 353 80 $D0:0060 DA
+dispatch 353 80 $D0:0063 A3
+dispatch 353 80 $D0:0066 80
+frame 353 80 $D0:0068 00
+tick 353
+thread 353 80 loopCount=1A xOffset=76FF yOffset=0D00
+dispatch 354 80 $D0:0069 8A
+dispatch 354 80 $D0:0060 DA
+dispatch 354 80 $D0:0063 A3
+dispatch 354 80 $D0:0066 80
+frame 354 80 $D0:0068 00
+tick 354
+thread 354 80 loopCount=19 xOffset=79FF
+dispatch 355 80 $D0:0069 8A
+dispatch 355 80 $D0:0060 DA
+dispatch 355 80 $D0:0063 A3
+dispatch 355 80 $D0:0066 80
+frame 355 80 $D0:0068 00
+tick 355
+thread 355 80 loopCount=18 xOffset=7BFF yOffset=0E00
+dispatch 356 80 $D0:0069 8A
+dispatch 356 80 $D0:0060 DA
+dispatch 356 80 $D0:0063 A3
+dispatch 356 80 $D0:0066 80
+frame 356 80 $D0:0068 00
+tick 356
+thread 356 80 loopCount=17 xOffset=7DFF yOffset=0F00
+dispatch 357 80 $D0:0069 8A
+dispatch 357 80 $D0:0060 DA
+dispatch 357 80 $D0:0063 A3
+dispatch 357 80 $D0:0066 80
+frame 357 80 $D0:0068 00
+tick 357
+thread 357 80 loopCount=16 xOffset=80FF
+dispatch 358 80 $D0:0069 8A
+dispatch 358 80 $D0:0060 DA
+dispatch 358 80 $D0:0063 A3
+dispatch 358 80 $D0:0066 80
+frame 358 80 $D0:0068 00
+tick 358
+thread 358 80 loopCount=15 xOffset=83FF yOffset=1000
+dispatch 359 80 $D0:0069 8A
+dispatch 359 80 $D0:0060 DA
+dispatch 359 80 $D0:0063 A3
+dispatch 359 80 $D0:0066 80
+frame 359 80 $D0:0068 00
+tick 359
+thread 359 80 loopCount=14 xOffset=85FF yOffset=1100
+dispatch 360 80 $D0:0069 8A
+dispatch 360 80 $D0:0060 DA
+dispatch 360 80 $D0:0063 A3
+dispatch 360 80 $D0:0066 80
+frame 360 80 $D0:0068 00
+tick 360
+thread 360 80 loopCount=13 xOffset=88FF yOffset=1200
+dispatch 361 80 $D0:0069 8A
+dispatch 361 80 $D0:0060 DA
+dispatch 361 80 $D0:0063 A3
+dispatch 361 80 $D0:0066 80
+frame 361 80 $D0:0068 00
+tick 361
+thread 361 80 loopCount=12 xOffset=8BFF
+dispatch 362 80 $D0:0069 8A
+dispatch 362 80 $D0:0060 DA
+dispatch 362 80 $D0:0063 A3
+dispatch 362 80 $D0:0066 80
+frame 362 80 $D0:0068 00
+tick 362
+thread 362 80 loopCount=11 xOffset=8EFF yOffset=1300
+dispatch 363 80 $D0:0069 8A
+dispatch 363 80 $D0:0060 DA
+dispatch 363 80 $D0:0063 A3
+dispatch 363 80 $D0:0066 80
+frame 363 80 $D0:0068 00
+tick 363
+thread 363 80 loopCount=10 xOffset=91FF yOffset=1400
+dispatch 364 80 $D0:0069 8A
+dispatch 364 80 $D0:0060 DA
+dispatch 364 80 $D0:0063 A3
+dispatch 364 80 $D0:0066 80
+frame 364 80 $D0:0068 00
+tick 364
+thread 364 80 loopCount=0F xOffset=94FF
+dispatch 365 80 $D0:0069 8A
+dispatch 365 80 $D0:0060 DA
+dispatch 365 80 $D0:0063 A3
+dispatch 365 80 $D0:0066 80
+frame 365 80 $D0:0068 00
+tick 365
+thread 365 80 loopCount=0E xOffset=97FF yOffset=1500
+dispatch 366 80 $D0:0069 8A
+dispatch 366 80 $D0:0060 DA
+dispatch 366 80 $D0:0063 A3
+dispatch 366 80 $D0:0066 80
+frame 366 80 $D0:0068 00
+tick 366
+thread 366 80 loopCount=0D xOffset=9AFF yOffset=1600
+dispatch 367 80 $D0:0069 8A
+dispatch 367 80 $D0:0060 DA
+dispatch 367 80 $D0:0063 A3
+dispatch 367 80 $D0:0066 80
+frame 367 80 $D0:0068 00
+tick 367
+thread 367 80 loopCount=0C xOffset=9DFF yOffset=1700
+dispatch 368 80 $D0:0069 8A
+dispatch 368 80 $D0:0060 DA
+dispatch 368 80 $D0:0063 A3
+dispatch 368 80 $D0:0066 80
+frame 368 80 $D0:0068 00
+tick 368
+thread 368 80 loopCount=0B xOffset=A0FF
+dispatch 369 80 $D0:0069 8A
+dispatch 369 80 $D0:0060 DA
+dispatch 369 80 $D0:0063 A3
+dispatch 369 80 $D0:0066 80
+frame 369 80 $D0:0068 00
+tick 369
+thread 369 80 loopCount=0A xOffset=A3FF yOffset=1800
+dispatch 370 80 $D0:0069 8A
+dispatch 370 80 $D0:0060 DA
+dispatch 370 80 $D0:0063 A3
+dispatch 370 80 $D0:0066 80
+frame 370 80 $D0:0068 00
+tick 370
+thread 370 80 loopCount=09 xOffset=A6FF yOffset=1900
+dispatch 371 80 $D0:0069 8A
+dispatch 371 80 $D0:0060 DA
+dispatch 371 80 $D0:0063 A3
+dispatch 371 80 $D0:0066 80
+frame 371 80 $D0:0068 00
+tick 371
+thread 371 80 loopCount=08 xOffset=A9FF yOffset=1A00
+dispatch 372 80 $D0:0069 8A
+dispatch 372 80 $D0:0060 DA
+dispatch 372 80 $D0:0063 A3
+dispatch 372 80 $D0:0066 80
+frame 372 80 $D0:0068 00
+tick 372
+thread 372 80 loopCount=07 xOffset=ACFF yOffset=1B00
+dispatch 373 80 $D0:0069 8A
+dispatch 373 80 $D0:0060 DA
+dispatch 373 80 $D0:0063 A3
+dispatch 373 80 $D0:0066 80
+frame 373 80 $D0:0068 00
+tick 373
+thread 373 80 loopCount=06 xOffset=AFFF
+dispatch 374 80 $D0:0069 8A
+dispatch 374 80 $D0:0060 DA
+dispatch 374 80 $D0:0063 A3
+dispatch 374 80 $D0:0066 80
+frame 374 80 $D0:0068 00
+tick 374
+thread 374 80 loopCount=05 xOffset=B2FF yOffset=1C00
+dispatch 375 80 $D0:0069 8A
+dispatch 375 80 $D0:0060 DA
+dispatch 375 80 $D0:0063 A3
+dispatch 375 80 $D0:0066 80
+frame 375 80 $D0:0068 00
+tick 375
+thread 375 80 loopCount=04 xOffset=B5FF yOffset=1D00
+dispatch 376 80 $D0:0069 8A
+dispatch 376 80 $D0:0060 DA
+dispatch 376 80 $D0:0063 A3
+dispatch 376 80 $D0:0066 80
+frame 376 80 $D0:0068 00
+tick 376
+thread 376 80 loopCount=03 xOffset=B8FF yOffset=1E00
+dispatch 377 80 $D0:0069 8A
+dispatch 377 80 $D0:0060 DA
+dispatch 377 80 $D0:0063 A3
+dispatch 377 80 $D0:0066 80
+frame 377 80 $D0:0068 00
+tick 377
+thread 377 80 loopCount=02 xOffset=BBFF
+dispatch 378 80 $D0:0069 8A
+dispatch 378 80 $D0:0060 DA
+dispatch 378 80 $D0:0063 A3
+dispatch 378 80 $D0:0066 80
+frame 378 80 $D0:0068 00
+tick 378
+thread 378 80 loopCount=01 xOffset=BEFF
+dispatch 379 80 $D0:0069 8A
+dispatch 379 80 $D0:0060 DA
+dispatch 379 80 $D0:0063 A3
+dispatch 379 80 $D0:0066 80
+frame 379 80 $D0:0068 00
+tick 379
+thread 379 80 loopCount=00 xOffset=C1FF yOffset=1F00
+dispatch 380 80 $D0:0069 8A
+dispatch 380 80 $D0:006A F7
+dispatch 380 80 $D0:006C D4
+dispatch 380 80 $D0:0070 89
+dispatch 380 80 $D0:0072 DA
+dispatch 380 80 $D0:0075 A3
+dispatch 380 80 $D0:0078 CF
+dispatch 380 80 $D0:007A 80
+frame 380 80 $D0:007C 00
+tick 380
+thread 380 80 script=7D00D0 loopStart=7100 loopCount=13 xOffset=C3FF yOffset=2000
+dispatch 381 80 $D0:007D 8A
+dispatch 381 80 $D0:0072 DA
+dispatch 381 80 $D0:0075 A3
+dispatch 381 80 $D0:0078 CF
+dispatch 381 80 $D0:007A 80
+frame 381 80 $D0:007C 00
+tick 381
+thread 381 80 loopCount=12 xOffset=C6FF yOffset=2100
+dispatch 382 80 $D0:007D 8A
+dispatch 382 80 $D0:0072 DA
+dispatch 382 80 $D0:0075 A3
+dispatch 382 80 $D0:0078 CF
+dispatch 382 80 $D0:007A 80
+frame 382 80 $D0:007C 00
+tick 382
+thread 382 80 loopCount=11 xOffset=C9FF
+dispatch 383 80 $D0:007D 8A
+dispatch 383 80 $D0:0072 DA
+dispatch 383 80 $D0:0075 A3
+dispatch 383 80 $D0:0078 CF
+dispatch 383 80 $D0:007A 80
+frame 383 80 $D0:007C 00
+tick 383
+thread 383 80 loopCount=10 xOffset=CBFF yOffset=2200
+dispatch 384 80 $D0:007D 8A
+dispatch 384 80 $D0:0072 DA
+dispatch 384 80 $D0:0075 A3
+dispatch 384 80 $D0:0078 CF
+dispatch 384 80 $D0:007A 80
+frame 384 80 $D0:007C 00
+tick 384
+thread 384 80 loopCount=0F xOffset=CDFF yOffset=2300
+dispatch 385 80 $D0:007D 8A
+dispatch 385 80 $D0:0072 DA
+dispatch 385 80 $D0:0075 A3
+dispatch 385 80 $D0:0078 CF
+dispatch 385 80 $D0:007A 80
+frame 385 80 $D0:007C 00
+tick 385
+thread 385 80 loopCount=0E xOffset=D0FF yOffset=2400
+dispatch 386 80 $D0:007D 8A
+dispatch 386 80 $D0:0072 DA
+dispatch 386 80 $D0:0075 A3
+dispatch 386 80 $D0:0078 CF
+dispatch 386 80 $D0:007A 80
+frame 386 80 $D0:007C 00
+tick 386
+thread 386 80 loopCount=0D xOffset=D2FF yOffset=2500
+dispatch 387 80 $D0:007D 8A
+dispatch 387 80 $D0:0072 DA
+dispatch 387 80 $D0:0075 A3
+dispatch 387 80 $D0:0078 CF
+dispatch 387 80 $D0:007A 80
+frame 387 80 $D0:007C 00
+tick 387
+thread 387 80 loopCount=0C xOffset=D4FF
+dispatch 388 80 $D0:007D 8A
+dispatch 388 80 $D0:0072 DA
+dispatch 388 80 $D0:0075 A3
+dispatch 388 80 $D0:0078 CF
+dispatch 388 80 $D0:007A 80
+frame 388 80 $D0:007C 00
+tick 388
+thread 388 80 loopCount=0B xOffset=D6FF yOffset=2600
+dispatch 389 80 $D0:007D 8A
+dispatch 389 80 $D0:0072 DA
+dispatch 389 80 $D0:0075 A3
+dispatch 389 80 $D0:0078 CF
+dispatch 389 80 $D0:007A 80
+frame 389 80 $D0:007C 00
+tick 389
+thread 389 80 loopCount=0A xOffset=D8FF yOffset=2700
+dispatch 390 80 $D0:007D 8A
+dispatch 390 80 $D0:0072 DA
+dispatch 390 80 $D0:0075 A3
+dispatch 390 80 $D0:0078 CF
+dispatch 390 80 $D0:007A 80
+frame 390 80 $D0:007C 00
+tick 390
+thread 390 80 loopCount=09 xOffset=D9FF yOffset=2800
+dispatch 391 80 $D0:007D 8A
+dispatch 391 80 $D0:0072 DA
+dispatch 391 80 $D0:0075 A3
+dispatch 391 80 $D0:0078 CF
+dispatch 391 80 $D0:007A 80
+frame 391 80 $D0:007C 00
+tick 391
+thread 391 80 loopCount=08 xOffset=DBFF
+dispatch 392 80 $D0:007D 8A
+dispatch 392 80 $D0:0072 DA
+dispatch 392 80 $D0:0075 A3
+dispatch 392 80 $D0:0078 CF
+dispatch 392 80 $D0:007A 80
+frame 392 80 $D0:007C 00
+tick 392
+thread 392 80 loopCount=07 xOffset=DCFF yOffset=2900
+dispatch 393 80 $D0:007D 8A
+dispatch 393 80 $D0:0072 DA
+dispatch 393 80 $D0:0075 A3
+dispatch 393 80 $D0:0078 CF
+dispatch 393 80 $D0:007A 80
+frame 393 80 $D0:007C 00
+tick 393
+thread 393 80 loopCount=06 xOffset=DEFF yOffset=2A00
+dispatch 394 80 $D0:007D 8A
+dispatch 394 80 $D0:0072 DA
+dispatch 394 80 $D0:0075 A3
+dispatch 394 80 $D0:0078 CF
+dispatch 394 80 $D0:007A 80
+frame 394 80 $D0:007C 00
+tick 394
+thread 394 80 loopCount=05 xOffset=DFFF
+dispatch 395 80 $D0:007D 8A
+dispatch 395 80 $D0:0072 DA
+dispatch 395 80 $D0:0075 A3
+dispatch 395 80 $D0:0078 CF
+dispatch 395 80 $D0:007A 80
+frame 395 80 $D0:007C 00
+tick 395
+thread 395 80 loopCount=04 xOffset=E0FF yOffset=2B00
+dispatch 396 80 $D0:007D 8A
+dispatch 396 80 $D0:0072 DA
+dispatch 396 80 $D0:0075 A3
+dispatch 396 80 $D0:0078 CF
+dispatch 396 80 $D0:007A 80
+frame 396 80 $D0:007C 00
+tick 396
+thread 396 80 loopCount=03 xOffset=E1FF yOffset=2C00
+dispatch 397 80 $D0:007D 8A
+dispatch 397 80 $D0:0072 DA
+dispatch 397 80 $D0:0075 A3
+dispatch 397 80 $D0:0078 CF
+dispatch 397 80 $D0:007A 80
+frame 397 80 $D0:007C 00
+tick 397
+thread 397 80 loopCount=02 yOffset=2D00
+dispatch 398 80 $D0:007D 8A
+dispatch 398 80 $D0:0072 DA
+dispatch 398 80 $D0:0075 A3
+dispatch 398 80 $D0:0078 CF
+dispatch 398 80 $D0:007A 80
+frame 398 80 $D0:007C 00
+tick 398
+thread 398 80 loopCount=01 xOffset=E2FF
+dispatch 399 80 $D0:007D 8A
+dispatch 399 80 $D0:0072 DA
+dispatch 399 80 $D0:0075 A3
+dispatch 399 80 $D0:0078 CF
+dispatch 399 80 $D0:007A 80
+frame 399 80 $D0:007C 00
+tick 399
+thread 399 80 loopCount=00 yOffset=2E00
+dispatch 400 80 $D0:007D 8A
+dispatch 400 80 $D0:007E AD
+dispatch 400 80 $D0:0080 80
+stop 400 80
+frame 400 80 $D0:0082 FF
+tick 400
+thread 400 80 active=00 script=8300D0
+tick 401
+tick 402
+tick 403
+tick 404
+tick 405
+tick 406
+tick 407
+tick 408
+tick 409
+tick 410
+tick 411
+tick 412
+tick 413
+tick 414
+return 414 329

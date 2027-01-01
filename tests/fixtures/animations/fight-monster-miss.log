@@ -1,0 +1,84 @@
+animation fight-monster-miss 06000000 81040100000000000000000000000000
+call 86
+tick 86
+tick 87
+tick 88
+tick 89
+tick 90
+tick 91
+tick 92
+tick 93
+tick 94
+tick 95
+tick 96
+tick 97
+tick 98
+tick 99
+tick 100
+tick 101
+tick 102
+tick 103
+tick 104
+tick 105
+tick 106
+tick 107
+tick 108
+tick 109
+tick 110
+tick 111
+tick 112
+tick 113
+tick 114
+tick 115
+tick 116
+tick 117
+tick 118
+tick 119
+tick 120
+tick 121
+start 122 32 $D0:29B6
+tick 122
+thread 122 32 active=01 frameWidth=01 frameHeight=01 script=B629D0 speed=01 frameCounter=01 graphicIndex=60 attacker=84 targetX=CB00 targetY=4000 flip=40 frameOffsetCounter=01 palette=06
+thread 122 80 frameWidth=04 frameHeight=04 script=747BD0 speed=01 frameCounter=01 graphicIndex=60 attacker=84 x=CB00 y=4000 targetX=CB00 targetY=4000 layerPriority=31 flip=40 frameOffsetCounter=01 targetWidth=02 targetHeight=03 palette=06
+tick 123
+tick 124
+dispatch 125 32 $D0:29B6 89
+frame 125 32 $D0:29B8 1F
+tick 125
+thread 125 32 shown=01 spriteFrame=1F spriteTile=60 spriteFlip=40 spritePriorityPalette=06 script=B929D0 loopStart=B729 loopCount=06
+dispatch 126 32 $D0:29B9 8A
+frame 126 32 $D0:29B8 1F
+tick 126
+thread 126 32 loopCount=05
+dispatch 127 32 $D0:29B9 8A
+frame 127 32 $D0:29B8 1F
+tick 127
+thread 127 32 loopCount=04
+dispatch 128 32 $D0:29B9 8A
+frame 128 32 $D0:29B8 1F
+tick 128
+thread 128 32 loopCount=03
+dispatch 129 32 $D0:29B9 8A
+frame 129 32 $D0:29B8 1F
+tick 129
+thread 129 32 loopCount=02
+dispatch 130 32 $D0:29B9 8A
+frame 130 32 $D0:29B8 1F
+tick 130
+thread 130 32 loopCount=01
+dispatch 131 32 $D0:29B9 8A
+frame 131 32 $D0:29B8 1F
+tick 131
+thread 131 32 loopCount=00
+dispatch 132 32 $D0:29B9 8A
+dispatch 132 32 $D0:29BA C9
+stop 132 32
+tick 132
+thread 132 32 shown=00 active=00
+tick 133
+tick 134
+tick 135
+tick 136
+tick 137
+tick 138
+return 138 53

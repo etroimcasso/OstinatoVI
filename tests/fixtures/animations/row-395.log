@@ -1,0 +1,124 @@
+animation row-395 06094300 00000001000100000000000000000000
+call 86
+tick 86
+tick 87
+tick 88
+tick 89
+tick 90
+tick 91
+tick 92
+tick 93
+tick 94
+tick 95
+tick 96
+tick 97
+start 98 32 $D0:034F
+tick 98
+thread 98 32 active=01 frameWidth=01 frameHeight=01 script=4F03D0 speed=01 frameCounter=01 graphicIndex=40 target=84 attackerX=CB00 attackerY=4000 layerPriority=30 frameOffsetCounter=01 flag=01 palette=06
+tick 99
+tick 100
+dispatch 101 32 $D0:034F 80
+frame 101 32 $D0:0351 1F
+tick 101
+thread 101 0 direction=80
+thread 101 1 direction=80
+thread 101 2 direction=80
+thread 101 3 direction=80
+thread 101 4 direction=80
+thread 101 5 direction=80
+thread 101 6 direction=80
+thread 101 7 direction=80
+thread 101 8 direction=80
+thread 101 9 direction=80
+thread 101 10 direction=80
+thread 101 11 direction=80
+thread 101 12 direction=80
+thread 101 13 direction=80
+thread 101 14 direction=80
+thread 101 15 direction=80
+thread 101 16 direction=80
+thread 101 17 direction=80
+thread 101 18 direction=80
+thread 101 19 direction=80
+thread 101 20 direction=80
+thread 101 21 direction=80
+thread 101 22 direction=80
+thread 101 23 direction=80
+thread 101 24 direction=80
+thread 101 25 direction=80
+thread 101 26 direction=80
+thread 101 27 direction=80
+thread 101 28 direction=80
+thread 101 29 direction=80
+thread 101 30 direction=80
+thread 101 31 direction=80
+thread 101 32 shown=01 spriteFrame=1F spriteTile=40 spritePriorityPalette=36 script=5203D0
+thread 101 40 direction=80
+thread 101 41 direction=80
+thread 101 42 direction=80
+thread 101 43 direction=80
+thread 101 44 direction=80
+thread 101 45 direction=80
+thread 101 46 direction=80
+thread 101 47 direction=80
+thread 101 48 direction=80
+thread 101 49 direction=80
+thread 101 50 direction=80
+thread 101 51 direction=80
+thread 101 52 direction=80
+thread 101 53 direction=80
+thread 101 54 direction=80
+thread 101 55 direction=80
+thread 101 56 direction=80
+thread 101 57 direction=80
+thread 101 58 direction=80
+thread 101 59 direction=80
+thread 101 60 direction=80
+thread 101 61 direction=80
+thread 101 62 direction=80
+thread 101 63 direction=80
+thread 101 64 direction=80
+thread 101 65 direction=80
+thread 101 66 direction=80
+thread 101 67 direction=80
+thread 101 68 direction=80
+thread 101 69 direction=80
+thread 101 70 direction=80
+thread 101 71 direction=80
+thread 101 72 direction=80
+thread 101 73 direction=80
+thread 101 74 direction=80
+thread 101 75 direction=80
+thread 101 76 direction=80
+thread 101 77 direction=80
+thread 101 78 direction=80
+thread 101 79 direction=80
+dispatch 102 32 $D0:0352 80
+stop 102 32
+tick 102
+thread 102 32 shown=00 active=00
+tick 103
+tick 104
+tick 105
+tick 106
+tick 107
+tick 108
+tick 109
+tick 110
+tick 111
+tick 112
+tick 113
+tick 114
+tick 115
+tick 116
+tick 117
+tick 118
+tick 119
+tick 120
+tick 121
+tick 122
+tick 123
+tick 124
+tick 125
+tick 126
+return 126 41
